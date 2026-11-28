@@ -19,241 +19,316 @@
       "id": "rM0FWs2gndI",
       "hash": "29ea772054",
       "td": "td0",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD1-01-creer-et-parametrer-le-projet": {
       "id": "QLqfs5uYNlU",
       "hash": "201bd5558f",
       "td": "td1",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD1-02-preparer-les-niveaux": {
       "id": "k-LWjoH3fXs",
       "hash": "d0490e78c0",
       "td": "td1",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD1-03-creer-les-six-niveaux": {
       "id": "-e0oGHU5g7Q",
       "hash": "5506eaabeb",
       "td": "td1",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD1-04-renommer-les-vues": {
       "id": "kWop_mPDe74",
       "hash": "2e9513271b",
       "td": "td1",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD1-05-tracer-la-grille-daxes": {
       "id": "wymVxAET5ag",
       "hash": "e905688f56",
       "td": "td1",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD1-06-coter-la-grille": {
       "id": "RRo2UeV4E2I",
       "hash": "286977c62e",
       "td": "td1",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD1-07-symboles-delevation-et-3d": {
       "id": "JdiYesYKrcY",
       "hash": "df79953080",
       "td": "td1",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD1-08-exercices-1-et-2": {
       "id": "lkeZNuBi5N0",
       "hash": "34b851c0b1",
       "td": "td1",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD1-09-exercice-3-emprise": {
       "id": "1LV-9rPodfQ",
       "hash": "80596c4dc0",
       "td": "td1",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD2-01-creer-le-mur-compose": {
       "id": "aan9lZqlfpE",
       "hash": "36ba4d9f8b",
       "td": "td2",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD2-02-tracer-les-deux-volumes": {
       "id": "jCJz3Dh1iAQ",
       "hash": "1b9cda9cc0",
       "td": "td2",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD2-03-les-cloisons": {
       "id": "ER0_rNunFx4",
       "hash": "f95b1c6906",
       "td": "td2",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD2-04-le-plancher-bas": {
       "id": "F6JD9GhYQj4",
       "hash": "ac1fb4724e",
       "td": "td2",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD2-05-les-toitures-terrasses": {
       "id": "SVtiqXH3jYU",
       "hash": "373a6c22a8",
       "td": "td2",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD2-06-exercices-1-et-2": {
       "id": "Nz7nCpZ-iAw",
       "hash": "d133f7d95e",
       "td": "td2",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD2-07-exercice-3-calcul-de-r-et-u": {
       "id": "-Bj00Dqp30I",
       "hash": "c2807368e0",
       "td": "td2",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD3-01-types-de-portes": {
       "id": "E_nA8AnCRX0",
       "hash": "0fcf34eaa5",
       "td": "td3",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD3-02-poser-les-portes": {
       "id": "qMgewi0Gq7M",
       "hash": "2a27c420e4",
       "td": "td3",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD3-03-les-fenetres": {
       "id": "5C6txCQZJEI",
       "hash": "5942938847",
       "td": "td3",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD3-04-les-faux-plafonds": {
       "id": "jO1lg9yzHQw",
       "hash": "9580ca8d83",
       "td": "td3",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD3-05-les-locaux": {
       "id": "Gaso4eBZYwE",
       "hash": "063ee51047",
       "td": "td3",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD3-06-nomenclature-des-locaux": {
       "id": "i9zBFoxMb3M",
       "hash": "1dc631c692",
       "td": "td3",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD3-07-exercices": {
       "id": "UHGoqbpFneI",
       "hash": "814009df69",
       "td": "td3",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD4-01-normes-unites-vue-plenum": {
       "id": "WkfDRumFvF0",
       "hash": "ca858f47b7",
       "td": "td4",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD4-02-la-cta-et-les-bouches": {
       "id": "bKBZ8F_bG0k",
       "hash": "514060f783",
       "td": "td4",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD4-03-le-systeme-de-reprise": {
       "id": "fIyISYYBPbE",
       "hash": "31b6110f62",
       "td": "td4",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD4-04-les-gaines": {
       "id": "kjavoUDmWBs",
       "hash": "9290401dc3",
       "td": "td4",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD4-05-debits-et-vitesses": {
       "id": "fp_95l3Uv5s",
       "hash": "f384242540",
       "td": "td4",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD4-06-exercices-1-et-2": {
       "id": "oT_bkeNuWnw",
       "hash": "f690bb5480",
       "td": "td4",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD4-07-exercice-3-taux-de-renouvellement": {
       "id": "gx5wp6mkIus",
       "hash": "3726240e7e",
       "td": "td4",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD5-01-coupe-et-cote-du-plenum": {
       "id": "1r8BkLcKVZo",
       "hash": "c855f7977e",
       "td": "td5",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD5-02-etiquettes-et-nomenclatures": {
       "id": "wEQdWRccar0",
       "hash": "0b3f87ca18",
       "td": "td5",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD5-03-la-feuille-c-401": {
       "id": "p1iD-iACyiA",
       "hash": "f66de843e0",
       "td": "td5",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD5-04-gaine-detude-et-interferences": {
       "id": "GNrt8GhebCc",
       "hash": "96fb4f68aa",
       "td": "td5",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD5-05-export-pdf-et-ifc4": {
       "id": "YVRsHxxDZyo",
       "hash": "cd3d572201",
       "td": "td5",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD5-06-exercices": {
       "id": "E4gQP_QvFdQ",
       "hash": "cc0a2684fd",
       "td": "td5",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD6-01-preparer-et-exporter-l-ifc": {
       "id": "-2zbl0c-ncg",
       "hash": "166c692b95",
       "td": "td6",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD6-02-ouvrir-l-ifc-dans-archiwizard": {
       "id": "UIe7Y5cpWXk",
       "hash": "75dff0c93f",
       "td": "td6",
-      "thumb": true
+      "thumb": true,
+      "public": true
     },
     "TD6-03-site-et-climat": {
       "id": "85VJuKN-atY",
       "hash": "26f821e4cb",
       "td": "td6",
-      "thumb": true
+      "thumb": true,
+      "public": true
+    },
+    "TD6-04-zonage-et-consignes": {
+      "id": "y5gDeL9rKDA",
+      "hash": "b0bb096c82",
+      "td": "td6",
+      "thumb": true,
+      "public": true
+    },
+    "TD6-05-parois-menuiseries-ventilation": {
+      "id": "V_QrEddXwmU",
+      "hash": "49c5c11f44",
+      "td": "td6",
+      "thumb": true,
+      "public": true
+    },
+    "TD6-06-calcul-et-resultats": {
+      "id": "-w3WUq0Vsa0",
+      "hash": "9a43004cbc",
+      "td": "td6",
+      "thumb": true,
+      "public": true
+    },
+    "TD6-07-controle-a-la-main": {
+      "id": "luS5lvH5FoA",
+      "hash": "14c079fdc1",
+      "td": "td6",
+      "thumb": true,
+      "public": true
+    },
+    "TD6-08-dimensionner-et-exercices": {
+      "id": "Mr9mwGBh9lA",
+      "hash": "c1003076cb",
+      "td": "td6",
+      "thumb": true,
+      "public": true
     }
   }
 }
