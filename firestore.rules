@@ -84,6 +84,20 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow write: if false;
     }
+    // Rubrique TD : sujet importé (sans réponse) et corrigé, gérés par l'enseignant depuis le
+    // panneau. L'étudiant n'y accède jamais : startTdCopy recopie dans sa copie l'énoncé des
+    // parties, l'introduction et les annexes, rien du corrigé.
+    match /devoir_td/{tdId} {
+      allow read, write: if isAdmin();
+    }
+    match /devoir_td_corriges/{tdId} {
+      allow read, write: if isAdmin();
+    }
+    // Droits de lecture du PDF du corrigé après publication (écrits par les Cloud Functions,
+    // consultés par les seules règles Storage) : aucun accès client, pas même l'enseignant.
+    match /devoir_td_acces/{accesId} {
+      allow read, write: if false;
+    }
     // devoir_codes, devoir_tentatives, devoir_historique : aucune règle, donc aucun accès client.
 
     // Les collections classes, progress et assignments (espace enseignant, retiré le
