@@ -177,8 +177,14 @@ var DevoirCorrectionTd = {
     var libelleDe = function (id) { var c = criteres.find(function (k) { return k.critere_id === id; }); return c ? c.label : id; };
     var erreurs = ia && (ia.erreurs || []).length
       ? '<div class="dc-sous-titre">Erreurs relevées par l\'IA</div><ul class="dc-liste dv-td-corr-erreurs">' + ia.erreurs.map(function (x) {
+          // Publiée seulement si elle coûte des points dans la note enregistrée (même règle que le
+          // retour construit par le serveur : DevoirTd.erreurPubliee).
+          var publiee = DevoirTd.erreurPubliee(x, fiche);
           return '<li><strong>' + e(x.etiquette) + '</strong> (' + e(x.gravite) + (x.propagee ? ', propagée' : '') + ') — ' + e(x.description) +
-            ((x.critere_ids || []).length ? ' <span class="dv-carte-meta">· ' + x.critere_ids.map(function (id) { return e(libelleDe(id)); }).join(', ') + '</span>' : '') + '</li>';
+            ((x.critere_ids || []).length ? ' <span class="dv-carte-meta">· ' + x.critere_ids.map(function (id) { return e(libelleDe(id)); }).join(', ') + '</span>' : '') +
+            ' <span class="dv-etat dv-etat--' + (publiee ? 'info' : 'avert') + ' dv-td-corr-publication" data-publiee="' + (publiee ? '1' : '0') + '"' +
+              (publiee ? '' : ' title="Aucun point perdu sur les réponses qu\'elle cite (points rendus, partie non comptée ou erreur propagée) : l\'étudiant ne la verra pas"') + '>' +
+              (publiee ? 'sera publiée' : 'ne sera pas publiée') + '</span></li>';
         }).join('') + '</ul>'
       : '';
     var libelles = T.libelles(copie);

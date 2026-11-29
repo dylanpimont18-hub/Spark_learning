@@ -134,6 +134,20 @@ test('dedoublonner : erreur déjà vue rendue', () => {
   f[1].ia.erreurs = [{ etiquette: 'conversion d\'unités', critere_ids: [], propagee: false }];
   eq(T.dedoublonner(f), []);
 });
+test('erreurPubliee : seulement une erreur qui a coûté des points dans la finale', () => {
+  const fiche = { compte_dans_note: true, finale: { criteres: [
+    { critere_id: 'c3', points_obtenus: 0, points_max: 2 },
+    { critere_id: 'j3', points_obtenus: 1, points_max: 1 }
+  ] } };
+  const e = (ids, propagee) => ({ etiquette: 'x', description: 'y', critere_ids: ids, propagee: !!propagee });
+  eq(T.erreurPubliee(e(['c3']), fiche), true);
+  eq(T.erreurPubliee(e(['j3', 'c3']), fiche), true, 'un critère perdu suffit');
+  eq(T.erreurPubliee(e(['j3']), fiche), false, 'points rendus (dédoublonnage ou enseignant)');
+  eq(T.erreurPubliee(e([]), fiche), false, 'aucun critère cité');
+  eq(T.erreurPubliee(e(['zz']), fiche), false, 'critère inconnu');
+  eq(T.erreurPubliee(e(['c3'], true), fiche), false, 'propagée');
+  eq(T.erreurPubliee(e(['c3']), Object.assign({}, fiche, { compte_dans_note: false })), false, 'fiche non comptée');
+});
 test('noteTd : bonus et plafond', () => {
   eq(T.noteTd([{ compte_dans_note: true, bonus: false, finale: { note: 15, note_max: 20 } },
                { compte_dans_note: true, bonus: true, finale: { note: 3, note_max: 5 } }]),

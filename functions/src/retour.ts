@@ -1,7 +1,7 @@
 // Publication du retour d'un TD (docs/superpowers/specs/2026-11-29-devoirs-td-design.md, §9.2) :
 // l'enseignant publie d'un geste les copies validées d'une séance. Chaque copie reçoit, dans le
 // document que l'étudiant lit (devoir_copies), un champ « retour » : note sur 20, une ligne par
-// partie comptée (points, commentaire), erreurs relevées. Le corrigé PDF devient lisible par le
+// partie comptée (points, commentaire), erreurs relevées qui ont coûté des points. Le corrigé PDF devient lisible par le
 // poste qui tient la copie (devoir_td_acces, consulté par storage.rules). Rien d'autre ne sort :
 // ni attendu, ni barème, ni détail des critères, ni confiance de l'IA, ni note pour l'enseignant.
 // Republier remplace le retour et efface la marque « retour_obsolete » posée par saveCorrection ;
@@ -56,9 +56,11 @@ export function construireRetour(copie: Donnees, correction: Donnees, fiches: Do
       commentaire: typeof finale.commentaire_pour_etudiant === 'string' ? finale.commentaire_pour_etudiant : ''
     });
     // Erreurs relevées par l'IA : une seule fois chacune (même normalisation que le
-    // dédoublonnage), sans les erreurs « propagées » (simple conséquence d'une erreur amont).
+    // dédoublonnage), et seulement celles qui ont coûté des points dans la note finale
+    // (DevoirTd.erreurPubliee) : ni erreur propagée, ni erreur dont les points ont été rendus
+    // par le dédoublonnage ou par l'enseignant.
     ((f.ia || {}).erreurs || []).forEach((e: Donnees) => {
-      if (!e || e.propagee === true) return;
+      if (!DevoirTd.erreurPubliee(e, f)) return;
       const cle = DevoirTd.cleErreur(e.etiquette);
       if (!cle || vues[cle]) return;
       vues[cle] = true;

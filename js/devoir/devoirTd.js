@@ -250,6 +250,19 @@ var DevoirTd = (function () {
     return changes;
   }
 
+  // ---------- Erreurs montrées à l'étudiant ----------
+  // Une erreur relevée par l'IA n'est publiée que si elle a coûté des points dans la note finale :
+  // au moins un de ses critères a perdu des points dans une fiche comptée. Une erreur dont les
+  // points ont été rendus (dédoublonnage, enseignant) ou propagée ne l'est pas.
+  function erreurPubliee(e, fiche) {
+    if (!e || e.propagee === true || !fiche || fiche.compte_dans_note === false) return false;
+    var criteres = (fiche.finale && fiche.finale.criteres) || [];
+    return (Array.isArray(e.critere_ids) ? e.critere_ids : []).some(function (id) {
+      var c = criteres.filter(function (k) { return k.critere_id === id; })[0];
+      return !!c && c.points_obtenus < c.points_max;
+    });
+  }
+
   // ---------- Note du TD ----------
   // Fiches comptées : le bonus s'ajoute aux points seulement ; note sur 20, plafonnée, au demi-point.
   function noteTd(fiches) {
@@ -270,6 +283,7 @@ var DevoirTd = (function () {
     corrigerAuto: corrigerAuto,
     cleErreur: cleErreur,
     dedoublonner: dedoublonner,
+    erreurPubliee: erreurPubliee,
     noteTd: noteTd
   };
 })();
