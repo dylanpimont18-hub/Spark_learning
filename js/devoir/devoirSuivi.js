@@ -25,7 +25,7 @@ var DevoirSuivi = {
 
   // Étiquette d'erreur comparable d'une copie à l'autre : casse, espaces et ponctuation finale.
   cleErreur: function (etiquette) {
-    return String(etiquette || '').toLowerCase().replace(/\s+/g, ' ').replace(/[.;:!]+$/, '').trim();
+    return String(etiquette || '').toLowerCase().replace(/[’‘ʼ`´]/g, "'").replace(/\s+/g, ' ').trim().replace(/[.;:!]+$/, '').trim();
   },
 
   // fiches : devoir_corrections ; copies : devoir_copies_prive (avec id) ; sessions :

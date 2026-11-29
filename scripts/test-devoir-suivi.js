@@ -122,4 +122,9 @@ test('aucune donnée : structure vide, sans erreur', () => {
   assert.deepStrictEqual(S.agreger([], [], [], []), { etudiants: {}, chapitres: [] });
 });
 
+test('cleErreur : apostrophes typographiques et ponctuation finale', () => {
+  assert.strictEqual(S.cleErreur('Conversion d’unités . '), "conversion d'unités");
+  assert.strictEqual(S.cleErreur("  conversion   d'unités."), S.cleErreur('Conversion d’unités'));
+});
+
 console.log('\n' + passes + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ÉCHOUENT' : ''));

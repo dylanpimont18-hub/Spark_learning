@@ -170,7 +170,7 @@ var DevoirTd = (function () {
   // ---------- Dédoublonnage des erreurs d'une copie ----------
   // Même normalisation que DevoirSuivi.cleErreur (regroupement identique dans l'écran de suivi).
   function cleErreur(etiquette) {
-    return String(etiquette || '').toLowerCase().replace(/\s+/g, ' ').replace(/[.;:!]+$/, '').trim();
+    return String(etiquette || '').toLowerCase().replace(/[’‘ʼ`´]/g, "'").replace(/\s+/g, ' ').trim().replace(/[.;:!]+$/, '').trim();
   }
 
   // fiches d'une copie ; ne modifie pas l'entrée, renvoie les points à rendre.

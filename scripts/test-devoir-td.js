@@ -38,6 +38,7 @@ test('comparerChamp : textes', () => {
 test('cleErreur', () => {
   eq(T.cleErreur('  Conversion   d\'unités.'), "conversion d'unités");
   eq(T.cleErreur(null), '');
+  eq(T.cleErreur('Conversion d’unités . '), "conversion d'unités");
 });
 test('validerLot : le fixture est valide', () => { eq(T.validerLot(copieLot()), []); });
 test('validerLot : défauts détectés', () => {
@@ -86,14 +87,14 @@ test('corrigerAuto : juste, dépendance faux', () => {
 test('dedoublonner : erreur déjà vue rendue', () => {
   const f = [
     { attribution_id: 'B', rang: 2, finale: { criteres: [{ critere_id: 'c4', points_obtenus: 0, points_max: 1 }] },
-      ia: { erreurs: [{ etiquette: 'Conversion d\'unités', critere_ids: ['c4'], propagee: false }] } },
+      ia: { erreurs: [{ etiquette: 'Conversion d’unités', critere_ids: ['c4'], propagee: false }] } },
     { attribution_id: 'A', rang: 1, finale: { criteres: [{ critere_id: 'c1', points_obtenus: 0, points_max: 1 }] },
       ia: { erreurs: [{ etiquette: 'conversion d\'unités', critere_ids: ['c1'], propagee: false }] } },
     { attribution_id: 'C', rang: 3, finale: { criteres: [] }, ia: null }
   ];
   const copie = JSON.stringify(f);
   const r = T.dedoublonner(f);
-  eq(r, [{ attribution_id: 'B', critere_id: 'c4', etiquette: 'Conversion d\'unités', avant: 0, apres: 1 }]);
+  eq(r, [{ attribution_id: 'B', critere_id: 'c4', etiquette: 'Conversion d’unités', avant: 0, apres: 1 }]);
   eq(JSON.stringify(f), copie);
   // une autre erreur nouvelle sur le même critère : pas de remise
   f[0].ia.erreurs.push({ etiquette: 'Autre faute', critere_ids: ['c4'], propagee: false });
