@@ -1,0 +1,115 @@
+// Tests du moteur pur de la rubrique TD (js/devoir/devoirTd.js).
+// Usage : node scripts/test-devoir-td.js
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const T = require('../js/devoir/devoirTd.js');
+
+let passes = 0;
+function test(nom, fn) {
+  try { fn(); passes++; console.log('  ok  ' + nom); }
+  catch (e) { console.error('  ÉCHEC  ' + nom + '\n        ' + e.message); process.exitCode = 1; }
+}
+const eq = assert.deepStrictEqual;
+const lot = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'devoir-td', 'lot-mini.json'), 'utf8'));
+function copieLot() { return JSON.parse(JSON.stringify(lot)); }
+function sansCorrige(l) { const c = copieLot(); delete c.corrige; return c; }
+
+test('comparerChamp : nombres', () => {
+  eq(T.comparerChamp('3,60', '3.6'), 'juste');
+  eq(T.comparerChamp('63,47 m²', '63,5'), 'juste');
+  eq(T.comparerChamp('63,47 m²', '64'), 'faux');
+  eq(T.comparerChamp('12', '12 portes'), 'juste');
+  eq(T.comparerChamp('12', '13'), 'faux');
+  eq(T.comparerChamp('9,05 m (Revit affiche 9,0490)', '9,049'), 'juste');
+  eq(T.comparerChamp('3,00 m', '300 cm'), 'a_voir');
+  eq(T.comparerChamp('12', ''), 'faux');
+  eq(T.comparerChamp('12', 'beaucoup'), 'a_voir');
+});
+test('comparerChamp : textes', () => {
+  eq(T.comparerChamp('ARRIÈRE (nord)', 'arriere'), 'juste');
+  eq(T.comparerChamp('ARRIÈRE (nord)', 'Nord'), 'juste');
+  eq(T.comparerChamp('VOILE-BA-20', 'voile ba 20'), 'juste');
+  eq(T.comparerChamp('sud', 'le sud'), 'juste');
+  eq(T.comparerChamp('Filaire', 'mode fil de fer'), 'a_voir');
+  eq(T.comparerChamp('mur / cloison', 'Cloison'), 'juste');
+  eq(T.comparerChamp('sud', 'ouest'), 'a_voir');
+});
+test('cleErreur', () => {
+  eq(T.cleErreur('  Conversion   d\'unités.'), "conversion d'unités");
+  eq(T.cleErreur(null), '');
+});
+test('validerLot : le fixture est valide', () => { eq(T.validerLot(copieLot()), []); });
+test('validerLot : défauts détectés', () => {
+  let l = copieLot(); l.format = 'x'; assert.ok(T.validerLot(l).length > 0);
+  l = copieLot(); l.parties[1].blocs[0].id = 'c1'; assert.ok(T.validerLot(l).length > 0);
+  l = copieLot(); delete l.corrige.champs.c3; assert.ok(T.validerLot(l).length > 0);
+  l = copieLot(); l.corrige.champs.c2.depend = ['zz']; assert.ok(T.validerLot(l).length > 0);
+  l = copieLot(); l.duree_minutes = 10; assert.ok(T.validerLot(l).length > 0);
+  l = copieLot(); l.corrige.bareme_defaut.long = -1; assert.ok(T.validerLot(l).length > 0);
+  l = copieLot(); l.parties = []; assert.ok(T.validerLot(l).length > 0);
+});
+test('attributionsTd : 2 attributions, barème et privée', () => {
+  const l = copieLot();
+  const a = T.attributionsTd(sansCorrige(), l.corrige);
+  eq(a.length, 2);
+  const A = a[0], B = a[1];
+  eq(A.publique.rang, 1); eq(B.publique.rang, 2);
+  eq(A.publique.statut, 'active'); eq(A.publique.partie, 'A'); eq(B.publique.bonus, true);
+  eq(A.publique.enonce, l.parties[0].html); eq(A.publique.medias, []); eq(A.publique.remplace, null);
+  eq(A.publique.blocs.map(b => b.id), ['c1', 'c2', 'j3', 'k1', 'c3']);
+  eq(A.publique.blocs.map(b => !!b.long), [false, false, true, false, true]);
+  eq(A.publique.blocs[3].type, 'capture');
+  eq(A.privee.exercice_id, 'td-fixture#A'); eq(A.privee.td_id, 'td-fixture'); eq(A.privee.type, 'td');
+  eq(A.privee.chapitre, null); eq(A.privee.valeurs, {}); eq(A.privee.donnees, {}); eq(A.privee.bonus, false);
+  eq(A.privee.bareme.map(b => [b.id, b.points, b.nature]),
+    [['c1', 1, 'champ'], ['c2', 1, 'champ'], ['j3', 1, 'justification'], ['k1', 2, 'capture'], ['c3', 2, 'long']]);
+  eq(A.privee.bareme[0].attendu, '3,60'); eq(A.privee.bareme[3].attendu, 'Capture de la vue 3D filtrée');
+  assert.ok(!('attendu' in A.privee.bareme[2]));
+  eq(A.privee.depend, { c2: ['c1'] });
+  const ids = A.publique.blocs.map(b => b.id);
+  Object.keys(A.privee.corrige).forEach(k => assert.ok(ids.indexOf(k) >= 0, k));
+  assert.ok(!('j3' in A.privee.corrige));
+  eq(B.privee.bareme.map(b => b.points), [1, 1]); eq(B.privee.bonus, true);
+});
+test('corrigerAuto : juste, dépendance faux', () => {
+  const p = T.attributionsTd(sansCorrige(), copieLot().corrige)[0].privee;
+  let r = T.corrigerAuto(p, { c1: '3.6', c2: 'arrière' });
+  eq(r.decides.c1.points_obtenus, 1); eq(r.decides.c1.statut, 'valide');
+  eq(r.decides.c2.statut, 'valide'); eq(r.a_voir, []);
+  r = T.corrigerAuto(p, { c1: '4', c2: 'arrière' });
+  eq(r.decides.c1.points_obtenus, 0); eq(r.decides.c1.statut, 'invalide');
+  eq(r.decides.c1.justification, 'Comparaison automatique : 3,60 attendu.');
+  assert.ok(!('c2' in r.decides)); eq(r.a_voir, ['c2']);
+  eq(Object.keys(r.decides).sort(), ['c1']);
+});
+test('dedoublonner : erreur déjà vue rendue', () => {
+  const f = [
+    { attribution_id: 'B', rang: 2, finale: { criteres: [{ critere_id: 'c4', points_obtenus: 0, points_max: 1 }] },
+      ia: { erreurs: [{ etiquette: 'Conversion d\'unités', critere_ids: ['c4'], propagee: false }] } },
+    { attribution_id: 'A', rang: 1, finale: { criteres: [{ critere_id: 'c1', points_obtenus: 0, points_max: 1 }] },
+      ia: { erreurs: [{ etiquette: 'conversion d\'unités', critere_ids: ['c1'], propagee: false }] } },
+    { attribution_id: 'C', rang: 3, finale: { criteres: [] }, ia: null }
+  ];
+  const copie = JSON.stringify(f);
+  const r = T.dedoublonner(f);
+  eq(r, [{ attribution_id: 'B', critere_id: 'c4', etiquette: 'Conversion d\'unités', avant: 0, apres: 1 }]);
+  eq(JSON.stringify(f), copie);
+  // une autre erreur nouvelle sur le même critère : pas de remise
+  f[0].ia.erreurs.push({ etiquette: 'Autre faute', critere_ids: ['c4'], propagee: false });
+  eq(T.dedoublonner(f), []);
+  // erreur propagée ignorée
+  f[0].ia.erreurs = [{ etiquette: 'Conversion d\'unités', critere_ids: ['c4'], propagee: true }];
+  eq(T.dedoublonner(f), []);
+});
+test('noteTd : bonus et plafond', () => {
+  eq(T.noteTd([{ compte_dans_note: true, bonus: false, finale: { note: 15, note_max: 20 } },
+               { compte_dans_note: true, bonus: true, finale: { note: 3, note_max: 5 } }]),
+     { note: 18, points: 18, points_max: 20 });
+  eq(T.noteTd([{ compte_dans_note: true, bonus: false, finale: { note: 19, note_max: 20 } },
+               { compte_dans_note: true, bonus: true, finale: { note: 4, note_max: 5 } }]).note, 20);
+  eq(T.noteTd([{ compte_dans_note: false, bonus: false, finale: { note: 5, note_max: 10 } }]).note, 0);
+  eq(T.noteTd([]).note, 0);
+});
+
+console.log('\n' + passes + ' tests passés');

@@ -513,6 +513,16 @@ Panneau d'administration (espace enseignant retiré le 2026-11-22) : annonce glo
 - `AdminPanel._saveSettings()` — enregistre `maintenanceMode` et `btsFedOpen` (case « Page BTS FED ouverte au public ») dans `config/settings`, et met à jour `window.__sparkPlatformSettings` pour un effet immédiat ; la case « Inscription enseignants activée » (`teacherSignupEnabled`) a été retirée le 2026-10-12 avec l'inscription publique (elle n'était d'ailleurs lue nulle part)
 - `setSubjectAccessMode(subjectId, mode)` / `setModuleAccessMode(moduleId, mode)` — fonctions globales async (hors objet `AdminPanel`, extraites de `js/app.js`) : verrouillage/maintenance par matière ou par module ; calculent la carte cible puis **attendent la confirmation d'écriture** (`AuthService.saveModuleAccess()`) avant de mettre à jour `Storage`/`state.moduleAccess` et de re-render — sinon l'admin voyait le verrouillage confirmé localement même si l'écriture Firestore (lue par tous, y compris invités) avait échoué ; appelées désormais depuis l'onglet Modules d'`AdminPanel` (ex-`renderAdminPage()` de `home.js`, supprimée)
 
+## js/devoir/devoirTd.js
+Moteur pur de la rubrique TD du module devoir (sans DOM) ; global `DevoirTd` + `module.exports`, copié dans `functions/vendor/` au build.
+- validerLot(lot) — erreurs françaises du lot TD
+- attributionsTd(td, corrige) — une attribution publique/privée par partie
+- comparerChamp(attendu, reponse) — juste, faux ou a_voir
+- corrigerAuto(privee, reponse) — décide les champs courts
+- cleErreur(etiquette) — clé d'erreur normalisée
+- dedoublonner(fiches) — rend les points d'erreurs répétées
+- noteTd(fiches) — note sur 20 avec bonus
+
 ## js/devoir/devoirEngine.js
 Moteur de variantes du module devoir en classe (MVP-1, 2026-11-26). Pur, sans DOM ; navigateur + Node (`module.exports`), réutilisable par les Cloud Functions. Format : `docs/evaluation/CAHIER-DES-CHARGES.md` §11 + paramètres liste `{nom, valeurs}` et ligne de catalogue `{nom, colonnes, lignes}`.
 - `CHAPITRES` / `chapitreDe(id)` / `libelleChapitre(id)` — périmètre : les 16 chapitres enseignés par Dylan (dossier `Desktop/cours/Dylan` : 01…10c, 12, 13, 15, 16), avec savoir et notion ; `chapitre` obligatoire dans `valider()`
