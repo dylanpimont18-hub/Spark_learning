@@ -31,8 +31,13 @@ var DevoirSuivi = {
   // fiches : devoir_corrections ; copies : devoir_copies_prive (avec id) ; sessions :
   // devoir_sessions (avec id) ; exercices : banque (pour retrouver le chapitre d'une fiche
   // ancienne, enregistrée avant que la fiche ne le porte). dateDe : horodatage → millisecondes.
+  // TD : une copie validée d'une séance de type « td » donne une entrée de `etudiant.td`
+  // ([{ td_id, titre, note, date }], par date). La note est DevoirTd.noteTd des fiches validées de la
+  // copie (repli : note_finale de la copie). Moteur pris dans le global (navigateur) ou via require
+  // (Node). Les TD n'entrent ni dans `devoirs`/`moyenne` ni dans les statistiques par chapitre.
   agreger: function (fiches, copies, sessions, exercices, dateDe) {
     var S = DevoirSuivi;
+    var moteurTd = typeof DevoirTd !== 'undefined' ? DevoirTd : (typeof require === 'function' ? require('./devoirTd.js') : null);
     var ms = dateDe || S._ms;
     var chapitreExo = {};
     (exercices || []).forEach(function (x) { chapitreExo[x.id] = x.chapitre; });
@@ -41,7 +46,7 @@ var DevoirSuivi = {
     var etudiants = {};
     var chapitresVus = {};
     function etu(id) {
-      if (!etudiants[id]) etudiants[id] = { id: id, devoirs: [], chapitres: {}, criteres: {}, demarche: {}, erreurs: {}, manquants: [], points: 0, max: 0 };
+      if (!etudiants[id]) etudiants[id] = { id: id, devoirs: [], td: [], chapitres: {}, criteres: {}, demarche: {}, erreurs: {}, manquants: [], points: 0, max: 0 };
       return etudiants[id];
     }
     function dateSession(id) {
@@ -49,11 +54,28 @@ var DevoirSuivi = {
       return ms(s.lancee_a) || ms(s.ouverte_a) || ms(s.created_at) || 0;
     }
 
+    function estTd(session, c) { return (session && session.type === 'td') || (c && c.type === 'td'); }
+    var fichesTdParCopie = {};
+    (fiches || []).forEach(function (f) {
+      if (f.type !== 'td' || f.statut !== 'validee') return;
+      (fichesTdParCopie[f.copie_id] || (fichesTdParCopie[f.copie_id] = [])).push(f);
+    });
+
     // Notes finales : une par copie validée.
     (copies || []).forEach(function (c) {
       var corr = c.correction;
       if (!corr || corr.statut !== 'validee' || typeof corr.note_finale !== 'number') return;
       var s = parSession[c.session_id] || {};
+      if (estTd(s, c)) {
+        var fs = fichesTdParCopie[c.id];
+        var note = fs && fs.length && moteurTd ? moteurTd.noteTd(fs).note : corr.note_finale;
+        var td = s.td || {};
+        etu(c.etudiant_id).td.push({
+          td_id: td.id || c.td_id || null, titre: td.titre || s.titre || 'TD', note: note,
+          date: ms(corr.validee_a) || dateSession(c.session_id) || ms(c.rendu_a) || ms(c.created_at) || 0
+        });
+        return;
+      }
       etu(c.etudiant_id).devoirs.push({
         session_id: c.session_id, copie_id: c.id, titre: s.titre || 'Devoir', classe_id: s.classe_id || null,
         date_ms: dateSession(c.session_id) || ms(corr.validee_a), note: corr.note_finale, note_sur: corr.note_sur || 20
@@ -62,6 +84,7 @@ var DevoirSuivi = {
 
     // Détail par exercice : fiches validées et comptées dans la note.
     (fiches || []).forEach(function (f) {
+      if (f.type === 'td' || estTd(parSession[f.session_id])) return;
       if (f.statut !== 'validee' || !f.compte_dans_note || !f.finale) return;
       var e = etu(f.etudiant_id);
       var chapitre = f.chapitre || chapitreExo[f.exercice_id] || '?';
@@ -107,6 +130,8 @@ var DevoirSuivi = {
       var e = etudiants[id];
       e.devoirs.sort(function (a, b) { return a.date_ms - b.date_ms; });
       e.moyenne = e.devoirs.length ? e.devoirs.reduce(function (s, d) { return s + d.note; }, 0) / e.devoirs.length : null;
+      e.td.sort(function (a, b) { return a.date - b.date; });
+      e.moyenneTd = e.td.length ? e.td.reduce(function (t, x) { return t + x.note; }, 0) / e.td.length : null;
       e.manquants.sort(function (a, b) { return b.date_ms - a.date_ms; });
       var liste = Object.keys(e.erreurs).map(function (k) {
         var r = e.erreurs[k];
@@ -198,7 +223,7 @@ var DevoirSuivi = {
     }
     var lignes = etudiants.map(function (x) {
       var d = D.etudiants[x.id];
-      if (!d) return '<tr class="ds-ligne ds-ligne--absent"><td>' + e(x.nom) + '</td><td colspan="' + (chapitres.length + 2) + '"><span class="dv-carte-meta">aucune copie validée</span></td></tr>';
+      if (!d) return '<tr class="ds-ligne ds-ligne--absent"><td>' + e(x.nom) + '</td><td colspan="' + (chapitres.length + 3) + '"><span class="dv-carte-meta">aucune copie validée</span></td></tr>';
       var cases = chapitres.map(function (ch) {
         var c = d.chapitres[ch];
         if (!c) return '<td class="su-case">—</td>';
@@ -209,6 +234,7 @@ var DevoirSuivi = {
       return '<tr class="ds-ligne su-ligne' + (x.id === S._etudiantId ? ' su-ligne--active' : '') + '" data-etudiant="' + e(x.id) + '">' +
         '<td><button class="dv-btn-lien su-nom" onclick="DevoirSuivi._ouvrir(\'' + e(x.id) + '\')">' + e(x.nom) + '</button></td>' +
         '<td class="su-case su-moyenne">' + (d.moyenne === null ? '—' : '<strong>' + e(S._fr(d.moyenne)) + '</strong> <span class="dv-carte-meta">' + d.devoirs.length + ' devoir' + (d.devoirs.length > 1 ? 's' : '') + '</span>') + '</td>' +
+        '<td class="su-case su-moyenne-td">' + (d.moyenneTd === null ? '—' : '<span class="dv-etat dv-etat--' + S._niveau(d.moyenneTd) + '">' + e(S._fr(d.moyenneTd)) + '</span>') + '</td>' +
         cases +
         '<td>' + (rec ? '<span class="dv-etat dv-etat--avert">' + rec + ' erreur' + (rec > 1 ? 's' : '') + ' qui revien' + (rec > 1 ? 'nent' : 't') + '</span>' : '<span class="dv-carte-meta">—</span>') + '</td>' +
       '</tr>';
@@ -219,7 +245,7 @@ var DevoirSuivi = {
     }).join('');
     var frequentes = S.frequentes(D, avecDonnees.map(function (x) { return x.id; })).filter(function (g) { return g.etudiants >= 2; }).slice(0, 8);
     S._zone.innerHTML = entete +
-      '<div class="su-defilement"><table class="dv-table ds-table su-table"><thead><tr><th>Étudiant</th><th>Moyenne des devoirs</th>' + titres + '<th>Erreurs</th></tr></thead><tbody>' + lignes + '</tbody></table></div>' +
+      '<div class="su-defilement"><table class="dv-table ds-table su-table"><thead><tr><th>Étudiant</th><th>Moyenne des devoirs</th><th>TD (moy.)</th>' + titres + '<th>Erreurs</th></tr></thead><tbody>' + lignes + '</tbody></table></div>' +
       (frequentes.length ? '<section class="su-bloc" id="su-classe-erreurs"><h4 class="dv-h4">Erreurs partagées par plusieurs étudiants</h4><ul class="dc-liste">' + frequentes.map(function (g) {
         return '<li><strong>' + e(g.etiquette) + '</strong> — ' + g.etudiants + ' étudiants, ' + g.occurrences + ' fois</li>';
       }).join('') + '</ul><p class="dv-aide">Utile pour préparer une correction collective.</p></section>' : '') +
@@ -234,6 +260,8 @@ var DevoirSuivi = {
   },
 
   _date: function (ms) { return ms ? new Date(ms).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''; },
+
+  _dateCourte: function (ms) { return ms ? new Date(ms).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : ''; },
 
   _htmlEtudiant: function (id) {
     var S = DevoirSuivi;
@@ -269,6 +297,9 @@ var DevoirSuivi = {
         '<span class="su-barre" role="img" aria-label="' + taux + ' % des exercices"><span class="su-barre-plein su-barre-plein--' + (taux >= 60 ? 'ok' : taux >= 40 ? 'avert' : 'ko') + '" style="width:' + taux + '%"></span></span>' +
         '<span class="su-critere-taux">' + taux + ' %</span><span class="dv-carte-meta">' + x.validee + ' sur ' + x.n + (x.erreur ? ', ' + x.erreur + ' en erreur' : '') + '</span></div>';
     }).join('');
+    var tds = d.td.map(function (x) {
+      return '<tr><td>' + e(S._dateCourte(x.date)) + '</td><td>' + e(x.titre) + '</td><td class="dc-note"><span class="dv-etat dv-etat--' + S._niveau(x.note) + '">' + e(S._fr(x.note)) + ' / 20</span></td></tr>';
+    }).join('');
     function ligneErreur(r) {
       return '<li><strong>' + e(r.etiquette) + '</strong> — ' + r.n + ' fois, sur ' + r.devoirs + ' devoir' + (r.devoirs > 1 ? 's' : '') +
         ' <span class="dv-carte-meta">(chapitre' + (Object.keys(r.chapitres).length > 1 ? 's' : '') + ' ' + e(Object.keys(r.chapitres).sort().join(', ')) +
@@ -283,6 +314,8 @@ var DevoirSuivi = {
       '<div class="su-grille">' +
         '<div class="su-bloc"><div class="dc-colonne-titre">Devoirs validés</div>' +
           (devoirs ? '<table class="dv-table"><thead><tr><th>Date</th><th>Devoir</th><th>Note</th></tr></thead><tbody>' + devoirs + '</tbody></table>' : '<p class="dv-vide">Aucun.</p>') + '</div>' +
+        '<div class="su-bloc" id="su-td"><div class="dc-colonne-titre">TD</div>' +
+          (tds ? '<table class="dv-table"><thead><tr><th>Date</th><th>TD</th><th>Note</th></tr></thead><tbody>' + tds + '</tbody></table>' : '<p class="dv-vide">Aucun TD corrigé pour l\'instant.</p>') + '</div>' +
         '<div class="su-bloc"><div class="dc-colonne-titre">Par chapitre</div>' +
           '<table class="dv-table"><thead><tr><th>Chapitre</th><th>Exercices</th><th>Devoirs</th><th>Résultat</th></tr></thead><tbody>' + chapitres + '</tbody></table></div>' +
         '<div class="su-bloc"><div class="dc-colonne-titre">Où les points se perdent</div>' + criteres +

@@ -776,9 +776,9 @@ Relecture d'une copie de TD (appelée par DevoirCorrection).
 
 ## js/devoir/devoirSuivi.js
 Sous-onglet « Suivi », enseignant seul, lecture seule des corrections validées. Aucun appel à l'IA.
-- `agreger(fiches, copies, sessions, exercices)` — pure : par étudiant, devoirs, chapitres, critères, démarche (étapes de l’IA), erreurs
+- `agreger(fiches, copies, sessions, exercices)` — pure : par étudiant, devoirs, chapitres, critères, démarche (étapes de l’IA), erreurs ; `td:[{td_id,titre,note,date}]` + `moyenneTd` (copies TD validées, note via `DevoirTd.noteTd`, hors chapitres et moyennes)
 - `cleErreur(etiquette)` / `frequentes(donnees, ids)` — étiquette comparable ; erreurs partagées dans la classe
-- `render(zone)` / `_ouvrir(id)` / `_htmlEtudiant(id)` — tableau étudiants × chapitres, détail d'un étudiant
+- `render(zone)` / `_ouvrir(id)` / `_htmlEtudiant(id)` — tableau étudiants × chapitres (colonne « TD (moy.) »), détail d'un étudiant (bloc TD)
 - Tests : `node scripts/test-devoir-suivi.js`
 
 ## scripts/devoir-emulateurs.js

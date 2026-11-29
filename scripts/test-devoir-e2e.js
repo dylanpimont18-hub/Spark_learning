@@ -773,12 +773,12 @@ async function suiteRedige(test, ctx) {
     await prof.waitForSelector('.su-table', { timeout: ATTENTE });
     const lignes = await prof.$$eval('.su-table tbody tr', (l) => l.map((r) => Array.from(r.cells).map((c) => c.textContent.trim())));
     const entetes = await prof.$$eval('.su-table thead th', (l) => l.map((c) => c.textContent.trim()));
-    assert.deepStrictEqual(entetes, ['Étudiant', 'Moyenne des devoirs', '01', '02', 'Erreurs']);
+    assert.deepStrictEqual(entetes, ['Étudiant', 'Moyenne des devoirs', 'TD (moy.)', '01', '02', 'Erreurs']);
     const a = lignes.find((r) => r[0] === 'Alice M.');
     assert.ok(/^18,0\s+1 devoir$/.test(a[1]), 'moyenne d\'Alice : ' + a[1]);
-    assert.ok(a[2] === '—' && /^18,0\s+2 ex\.$/.test(a[3]), 'chapitres d\'Alice : ' + a[2] + ' | ' + a[3]);
+    assert.ok(a[2] === '—' && a[3] === '—' && /^18,0\s+2 ex\.$/.test(a[4]), 'TD et chapitres d\'Alice : ' + a.join(' | '));
     const f = lignes.find((r) => r[0] === 'Farid B.');
-    assert.ok(/^4,5\s+1 devoir$/.test(f[1]) && /3 ex\./.test(f[2]) && f[3] === '—', 'Farid (validé au MVP-4, chapitre 01) : ' + f.join(' | '));
+    assert.ok(/^4,5\s+1 devoir$/.test(f[1]) && /3 ex\./.test(f[3]) && f[4] === '—', 'Farid (validé au MVP-4, chapitre 01) : ' + f.join(' | '));
     assert.ok(/aucune copie validée/.test(lignes.find((r) => r[0] === 'Bilal K.')[1]), 'copie pré-corrigée mais non validée : absente du suivi');
     await capture(prof, 'suivi-classe');
     await cliquerTexte(prof, '.su-nom', 'Alice M.');

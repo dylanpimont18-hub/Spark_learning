@@ -118,6 +118,39 @@ test('démarche du technicien : étapes relevées par l\'IA, comptées sur les c
   assert.deepStrictEqual([d['Contrôler'].validee, d['Contrôler'].absente, d['Contrôler'].n], [1, 2, 3], 'ne contrôle son résultat qu\'une fois sur trois');
   assert.deepStrictEqual(S.ETAPES, ['Analyser', 'Choisir la méthode', 'Calculer', 'Contrôler', 'Conclure']);
 });
+// ── TD (séances de type « td ») ──────────────────────────────────────────────
+const sessionsTd = sessions.concat([
+  { id: 't1', type: 'td', td: { id: 'td-a', titre: 'TD 1 — Bilan', version: 1 }, classe_id: 'c1', lancee_a: 5000 },
+  { id: 't2', type: 'td', td: { id: 'td-b', titre: 'TD 2 — DJU', version: 1 }, classe_id: 'c1', lancee_a: 4000 }
+]);
+const ficheTd = (etu, session, copie, note, max, plus) => fiche(etu, session, null, [
+  { critere_id: 'q', label: 'Q', points_obtenus: note, points_max: max }], [], Object.assign({ type: 'td', copie_id: copie, partie: 'A', bonus: false, rang: 1 }, plus || {}));
+const copieTd = (id, etu, session, statut, note, quand) => ({ id, etudiant_id: etu, session_id: session, type: 'td', correction: { statut, note_finale: note, note_sur: 20, validee_a: statut === 'validee' ? (quand || 9000) : null } });
+test('suivi : deux TD validés apparaissent dans la série de l\'étudiant, hors chapitres', () => {
+  const d = S.agreger([
+    ficheTd('eva', 't1', 'k1', 12, 20), ficheTd('eva', 't2', 'k2', 7, 10),
+    fiche('eva', 's1', '05', calcul(40, 30, 20, 10), [])
+  ], [copieTd('k1', 'eva', 't1', 'validee', 12, 9500), copieTd('k2', 'eva', 't2', 'validee', 14, 9100)], sessionsTd, [], (t) => t || 0).etudiants.eva;
+  assert.deepStrictEqual(d.td.map((x) => [x.td_id, x.titre, x.note]), [['td-b', 'TD 2 — DJU', 14], ['td-a', 'TD 1 — Bilan', 12]]);
+  assert.deepStrictEqual(d.td.map((x) => x.date), [9100, 9500], 'triés par date de validation');
+  assert.deepStrictEqual(Object.keys(d.chapitres), ['05'], 'aucun chapitre issu des TD');
+  assert.strictEqual(d.max, 100);
+});
+test('suivi : une copie de TD non validée est ignorée', () => {
+  const d = S.agreger([ficheTd('fan', 't1', 'k3', 5, 20, { statut: 'brouillon' })], [copieTd('k3', 'fan', 't1', 'brouillon', 5)], sessionsTd, [], (t) => t || 0);
+  assert.strictEqual(d.etudiants.fan, undefined);
+});
+test('suivi : les moyennes d\'évaluation ne changent pas quand des fiches et copies de TD sont présentes', () => {
+  const seul = S.agreger(fiches, [], sessions, [], (t) => t || 0);
+  const evalCopie = { id: 'e1', etudiant_id: 'alice', session_id: 's1', correction: { statut: 'validee', note_finale: 15, note_sur: 20 } };
+  const avant = S.agreger(fiches, [evalCopie], sessions, [], (t) => t || 0).etudiants.alice;
+  const apres = S.agreger(fiches.concat([ficheTd('alice', 't1', 'k4', 20, 20)]), [evalCopie, copieTd('k4', 'alice', 't1', 'validee', 20)], sessionsTd, [], (t) => t || 0).etudiants.alice;
+  assert.strictEqual(apres.moyenne, avant.moyenne);
+  assert.strictEqual(apres.devoirs.length, avant.devoirs.length);
+  assert.deepStrictEqual([apres.points, apres.max, Object.keys(apres.chapitres)], [avant.points, avant.max, Object.keys(avant.chapitres)]);
+  assert.strictEqual(apres.td.length, 1);
+  assert.deepStrictEqual(Object.keys(seul.etudiants.alice.chapitres), Object.keys(avant.chapitres));
+});
 test('aucune donnée : structure vide, sans erreur', () => {
   assert.deepStrictEqual(S.agreger([], [], [], []), { etudiants: {}, chapitres: [] });
 });
