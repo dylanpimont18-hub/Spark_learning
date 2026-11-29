@@ -138,6 +138,22 @@ var DevoirTd = (function () {
     return v.map(normaliser).filter(function (x) { return x; });
   }
 
+  // Attendu « nombre + unité » : hors parenthèses, un nombre suivi d'au plus un mot.
+  var RE_ATTENDU_SIMPLE = new RegExp('^\\s*' + RE_NOMBRE + '(?:\\s*[^\\s\\d]\\S*)?\\s*$');
+
+  function procheAvecTolerance(a, b) {
+    return Math.abs(a - b) <= TOLERANCE * Math.abs(b) + 1e-9;
+  }
+
+  // Les deux nombres ne diffèrent que d'une puissance de 10 (changement d'unité plausible).
+  function puissanceDeDix(a, b) {
+    for (var k = 1; k <= 6; k++) {
+      var f = Math.pow(10, k);
+      if (procheAvecTolerance(a * f, b) || procheAvecTolerance(a, b * f)) return true;
+    }
+    return false;
+  }
+
   // 'juste' | 'faux' | 'a_voir' : seuls un nombre différent ou une réponse vide donnent 'faux'.
   function comparerChamp(attendu, reponse) {
     var att = texte(attendu).trim();
@@ -145,11 +161,17 @@ var DevoirTd = (function () {
     if (!rep) return 'faux';
     var na = lireNombre(att, true);
     if (na) {
+      // Attendu composé (« 4 couches : enduit, béton… ») : seul le premier nombre serait comparé.
+      if (!RE_ATTENDU_SIMPLE.test(att.replace(/\([^)]*\)/g, ' '))) return 'a_voir';
       var nr = lireNombre(rep, false);
       if (!nr || compterNombres(rep) !== 1) return 'a_voir'; // plusieurs nombres : l'IA tranche
       if (na.unite && nr.unite && na.unite !== nr.unite) return 'a_voir';
-      var ecart = Math.abs(nr.valeur - na.valeur);
-      if (ecart <= TOLERANCE * Math.abs(na.valeur) + 1e-9) return 'juste';
+      if (procheAvecTolerance(nr.valeur, na.valeur)) return 'juste';
+      // Unité d'un seul côté et nombres différents : l'étudiant a peut-être changé d'unité
+      // (« 3600 mm » pour « 3,60 »). Réponse nue face à un attendu avec unité : seulement si
+      // l'écart est un facteur 10, 100, 1000… (sinon « 64 » pour « 63,47 m² » est faux).
+      if (nr.unite && !na.unite) return 'a_voir';
+      if (na.unite && !nr.unite && puissanceDeDix(nr.valeur, na.valeur)) return 'a_voir';
       // Arrondi de l'étudiant (attendu arrondi à ses propres décimales) : à vérifier, pas faux.
       var p = Math.pow(10, nr.decimales);
       if (Math.abs(Math.round(na.valeur * p) / p - nr.valeur) < 1e-9) return 'a_voir';

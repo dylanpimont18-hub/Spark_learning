@@ -34,6 +34,25 @@ test('comparerChamp : nombres', () => {
   eq(T.comparerChamp('2,5 m2', '2,5 m²'), 'juste');
   eq(T.comparerChamp('0,129', '0,13'), 'a_voir');
 });
+test('comparerChamp : attendu composé → à voir quelle que soit la réponse', () => {
+  const att = '4 couches : enduit, isolant PSE, béton, plâtre (de l\'extérieur vers l\'intérieur)';
+  eq(T.comparerChamp(att, '4'), 'a_voir');
+  eq(T.comparerChamp(att, '4 couches : béton, plâtre'), 'a_voir');
+  eq(T.comparerChamp(att, '7'), 'a_voir');
+  eq(T.comparerChamp('3,60 / 7,20', '3,60'), 'a_voir');
+  eq(T.comparerChamp(att, ''), 'faux');
+});
+test('comparerChamp : unité d\'un seul côté et nombres différents → à voir', () => {
+  eq(T.comparerChamp('3,60', '3600 mm'), 'a_voir');
+  eq(T.comparerChamp('3,60', '3,8 m'), 'a_voir');
+  eq(T.comparerChamp('3,60 m', '3600'), 'a_voir');
+  eq(T.comparerChamp('3,60', '3,6 m'), 'juste');
+  // gardés : un seul côté avec unité mais même nombre, ou nombre nu manifestement faux
+  eq(T.comparerChamp('9,05 m (Revit affiche 9,0490)', '9,049'), 'juste');
+  eq(T.comparerChamp('12', '12 portes'), 'juste');
+  eq(T.comparerChamp('63,47 m²', '64'), 'faux');
+  eq(T.comparerChamp('12', '13'), 'faux');
+});
 test('comparerChamp : textes', () => {
   eq(T.comparerChamp('ARRIÈRE (nord)', 'arriere'), 'juste');
   eq(T.comparerChamp('ARRIÈRE (nord)', 'Nord'), 'juste');
