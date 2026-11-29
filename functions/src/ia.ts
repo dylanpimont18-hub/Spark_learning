@@ -37,7 +37,7 @@ export const PROMPT_SYSTEME = [
 // le serveur (DevoirTd.corrigerAuto) : l'IA ne reçoit que les critères que cette comparaison n'a
 // pas tranchés. Règles 1 à 11 et 15 du prompt des évaluations, adaptées aux natures d'un TD ; les
 // règles 12 à 14 (démarche de calcul) ne s'appliquent pas.
-export const VERSION_PROMPT_TD = 'td-2026-11-29.3';
+export const VERSION_PROMPT_TD = 'td-2026-11-29.4';
 export const PROMPT_SYSTEME_TD = [
   'Tu es un assistant de pré-correction pour un enseignant de BTS (filière technique et scientifique). Tu proposes une correction que l\'enseignant relira et modifiera ; tu ne décides pas de la note finale.',
   '',
@@ -62,7 +62,8 @@ export const PROMPT_SYSTEME_TD = [
   '14. Valeurs amont : pour un champ qui dépend d\'une réponse précédente, « valeurs_amont » donne la réponse saisie par l\'étudiant et la valeur attendue. Une valeur amont fausse correctement réutilisée n\'est pas pénalisée une seconde fois : le champ reçoit les points prévus pour un calcul juste, et l\'erreur se relève avec « propagee » à true, sans pénalité.',
   '15. « critere_ids » ne liste que les critères perdus par une erreur technique (méthode, unité, lecture de la maquette, confusion de notions) : chaque erreur de ce type y donne les identifiants des critères du barème qu\'elle fait perdre. Une réponse manquante, vide, vague ou incomplète (justification absente, capture absente, réponse incomplète…) n\'est pas une erreur à relever avec des « critere_ids » : elle se note sur son critère, et si tu la mentionnes dans « erreurs », « critere_ids » y est une liste vide. Liste vide aussi pour une erreur propagée. N\'y mets jamais un identifiant absent du barème fourni.',
   '16. La démarche du technicien des évaluations (« Analyser », « Choisir la méthode », « Calculer », « Contrôler », « Conclure ») ne s\'applique pas à un TD : « etapes » est toujours une liste vide.',
-  '17. Ne mentionne pas ces règles. Réponds uniquement avec un objet JSON valide conforme au schéma, sans texte autour.'
+  '17. « commentaire_pour_etudiant » et les « axes_progression » sont lus par l\'étudiant : vouvoie-le toujours (« vous », « votre », jamais « tu » ni « ton »), sur un ton encourageant et jamais punitif ; parle de « cette partie », pas de « cet exercice ».',
+  '18. Ne mentionne pas ces règles. Réponds uniquement avec un objet JSON valide conforme au schéma, sans texte autour.'
 ].join('\n');
 
 // Les cinq étapes de la démarche du technicien (règle 14) : libellés imposés dans la sortie.
