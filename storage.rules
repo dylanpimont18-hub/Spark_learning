@@ -1,7 +1,32 @@
 rules_version = '2';
-// Aucun fichier n'est stocké par l'application : tout accès est refusé.
+// Stockage du module devoir, rubrique TD (docs/superpowers/specs/2026-11-29-devoirs-td-design.md).
+// Aucun client n'écrit les captures : la Cloud Function uploadCapture (SDK admin, qui contourne ces
+// règles) vérifie la copie, le bloc, le type et la taille avant de déposer le fichier.
 service firebase.storage {
   match /b/{bucket}/o {
+    // Enseignant = profil users/{uid} avec role == 'admin' (même critère que firestore.rules).
+    function estEnseignant() {
+      return request.auth != null
+        && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Captures d'écran des copies de TD : l'étudiant qui l'a déposée (métadonnée uid écrite par
+    // le serveur) et l'enseignant les lisent ; personne ne les écrit directement.
+    match /devoir_td/{copie}/{fichier} {
+      allow read: if (request.auth != null && resource.metadata.uid == request.auth.uid) || estEnseignant();
+      allow write: if false;
+    }
+
+    // Corrigés des TD : déposés par l'enseignant, lus par l'étudiant à qui le serveur a ouvert
+    // l'accès (devoir_td_acces/<uid>_<td>, écrit à la publication du corrigé).
+    match /devoir_td_corriges/{td}/{fichier} {
+      allow read: if estEnseignant()
+        || (request.auth != null && firestore.exists(/databases/(default)/documents/devoir_td_acces/$(request.auth.uid + '_' + td)));
+      allow write: if estEnseignant();
+    }
+
+    // Tout le reste est refusé.
     match /{allPaths=**} {
       allow read, write: if false;
     }

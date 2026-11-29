@@ -374,6 +374,8 @@ export const updateSession = onCall(OPTIONS, async (req) => {
   }
 
   if (action === 'prolonger') {
+    // Un TD n'a pas de fin commune : chaque copie a son minuteur, prolongé une à une.
+    if (s.type === 'td') throw new HttpsError('failed-precondition', 'Sur un TD, prolongez une copie (extendTdCopy).');
     if (s.statut !== 'ouverte') throw new HttpsError('failed-precondition', 'La session n\'est pas ouverte.');
     const minutes = entier(d.minutes, 'minutes', 1, 120);
     const copies = await db().collection(COL.copies).where('session_id', '==', sessionId).get();
@@ -629,13 +631,24 @@ function appliquerBrouillon(copie: Donnees, prive: Donnees, attributionId: strin
     if (typeof v === 'string') blocs[k] = v;
   });
   if (memesBlocs(precedent.blocs || {}, blocs)) return;
-  const quand = Timestamp.now();
-  majCopie['reponses.' + attributionId] = { blocs, version: (precedent.version || 0) + 1, sauvegardee_a: quand };
-  const versions: Donnees[] = ((prive.historique || {})[attributionId] || []).concat([{ blocs, a: quand }]);
-  majPrive['historique.' + attributionId] = versions.slice(-VERSIONS_BROUILLON);
+  enregistrerVersion(copie, prive, attributionId, blocs, majCopie, majPrive);
 }
 
-async function lireCopieDe(tx: FirebaseFirestore.Transaction, copieId: string, uid: string) {
+// Nouvelle version des réponses d'un exercice : version + 1 dans la copie, et les
+// VERSIONS_BROUILLON dernières dans l'historique privé. Partagée avec uploadCapture (td.ts).
+export function enregistrerVersion(copie: Donnees, prive: Donnees, attributionId: string, blocs: Record<string, string>,
+  majCopie: Donnees, majPrive: Donnees): number {
+  const precedent = (copie.reponses || {})[attributionId] || { blocs: {}, version: 0 };
+  const quand = Timestamp.now();
+  const version = (precedent.version || 0) + 1;
+  majCopie['reponses.' + attributionId] = { blocs, version, sauvegardee_a: quand };
+  const versions: Donnees[] = ((prive.historique || {})[attributionId] || []).concat([{ blocs, a: quand }]);
+  majPrive['historique.' + attributionId] = versions.slice(-VERSIONS_BROUILLON);
+  return version;
+}
+
+// Copie de l'appelant (règle d'appartenance de toutes les écritures de l'étudiant).
+export async function lireCopieDe(tx: FirebaseFirestore.Transaction, copieId: string, uid: string) {
   const copieRef = db().collection(COL.copies).doc(copieId);
   const priveRef = db().collection(COL.prive).doc(copieId);
   const [cs, ps] = await Promise.all([tx.get(copieRef), tx.get(priveRef)]);

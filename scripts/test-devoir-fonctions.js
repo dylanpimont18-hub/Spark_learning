@@ -1036,6 +1036,28 @@ async function commencer(sessionId, etudiantId, poste) {
   return Object.assign({}, u, { copieId: r.resultat.copie_id, etudiantId, depart: r.resultat });
 }
 
+// Image de test : signature (octets magiques) du type annoncé, puis du remplissage.
+const SIGNATURES = {
+  'image/png': [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
+  'image/jpeg': [0xFF, 0xD8, 0xFF, 0xE0],
+  'image/webp': [0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50],
+  'application/pdf': [0x25, 0x50, 0x44, 0x46, 0x2D]
+};
+function image(type, taille) {
+  const b = Buffer.alloc(taille || 2048, 7);
+  Buffer.from(SIGNATURES[type] || SIGNATURES['image/jpeg']).copy(b);
+  return b.toString('base64');
+}
+const MESSAGE_IMAGE = 'Image illisible ou type non accepté (JPEG, PNG ou WebP).';
+const MESSAGE_LOURDE = 'Image trop lourde (4 Mo au plus).';
+const MESSAGE_PROLONGER_TD = 'Sur un TD, prolongez une copie (extendTdCopy).';
+const MESSAGE_TEMPS_ECOULE = 'Le temps de cette copie est écoulé : elle va être rendue.';
+// Attribution de la partie A (bloc capture k1) d'une copie de TD.
+async function partieA(copieId) { return (await copie(copieId)).attributions[0].id; }
+function deposerCapture(u, attributionId, type, base64, blocId) {
+  return E.appeler('uploadCapture', { copie_id: u.copieId, attribution_id: attributionId, bloc_id: blocId || 'k1', type_mime: type, base64 }, u.jeton);
+}
+
 async function espace(u, etudiantId) {
   const r = await E.appeler('joinTdSpace', { code: 'BTS1', etudiant_id: etudiantId }, u.jeton);
   assert.ok(r.ok, 'joinTdSpace : ' + r.message);
@@ -1230,6 +1252,90 @@ async function suiteTd(test, prof, exercices, lot) {
     assert.strictEqual(r.resultat.enregistre, false, 'vider la capture par saveDraft est sans effet');
   });
 
+  await test('td : uploadCapture enregistre l\'image et le chemin dans la copie', async () => {
+    const attA = await partieA(etu.c.copieId);
+    const base = 'devoir_td/' + etu.c.copieId + '/' + attA + '_k1';
+    let r = await deposerCapture(etu.c, attA, 'image/png', image('image/png', 3000));
+    assert.ok(r.ok, r.message);
+    assert.deepStrictEqual(r.resultat, { chemin: base + '.png', version: 1 });
+    let f = await E.lireFichier(base + '.png');
+    assert.deepStrictEqual([f.existe, f.taille, f.contentType, f.metadata.uid], [true, 3000, 'image/png', etu.c.uid]);
+    let c = await copie(etu.c.copieId);
+    assert.deepStrictEqual(c.reponses[attA].blocs, { k1: base + '.png' });
+    assert.deepStrictEqual([c.reponses[attA].version, c.statut], [1, 'en_cours']);
+    // Le texte saisi ensuite garde la capture ; un nouveau dépôt de même type écrase le même fichier.
+    assert.ok((await E.appeler('saveDraft', { copie_id: etu.c.copieId, attribution_id: attA, blocs: { c1: '3,6' } }, etu.c.jeton)).resultat.enregistre);
+    r = await deposerCapture(etu.c, attA, 'image/png', image('image/png', 5000));
+    assert.deepStrictEqual(r.resultat, { chemin: base + '.png', version: 3 });
+    assert.strictEqual((await E.lireFichier(base + '.png')).taille, 5000);
+    c = await copie(etu.c.copieId);
+    assert.deepStrictEqual([c.reponses[attA].blocs, c.reponses[attA].version], [{ c1: '3,6', k1: base + '.png' }, 3]);
+    // Autre type : nouveau fichier, l'ancien est supprimé.
+    r = await deposerCapture(etu.c, attA, 'image/jpeg', image('image/jpeg', 4000));
+    assert.deepStrictEqual(r.resultat, { chemin: base + '.jpg', version: 4 });
+    assert.strictEqual((await E.lireFichier(base + '.png')).existe, false, 'ancien .png supprimé');
+    f = await E.lireFichier(base + '.jpg');
+    assert.deepStrictEqual([f.existe, f.taille, f.contentType], [true, 4000, 'image/jpeg']);
+    r = await deposerCapture(etu.c, attA, 'image/webp', image('image/webp', 1000));
+    assert.deepStrictEqual(r.resultat, { chemin: base + '.webp', version: 5 });
+    assert.deepStrictEqual(await E.listerFichiers('devoir_td/' + etu.c.copieId + '/'), [base + '.webp']);
+    c = await copie(etu.c.copieId);
+    assert.deepStrictEqual(c.reponses[attA].blocs, { c1: '3,6', k1: base + '.webp' });
+    const h = (await prive(etu.c.copieId)).historique[attA];
+    assert.strictEqual(h.length, 5, 'historique des versions, comme saveDraft');
+    assert.deepStrictEqual(h.map((v) => v.blocs.k1), [base + '.png', base + '.png', base + '.png', base + '.jpg', base + '.webp']);
+  });
+
+  await test('td : uploadCapture refuse un type ou une taille hors limite', async () => {
+    etu.e = await commencer(sTd, 'etu-05');
+    const attA = await partieA(etu.e.copieId);
+    const refus = async (type, base64, message, bloc) => {
+      const r = await deposerCapture(etu.e, attA, type, base64, bloc);
+      assert.deepStrictEqual([r.code, r.message], ['INVALID_ARGUMENT', message], type + ' : ' + r.message);
+    };
+    await refus('application/pdf', image('application/pdf'), MESSAGE_IMAGE);
+    await refus('image/heic', image('image/jpeg'), MESSAGE_IMAGE);
+    await refus('image/png', image('image/jpeg'), MESSAGE_IMAGE);   // octets JPEG annoncés PNG
+    await refus('image/jpeg', Buffer.from('pas une image du tout').toString('base64'), MESSAGE_IMAGE);
+    await refus('image/jpeg', '', MESSAGE_IMAGE);
+    await refus('image/jpeg', 'ceci n\'est pas du base64 !', MESSAGE_IMAGE);
+    await refus('image/jpeg', image('image/jpeg', 5 * 1024 * 1024), MESSAGE_LOURDE);
+    await refus('image/jpeg', image('image/jpeg', 4 * 1024 * 1024 + 1), MESSAGE_LOURDE);
+    const texteCourt = await deposerCapture(etu.e, attA, 'image/jpeg', image('image/jpeg'), 'c1');
+    assert.strictEqual(texteCourt.code, 'INVALID_ARGUMENT', 'bloc de texte : ' + texteCourt.message);
+    assert.strictEqual((await deposerCapture(etu.e, attA, 'image/jpeg', image('image/jpeg'), 'zz')).code, 'INVALID_ARGUMENT');
+    assert.strictEqual((await deposerCapture(etu.e, 'inconnue', 'image/jpeg', image('image/jpeg'))).code, 'NOT_FOUND');
+    assert.deepStrictEqual(await E.listerFichiers('devoir_td/' + etu.e.copieId + '/'), [], 'aucun fichier écrit');
+    assert.deepStrictEqual((await copie(etu.e.copieId)).reponses, {});
+    // Pile 4 Mo : accepté.
+    const r = await deposerCapture(etu.e, attA, 'image/jpeg', image('image/jpeg', 4 * 1024 * 1024));
+    assert.ok(r.ok, r.message);
+    assert.strictEqual((await E.lireFichier(r.resultat.chemin)).taille, 4 * 1024 * 1024);
+  });
+
+  await test('td : uploadCapture refuse sur la copie d\'un autre ou après la fin', async () => {
+    const attA = await partieA(etu.c.copieId);
+    const avant = await copie(etu.c.copieId);
+    const intrus = Object.assign({}, await E.connexionAnonyme(), { copieId: etu.c.copieId });
+    assert.strictEqual((await deposerCapture(intrus, attA, 'image/png', image('image/png'))).code, 'PERMISSION_DENIED');
+    assert.strictEqual((await deposerCapture(Object.assign({}, etu.e, { copieId: etu.c.copieId }), attA, 'image/png', image('image/png'))).code, 'PERMISSION_DENIED', 'un autre étudiant');
+    assert.strictEqual((await deposerCapture(Object.assign({}, etu.c, { jeton: null }), attA, 'image/png', image('image/png'))).code, 'UNAUTHENTICATED');
+    assert.strictEqual((await deposerCapture(Object.assign({}, etu.c, { copieId: 'inconnue' }), attA, 'image/png', image('image/png'))).code, 'PERMISSION_DENIED');
+    assert.deepStrictEqual((await copie(etu.c.copieId)).reponses, avant.reponses);
+    assert.deepStrictEqual(await E.listerFichiers('devoir_td/' + etu.c.copieId + '/'), ['devoir_td/' + etu.c.copieId + '/' + attA + '_k1.webp']);
+    // Temps écoulé : refus, la copie est rendue, aucun fichier écrit.
+    const attE = await partieA(etu.e.copieId);
+    const fichiersE = await E.listerFichiers('devoir_td/' + etu.e.copieId + '/');
+    await E.majChamps('devoir_copies/' + etu.e.copieId, { fin: new Date(Date.now() - 60000) });
+    let r = await deposerCapture(etu.e, attE, 'image/png', image('image/png'));
+    assert.strictEqual(r.code, 'FAILED_PRECONDITION', r.message);
+    assert.strictEqual((await copie(etu.e.copieId)).statut, 'rendue_auto');
+    assert.deepStrictEqual(await E.listerFichiers('devoir_td/' + etu.e.copieId + '/'), fichiersE);
+    r = await deposerCapture(etu.e, attE, 'image/png', image('image/png'));
+    assert.strictEqual(r.code, 'FAILED_PRECONDITION', 'copie rendue : ' + r.message);
+    assert.deepStrictEqual(await E.listerFichiers('devoir_td/' + etu.e.copieId + '/'), fichiersE);
+  });
+
   await test('td : reconnexion après fermeture garde réponses et captures', async () => {
     const avant = await copie(etu.b.copieId);
     // Onglet fermé puis rouvert sur le même poste : même identité anonyme.
@@ -1296,6 +1402,60 @@ async function suiteTd(test, prof, exercices, lot) {
     assert.strictEqual((await copie(etu.d.copieId)).statut, 'rendue_auto');
     assert.strictEqual((await espace(etu.d, 'etu-04')).tds.find((t) => t.session_id === sTd).etat, 'rendu');
     assert.strictEqual((await E.appeler('extendTdCopy', { copie_id: etu.d.copieId, minutes: 15 }, prof.jeton)).code, 'FAILED_PRECONDITION');
+  });
+
+  await test('td : prolonger une session TD est refusé, on prolonge une copie', async () => {
+    const avant = (await E.lire('devoir_sessions/' + sTd)).donnees;
+    const finC = (await copie(etu.c.copieId)).fin.getTime();
+    const r = await E.appeler('updateSession', { session_id: sTd, action: 'prolonger', minutes: 10 }, prof.jeton);
+    assert.deepStrictEqual([r.code, r.message], ['FAILED_PRECONDITION', MESSAGE_PROLONGER_TD]);
+    assert.strictEqual((await E.lire('devoir_sessions/' + sTd)).donnees.duree_minutes, avant.duree_minutes);
+    assert.strictEqual((await copie(etu.c.copieId)).fin.getTime(), finC);
+  });
+
+  await test('td : extendTdCopy refuse une copie au temps écoulé, part de maintenant dans la tolérance', async () => {
+    const g = await commencer(sTd, 'etu-07');
+    await E.majChamps('devoir_copies/' + g.copieId, { fin: new Date(Date.now() - 60000) });
+    let r = await E.appeler('extendTdCopy', { copie_id: g.copieId, minutes: 15 }, prof.jeton);
+    assert.deepStrictEqual([r.code, r.message], ['FAILED_PRECONDITION', MESSAGE_TEMPS_ECOULE]);
+    // Fin dépassée de 2 s (dans la tolérance de 5 s) : les 15 minutes comptent à partir de maintenant.
+    await E.majChamps('devoir_copies/' + g.copieId, { fin: new Date(Date.now() - 2000) });
+    const t0 = Date.now();
+    r = await E.appeler('extendTdCopy', { copie_id: g.copieId, minutes: 15 }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    // L'ancienne règle (fin + 15 min) donnerait au plus t0 - 2 s + 15 min. Bornes larges de 1 s :
+    // les horloges du test et de l'émulateur diffèrent de quelques millisecondes.
+    assert.ok(r.resultat.fin >= t0 - 1000 + 15 * 60000 && r.resultat.fin <= Date.now() + 1000 + 15 * 60000,
+      'fin = maintenant + 15 min : ' + (r.resultat.fin - t0));
+    assert.strictEqual((await copie(g.copieId)).fin.getTime(), r.resultat.fin);
+  });
+
+  await test('td : startTdCopy sur une copie au temps écoulé la rend', async () => {
+    const h = await commencer(sTd, 'etu-08');
+    await E.majChamps('devoir_copies/' + h.copieId, { fin: new Date(Date.now() - 60000) });
+    const r = await E.appeler('startTdCopy', { session_id: sTd, etudiant_id: 'etu-08' }, h.jeton);
+    assert.ok(r.ok, r.message);
+    assert.deepStrictEqual([r.resultat.copie_id, r.resultat.statut], [h.copieId, 'rendue_auto']);
+    const c = await copie(h.copieId);
+    assert.strictEqual(c.statut, 'rendue_auto');
+    assert.ok(c.attributions.every((a) => a.statut === 'rendue'));
+    const ev = (await evenements(h.copieId)).filter((e) => e.type === 'timeout');
+    assert.deepStrictEqual(ev.map((e) => e.detail), ['temps écoulé (constaté au démarrage)']);
+  });
+
+  await test('td : deux clics simultanés sur Commencer donnent une seule copie', async () => {
+    const u = await E.connexionAnonyme();
+    const [a, b] = await Promise.all([1, 2].map(() => E.appeler('startTdCopy', { session_id: sTd, etudiant_id: 'etu-09' }, u.jeton)));
+    assert.ok(a.ok && b.ok, (a.message || '') + ' ' + (b.message || ''));
+    assert.deepStrictEqual([a.resultat.copie_id, a.resultat.fin], [b.resultat.copie_id, b.resultat.fin]);
+    assert.strictEqual((await evenements(a.resultat.copie_id)).filter((e) => e.type === 'depart').length, 1);
+    const x = await E.connexionAnonyme();
+    const y = await E.connexionAnonyme();
+    const rs = await Promise.all([x, y].map((p) => E.appeler('startTdCopy', { session_id: sTd, etudiant_id: 'etu-10' }, p.jeton)));
+    assert.deepStrictEqual(rs.map((r) => r.ok ? 'ok' : r.code).sort(), ['ALREADY_EXISTS', 'ok']);
+    const gagnant = rs[0].ok ? x : y;
+    assert.strictEqual((await copie(sTd + '_etu-10')).uid, gagnant.uid);
+    assert.strictEqual((await evenements(sTd + '_etu-10')).filter((e) => e.type === 'depart').length, 1);
   });
 
   await test('td : un code partagé par deux classes est refusé', async () => {

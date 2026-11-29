@@ -34,6 +34,7 @@ Autorise l'indexation complète sauf les vues privées/éphémères (admin) ; r�
 ## firebase.json
 Config Firebase Hosting (`public: "."`).
 - Rewrite SPA en `regex` RE2 : tout vers `/index.html` **sauf** `/media/…` (RE2 n'a pas de lookahead, d'où les alternatives `[^m]|m[^e]|…`) — un média absent renvoie une vraie 404, pas l'accueil
+- Émulateurs : auth 9099, firestore 8080, functions 5001, storage 9199, hosting 5055 (module devoir)
 - En-têtes `/media/**` : `Cache-Control: public, max-age=604800` ; `.rvt` / `.rfa` : `application/octet-stream` + `Content-Disposition: attachment`
 - Piège Windows : l'émulateur (superstatic → `glob-slash`) normalise `/bts-fed` en `\bts-fed` sous Windows, donc aucune règle ancrée sur `/` ne s'y applique (même le `**` d'origine sur les routes profondes) ; tester avec un superstatic forcé en `path.posix`, la prod (Linux) n'est pas concernée
 
@@ -99,6 +100,13 @@ Règles de sécurité Firestore.
 - `devoir_codes`, `devoir_tentatives`, `devoir_historique` — aucune règle : accès serveur uniquement
 - Tests : `node scripts/devoir-emulateurs.js test regles` (à passer AVANT tout commit de ce fichier : le hook post-commit le publie en production)
 - `users/{uid}` — lecture propriétaire/admin ; **création réservée à l'admin depuis le 2026-10-12** (l'auto-inscription élève/enseignant est retirée de l'interface ; sans ce verrou, n'importe qui pouvait encore créer un compte via l'API Firebase Auth puis écrire son propre profil). Un compte se crée désormais dans la console Firebase, qui contourne ces règles. Rappel : tout commit touchant ce fichier déploie en prod (hook post-commit)
+
+## storage.rules
+Règles Firebase Storage (rubrique TD du module devoir) ; le hook post-commit ne les déploie pas.
+- `estEnseignant()` — `users/{uid}.role == 'admin'` lu par `firestore.get`
+- `devoir_td/{copie}/{fichier}` — lecture si métadonnée `uid` = appelant, ou enseignant ; aucune écriture cliente (`uploadCapture`)
+- `devoir_td_corriges/{td}/{fichier}` — écriture enseignant ; lecture enseignant ou `devoir_td_acces/<uid>_<td>` existant
+- tout le reste refusé ; tests : `node scripts/devoir-emulateurs.js test regles`
 
 ---
 
@@ -616,6 +624,9 @@ MVP-2 : sessions, entrée, brouillon, rendu.
 - `joinSession` — classe, code puis nom ; copie `en_attente` tant que l'épreuve n'est pas lancée ; `reste_minutes` si déjà lancée ; refuse une session TD
 - `normaliserCode` / `clesTentatives` / `verifierTentatives` / `noterEchec` — limiteur de codes, partagé avec `td.ts`
 - `appliquerBrouillon(...)` — brouillon d'une attribution ; ignore la valeur cliente d'un bloc `capture`
+- `enregistrerVersion(copie, prive, att, blocs…)` — version + 1, historique privé (partagé avec `uploadCapture`)
+- `lireCopieDe(tx, copieId, uid)` — copie de l'appelant ou `permission-denied` (exporté pour `td.ts`)
+- `updateSession` action `prolonger` — refusée sur un TD (on prolonge une copie : `extendTdCopy`)
 - `finCommune(session)` / `exigerTempsRestant(session)` — heure de fin de toute la classe (`fin_prevue`) ; un retardataire compose sur le temps restant
 - `updateSession` action `lancer` / `demarrerCopie(sessionId, session, copieId…)` — tirage et départ du temps, même fin pour tous
 - `leaveWaiting` — l'étudiant rend son nom avant le lancement
@@ -634,7 +645,13 @@ Rubrique TD : entrée par code fixe de classe, minuteur propre à chaque copie, 
 - `joinTdSpace` — code de classe → noms ; nom → TD ouverts et état de la copie
 - `startTdCopy` — « Commencer » : crée la copie, fin = clic + durée
 - `extendTdCopy` — enseignant : recule la fin d'une copie
-- `etatCopie(c)` / `constaterExpiration(ref)` — état affiché ; rend une copie expirée
+- `startTdCopy` sur une copie au temps écoulé — la rend (`rendue_auto`) au lieu de la rouvrir
+- `extendTdCopy` — refuse au-delà de fin + `GRACE_MS` ; sinon fin = max(fin, maintenant) + minutes
+- `etatCopie(c)` / `expiree(c)` / `constaterExpiration(ref, detail)` — état affiché ; rend une copie expirée
+- `uploadCapture` — dépose une capture (JPEG/PNG/WebP, 4 Mo) dans Storage, chemin dans `reponses`
+- `decoderCapture(type, base64)` / `signatureConforme(b, type)` — type, taille, octets magiques vérifiés
+- `verifierBlocCapture(copie, att, bloc)` — partie active, bloc de type `capture`
+- `seau()` — seau Storage par défaut (FIREBASE_CONFIG, émulateur compris)
 
 ## functions/src/ia.ts
 MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, testable seul.
@@ -701,10 +718,10 @@ Sous-onglet « Suivi », enseignant seul, lecture seule des corrections validée
 - Tests : `node scripts/test-devoir-suivi.js`
 
 ## scripts/devoir-emulateurs.js
-Lanceur des émulateurs (auth, firestore, functions, hosting) : essai local ou tests. Trouve Java dans `%USERPROFILE%\tools\jdk`, compile `functions/`, écrit `.secret.local` et `.env.local`.
+Lanceur des émulateurs (auth, firestore, functions, storage, hosting) : essai local ou tests. Trouve Java dans `%USERPROFILE%\tools\jdk`, compile `functions/`, écrit `.secret.local` et `.env.local`.
 
 ## scripts/lib/devoir-emulateur.js
-Outils REST des tests : `ecrire`, `lire`, `chercher`, `majChamps`, `appeler(nom, donnees, jeton)`, `connexionAnonyme`, `semer()`, `toutEffacer()`. `semer()` donne aussi `code_td: 'BTS1'` à la classe et charge le lot fixture `td-fixture` (`devoir_td` + `devoir_td_corriges`).
+Outils REST des tests : `ecrire`, `lire`, `chercher`, `majChamps`, `appeler(nom, donnees, jeton)`, `connexionAnonyme`, `semer()`, `toutEffacer()` (vide aussi Storage). Storage (port 9199, seau `SEAU`) : `lireFichier(chemin)` / `listerFichiers(prefixe)` côté serveur, `telecharger` / `deposer` / `supprimerFichier(…, jeton)` côté client (règles appliquées). `semer()` donne aussi `code_td: 'BTS1'` à la classe et charge le lot fixture `td-fixture` (`devoir_td` + `devoir_td_corriges`).
 
 ## scripts/lib/devoir-demo.js / scripts/devoir-demo.js
 Classe de 11 étudiants et 6 exercices génériques de démonstration ; script qui les charge pour l'essai local.
@@ -713,7 +730,7 @@ Classe de 11 étudiants et 6 exercices génériques de démonstration ; script q
 Fausse API Anthropic locale (port 5998) : aucun appel réel. Mots-clés `IA_JSON_INVALIDE_UNE_FOIS`, `IA_TOUJOURS_INVALIDE`, `IA_SOMME_FAUSSE`, `IA_CONFIANCE_BASSE`.
 
 ## scripts/test-devoir-{ia,regles,fonctions,e2e,tout}.js
-Suites de tests du module (173 tests : IA 21, règles 17, fonctions 95 dont `suiteTd` 16, bout en bout 40) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct.
+Suites de tests du module (184 tests : IA 21, règles 21 dont Storage 4, fonctions 102 dont `suiteTd` 23, bout en bout 40) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct.
 
 ## scripts/lib/devoir-td-extract.js
 Extraction d'un TD Typst (HTML web + `typst query`) en lot `spark-devoir-td/1`, sans dépendance.

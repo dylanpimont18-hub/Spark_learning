@@ -1,4 +1,4 @@
-// Lance la Firebase Emulator Suite pour le module devoir (auth, firestore, functions, hosting).
+// Lance la Firebase Emulator Suite pour le module devoir (auth, firestore, functions, storage, hosting).
 //
 //   node scripts/devoir-emulateurs.js            → essai local : données de démo, site sur
 //                                                  http://127.0.0.1:5055 (Ctrl+C pour arrêter)
@@ -60,6 +60,6 @@ preparerFonctions();
 
 const firebase = disponible('firebase', ['--version']) ? 'firebase' : 'npx firebase-tools';
 const script = mode === 'test' ? 'node scripts/test-devoir-tout.js ' + suite : 'node scripts/devoir-demo.js';
-const code = executer(firebase, ['emulators:exec', '--project', PROJET, '--only', 'auth,firestore,functions,hosting',
+const code = executer(firebase, ['emulators:exec', '--project', PROJET, '--only', 'auth,firestore,functions,storage,hosting',
   mode === 'test' ? '' : '--ui', WINDOWS ? '"' + script + '"' : "'" + script + "'"].filter(Boolean));
 process.exit(code);

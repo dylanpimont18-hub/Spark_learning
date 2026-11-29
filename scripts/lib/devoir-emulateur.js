@@ -1,13 +1,16 @@
 // Outils partagés par les tests du module devoir contre la Firebase Emulator Suite.
-// Aucune dépendance npm : API REST des émulateurs (auth, firestore, functions) via fetch.
+// Aucune dépendance npm : API REST des émulateurs (auth, firestore, functions, storage) via fetch.
 // Le projet « demo-… » garantit qu'aucun appel ne peut atteindre la production.
 const Moteur = require('../../js/devoir/devoirEngine.js');
 const PROJET = 'demo-spark-devoir';
 const REGION = 'europe-west1';
 const HOTE = '127.0.0.1';
-const PORTS = { auth: 9099, firestore: 8080, functions: 5001, hosting: 5055, ia: 5998 };
+const PORTS = { auth: 9099, firestore: 8080, functions: 5001, hosting: 5055, storage: 9199, ia: 5998 };
 const URL_SITE = 'http://' + HOTE + ':' + PORTS.hosting;
 const FS = 'http://' + HOTE + ':' + PORTS.firestore + '/v1/projects/' + PROJET + '/databases/(default)/documents';
+// Seau par défaut que l'émulateur donne au SDK admin d'un projet « demo-… » (FIREBASE_CONFIG).
+const SEAU = PROJET + '.appspot.com';
+const ST = 'http://' + HOTE + ':' + PORTS.storage + '/v0/b/' + SEAU + '/o';
 const ENSEIGNANT = { email: 'prof@demo.test', motDePasse: 'devoir-demo-2026' };
 
 // ── Encodage des valeurs Firestore (API REST) ────────────────────────────────
@@ -90,6 +93,40 @@ async function supprimer(chemin, jeton) {
   return { statut: r.status, ok: r.ok };
 }
 
+// ── Storage ─────────────────────────────────────────────────────────────────
+// Lecture « propriétaire » (contourne les règles, comme le SDK admin) des métadonnées d'un fichier.
+async function lireFichier(chemin) {
+  const r = await fetch(ST + '/' + encodeURIComponent(chemin), { headers: entetes(null) });
+  if (r.status === 404) return { existe: false };
+  if (!r.ok) throw new Error('lecture du fichier ' + chemin + ' : HTTP ' + r.status);
+  const j = await r.json();
+  return { existe: true, taille: Number(j.size), contentType: j.contentType, metadata: j.metadata || {} };
+}
+// Noms des fichiers sous un préfixe (accès propriétaire).
+async function listerFichiers(prefixe) {
+  const r = await fetch(ST + '?prefix=' + encodeURIComponent(prefixe), { headers: entetes(null) });
+  if (!r.ok) throw new Error('liste des fichiers ' + prefixe + ' : HTTP ' + r.status);
+  return ((await r.json()).items || []).map((x) => x.name);
+}
+// Accès d'un client (règles de stockage appliquées) : jeton d'identité, ou false sans identité.
+function entetesClient(jeton, type) {
+  const h = type ? { 'Content-Type': type } : {};
+  if (jeton) h.Authorization = 'Firebase ' + jeton;
+  return h;
+}
+async function telecharger(chemin, jeton) {
+  const r = await fetch(ST + '/' + encodeURIComponent(chemin) + '?alt=media', { headers: entetesClient(jeton) });
+  return { statut: r.status, ok: r.ok, taille: r.ok ? (await r.arrayBuffer()).byteLength : 0 };
+}
+async function deposer(chemin, contenu, type, jeton) {
+  const r = await fetch(ST + '?name=' + encodeURIComponent(chemin), { method: 'POST', headers: entetesClient(jeton, type), body: contenu });
+  return { statut: r.status, ok: r.ok };
+}
+async function supprimerFichier(chemin, jeton) {
+  const r = await fetch(ST + '/' + encodeURIComponent(chemin), { method: 'DELETE', headers: entetesClient(jeton) });
+  return { statut: r.status, ok: r.ok };
+}
+
 // ── Auth ───────────────────────────────────────────────────────────────────
 const AUTH = 'http://' + HOTE + ':' + PORTS.auth + '/identitytoolkit.googleapis.com/v1/accounts:';
 async function auth(action, corps) {
@@ -118,6 +155,8 @@ async function appeler(nom, donnees, jeton) {
 async function toutEffacer() {
   await fetch('http://' + HOTE + ':' + PORTS.firestore + '/emulator/v1/projects/' + PROJET + '/databases/(default)/documents', { method: 'DELETE' });
   await fetch('http://' + HOTE + ':' + PORTS.auth + '/emulator/v1/projects/' + PROJET + '/accounts', { method: 'DELETE' });
+  // Émulateur storage absent (ancienne commande lancée à la main) : rien à effacer.
+  await fetch('http://' + HOTE + ':' + PORTS.storage + '/internal/reset', { method: 'POST' }).catch(() => null);
 }
 
 // Crée le compte enseignant, une classe de 11 étudiants et la banque de démonstration.
@@ -157,7 +196,8 @@ function cadre() {
 }
 
 module.exports = {
-  PROJET, REGION, HOTE, PORTS, URL_SITE, ENSEIGNANT,
+  PROJET, REGION, HOTE, PORTS, URL_SITE, ENSEIGNANT, SEAU,
+  lireFichier, listerFichiers, telecharger, deposer, supprimerFichier,
   ecrire, majChamps, lire, lister, chercher, supprimer, connexionAnonyme, creerCompte, connexion, appeler,
   toutEffacer, semer, attendre, cadre
 };

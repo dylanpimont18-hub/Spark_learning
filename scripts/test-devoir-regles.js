@@ -1,4 +1,4 @@
-// Tests des règles de sécurité Firestore du module devoir, dans l'émulateur.
+// Tests des règles de sécurité Firestore et Storage du module devoir, dans l'émulateur.
 // Garantie vérifiée (cahier des charges §8 et §11.4) : un étudiant ne lit que sa propre copie —
 // ni corrigé, ni barème, ni note, ni copie d'un autre ; l'enseignant lit tout ; aucun client
 // n'écrit dans les collections du passage en classe.
@@ -152,6 +152,71 @@ async function lancer() {
     assert.strictEqual((await E.lire('users/' + prof.uid, alice.jeton)).statut, REFUS);
     assert.strictEqual((await E.lire('users/' + prof.uid, prof.jeton)).statut, 200);
     assert.strictEqual((await E.lire('adminLogs/x', alice.jeton)).statut, REFUS);
+  });
+
+  console.log('Stockage (captures et corrigés de TD)');
+  // Un TD ouvert : Alice et Bilal commencent, chacun dépose une capture par la Cloud Function.
+  const td = await E.appeler('createSession', { type: 'td', td_id: 'td-fixture', classe_id: 'classe-demo' }, prof.jeton);
+  assert.ok(td.ok, 'création du TD : ' + td.message);
+  assert.ok((await E.appeler('updateSession', { session_id: td.resultat.session_id, action: 'ouvrir' }, prof.jeton)).ok, 'ouverture du TD');
+  const png = Buffer.alloc(1500, 3);
+  Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]).copy(png);
+  async function capture(u, etudiantId) {
+    const depart = await E.appeler('startTdCopy', { session_id: td.resultat.session_id, etudiant_id: etudiantId }, u.jeton);
+    assert.ok(depart.ok, 'startTdCopy : ' + depart.message);
+    const c = (await E.lire('devoir_copies/' + depart.resultat.copie_id, u.jeton)).donnees;
+    const r = await E.appeler('uploadCapture', {
+      copie_id: depart.resultat.copie_id, attribution_id: c.attributions[0].id, bloc_id: 'k1', type_mime: 'image/png', base64: png.toString('base64')
+    }, u.jeton);
+    assert.ok(r.ok, 'uploadCapture : ' + r.message);
+    return r.resultat.chemin;
+  }
+  const captureAlice = await capture(alice, 'etu-01');
+  const captureBilal = await capture(bilal, 'etu-02');
+
+  await test('l\'étudiant lit sa capture, pas celle d\'un autre', async () => {
+    const lue = await E.telecharger(captureAlice, alice.jeton);
+    assert.deepStrictEqual([lue.statut, lue.taille], [200, 1500]);
+    assert.strictEqual((await E.telecharger(captureBilal, alice.jeton)).statut, REFUS);
+    assert.strictEqual((await E.telecharger(captureAlice, bilal.jeton)).statut, REFUS);
+    assert.strictEqual((await E.telecharger(captureAlice, intrus.jeton)).statut, REFUS);
+    assert.strictEqual((await E.telecharger(captureAlice, false)).statut, REFUS, 'visiteur non connecté');
+    assert.strictEqual((await E.telecharger(captureAlice, prof.jeton)).statut, 200, 'l\'enseignant lit toutes les captures');
+    assert.strictEqual((await E.telecharger(captureBilal, prof.jeton)).statut, 200);
+  });
+  await test('aucun client n\'écrit dans devoir_td/', async () => {
+    for (const u of [alice, prof]) {
+      assert.strictEqual((await E.deposer(captureAlice, png, 'image/png', u.jeton)).statut, REFUS, 'écrasement');
+      assert.strictEqual((await E.deposer(captureAlice.replace('.png', '_bis.png'), png, 'image/png', u.jeton)).statut, REFUS, 'nouveau fichier');
+      assert.strictEqual((await E.supprimerFichier(captureAlice, u.jeton)).statut, REFUS, 'suppression');
+    }
+    assert.strictEqual((await E.deposer('devoir_td/autre/x.png', png, 'image/png', false)).statut, REFUS);
+    assert.strictEqual((await E.lireFichier(captureAlice)).taille, 1500, 'capture intacte');
+  });
+  await test('corrigé de TD : écrit par l\'enseignant, lu par l\'étudiant une fois l\'accès ouvert', async () => {
+    const pdf = Buffer.from('%PDF-1.4 corrigé');
+    const chemin = 'devoir_td_corriges/td-fixture/corrige.pdf';
+    assert.strictEqual((await E.deposer(chemin, pdf, 'application/pdf', alice.jeton)).statut, REFUS);
+    assert.strictEqual((await E.deposer(chemin, pdf, 'application/pdf', prof.jeton)).statut, 200);
+    assert.strictEqual((await E.telecharger(chemin, prof.jeton)).statut, 200);
+    assert.strictEqual((await E.telecharger(chemin, alice.jeton)).statut, REFUS, 'pas encore d\'accès');
+    // Accès ouvert par le serveur (publication du corrigé) pour Alice seulement, et pour ce TD seulement.
+    await E.ecrire('devoir_td_acces/' + alice.uid + '_td-fixture', { uid: alice.uid, td_id: 'td-fixture' });
+    assert.strictEqual((await E.telecharger(chemin, alice.jeton)).statut, 200);
+    assert.strictEqual((await E.telecharger(chemin, bilal.jeton)).statut, REFUS);
+    assert.strictEqual((await E.telecharger(chemin, false)).statut, REFUS);
+    assert.strictEqual((await E.deposer('devoir_td_corriges/autre-td/corrige.pdf', pdf, 'application/pdf', prof.jeton)).statut, 200);
+    assert.strictEqual((await E.telecharger('devoir_td_corriges/autre-td/corrige.pdf', alice.jeton)).statut, REFUS, 'accès limité à son TD');
+    assert.strictEqual((await E.deposer(chemin, pdf, 'application/pdf', alice.jeton)).statut, REFUS, 'l\'accès ne donne pas l\'écriture');
+    assert.strictEqual((await E.supprimerFichier(chemin, alice.jeton)).statut, REFUS);
+    assert.strictEqual((await E.supprimerFichier('devoir_td_corriges/autre-td/corrige.pdf', prof.jeton)).statut, 204);
+  });
+  await test('le reste du stockage est fermé, même à l\'enseignant', async () => {
+    for (const u of [alice, prof]) {
+      assert.strictEqual((await E.deposer('autre/x.png', png, 'image/png', u.jeton)).statut, REFUS);
+      assert.strictEqual((await E.deposer('x.png', png, 'image/png', u.jeton)).statut, REFUS);
+    }
+    assert.strictEqual((await E.telecharger('devoir_td', prof.jeton)).statut, REFUS);
   });
 
   return etat;

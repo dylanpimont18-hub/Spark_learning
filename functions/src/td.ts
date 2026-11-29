@@ -8,7 +8,8 @@ import {
   db, COL, DEFAUTS, GRACE_MS, OPTIONS, Donnees, HttpsError, Timestamp, FieldValue, uidDe, exigerEnseignant,
   texte, entier, millis, estActive, refNouvelEvenement, donneesEvenement
 } from './commun';
-import { idCopie, figer, normaliserCode, clesTentatives, verifierTentatives, noterEchec } from './session';
+import { getStorage } from 'firebase-admin/storage';
+import { idCopie, figer, normaliserCode, clesTentatives, verifierTentatives, noterEchec, lireCopieDe, enregistrerVersion } from './session';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const DevoirTd: any = require('../vendor/devoirTd.js');
@@ -32,13 +33,15 @@ function etatCopie(c: Donnees | null): EtatTd {
   return estActive(c) ? 'en_cours' : 'rendu';
 }
 
+function expiree(c: Donnees): boolean {
+  return estActive(c) && Date.now() > millis(c.fin) + GRACE_MS;
+}
+
 // Copie dont le temps est écoulé (poste éteint, onglet fermé) : rendue au moment où on la regarde.
-async function constaterExpiration(ref: FirebaseFirestore.DocumentReference): Promise<Donnees> {
+async function constaterExpiration(ref: FirebaseFirestore.DocumentReference, detail: string): Promise<Donnees> {
   return db().runTransaction(async (tx) => {
     const frais = (await tx.get(ref)).data() as Donnees;
-    if (estActive(frais) && Date.now() > millis(frais.fin) + GRACE_MS) {
-      return Object.assign({}, frais, figer(tx, ref, frais, 'rendue_auto', 'timeout', 'temps écoulé (constaté à l\'ouverture de l\'espace TD)'));
-    }
+    if (expiree(frais)) return Object.assign({}, frais, figer(tx, ref, frais, 'rendue_auto', 'timeout', detail));
     return frais;
   });
 }
@@ -82,7 +85,7 @@ export const joinTdSpace = onCall(OPTIONS, async (req) => {
   for (let i = 0; i < sessions.length; i++) {
     const s = sessions[i].data();
     let c: Donnees | null = copies[i].exists ? copies[i].data() as Donnees : null;
-    if (c && estActive(c) && Date.now() > millis(c.fin) + GRACE_MS) c = await constaterExpiration(copies[i].ref);
+    if (c && expiree(c)) c = await constaterExpiration(copies[i].ref, 'temps écoulé (constaté à l\'ouverture de l\'espace TD)');
     const etat = etatCopie(c);
     const ligne: Donnees = { session_id: sessions[i].id, titre: s.titre, duree_minutes: s.duree_minutes, etat, sur_ce_poste: !!c && c.uid === uid };
     if (c) ligne.copie_id = copies[i].id;
@@ -141,6 +144,11 @@ export const startTdCopy = onCall(OPTIONS, async (req) => {
     if (cs.exists) {
       const c = cs.data() as Donnees;
       if (c.uid && c.uid !== uid) throw new HttpsError('already-exists', MESSAGE_AUTRE_POSTE);
+      // Temps écoulé pendant l'absence (onglet fermé, poste éteint) : la copie est rendue, pas rouverte.
+      if (expiree(c)) {
+        figer(tx, copieRef, c, 'rendue_auto', 'timeout', 'temps écoulé (constaté au démarrage)');
+        return { copie_id: copieId, statut: 'rendue_auto', fin: millis(c.fin), maintenant: Date.now() };
+      }
       if (!c.uid) {
         // Nom libéré par l'enseignant (poste planté) : la copie est reprise telle quelle.
         tx.update(copieRef, { uid, updated_at: FieldValue.serverTimestamp() });
@@ -208,7 +216,10 @@ export const extendTdCopy = onCall(OPTIONS, async (req) => {
     const c = cs.data() as Donnees;
     if (c.type !== 'td') throw new HttpsError('failed-precondition', 'Cette copie n\'est pas celle d\'un TD : prolongez la session.');
     if (!estActive(c)) throw new HttpsError('failed-precondition', 'La copie n\'est plus en cours.');
-    const fin = millis(c.fin) + minutes * 60000;
+    // Au-delà de la tolérance, la copie est due : on ne la rouvre pas. En deçà (fin tout juste
+    // passée), les minutes accordées comptent à partir de maintenant.
+    if (expiree(c)) throw new HttpsError('failed-precondition', 'Le temps de cette copie est écoulé : elle va être rendue.');
+    const fin = Math.max(millis(c.fin), Date.now()) + minutes * 60000;
     tx.update(ref, { fin: Timestamp.fromMillis(fin), updated_at: FieldValue.serverTimestamp() });
     tx.set(refNouvelEvenement(), donneesEvenement({
       session_id: c.session_id, copie_id: copieId, etudiant_id: c.etudiant_id, type: 'prolongation',
@@ -216,4 +227,117 @@ export const extendTdCopy = onCall(OPTIONS, async (req) => {
     }));
     return { fin };
   });
+});
+
+// ── Étudiant : dépôt d'une capture d'écran (bloc « capture ») ────────────────
+// Le navigateur n'écrit jamais dans Storage (storage.rules le refuse) : l'image passe par cette
+// fonction, qui vérifie la copie, le bloc, le type et la taille, puis l'enregistre sous
+// devoir_td/<copie>/<attribution>_<bloc>.<ext> et met ce chemin dans les réponses de la copie.
+const TYPES_CAPTURE: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const TAILLE_MAX_CAPTURE = 4 * 1024 * 1024;
+const MESSAGE_IMAGE = 'Image illisible ou type non accepté (JPEG, PNG ou WebP).';
+const MESSAGE_LOURDE = 'Image trop lourde (4 Mo au plus).';
+const MESSAGE_CAPTURE_TARDIVE = 'La copie n\'est plus en cours : la capture n\'a pas été enregistrée.';
+const SIGNATURE_PNG = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+
+// Les premiers octets doivent être ceux du type annoncé : un PDF renommé .png est refusé.
+function signatureConforme(b: Buffer, type: string): boolean {
+  if (type === 'image/jpeg') return b.length >= 3 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF;
+  if (type === 'image/png') return b.length >= 8 && b.subarray(0, 8).equals(SIGNATURE_PNG);
+  if (type === 'image/webp') return b.length >= 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP';
+  return false;
+}
+
+function decoderCapture(typeMime: any, base64: any): { contenu: Buffer; type: string; ext: string } {
+  const type = typeof typeMime === 'string' ? typeMime : '';
+  const ext = Object.prototype.hasOwnProperty.call(TYPES_CAPTURE, type) ? TYPES_CAPTURE[type] : '';
+  if (!ext || typeof base64 !== 'string') throw new HttpsError('invalid-argument', MESSAGE_IMAGE);
+  // Longueur maximale du base64 de 4 Mo : une chaîne plus longue est refusée sans être décodée.
+  if (base64.length > Math.ceil(TAILLE_MAX_CAPTURE / 3) * 4) throw new HttpsError('invalid-argument', MESSAGE_LOURDE);
+  if (base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) throw new HttpsError('invalid-argument', MESSAGE_IMAGE);
+  const contenu = Buffer.from(base64, 'base64');
+  if (contenu.length > TAILLE_MAX_CAPTURE) throw new HttpsError('invalid-argument', MESSAGE_LOURDE);
+  if (!signatureConforme(contenu, type)) throw new HttpsError('invalid-argument', MESSAGE_IMAGE);
+  return { contenu, type, ext };
+}
+
+// Bloc de capture d'une partie encore modifiable de la copie (copie active, dans le temps).
+function verifierBlocCapture(copie: Donnees, attributionId: string, blocId: string): void {
+  const att = (copie.attributions || []).find((a: Donnees) => a.id === attributionId);
+  if (!att) throw new HttpsError('not-found', 'Exercice introuvable dans cette copie.');
+  if (att.statut !== 'active') throw new HttpsError('failed-precondition', MESSAGE_CAPTURE_TARDIVE);
+  if (!(att.blocs || []).some((b: Donnees) => b.id === blocId && b.type === 'capture')) {
+    throw new HttpsError('invalid-argument', 'Bloc de capture inconnu.');
+  }
+}
+
+// Seau par défaut : celui de FIREBASE_CONFIG (production comme émulateur, où il vaut
+// « <projet>.appspot.com » et où FIREBASE_STORAGE_EMULATOR_HOST redirige le SDK admin).
+function seau() {
+  try {
+    return getStorage().bucket();
+  } catch (e) {
+    throw new HttpsError('failed-precondition', 'Le dépôt des captures n\'est pas configuré : prévenez votre enseignant.');
+  }
+}
+
+export const uploadCapture = onCall(OPTIONS, async (req) => {
+  const uid = uidDe(req);
+  const d = req.data || {};
+  const copieId = texte(d.copie_id, 'copie_id');
+  const attributionId = texte(d.attribution_id, 'attribution_id');
+  const blocId = texte(d.bloc_id, 'bloc_id', 100);
+
+  // 1. Tout est vérifié avant d'écrire le moindre octet : copie de l'appelant, en cours, dans le
+  //    temps ; partie et bloc de capture ; type, taille et contenu de l'image.
+  const { copieRef, copie } = await db().runTransaction((tx) => lireCopieDe(tx, copieId, uid), { readOnly: true });
+  if (expiree(copie)) {
+    await constaterExpiration(copieRef, 'temps écoulé (constaté au dépôt d\'une capture)');
+    throw new HttpsError('failed-precondition', MESSAGE_CAPTURE_TARDIVE);
+  }
+  if (!estActive(copie)) throw new HttpsError('failed-precondition', MESSAGE_CAPTURE_TARDIVE);
+  verifierBlocCapture(copie, attributionId, blocId);
+  const { contenu, type, ext } = decoderCapture(d.type_mime, d.base64);
+
+  // 2. Le fichier : même chemin pour un nouveau dépôt du même type (il est écrasé).
+  const chemin = 'devoir_td/' + copieId + '/' + attributionId + '_' + blocId + '.' + ext;
+  const fichier = seau().file(chemin);
+  await fichier.save(contenu, { resumable: false, contentType: type, metadata: { contentType: type, metadata: { uid } } });
+
+  // 3. La copie, relue dans la transaction : elle a pu être rendue entre-temps.
+  const issue = await db().runTransaction(async (tx) => {
+    const lu = await lireCopieDe(tx, copieId, uid);
+    const precedentes: Donnees = ((lu.copie.reponses || {})[attributionId] || {}).blocs || {};
+    const precedent = typeof precedentes[blocId] === 'string' ? precedentes[blocId] as string : '';
+    if (expiree(lu.copie)) {
+      figer(tx, lu.copieRef, lu.copie, 'rendue_auto', 'timeout', 'temps écoulé (constaté au dépôt d\'une capture)');
+      return { refus: new HttpsError('failed-precondition', MESSAGE_CAPTURE_TARDIVE), precedent };
+    }
+    try {
+      if (!estActive(lu.copie)) throw new HttpsError('failed-precondition', MESSAGE_CAPTURE_TARDIVE);
+      verifierBlocCapture(lu.copie, attributionId, blocId);
+    } catch (e) {
+      return { refus: e as HttpsError, precedent };
+    }
+    const majCopie: Donnees = {};
+    const majPrive: Donnees = {};
+    const blocs = Object.assign({}, precedentes, { [blocId]: chemin });
+    const version = enregistrerVersion(lu.copie, lu.prive, attributionId, blocs, majCopie, majPrive);
+    majCopie.statut = 'en_cours';
+    majCopie.updated_at = FieldValue.serverTimestamp();
+    tx.update(lu.copieRef, majCopie);
+    tx.update(lu.priveRef, Object.assign(majPrive, { updated_at: FieldValue.serverTimestamp() }));
+    return { version, precedent };
+  });
+
+  if ('refus' in issue && issue.refus) {
+    // Fichier écrit pour rien : supprimé, sauf s'il remplaçait une capture que la copie garde.
+    if (issue.precedent !== chemin) await fichier.delete({ ignoreNotFound: true }).catch(() => null);
+    throw issue.refus;
+  }
+  // Autre type qu'au dépôt précédent : l'ancien fichier n'est plus référencé.
+  if (issue.precedent && issue.precedent !== chemin && issue.precedent.indexOf('devoir_td/' + copieId + '/') === 0) {
+    await seau().file(issue.precedent).delete({ ignoreNotFound: true }).catch(() => null);
+  }
+  return { chemin, version: (issue as { version: number }).version };
 });
