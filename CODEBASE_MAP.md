@@ -694,3 +694,19 @@ Fausse API Anthropic locale (port 5998) : aucun appel réel. Mots-clés `IA_JSON
 
 ## scripts/test-devoir-{ia,regles,fonctions,e2e,tout}.js
 Suites de tests du module (155 tests : IA 21, règles 15, fonctions 79, bout en bout 40) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct.
+
+## scripts/lib/devoir-td-extract.js
+Extraction d'un TD Typst (HTML web + `typst query`) en lot `spark-devoir-td/1`, sans dépendance.
+- aplatirTexte(contenu) — contenu Typst vers texte brut
+- decouperTout(html) / decouperParties(html) — intro, parties A…F, exN, annexes
+- ajouterJustifications(partie) — jN après étape, jxK en fin d'exercice
+- extraireBlocs(partie, parId) — blocs court/long/capture/justification ordonnés
+- extraireTd({html, champs, meta}) — lot complet + corrigé (depend résolu)
+
+## scripts/build-devoir-td.js
+CLI : compile un TD en mode web (wrapper temporaire), `typst query`, écrit le lot JSON (BTS FED/production/devoirs-en-ligne/td) et copie les images vers `media/devoir-td/erpw/`.
+- construireTd({source, td}) — compile, interroge, extrait
+- lireEntete(typ) — titre et durée depuis `#entete(...)`
+
+## scripts/test-devoir-td-extract.js
+14 tests (fixture `scripts/fixtures/devoir-td/`, gitignoré donc ajouté avec `git add -f`) + cas réel TD01 sauté si typst/BTS FED absents.

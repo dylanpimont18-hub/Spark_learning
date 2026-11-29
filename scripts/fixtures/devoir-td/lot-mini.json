@@ -1,0 +1,113 @@
+{
+  "format": "spark-devoir-td/1",
+  "id": "td-fixture",
+  "serie": "fixture",
+  "numero": 1,
+  "titre": "TD de fixture",
+  "logiciel": "Revit 2026",
+  "duree_minutes": 180,
+  "version": "abcd1234",
+  "intro": "<div><p>MISE EN SITUATION</p><p>Un petit immeuble de bureaux.</p></div>",
+  "annexes": [
+    {
+      "titre": "Données du projet",
+      "html": "<div><p>Données fournies</p><table><thead><tr><th><strong>Niveau</strong></th><th><strong>Altitude (m)</strong></th></tr></thead><tbody><tr><td>RDC</td><td>0,00</td></tr><tr><td>R+1</td><td>+3,50</td></tr></tbody></table></div>"
+    }
+  ],
+  "parties": [
+    {
+      "id": "A",
+      "titre": "Ouvrir la maquette",
+      "bonus": false,
+      "html": "<section data-sl-etape=\"2\"><h3>Ouvrir le fichier</h3><p>Ouvrez <strong>TD.rvt</strong>.</p><div class=\"sl-controle\">✔ Point de contrôle — Le titre s’affiche.</div></section><section data-sl-etape=\"3\"><h3>Lire la maquette</h3><p><img src=\"{{MEDIA}}/td-mini-01.png\"></p><p>Hauteur entre niveaux : <input class=\"sl-champ\" data-bloc=\"c1\"> m. Face du ViewCube vers le nord : <input class=\"sl-champ\" data-bloc=\"c2\"></p></section><textarea class=\"sl-justif\" data-bloc=\"j3\"></textarea><p>Joignez une capture de votre vue.</p><div class=\"sl-capture\" data-bloc=\"k1\">Capture de la vue 3D filtrée</div><p>Expliquez votre démarche : <textarea class=\"sl-champ\" data-bloc=\"c3\"></textarea></p>",
+      "blocs": [
+        {
+          "id": "c1",
+          "type": "court",
+          "etape": 3,
+          "label": "Réponse n° 1 de l’étape 3"
+        },
+        {
+          "id": "c2",
+          "type": "court",
+          "etape": 3,
+          "label": "Réponse n° 2 de l’étape 3"
+        },
+        {
+          "id": "j3",
+          "type": "justification",
+          "etape": 3,
+          "label": "Justification — étape 3"
+        },
+        {
+          "id": "k1",
+          "type": "capture",
+          "etape": null,
+          "label": "Capture de la vue 3D filtrée"
+        },
+        {
+          "id": "c3",
+          "type": "long",
+          "etape": null,
+          "label": "Réponse n° 1 de la partie A"
+        }
+      ]
+    },
+    {
+      "id": "ex1",
+      "titre": "Calcul d’une surface",
+      "bonus": true,
+      "html": "<p>Surface du hall : <input class=\"sl-champ\" data-bloc=\"c4\"> m²</p><textarea class=\"sl-justif\" data-bloc=\"jx1\"></textarea>",
+      "blocs": [
+        {
+          "id": "c4",
+          "type": "court",
+          "etape": null,
+          "label": "Réponse n° 1 de l’exercice 1"
+        },
+        {
+          "id": "jx1",
+          "type": "justification",
+          "etape": null,
+          "label": "Justification — exercice 1"
+        }
+      ]
+    }
+  ],
+  "corrige": {
+    "champs": {
+      "c1": {
+        "attendu": "3,60",
+        "cle": "c1cle",
+        "depend": []
+      },
+      "c2": {
+        "attendu": "ARRIÈRE (nord)",
+        "cle": null,
+        "depend": [
+          "c1"
+        ]
+      },
+      "k1": {
+        "consigne": "Capture de la vue 3D filtrée"
+      },
+      "c3": {
+        "attendu": "Je masque la catégorie Fenêtres\n\npuis je vérifie.",
+        "cle": null,
+        "depend": []
+      },
+      "c4": {
+        "attendu": "63,47 m²",
+        "cle": null,
+        "depend": []
+      }
+    },
+    "pdf": "fixture-corrige.pdf",
+    "bareme_defaut": {
+      "court": 1,
+      "long": 2,
+      "capture": 2,
+      "justification": 1
+    }
+  }
+}

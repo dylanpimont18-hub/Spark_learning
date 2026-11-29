@@ -1,0 +1,7 @@
+[
+  {"id":"c1","type":"court","attendu":"3,60","cle":"c1cle","depend":[]},
+  {"id":"c2","type":"court","attendu":{"func":"sequence","children":[{"func":"text","text":"ARRIÈRE"},{"func":"space"},{"func":"text","text":"(nord)"}]},"cle":null,"depend":["c1cle"]},
+  {"id":"k1","type":"capture","consigne":{"func":"sequence","children":[{"func":"text","text":"Capture de la vue"},{"func":"space"},{"func":"strong","body":{"func":"text","text":"3D"}},{"func":"space"},{"func":"text","text":"filtrée"}]}},
+  {"id":"c3","type":"long","attendu":{"func":"sequence","children":[{"func":"text","text":"Je masque la catégorie"},{"func":"space"},{"func":"strong","body":{"func":"text","text":"Fenêtres"}},{"func":"parbreak"},{"func":"text","text":"puis je vérifie."}]},"cle":null,"depend":[]},
+  {"id":"c4","type":"court","attendu":"63,47 m²","cle":null,"depend":[]}
+]
