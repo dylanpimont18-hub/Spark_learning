@@ -395,6 +395,9 @@ var DevoirTdAdmin = {
         var rendu = T._ms(c.rendue_a);
         etat = '<span class="dv-etat dv-etat--info">' + e(T.LIBELLES_COPIE[c.statut] || c.statut) + '</span>';
         temps = '<td class="dv-carte-meta">' + (rendu ? 'rendu à ' + e(new Date(rendu).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) : '—') + '</td>';
+        // Copie rendue (ou publiée) : l'étudiant pourra l'ouvrir, et relire son retour, depuis un autre poste.
+        if (c.uid) actions += '<button class="dv-btn-secondaire dv-td-adm-liberer" onclick="DevoirTdAdmin._liberer(\'' + e(c.id) + '\')" title="Permet à l\'étudiant d\'ouvrir sa copie depuis un autre poste">Libérer le nom</button>';
+        else actions += '<span class="dv-etat dv-etat--info">nom libéré</span>';
       }
       return '<tr class="ds-ligne' + (c ? '' : ' ds-ligne--absent') + '" data-etudiant="' + e(l.etudiant.id) + '">' +
         '<td>' + e(l.etudiant.nom) + '</td><td>' + etat + '</td>' + temps + T._htmlRetour(c) + '<td class="dv-carte-actions">' + actions + '</td></tr>';
@@ -453,9 +456,17 @@ var DevoirTdAdmin = {
   },
 
   _liberer: async function (copieId) {
-    var nom = DevoirTdAdmin._nomCopie(copieId);
+    var T = DevoirTdAdmin;
+    var nom = T._nomCopie(copieId);
+    var c = T._copies.find(function (x) { return x.id === copieId; });
+    if (c && !T._estActive(c)) {
+      // Copie rendue ou publiée : l'ancien poste perd aussi l'accès au corrigé.
+      if (!confirm('Libérer le nom de ' + nom + ' ? L\'étudiant pourra ouvrir sa copie depuis un autre poste.')) return;
+      await T._action('releaseName', { copie_id: copieId }, 'Nom libéré : ' + nom + ' pourra ouvrir sa copie depuis un autre poste.');
+      return;
+    }
     if (!confirm('Libérer le nom de ' + nom + ' ? Il pourra reprendre son TD là où il en était, depuis un autre poste. Le poste actuel perd la main. Le minuteur continue.')) return;
-    await DevoirTdAdmin._action('releaseName', { copie_id: copieId }, 'Nom libéré : ' + nom + ' peut reprendre son TD sur un autre poste.');
+    await T._action('releaseName', { copie_id: copieId }, 'Nom libéré : ' + nom + ' peut reprendre son TD sur un autre poste.');
   },
 
   _fermer: async function () {

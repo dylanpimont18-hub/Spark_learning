@@ -1867,8 +1867,13 @@ async function suiteTdPublication(test, prof, exercices) {
     assert.ok(apres.note > avant.note);
   });
 
-  await test('publication : un nom libéré puis repris retrouve l\'accès au corrigé', async () => {
+  await test('publication : après « Libérer le nom », l\'ancien poste perd l\'accès', async () => {
+    assert.strictEqual((await E.telecharger(PDF, alice.jeton)).statut, 200, 'contrôle : accès avant la libération');
     assert.ok((await E.appeler('releaseName', { copie_id: alice.copieId }, prof.jeton)).ok);
+    assert.strictEqual((await E.lire(acces(alice))).ok, false, 'accès de l\'ancien poste supprimé');
+    assert.strictEqual((await E.telecharger(PDF, alice.jeton)).statut, 403, 'ancien poste : corrigé refusé');
+    const libre = await ligne(Object.assign({}, alice, { jeton: (await E.connexionAnonyme()).jeton }));
+    assert.deepStrictEqual([libre.etat, libre.sur_ce_poste, libre.libre], ['corrige', false, true], 'nom libéré signalé dans la liste');
     const poste = await commencer(sId, 'etu-01');
     assert.strictEqual(poste.copieId, alice.copieId);
     assert.strictEqual(typeof poste.depart.maintenant, 'number', 'heure du serveur renvoyée');
@@ -1878,17 +1883,66 @@ async function suiteTdPublication(test, prof, exercices) {
     alice = poste;
   });
 
+  let carla;
   await test('publication : un TD fermé reste dans la liste tant qu\'un retour y est publié', async () => {
+    // Carla : copie rendue, jamais corrigée (sert au refus de reprise sur le TD fermé).
+    carla = await commencer(sId, 'etu-04');
+    await composerTd(carla, [{ c1: '3,6' }, null]);
+    await rendreTd(carla);
     assert.ok((await E.appeler('updateSession', { session_id: sId, action: 'fermer' }, prof.jeton)).ok);
+    assert.strictEqual(await ligne(carla), null, 'copie non publiée : TD fermé retiré de sa liste');
     const l = await ligne(alice);
     assert.ok(l, 'TD fermé listé pour Alice');
     assert.deepStrictEqual([l.etat, l.sur_ce_poste, l.copie_id, l.titre], ['corrige', true, alice.copieId, 'TD publication']);
     assert.strictEqual(await ligne(bilal), null, 'TD fermé sans retour : retiré de la liste');
     // Publier après la fermeture reste possible : la copie de Bilal, validée, apparaît à son tour.
     assert.ok((await E.appeler('validateCorrection', { copie_id: bilal.copieId }, prof.jeton)).ok);
-    assert.deepStrictEqual(await publier(), { publiees: 1, ignorees: 0, inchangees: 1 });
+    assert.deepStrictEqual(await publier(), { publiees: 1, ignorees: 1, inchangees: 1 });
     assert.strictEqual((await ligne(bilal)).etat, 'corrige');
     assert.strictEqual((await E.telecharger(PDF, bilal.jeton)).statut, 200);
+  });
+
+  await test('publication : reprise d\'une copie publiée sur un TD fermé', async () => {
+    const finAvant = (await copie(bilal.copieId)).fin.getTime();
+    assert.ok((await E.appeler('releaseName', { copie_id: bilal.copieId }, prof.jeton)).ok);
+    assert.strictEqual((await E.telecharger(PDF, bilal.jeton)).statut, 403, 'ancien poste : corrigé refusé');
+    const poste = await commencer(sId, 'etu-02');
+    assert.deepStrictEqual([poste.copieId, poste.depart.statut, typeof poste.depart.maintenant], [bilal.copieId, 'rendue', 'number']);
+    const c = await copie(bilal.copieId);
+    assert.deepStrictEqual([c.uid, c.fin.getTime(), c.statut], [poste.uid, finAvant, 'rendue'], 'copie rattachée, minuteur inchangé');
+    assert.deepStrictEqual((await E.lire(acces(poste))).donnees, { uid: poste.uid, td_id: 'td-fixture', copie_id: bilal.copieId });
+    assert.strictEqual((await E.telecharger(PDF, poste.jeton)).statut, 200);
+    assert.deepStrictEqual([(await ligne(poste)).etat, (await ligne(poste)).sur_ce_poste], ['corrige', true]);
+    // Rappel depuis le même poste : sans effet. Depuis un troisième poste : refusé.
+    assert.ok((await E.appeler('startTdCopy', { session_id: sId, etudiant_id: 'etu-02' }, poste.jeton)).ok);
+    assert.strictEqual((await E.appeler('startTdCopy', { session_id: sId, etudiant_id: 'etu-02' }, (await E.connexionAnonyme()).jeton)).code, 'FAILED_PRECONDITION');
+    // Copie non publiée sur un TD fermé : toujours refusée, même nom libéré ; nouvelle copie aussi.
+    assert.ok((await E.appeler('releaseName', { copie_id: carla.copieId }, prof.jeton)).ok);
+    const refus = await E.appeler('startTdCopy', { session_id: sId, etudiant_id: 'etu-04' }, (await E.connexionAnonyme()).jeton);
+    assert.deepStrictEqual([refus.code, refus.message], ['FAILED_PRECONDITION', 'Ce TD n\'est pas ouvert. Voyez avec votre enseignant.']);
+    assert.strictEqual((await copie(carla.copieId)).uid, null, 'copie non rattachée');
+    assert.strictEqual((await E.appeler('startTdCopy', { session_id: sId, etudiant_id: 'etu-05' }, (await E.connexionAnonyme()).jeton)).code, 'FAILED_PRECONDITION');
+    assert.strictEqual((await E.lire('devoir_copies/' + sId + '_etu-05')).ok, false, 'aucune copie créée sur un TD fermé');
+  });
+
+  await test('publication : un nouvel étudiant sur le même poste n\'a pas le corrigé avant sa publication', async () => {
+    // Même poste (même identité anonyme) qu'Alice, dont le retour est publié : nouvelle séance du
+    // même TD, un autre étudiant y compose.
+    assert.strictEqual((await E.telecharger(PDF, alice.jeton)).statut, 200, 'contrôle : accès d\'Alice sur ce poste');
+    const s2 = await creerTd(prof, 'classe-demo', { titre: 'TD publication bis' });
+    const dimitri = await commencer(s2, 'etu-06', alice);
+    assert.strictEqual(dimitri.uid, alice.uid, 'même poste');
+    assert.strictEqual((await E.lire(acces(dimitri))).ok, false, 'accès retiré au début de la composition');
+    assert.strictEqual((await E.telecharger(PDF, dimitri.jeton)).statut, 403, 'corrigé refusé pendant le TD');
+    await composerTd(dimitri, [{ c1: '3,6', c2: 'nord' }, null]);
+    await rendreTd(dimitri);
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: dimitri.copieId, sans_ia: true }, prof.jeton)).ok);
+    assert.ok((await E.appeler('validateCorrection', { copie_id: dimitri.copieId }, prof.jeton)).ok);
+    assert.strictEqual((await E.telecharger(PDF, dimitri.jeton)).statut, 403, 'validée mais non publiée : toujours refusé');
+    const r = await E.appeler('publishFeedback', { session_id: s2 }, prof.jeton);
+    assert.deepStrictEqual(r.resultat, { publiees: 1, ignorees: 0, inchangees: 0 });
+    assert.strictEqual((await E.telecharger(PDF, dimitri.jeton)).statut, 200, 'après sa propre publication');
+    await E.appeler('updateSession', { session_id: s2, action: 'fermer' }, prof.jeton);
   });
 
   await test('publication : réservée à l\'enseignant et aux TD', async () => {

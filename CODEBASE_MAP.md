@@ -636,7 +636,7 @@ MVP-2 : sessions, entrée, brouillon, rendu.
 - `updateSession` action `lancer` / `demarrerCopie(sessionId, session, copieId…)` — tirage et départ du temps, même fin pour tous
 - `leaveWaiting` — l'étudiant rend son nom avant le lancement
 - `saveDraft` / `submitCopy` — brouillon versionné, rendu ; temps vérifié côté serveur
-- `releaseName` / `syncSession` — libère un nom ; rend les copies expirées
+- `releaseName` / `syncSession` — libère un nom (TD : supprime l'accès au corrigé de l'ancien poste) ; rend les copies expirées
 - `figer(tx, ref, copie, statut…)` / `finaliserExpirees(sessionId…)` — fige une copie
 
 ## functions/src/antitriche.ts
@@ -648,7 +648,7 @@ MVP-3 : perte de focus, remplacement, collage, annulation.
 ## functions/src/td.ts
 Rubrique TD : entrée par code fixe de classe, minuteur propre à chaque copie, attributions = parties (`functions/vendor/devoirTd.js`).
 - `joinTdSpace` — code de classe → noms ; nom → TD ouverts (et TD fermés dont la copie a un `retour` publié) et état de la copie
-- `startTdCopy` — « Commencer » : crée la copie, fin = clic + durée ; rappel sur sa copie : la renvoie telle quelle avec `maintenant` (recalage d'horloge au rechargement) ; reprise après nom libéré d'une copie publiée : ouvre l'accès au corrigé au nouveau poste (`devoir_td_acces`)
+- `startTdCopy` — « Commencer » : crée la copie, fin = clic + durée ; rappel sur sa copie : la renvoie telle quelle avec `maintenant` (recalage d'horloge au rechargement) ; reprise après nom libéré d'une copie publiée : ouvre l'accès au corrigé au nouveau poste (`devoir_td_acces`) ; nouvelle copie : retire l'accès du poste à ce TD ; TD fermé : seule la reprise d'une copie publiée au nom libéré (`reprendreCopiePubliee`) ; ligne `libre` (nom libéré) dans `joinTdSpace`
 - `extendTdCopy` — enseignant : recule la fin d'une copie
 - `startTdCopy` sur une copie au temps écoulé — la rend (`rendue_auto`) au lieu de la rouvrir
 - `extendTdCopy` — refuse au-delà de fin + `GRACE_MS` ; sinon fin = max(fin, maintenant) + minutes
@@ -660,7 +660,7 @@ Rubrique TD : entrée par code fixe de classe, minuteur propre à chaque copie, 
 
 ## functions/src/retour.ts
 Publication du retour d'un TD (enseignant), réservée aux sessions `type: 'td'`.
-- `publishFeedback({session_id})` — copies `validee` : `devoir_copies.retour`, accès au PDF ; `{publiees, ignorees, inchangees}`
+- `publishFeedback({session_id})` — copies `validee` : `devoir_copies.retour`, accès au PDF ; une transaction par copie (correction, copie, fiches relues) ; `{publiees, ignorees, inchangees}`
 - `construireRetour(copie, correction, fiches)` — note /20, parties comptées (rang), erreurs IA uniques sans `propagee`
 - `refAcces(uid, tdId)` — document `devoir_td_acces/<uid>_<td>` lu par `storage.rules`
 
@@ -714,7 +714,7 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 ## js/devoir/devoirEleveTd.js
 Écran étudiant de la rubrique TD : code de classe, nom, liste, démarrage, composition dans le fil du sujet, captures ; global `DevoirEleveTd` + `module.exports` (fonction pure).
 - reduireImage(largeur, hauteur, max) — largeur ramenée à 1600 px, hauteur proportionnelle
-- ecranCode() / ecranNoms() / ecranListe(tds) — entrée par joinTdSpace, un TD par ligne ; « Voir la correction » (TD corrigé, sur ce poste)
+- ecranCode() / ecranNoms() / ecranListe(tds) — entrée par joinTdSpace, un TD par ligne ; « Voir la correction » (TD corrigé, sur ce poste ou nom libéré) ; `_reprendreIci(td)` : startTdCopy puis ouverture (nom libéré)
 - ecranDemarrage(td) / _commencer(td) — annonce 3 h, confirmation, startTdCopy
 - surCopie(copie) / ecranComposition(copie, zone) — énoncé construit une seule fois
 - majCopie(copie) / afficherPartie(attId) — sommaire, captures, message ; changement de partie
@@ -755,7 +755,7 @@ Sous-onglet « TD » : import d'un lot + PDF du corrigé, TD importés, séances
 - `_importer()` — `DevoirStore.saveLotTd`, erreurs du lot affichées, remplacement de version après confirmation
 - `_preparerOuverture(tdId)` / `_ouvrirPourClasse()` — classe (avec code des TD), durée (180 min par défaut) ; `createSession({type:'td'})` + `updateSession('ouvrir')`
 - `_ouvrirSuivi(id)` / `_htmlSuivi()` / `_lignes()` — étudiants actifs de la classe (liste relue) + copies : pas commencé / en cours (temps restant) / rendu ; rappel du code de la classe
-- `_prolonger(copieId)` / `_liberer(copieId)` / `_fermer()` — `extendTdCopy` (+ 15 min), `releaseName`, `updateSession('fermer')`
+- `_prolonger(copieId)` / `_liberer(copieId)` / `_fermer()` — `extendTdCopy` (+ 15 min), `releaseName` (copie en cours, rendue ou publiée), `updateSession('fermer')`
 - `_corriger(id)` — passe la main à `DevoirCorrection` (retour « ← TD »)
 - `_voirCorrige(tdId)` — PDF du corrigé (Storage)
 - `_chargerPrives(id)` / `_etatRetour(c)` / `_htmlRetour(c)` — colonne « Retour » : à publier, publiée, « Modifiée depuis la publication »
@@ -791,7 +791,7 @@ Classe de 11 étudiants et 6 exercices génériques de démonstration ; script q
 Fausse API Anthropic locale (port 5998) : aucun appel réel. Mots-clés `IA_JSON_INVALIDE_UNE_FOIS`, `IA_TOUJOURS_INVALIDE`, `IA_SOMME_FAUSSE`, `IA_CONFIANCE_BASSE`, `IA_ERREUR_UNITE` (TD). Contenu texte ou liste de blocs (images comptées dans `journal[].images`) ; mode TD : `critere_ids` dans les erreurs.
 
 ## scripts/test-devoir-{ia,regles,fonctions,e2e,tout}.js
-Suites de tests du module (221 tests : IA 28, règles 21 dont Storage 4, fonctions 121 dont `suiteTd`, `suiteTdCorrection` et `suiteTdPublication` 7, bout en bout 51 dont `suiteTd` 5 et `suiteTdEnseignant` 6) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct. `DEVOIR_E2E_SEULE=td` : la seule rubrique TD du bout en bout ; `pngTest(l, h)` : PNG de test sans dépendance.
+Suites de tests du module (223 tests : IA 28, règles 21 dont Storage 4, fonctions 123 dont `suiteTd`, `suiteTdCorrection` et `suiteTdPublication` 9, bout en bout 51 dont `suiteTd` 5 et `suiteTdEnseignant` 6) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct. `DEVOIR_E2E_SEULE=td` : la seule rubrique TD du bout en bout ; `pngTest(l, h)` : PNG de test sans dépendance.
 
 ## scripts/test-devoir-td.js
 Tests Node du moteur TD (`js/devoir/devoirTd.js`) et de `DevoirEleveTd.reduireImage` : `node scripts/test-devoir-td.js`.

@@ -1427,6 +1427,10 @@ async function suiteTdEnseignant(test, ctx) {
     await attendreToast(prof, /^2 copies publiées\.$/, 'publication');
     assert.ok(dialogues.some((m) => /^Publier 2 copies \?/.test(m) && /note, les commentaires, les erreurs relevées et le corrigé/.test(m)), JSON.stringify(dialogues.slice(-2)));
     await attendreLigneSuivi(prof, 'etu-01', /publiée · 14,5 \/ 20/, 'Alice publiée');
+    // Copie rendue et publiée : le nom peut être libéré (reprise depuis un autre poste) ;
+    // celui de Bilal l'est déjà.
+    assert.strictEqual(await texte(prof, '.dv-td-adm-suivi tr[data-etudiant="etu-01"] .dv-td-adm-liberer'), 'Libérer le nom');
+    assert.ok(/nom libéré/.test((await ligneSuiviTd(prof, 'etu-02')).join(' ')), 'Bilal : nom libéré');
     await attendreTexte(prof, '#dv-td-adm-publier', /\(0\)$/, 'plus rien à publier');
     assert.ok((await E.lire('devoir_copies/' + chloe.copieId)).donnees.retour === undefined, 'copie non validée : non publiée');
     // 2. L'écran de fin de l'étudiante devient l'écran du retour, sans rien du barème.

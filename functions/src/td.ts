@@ -92,6 +92,8 @@ export const joinTdSpace = onCall(OPTIONS, async (req) => {
     if (c && expiree(c)) c = await constaterExpiration(copies[i].ref, 'temps écoulé (constaté à l\'ouverture de l\'espace TD)');
     const etat = etatCopie(c);
     const ligne: Donnees = { session_id: sessions[i].id, titre: s.titre, duree_minutes: s.duree_minutes, etat, sur_ce_poste: !!c && c.uid === uid };
+    // Nom libéré par l'enseignant : la copie peut être reprise depuis ce poste (startTdCopy).
+    if (c && !c.uid) ligne.libre = true;
     if (c) ligne.copie_id = copies[i].id;
     if (c && etat === 'en_cours') ligne.fin = millis(c.fin);
     tds.push(ligne);
@@ -103,7 +105,8 @@ export const joinTdSpace = onCall(OPTIONS, async (req) => {
 // ── Étudiant : clic sur « Commencer » ────────────────────────────────────────
 // Crée la copie (une par session et par étudiant) et démarre SON minuteur : fin = clic + durée.
 // Rappel sur une copie déjà commencée (onglet rouvert, reprise après libération du nom) : la copie
-// existante est renvoyée telle quelle, sans redémarrer le minuteur.
+// existante est renvoyée telle quelle, sans redémarrer le minuteur. TD fermé : seule la reprise
+// d'une copie au retour publié dont le nom a été libéré est acceptée (reprendreCopiePubliee).
 export const startTdCopy = onCall(OPTIONS, async (req) => {
   const uid = uidDe(req);
   const d = req.data || {};
@@ -113,7 +116,6 @@ export const startTdCopy = onCall(OPTIONS, async (req) => {
   const ss = await sessionRef.get();
   if (!ss.exists || (ss.data() as Donnees).type !== 'td') throw new HttpsError('not-found', 'TD introuvable.');
   const session = ss.data() as Donnees;
-  if (session.statut !== 'ouverte') throw new HttpsError('failed-precondition', MESSAGE_FERME);
   // Liste de la classe à jour (un TD reste ouvert longtemps) ; à défaut, celle de la session.
   const classe = await db().collection(COL.classes).doc(session.classe_id).get();
   const etudiants: Donnees[] = classe.exists ? etudiantsActifs(classe.data() as Donnees) : (session.etudiants || []);
@@ -124,6 +126,9 @@ export const startTdCopy = onCall(OPTIONS, async (req) => {
   const copieRef = db().collection(COL.copies).doc(copieId);
   const priveRef = db().collection(COL.prive).doc(copieId);
   const tdId: string = (session.td || {}).id;
+
+  // TD fermé : seule la reprise d'une copie au retour publié, dont le nom a été libéré, est permise.
+  if (session.statut !== 'ouverte') return reprendreCopiePubliee(copieRef, uid, sessionId, etudiantId);
 
   // Première fois : le sujet et le corrigé sont lus hors transaction, les attributions préparées.
   let sujet: Donnees | null = null;
@@ -165,6 +170,9 @@ export const startTdCopy = onCall(OPTIONS, async (req) => {
       return { copie_id: copieId, statut: c.statut, fin: millis(c.fin), maintenant: Date.now() };
     }
     if (!sujet) throw new HttpsError('aborted', 'Réessayez.');   // copie supprimée entre-temps
+    // Une nouvelle composition ne commence jamais avec l'accès au corrigé (poste partagé : un
+    // accès ouvert pour l'étudiant précédent sur ce même TD est retiré).
+    tx.delete(refAcces(uid, tdId));
 
     const debut = Date.now();
     const duree: number = fraiche.duree_minutes || DEFAUTS.duree_td_minutes;
@@ -208,6 +216,25 @@ export const startTdCopy = onCall(OPTIONS, async (req) => {
     return { copie_id: copieId, statut: 'connecte', fin, maintenant: Date.now() };
   });
 });
+
+// TD fermé : un étudiant dont le nom a été libéré reprend, depuis un autre poste, sa copie au retour
+// publié (reconsultation de la correction). Le minuteur n'est pas touché ; l'accès au corrigé est
+// ouvert au nouveau poste. Tout autre cas reste refusé.
+async function reprendreCopiePubliee(copieRef: FirebaseFirestore.DocumentReference, uid: string, sessionId: string, etudiantId: string): Promise<Donnees> {
+  return db().runTransaction(async (tx) => {
+    const cs = await tx.get(copieRef);
+    const c = cs.exists ? cs.data() as Donnees : null;
+    if (!c || !c.retour || (c.uid && c.uid !== uid)) throw new HttpsError('failed-precondition', MESSAGE_FERME);
+    if (!c.uid) {
+      tx.update(copieRef, { uid, updated_at: FieldValue.serverTimestamp() });
+      if (c.td_id) tx.set(refAcces(uid, c.td_id), { uid, td_id: c.td_id, copie_id: copieRef.id });
+      tx.set(refNouvelEvenement(), donneesEvenement({
+        session_id: sessionId, copie_id: copieRef.id, etudiant_id: etudiantId, type: 'reconnect', detail: 'reprise du retour publié après libération du nom (TD fermé)'
+      }));
+    }
+    return { copie_id: copieRef.id, statut: c.statut, fin: millis(c.fin), maintenant: Date.now() };
+  });
+}
 
 // ── Enseignant : temps supplémentaire pour une seule copie ───────────────────
 export const extendTdCopy = onCall(OPTIONS, async (req) => {

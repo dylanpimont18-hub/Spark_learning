@@ -81,39 +81,35 @@ export const publishFeedback = onCall(OPTIONS, async (req) => {
   if ((ss.data() as Donnees).type !== 'td') throw new HttpsError('failed-precondition', MESSAGE_PAS_TD);
 
   const copies = (await db().collection(COL.copies).where('session_id', '==', sessionId).get()).docs;
-  const prives = copies.length ? await db().getAll(...copies.map((doc) => db().collection(COL.prive).doc(doc.id))) : [];
-  let publiees = 0;
-  let ignorees = 0;
-  let inchangees = 0;
-  for (let i = 0; i < copies.length; i++) {
-    const copie = copies[i].data();
-    const correction: Donnees = ((prives[i].data() || {}) as Donnees).correction || {};
-    // Seules les copies validées sont publiées ; une copie modifiée depuis (repassée en
-    // « pré-corrigée ») garde son ancien retour jusqu'à sa nouvelle validation.
-    if (correction.statut !== 'validee' || estActive(copie)) { ignorees++; continue; }
-    const fiches = (await db().collection(COL.corrections).where('copie_id', '==', copies[i].id).get()).docs.map((d) => d.data());
-    const retour = construireRetour(copie, correction, fiches);
-    // Déjà publiée à l'identique : rien n'est réécrit (la date de publication reste la vraie).
-    if (copie.retour && !correction.retour_obsolete && stable(sansDate(copie.retour)) === stable(sansDate(retour))) { inchangees++; continue; }
-    // Transaction : une correction modifiée entre la lecture des fiches et l'écriture (copie
-    // repassée en « pré-corrigée ») n'est pas publiée, et sa marque « retour_obsolete » reste.
-    const ecrite = await db().runTransaction(async (tx) => {
-      const [p, c] = await Promise.all([tx.get(prives[i].ref), tx.get(copies[i].ref)]);
-      const frais: Donnees = ((p.data() || {}) as Donnees).correction || {};
-      if (frais.statut !== 'validee' || frais.note_finale !== correction.note_finale || !c.exists) return false;
-      const uid = (c.data() as Donnees).uid;
-      tx.update(copies[i].ref, { retour, updated_at: FieldValue.serverTimestamp() });
-      tx.update(prives[i].ref, {
+  const bilan = { publiees: 0, ignorees: 0, inchangees: 0 };
+  for (const doc of copies) {
+    // Une transaction par copie : correction, copie et fiches relues ensemble. Une copie modifiée
+    // entre-temps (repassée en « pré-corrigée ») n'est pas publiée et garde sa marque
+    // « retour_obsolete ».
+    const issue = await db().runTransaction(async (tx) => {
+      const priveRef = db().collection(COL.prive).doc(doc.id);
+      const [p, c, f] = await Promise.all([
+        tx.get(priveRef), tx.get(doc.ref), tx.get(db().collection(COL.corrections).where('copie_id', '==', doc.id))
+      ]);
+      const copie = (c.data() || {}) as Donnees;
+      const correction: Donnees = ((p.data() || {}) as Donnees).correction || {};
+      // Seules les copies validées sont publiées.
+      if (!c.exists || correction.statut !== 'validee' || estActive(copie)) return 'ignorees';
+      const retour = construireRetour(copie, correction, f.docs.map((x) => x.data()));
+      // Déjà publiée à l'identique : rien n'est réécrit (la date de publication reste la vraie).
+      if (copie.retour && !correction.retour_obsolete && stable(sansDate(copie.retour)) === stable(sansDate(retour))) return 'inchangees';
+      tx.update(doc.ref, { retour, updated_at: FieldValue.serverTimestamp() });
+      tx.update(priveRef, {
         'correction.retour_obsolete': FieldValue.delete(),
         'correction.publiee_a': FieldValue.serverTimestamp(),
         updated_at: FieldValue.serverTimestamp()
       });
       // Nom libéré (uid vide) : l'accès sera ouvert au poste qui reprendra la copie (startTdCopy).
-      if (uid && copie.td_id) tx.set(refAcces(uid, copie.td_id), { uid, td_id: copie.td_id, copie_id: copies[i].id });
-      return true;
+      if (copie.uid && copie.td_id) tx.set(refAcces(copie.uid, copie.td_id), { uid: copie.uid, td_id: copie.td_id, copie_id: doc.id });
+      return 'publiees';
     });
-    if (ecrite) publiees++; else ignorees++;
+    bilan[issue as 'publiees' | 'ignorees' | 'inchangees']++;
   }
   // publiees : retours écrits ; ignorees : copies non validées ; inchangees : déjà publiées à l'identique.
-  return { publiees, ignorees, inchangees };
+  return bilan;
 });

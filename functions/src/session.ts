@@ -10,6 +10,7 @@ import {
 } from './commun';
 import { chargerExercices, choisirExercices, construireAttribution, validerExercice } from './tirage';
 import { traiterRetour } from './antitriche';
+import { refAcces } from './retour';
 
 const MESSAGE_CODE = 'Code invalide ou session fermée.';
 // Sans I, L, O, 0 ni 1 : un code se lit au tableau et se tape sans ambiguïté.
@@ -426,7 +427,11 @@ export const releaseName = onCall(OPTIONS, async (req) => {
   const snap = await ref.get();
   if (!snap.exists) throw new HttpsError('not-found', 'Copie introuvable.');
   const c = snap.data() as Donnees;
-  await ref.update({ uid: null, updated_at: FieldValue.serverTimestamp() });
+  const lot = db().batch();
+  lot.update(ref, { uid: null, updated_at: FieldValue.serverTimestamp() });
+  // TD : l'ancien poste perd l'accès au corrigé ; le poste qui reprend la copie l'obtiendra.
+  if (c.type === 'td' && c.uid && c.td_id) lot.delete(refAcces(c.uid, c.td_id));
+  await lot.commit();
   await journaliser({ session_id: c.session_id, copie_id: copieId, etudiant_id: c.etudiant_id, type: 'nom_libere', detail: 'par l\'enseignant' });
   return { ok: true };
 });

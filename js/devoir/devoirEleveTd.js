@@ -131,7 +131,8 @@ var DevoirEleveTd = {
   },
 
   // Un TD par ligne avec son état. « Reprendre » et « Voir la correction » seulement sur le poste
-  // où il a été commencé (la copie, donc le retour, n'est lisible que de ce poste).
+  // où il a été commencé (la copie, donc le retour, n'est lisible que de ce poste), ou n'importe
+  // où une fois le nom libéré par l'enseignant (td.libre).
   ecranListe: function (tds, erreur) {
     var D = DevoirEleve;
     var T = DevoirEleveTd;
@@ -139,9 +140,9 @@ var DevoirEleveTd = {
     var lignes = tds.map(function (td) {
       var action = '';
       if (td.etat === 'a_faire') action = '<button class="de-btn dv-td-commencer" data-session="' + e(td.session_id) + '">Commencer</button>';
-      else if (td.etat === 'en_cours' && td.sur_ce_poste) action = '<button class="de-btn dv-td-reprendre" data-session="' + e(td.session_id) + '">Reprendre</button>';
+      else if (td.etat === 'en_cours' && (td.sur_ce_poste || td.libre)) action = '<button class="de-btn dv-td-reprendre" data-session="' + e(td.session_id) + '">Reprendre</button>';
       else if (td.etat === 'en_cours') action = '<span class="dv-td-ailleurs">En cours sur un autre poste : demandez à votre enseignant</span>';
-      else if (td.etat === 'corrige' && td.sur_ce_poste) action = '<button class="de-btn dv-td-voir" data-session="' + e(td.session_id) + '">Voir la correction</button>';
+      else if (td.etat === 'corrige' && (td.sur_ce_poste || td.libre)) action = '<button class="de-btn dv-td-voir" data-session="' + e(td.session_id) + '">Voir la correction</button>';
       else if (td.etat === 'corrige') action = '<span class="dv-td-ailleurs">Correction consultable sur le poste où vous avez composé : sinon, demandez à votre enseignant</span>';
       return '<li class="dv-td-ligne" data-session="' + e(td.session_id) + '">' +
         '<span class="dv-td-ligne-texte"><strong class="dv-td-ligne-titre">' + e(td.titre) + '</strong>' +
@@ -168,10 +169,24 @@ var DevoirEleveTd = {
         var td = tds.find(function (x) { return x.session_id === b.getAttribute('data-session'); });
         if (!td) return;
         // Copie de ce poste : rouverte telle quelle (composition, ou écran du retour si publié).
-        if (td.etat === 'en_cours' || td.etat === 'corrige') T._ouvrir(td.copie_id);
+        if ((td.etat === 'en_cours' || td.etat === 'corrige') && td.sur_ce_poste) T._ouvrir(td.copie_id);
+        // Nom libéré par l'enseignant : la copie est d'abord rattachée à ce poste (startTdCopy).
+        else if (td.etat === 'en_cours' || td.etat === 'corrige') T._reprendreIci(td, tds, b);
         else T.ecranDemarrage(td);
       });
     });
+  },
+
+  // Copie dont le nom a été libéré : startTdCopy la rattache à ce poste (sans toucher au minuteur ;
+  // TD fermé : seulement une copie au retour publié), puis elle s'ouvre.
+  _reprendreIci: function (td, tds, bouton) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    if (bouton) bouton.disabled = true;
+    DevoirFirebase.appeler('startTdCopy', { session_id: td.session_id, etudiant_id: T._etudiant.id }).then(function (r) {
+      D._caler(r.maintenant);
+      T._ouvrir(r.copie_id);
+    }).catch(function (err) { T.ecranListe(tds, D._messageErreur(err)); });
   },
 
   ecranDemarrage: function (td) {
@@ -720,6 +735,7 @@ var DevoirEleveTd = {
         '</section>' +
         '<button class="de-btn de-btn--secondaire" id="dv-td-retour-liste">Retour à la liste des TD</button>' +
       '</div></main>';
+    D._katex();   // formules éventuelles des commentaires
     document.getElementById('dv-td-retour-liste').addEventListener('click', T._retourListe);
     T._lienCorrige(r.td_id || copie.td_id);
   },
