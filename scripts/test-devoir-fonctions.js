@@ -1686,6 +1686,28 @@ async function suiteTdCorrection(test, prof, fausseIa) {
     assert.deepStrictEqual(['j3', 'k1', 'c3'].map((id) => critere(fA, id).points_obtenus), [0, 0, 0], 'le reste est à corriger à la main');
     assert.deepStrictEqual([fA.finale.note, fB.finale.note], [2, 1]);
   });
+  // Une fiche « sans IA » n'a tranché que les trous : un passage avec l'IA juge ensuite le reste.
+  // Une partie entièrement décidée par la comparaison automatique n'est pas renvoyée à l'IA.
+  await test('td : sans IA puis IA, l\'IA juge ce qui reste', async () => {
+    const u = await commencer(sId, 'etu-11');
+    const att = await composerTd(u, [{ c1: '3,6', c2: 'nord', j3: 'Vue en élévation.', c3: 'Je masque la catégorie.' }, { c4: '63,47' }]);
+    const p = await prive(u.copieId);
+    const attributions = Object.assign({}, p.attributions);
+    attributions[att[1]] = Object.assign({}, attributions[att[1]], { bareme: attributions[att[1]].bareme.filter((b) => b.id === 'c4') });
+    await E.majChamps('devoir_copies_prive/' + u.copieId, { attributions });
+    await rendreTd(u);
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: u.copieId, sans_ia: true }, prof.jeton)).ok);
+    const r = await E.appeler('runPreCorrection', { copie_id: u.copieId }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.deepStrictEqual([r.resultat.corrigees, r.resultat.ignorees], [1, 1], 'A renvoyée à l\'IA, ex1 laissée telle quelle');
+    assert.strictEqual(appelsPour([att[0]]).length, 1, 'un appel pour la partie A');
+    assert.strictEqual(appelsPour([att[1]]).length, 0, 'aucun appel pour la partie décidée automatiquement');
+    const [fA, fB] = await fiches(u.copieId);
+    assert.deepStrictEqual([fA.source, !!fA.ia, fA.statut], ['ia', true, 'brouillon']);
+    assert.deepStrictEqual(['c1', 'c2'].map((id) => [critere(fA, id).points_obtenus, critere(fA, id).source]), [[1, 'auto'], [1, 'auto']]);
+    assert.deepStrictEqual(['j3', 'k1', 'c3'].map((id) => critere(fA, id).points_obtenus), [1, 0, 2], 'le reste jugé par l\'IA');
+    assert.deepStrictEqual([fB.source, fB.ia, fB.finale.note], ['auto', null, 1]);
+  });
 
   // Fiche A : 7 points ; ex1 : bonus de 2 points, hors du maximum.
   async function noterTd(etu, fractionA, fractionBonus) {

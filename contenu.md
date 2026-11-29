@@ -50,11 +50,13 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | js/devoir/devoirEngine.js | Moteur de variantes : validation d'un exercice paramétré, tirage, corrigé calculé (mathjs restreint), virgule française |
 | js/devoir/devoirStore.js | Accès Firestore enseignant : `devoir_classes`, `devoir_exercices` (admin seul) |
 | scripts/devoir-verifier-lot.js | Vérifie un lot d'exercices (dépôt BTS FED, privé) avant import dans la banque |
-| js/devoir/devoirAdmin.js | Onglet « Devoirs » du panneau admin : banque d'exercices (éditeur JSON + 3 variantes), classes, sessions |
+| js/devoir/devoirAdmin.js | Onglet « Devoirs » du panneau admin : banque d'exercices (éditeur JSON + 3 variantes), classes (code des TD), évaluations, TD, suivi |
 | js/devoir/devoirFirebase.js | Appel des Cloud Functions (europe-west1) et bascule sur les émulateurs en local (port 5055) |
 | js/devoir/devoirEleve.js | Vue étudiant (`devoir.html`, `/devoirs`) : code, nom, blocs de réponse, brouillon, minuteur, rendu, signalement des sorties de page et des collages ; premier écran « Évaluation » / « TD » |
 | js/devoir/devoirEleveTd.js | Écran étudiant du TD : code de classe, nom, liste des TD, démarrage du minuteur, composition dans le fil du sujet, dépôt des captures (fichier ou collage), sans anti-triche |
-| js/devoir/devoirSessions.js | Sous-onglet « Sessions » : création, ouverture, tableau de bord en direct, incidents anti-triche |
+| js/devoir/devoirSessions.js | Sous-onglet « Évaluations » : création, ouverture, tableau de bord en direct, incidents anti-triche |
+| js/devoir/devoirTdAdmin.js | Sous-onglet « TD » : import d'un TD (lot + PDF du corrigé), ouverture pour une classe, suivi en direct (+ 15 min, libérer le nom, fermer) |
+| js/devoir/devoirCorrectionTd.js | Correction d'une copie de TD : réponses à leur place dans l'énoncé, verdicts, captures, pénalité unique d'une erreur répétée |
 | js/devoir/devoirCorrection.js | Relecture des copies : pré-correction IA lancée à la main, modification, validation, note finale |
 | js/devoir/devoirSuivi.js | Sous-onglet « Suivi » (enseignant seul) : notes validées par étudiant et par chapitre, critères où les points se perdent, erreurs qui reviennent |
 | devoir.html | Page d'épreuve épurée, sans navigation ni mesure d'audience |

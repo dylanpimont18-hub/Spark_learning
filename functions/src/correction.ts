@@ -319,7 +319,11 @@ export const runPreCorrection = onCall({ region: REGION, secrets: [CLE_IA], time
     }
     // Ne jamais écraser le travail de l'enseignant : fiche validée ou déjà modifiée à la main.
     if (dejaLa && (dejaLa.statut === 'validee' || (dejaLa.modifications || []).length)) { bilan.ignorees++; return; }
-    if (dejaLa && (dejaLa.ia || dejaLa.source === 'auto') && !forcer) { bilan.ignorees++; return; }
+    // Déjà pré-corrigée : par l'IA, ou entièrement par la comparaison automatique. Une fiche TD
+    // préparée « sans IA » (source « auto », des critères encore à 0 faute de jugement) reste à
+    // juger : un passage avec l'IA la reprend.
+    const toutAuto = (f: Donnees) => ((f.finale || {}).criteres || []).every((k: Donnees) => k.source === 'auto');
+    if (dejaLa && (dejaLa.ia || (dejaLa.source === 'auto' && toutAuto(dejaLa))) && !forcer) { bilan.ignorees++; return; }
     if (sansIa) {
       if (!dejaLa) {
         // TD : la comparaison automatique est gratuite, elle s'applique aussi sans IA ; le reste

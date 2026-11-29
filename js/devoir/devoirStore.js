@@ -16,12 +16,15 @@ var DevoirStore = {
       .sort(function (a, b) { return (b.annee_scolaire || '').localeCompare(a.annee_scolaire || '') || (a.nom || '').localeCompare(b.nom || '', 'fr'); });
   },
 
+  // code_td : code fixe de l'espace TD (« BTS1 »), déjà normalisé et vérifié unique par l'appelant
+  // (DevoirAdmin._enregistrerClasse) ; null : la classe ne fait pas de TD.
   saveClasse: async function (classe) {
     var id = classe.id || this.nouvelId('devoir_classes');
     var data = {
       nom: classe.nom,
       annee_scolaire: classe.annee_scolaire,
       etudiants: classe.etudiants,
+      code_td: classe.code_td || null,
       updated_at: this._now()
     };
     if (!classe.id) data.created_at = this._now();
@@ -63,6 +66,56 @@ var DevoirStore = {
 
   deleteExercice: async function (id) {
     await this._db().collection('devoir_exercices').doc(id).delete();
+  },
+
+  // ── Rubrique TD : sujets importés (devoir_td) et corrigés (devoir_td_corriges + PDF) ──
+  listTd: async function () {
+    var snap = await this._db().collection('devoir_td').get();
+    return snap.docs.map(this._avecId).sort(function (a, b) {
+      return String(a.serie || '').localeCompare(String(b.serie || ''), 'fr') || (a.numero || 0) - (b.numero || 0) ||
+        String(a.titre || '').localeCompare(String(b.titre || ''), 'fr', { numeric: true });
+    });
+  },
+
+  CHEMIN_PDF_TD: function (id) { return 'devoir_td_corriges/' + id + '/corrige.pdf'; },
+  TAILLE_MAX_PDF_TD: 30 * 1024 * 1024,
+
+  // lot : objet « spark-devoir-td/1 » (scripts/build-devoir-td.js) ; fichierPdf : File du corrigé.
+  // Refus (exception, err.erreurs = liste) si le lot ne passe pas DevoirTd.validerLot. Un TD déjà
+  // importé dans une autre version n'est remplacé qu'avec options.remplacer (sinon err.code
+  // 'version', err.ancienne, err.nouvelle) : les copies déjà commencées gardent leur énoncé.
+  // Ordre d'écriture : PDF, corrigé, puis sujet — un sujet présent a toujours son corrigé.
+  saveLotTd: async function (lot, fichierPdf, options) {
+    var refus = function (message, erreurs) { var err = new Error(message); err.erreurs = erreurs || [message]; return err; };
+    var erreurs = DevoirTd.validerLot(lot);
+    if (!erreurs.length && !/^[A-Za-z0-9_-]{1,100}$/.test(String(lot.id))) erreurs.push('Identifiant (id) invalide : lettres, chiffres, « - » et « _ » seulement.');
+    if (erreurs.length) throw refus(erreurs[0], erreurs);
+    if (!fichierPdf) throw refus('Joignez le PDF du corrigé.');
+    if (!(fichierPdf.type === 'application/pdf' || /\.pdf$/i.test(fichierPdf.name || ''))) throw refus('Le corrigé doit être un fichier PDF.');
+    if (fichierPdf.size > this.TAILLE_MAX_PDF_TD) throw refus('PDF du corrigé trop lourd (30 Mo au plus).');
+    var db = this._db();
+    var refTd = db.collection('devoir_td').doc(lot.id);
+    var existant = await refTd.get();
+    var avant = existant.exists ? existant.data() : null;
+    if (avant && String(avant.version || '') !== String(lot.version || '') && !(options && options.remplacer)) {
+      var err = refus('Ce TD est déjà importé dans une autre version.');
+      err.code = 'version';
+      err.ancienne = avant.version || '(sans version)';
+      err.nouvelle = lot.version || '(sans version)';
+      throw err;
+    }
+    var chemin = this.CHEMIN_PDF_TD(lot.id);
+    await firebase.storage().ref(chemin).put(fichierPdf, { contentType: 'application/pdf' });
+    var sujet = JSON.parse(JSON.stringify(lot));
+    var corrige = sujet.corrige;
+    delete sujet.corrige;
+    await db.collection('devoir_td_corriges').doc(lot.id).set(Object.assign(corrige, {
+      td_id: lot.id, version: lot.version || null, pdf_chemin: chemin, updated_at: this._now()
+    }));
+    await refTd.set(Object.assign(sujet, {
+      importe_a: this._now(), updated_at: this._now(), created_at: (avant && avant.created_at) || this._now()
+    }));
+    return { id: lot.id, version: lot.version || null, remplace: !!avant };
   },
 
   // ── Sessions et copies (lecture seule) ──

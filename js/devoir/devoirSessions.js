@@ -1,5 +1,6 @@
-// Sous-onglet « Sessions » de l'onglet Devoirs (panneau admin) : création d'une session de
+// Sous-onglet « Évaluations » de l'onglet Devoirs (panneau admin) : création d'une session de
 // devoir, ouverture (code à donner à la classe) et tableau de bord en direct pendant l'épreuve.
+// Les séances de TD (type « td ») ont leur propre sous-onglet : DevoirTdAdmin.
 // Lecture : DevoirStore (Firestore, temps réel). Toute action passe par une Cloud Function
 // (DevoirFirebase.appeler) : le serveur décide du code, du temps et des statuts.
 var DevoirSessions = {
@@ -58,7 +59,7 @@ var DevoirSessions = {
     if (DevoirSessions._vue === 'correction') DevoirSessions._vue = 'liste';
     zone.innerHTML = '<div class="ap-loading">Chargement...</div>';
     try {
-      DevoirSessions._sessions = await DevoirStore.listSessions();
+      DevoirSessions._sessions = (await DevoirStore.listSessions()).filter(function (s) { return s.type !== 'td'; });
     } catch (err) {
       zone.innerHTML = '<p class="dv-vide">Impossible de lire les sessions : ' + DevoirSessions._esc(err.message || err.code) + '</p>';
       return;
@@ -425,7 +426,7 @@ var DevoirSessions = {
     }).join('');
     return '<div class="ds-direct">' +
       '<div class="ds-entete">' +
-        '<div><button class="dv-btn-lien ds-retour" onclick="DevoirSessions._retourListe()">← Sessions</button>' +
+        '<div><button class="dv-btn-lien ds-retour" onclick="DevoirSessions._retourListe()">← Évaluations</button>' +
           '<h3 class="dv-h3">' + e(s.titre) + ' <span class="dv-etat dv-etat--' + (ouverte ? 'ok' : 'info') + '">' + e(S.LIBELLES_STATUT[s.statut] || s.statut) + '</span></h3>' +
           '<p class="dv-aide">' + e(s.classe_nom) + ' · ' + e(s.exercices_par_etudiant) + ' exercice(s) par étudiant · ' + e(s.duree_minutes) + ' min · ' +
             compte.actif + ' en cours, ' + compte.rendu + ' rendu(s), ' + compte.absent + ' absent(s)' + (compte.verrouille ? ', ' + compte.verrouille + ' verrouillé(s)' : '') + '</p></div>' +
@@ -462,7 +463,7 @@ var DevoirSessions = {
     var total = (s.etudiants || []).length;
     return '<div class="ds-direct">' +
       '<div class="ds-entete">' +
-        '<div><button class="dv-btn-lien ds-retour" onclick="DevoirSessions._retourListe()">← Sessions</button>' +
+        '<div><button class="dv-btn-lien ds-retour" onclick="DevoirSessions._retourListe()">← Évaluations</button>' +
           '<h3 class="dv-h3">' + e(s.titre) + ' <span class="dv-etat dv-etat--avert">salle d\'attente</span></h3>' +
           '<p class="dv-aide">' + e(s.classe_nom) + ' · ' + e(s.exercices_par_etudiant) + ' exercice(s) par étudiant · ' + e(s.duree_minutes) + ' min</p></div>' +
         '<div class="ds-code" aria-label="Code de la session"><span class="ds-code-label">sparklearning.fr/devoirs · ' + e(s.classe_nom) + ' · code</span><span class="ds-code-valeur" id="ds-code">' + e(s.code) + '</span></div>' +

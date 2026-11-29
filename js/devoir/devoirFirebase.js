@@ -34,7 +34,8 @@ var DevoirFirebase = {
     DevoirFirebase._branche = true;
     DevoirFirebase.app().auth().useEmulator('http://127.0.0.1:9099', { disableWarnings: true });
     DevoirFirebase.app().firestore().useEmulator('127.0.0.1', 8080);
-    // Storage n'est chargé que par la page étudiant (lecture de ses propres captures de TD).
+    // Storage : page étudiant (ses propres captures de TD) et panneau enseignant (captures des
+    // copies, PDF des corrigés de TD).
     if (typeof DevoirFirebase.app().storage === 'function') DevoirFirebase.app().storage().useEmulator('127.0.0.1', 9199);
   },
 

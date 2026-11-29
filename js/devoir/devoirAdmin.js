@@ -1,13 +1,14 @@
 // Onglet « Devoirs » du panneau admin (module d'évaluation en classe) :
-// banque d'exercices paramétrés (éditeur JSON + prévisualisation de variantes), classes, et
-// sessions de devoir (sous-onglet délégué à DevoirSessions, js/devoir/devoirSessions.js).
+// banque d'exercices paramétrés (éditeur JSON + prévisualisation de variantes), classes,
+// évaluations (sous-onglet délégué à DevoirSessions, js/devoir/devoirSessions.js), TD
+// (DevoirTdAdmin, js/devoir/devoirTdAdmin.js) et suivi (DevoirSuivi).
 // Données : DevoirStore (Firestore) ; calculs : DevoirEngine + mathjs, chargé à la demande.
 var DevoirAdmin = {
   MATHJS_URL: 'https://cdn.jsdelivr.net/npm/mathjs@15.3.0/lib/browser/math.js',
   NB_VARIANTES: 3,
 
   _container: null,
-  _vue: 'banque',          // 'banque' | 'classes' | 'sessions'
+  _vue: 'banque',          // 'banque' | 'classes' | 'sessions' (« Évaluations ») | 'td' | 'suivi'
   _classes: [],
   _exercices: [],
   _calc: null,
@@ -62,7 +63,9 @@ var DevoirAdmin = {
 
   _setVue: function (vue) {
     DevoirSessions.quitter();          // arrête les écoutes en direct du tableau de bord
+    DevoirTdAdmin.quitter();
     if (vue === 'sessions') DevoirSessions._vue = 'liste';
+    if (vue === 'td') DevoirTdAdmin._vue = 'liste';
     DevoirAdmin._vue = vue;
     DevoirAdmin._edition = null;
     DevoirAdmin._renderVue();
@@ -76,19 +79,22 @@ var DevoirAdmin = {
       '<div class="dv-subtabs" role="tablist">' +
         '<button class="dv-subtab' + (v === 'banque' ? ' active' : '') + '" onclick="DevoirAdmin._setVue(\'banque\')">Banque d\'exercices (' + DevoirAdmin._exercices.length + ')</button>' +
         '<button class="dv-subtab' + (v === 'classes' ? ' active' : '') + '" onclick="DevoirAdmin._setVue(\'classes\')">Classes (' + DevoirAdmin._classes.length + ')</button>' +
-        '<button class="dv-subtab' + (v === 'sessions' ? ' active' : '') + '" onclick="DevoirAdmin._setVue(\'sessions\')">Sessions</button>' +
+        '<button class="dv-subtab' + (v === 'sessions' ? ' active' : '') + '" onclick="DevoirAdmin._setVue(\'sessions\')">Évaluations</button>' +
+        '<button class="dv-subtab' + (v === 'td' ? ' active' : '') + '" onclick="DevoirAdmin._setVue(\'td\')">TD</button>' +
         '<button class="dv-subtab' + (v === 'suivi' ? ' active' : '') + '" onclick="DevoirAdmin._setVue(\'suivi\')">Suivi</button>' +
       '</div>';
     var corps;
     if (DevoirAdmin._edition && DevoirAdmin._edition.type === 'exercice') corps = DevoirAdmin._htmlEditeurExercice();
     else if (DevoirAdmin._edition && DevoirAdmin._edition.type === 'classe') corps = DevoirAdmin._htmlEditeurClasse();
     else if (v === 'sessions') corps = '<div id="dv-sessions"></div>';
+    else if (v === 'td') corps = '<div id="dv-td-adm"></div>';
     else if (v === 'suivi') corps = '<div id="dv-suivi"></div>';
     else if (v === 'classes') corps = DevoirAdmin._htmlListeClasses();
     else corps = DevoirAdmin._htmlListeExercices();
     c.innerHTML = '<div class="dv-root">' + nav + corps + '</div>';
     if (DevoirAdmin._edition && DevoirAdmin._edition.type === 'exercice') DevoirAdmin._previsualiser();
     else if (v === 'sessions' && !DevoirAdmin._edition) DevoirSessions.render(document.getElementById('dv-sessions'));
+    else if (v === 'td' && !DevoirAdmin._edition) DevoirTdAdmin.render(document.getElementById('dv-td-adm'));
     else if (v === 'suivi' && !DevoirAdmin._edition) DevoirSuivi.render(document.getElementById('dv-suivi'));
     else DevoirAdmin._katex();
   },
@@ -436,7 +442,8 @@ var DevoirAdmin = {
         '<div class="dv-carte">' +
           '<div class="dv-carte-info">' +
             '<div class="dv-carte-titre">' + e(c.nom) + '</div>' +
-            '<div class="dv-carte-meta">' + e(c.annee_scolaire) + ' · ' + actifs + ' étudiant' + (actifs > 1 ? 's' : '') + ' actif' + (actifs > 1 ? 's' : '') + (dys ? ' · ' + dys + ' en mode Dys' : '') + '</div>' +
+            '<div class="dv-carte-meta">' + e(c.annee_scolaire) + ' · ' + actifs + ' étudiant' + (actifs > 1 ? 's' : '') + ' actif' + (actifs > 1 ? 's' : '') + (dys ? ' · ' + dys + ' en mode Dys' : '') +
+              (c.code_td ? ' · code des TD : ' + e(c.code_td) : '') + '</div>' +
           '</div>' +
           '<div class="dv-carte-actions">' +
             '<button class="ap-save-btn" onclick="DevoirAdmin._ouvrirClasse(\'' + e(c.id) + '\')">Modifier</button>' +
@@ -449,8 +456,8 @@ var DevoirAdmin = {
 
   _ouvrirClasse: function (id) {
     var c = id ? DevoirAdmin._classes.find(function (x) { return x.id === id; }) : null;
-    var copie = c ? JSON.parse(JSON.stringify({ id: c.id, nom: c.nom, annee_scolaire: c.annee_scolaire, etudiants: c.etudiants || [] }))
-      : { id: null, nom: '', annee_scolaire: DevoirAdmin._anneeScolaire(), etudiants: [] };
+    var copie = c ? JSON.parse(JSON.stringify({ id: c.id, nom: c.nom, annee_scolaire: c.annee_scolaire, code_td: c.code_td || '', etudiants: c.etudiants || [] }))
+      : { id: null, nom: '', annee_scolaire: DevoirAdmin._anneeScolaire(), code_td: '', etudiants: [] };
     DevoirAdmin._edition = { type: 'classe', classe: copie };
     DevoirAdmin._renderVue();
   },
@@ -472,6 +479,8 @@ var DevoirAdmin = {
         '<label class="dv-label">Nom de la classe<input class="dv-input" id="dv-classe-nom" value="' + e(c.nom) + '" placeholder="BTS FED 2e année" oninput="DevoirAdmin._edition.classe.nom = this.value" /></label>' +
         '<label class="dv-label">Année scolaire<input class="dv-input" id="dv-classe-annee" value="' + e(c.annee_scolaire) + '" placeholder="2026-2027" oninput="DevoirAdmin._edition.classe.annee_scolaire = this.value" /></label>' +
       '</div>' +
+      '<label class="dv-label dv-label--court">Code des TD<input class="dv-input" id="dv-classe-code-td" value="' + e(c.code_td) + '" placeholder="BTS1" maxlength="20" autocomplete="off" spellcheck="false" oninput="DevoirAdmin._edition.classe.code_td = this.value" /></label>' +
+      '<p class="dv-aide">Code fixe que les étudiants de la classe tapent pour entrer dans l\'espace TD (2 à 12 lettres ou chiffres, par exemple BTS1). Laissez vide si la classe ne fait pas de TD.</p>' +
       (c.etudiants.length
         ? '<table class="dv-table"><thead><tr><th>Nom affiché (prénom et initiale suffisent)</th><th>Mode Dys</th><th>Actif</th><th></th></tr></thead><tbody>' + lignes + '</tbody></table>' +
           '<p class="dv-aide">Pour un étudiant qui quitte la classe en cours d\'année, décochez « Actif » plutôt que de le retirer : ses copies resteront rattachées à son nom.</p>'
@@ -508,10 +517,20 @@ var DevoirAdmin = {
     DevoirAdmin._renderVue();
   },
 
-  _validerClasse: function (c) {
+  // Code des TD tel qu'il est enregistré et comparé : sans espaces autour, en majuscules.
+  _normaliserCodeTd: function (code) { return String(code || '').trim().toUpperCase(); },
+
+  // classes : liste à jour des classes enregistrées (unicité du code des TD).
+  _validerClasse: function (c, classes) {
     var erreurs = [];
     if (!c.nom.trim()) erreurs.push('Le nom de la classe est obligatoire.');
     if (!/^\d{4}-\d{4}$/.test(c.annee_scolaire.trim())) erreurs.push('Année scolaire au format 2026-2027.');
+    var code = DevoirAdmin._normaliserCodeTd(c.code_td);
+    if (code && !/^[A-Z0-9]{2,12}$/.test(code)) erreurs.push('Code des TD : 2 à 12 lettres ou chiffres, sans espace.');
+    else if (code) {
+      var autre = (classes || []).find(function (x) { return x.id !== c.id && DevoirAdmin._normaliserCodeTd(x.code_td) === code; });
+      if (autre) erreurs.push('Ce code est déjà utilisé par la classe ' + autre.nom + '.');
+    }
     var vus = {};
     c.etudiants.forEach(function (s, i) {
       var cle = s.nom.trim().toLocaleLowerCase('fr');
@@ -526,15 +545,17 @@ var DevoirAdmin = {
     var c = DevoirAdmin._edition.classe;
     var reste = document.getElementById('dv-ajout-noms');
     if (reste && reste.value.trim()) { DevoirAdmin._toast('Des noms restent dans la zone d\'ajout : cliquez d\'abord sur « Ajouter à la liste ».', 'error'); return; }
-    var erreurs = DevoirAdmin._validerClasse(c);
-    if (erreurs.length) { DevoirAdmin._toast(erreurs[0], 'error'); return; }
     var btn = document.getElementById('dv-enregistrer-classe');
     btn.disabled = true;
     try {
+      // Liste relue juste avant : le code des TD doit être unique parmi les classes enregistrées.
+      var erreurs = DevoirAdmin._validerClasse(c, await DevoirStore.listClasses());
+      if (erreurs.length) { DevoirAdmin._toast(erreurs[0], 'error'); btn.disabled = false; return; }
       await DevoirStore.saveClasse({
         id: c.id,
         nom: c.nom.trim(),
         annee_scolaire: c.annee_scolaire.trim(),
+        code_td: DevoirAdmin._normaliserCodeTd(c.code_td) || null,
         etudiants: c.etudiants.map(function (s) { return { id: s.id, nom: s.nom.trim(), mode_dys: !!s.mode_dys, actif: s.actif !== false }; })
       });
       DevoirAdmin._toast('Classe enregistrée.', 'success');

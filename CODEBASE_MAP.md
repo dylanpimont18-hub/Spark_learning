@@ -7,6 +7,7 @@ SPA Vanilla JS sans bundler. Chargement des scripts via `index.html` (ordre crit
 ## index.html
 Point d'entrée unique. Déclare l'ordre de chargement de tous les scripts.
 - Chargement : `<script defer src="...">` dans l'ordre exact requis (Firebase → authService → views (authView, adminPanel) → data → engines → components → app) ; `defer` sur toutes les balises locales/externes pour ne plus bloquer le parsing HTML — l'ordre relatif d'exécution est préservé par la spec `defer`
+- Firebase : app, auth, firestore et storage compat 10.12.2 (storage : captures des copies de TD et PDF des corrigés, panneau enseignant) ; module devoir côté admin : `devoirTd.js`, `devoirTdAdmin.js`, `devoirCorrectionTd.js` avant `devoirAdmin.js`
 - `preconnect` posés pour les 4 origines externes utilisées (`fonts.googleapis.com`/`fonts.gstatic.com`, `www.gstatic.com` Firebase, `cdn.jsdelivr.net` KaTeX)
 - Aucun bouton de connexion dans l'interface (retiré le 2026-11-22) : les comptes existants se connectent via l'adresse non listée `/connexion` (vue `connexion` → `AuthView.render(true)`, noindex, absente du sitemap)
 - Barre du haut (2026-11-23) : `#nav-parcours` renommé « Modules pré-bac » (bouton, vers `/subjects`) et `#nav-btsfed` « BTS FED » (vrai lien `<a href="/bts-fed">`, crawlable, navigation SPA au clic) ; sous 600 px, libellés courts en texte (`.nav-short-text`) : « Pré-bac » / « BTS FED », tient à 360 px
@@ -558,7 +559,9 @@ Vérifie un lot d'exercices avant import (validation, garde-fou, une variante af
 
 ## js/devoir/devoirStore.js
 Accès Firestore enseignant du module devoir. Collections `devoir_classes` (`{nom, annee_scolaire, etudiants:[{id, nom, mode_dys, actif}]}`) et `devoir_exercices` (id du document = `ex.id`), admin seul dans `firestore.rules`.
-- `listClasses()` / `saveClasse(c)` / `deleteClasse(id)` — CRUD des classes
+- `listClasses()` / `saveClasse(c)` / `deleteClasse(id)` — CRUD des classes ; `saveClasse` garde `code_td` (code fixe de l'espace TD, normalisé et vérifié unique par l'appelant, `null` sinon)
+- `listTd()` — TD importés (`devoir_td`)
+- `saveLotTd(lot, fichierPdf, {remplacer})` — refuse si `DevoirTd.validerLot` trouve des erreurs (`err.erreurs`) ou si l'id existe dans une autre version sans `remplacer` (`err.code === 'version'`) ; écrit le PDF (`devoir_td_corriges/<id>/corrige.pdf`), `devoir_td_corriges/<id>` (corrigé + `td_id`, `version`), puis `devoir_td/<id>` (lot sans `corrige`)
 - `listExercices()` / `exerciceExiste(id)` / `saveExercice(ex, actif, createdAt)` — banque ; écriture complète, sans merge, via `DevoirEngine.pourStockage` / `depuisStockage`
 - `setExerciceActif(id, actif)` / `deleteExercice(id)` — retrait du tirage, suppression
 - `nouvelId(collection)` — identifiant Firestore généré côté client
@@ -570,7 +573,8 @@ Onglet « Devoirs » du panneau admin (`AdminPanel._loadTab('devoirs')`). Charge
 - `_enregistrerTousPrets()` — enregistre d'un coup les exercices de la file sans erreur (garde-fou compris), après confirmation
 - `_filtreChapitre` — filtre de la liste de la banque par chapitre (menu déroulant)
 - `_importerLot(input)` / `_htmlFile()` / `_ouvrirBrouillon(i)` — file « À valider » (localStorage `spark_devoir_file_import`) alimentée par un lot JSON ; chaque exercice se relit dans l'éditeur puis sort de la file à l'enregistrement
-- `_ouvrirClasse(id)` / `_ajouterEtudiants()` / `_enregistrerClasse()` — liste de noms (un par ligne), Dys, actif ; doublons refusés
+- `_ouvrirClasse(id)` / `_ajouterEtudiants()` / `_enregistrerClasse()` — liste de noms (un par ligne), Dys, actif ; doublons refusés ; champ « Code des TD » (`[A-Z0-9]{2,12}`, en majuscules, unique parmi les classes relues à l'enregistrement)
+- `_setVue(vue)` — sous-onglets Banque, Classes, Évaluations (`sessions`, DevoirSessions), TD (`td`, DevoirTdAdmin), Suivi
 - Styles : section `.dv-*` en fin de `css/styles.css`
 
 ## js/flashcards.js
@@ -669,7 +673,7 @@ MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, test
 
 ## functions/src/correction.ts
 MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.correction`.
-- `runPreCorrection` — par copie, secret `ANTHROPIC_API_KEY`, option `sans_ia` ; TD : champs décidés par `DevoirTd.corrigerAuto` (source `auto`, y compris `sans_ia`), le reste à l'IA, puis dédoublonnage
+- `runPreCorrection` — par copie, secret `ANTHROPIC_API_KEY`, option `sans_ia` ; TD : champs décidés par `DevoirTd.corrigerAuto` (source `auto`, y compris `sans_ia`), le reste à l'IA, puis dédoublonnage ; une fiche TD « sans IA » encore incomplète est reprise par un passage avec l'IA, une fiche entièrement auto est sautée
 - `decisionsAuto(pa, bareme, reponses)` — critères décidés gratuitement (TD)
 - `preparerTd(copieId, a, pa, bareme, reponses)` — critères auto + demande IA (captures lues dans Storage)
 - `finaleTd(auto, proposition, bareme)` — fusion auto + IA, ordre du barème
@@ -712,8 +716,8 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - ecranFin(copie) — « TD rendu », aucune note
 
 ## js/devoir/devoirSessions.js
-Sous-onglet « Sessions » : liste, création, tableau de bord en direct.
-- `render(zone)` / `quitter()` — entrée, arrêt des écoutes
+Sous-onglet « Évaluations » : liste, création, tableau de bord en direct (les séances de TD n'y figurent pas).
+- `render(zone)` / `quitter()` — entrée (sessions `type: 'td'` écartées), arrêt des écoutes
 - `_htmlCreation()` / `_htmlResume()` — parcours court « Nouveau devoir » : chapitre, difficulté (`NIVEAUX`), nombre d'exercices, temps imparti ; réglages avancés repliés
 - `_creer()` — crée la session, l'ouvre aussitôt et affiche le tableau de bord avec le code ; `_ouvrir(id)` pour un brouillon
 - `_ouvrirDirect(id)` / `_htmlDirect()` — tableau de bord temps réel, incidents
@@ -727,11 +731,32 @@ Sous-onglet « Sessions » : liste, création, tableau de bord en direct.
 
 ## js/devoir/devoirCorrection.js
 Relecture des copies : liste triée (confiance basse en tête), copie par copie, validation.
-- `ouvrir(zone, session)` — écoute copies et fiches
+- `ouvrir(zone, session, {retour, libelle})` — écoute copies et fiches ; lien de retour vers Évaluations (défaut) ou TD
+- `_htmlExercice(...)` — copie de TD : délègue à `DevoirCorrectionTd.htmlCarte`
+- `_sansDoute()` / `_validerSansDoute()` — TD : « Valider les copies sans point à voir » (aucune fiche prioritaire, en erreur IA ou avec une réponse à voir), après confirmation, `validateCorrection` une à une
 - `_lancer(sansIa)` — pré-correction copie par copie, avec avancement
 - `_htmlCopie()` / `_htmlFiche(a, fiche, pa)` — réponse à gauche, correction à droite ; élément attendu, passage cité, doute de l'IA
 - `_surligner(texte, extraits)` / `_ecartCitation(t)` — passages cités surlignés dans la copie ; écart de citation ou de points
 - `_enregistrer(ficheId, avecRetour)` / `_valider()` — saveCorrection, validateCorrection
+
+## js/devoir/devoirTdAdmin.js
+Sous-onglet « TD » : import d'un lot + PDF du corrigé, TD importés, séances, ouverture pour une classe, suivi en direct.
+- `render(zone)` / `quitter()` — entrée, arrêt des écoutes
+- `_importer()` — `DevoirStore.saveLotTd`, erreurs du lot affichées, remplacement de version après confirmation
+- `_preparerOuverture(tdId)` / `_ouvrirPourClasse()` — classe (avec code des TD), durée (180 min par défaut) ; `createSession({type:'td'})` + `updateSession('ouvrir')`
+- `_ouvrirSuivi(id)` / `_htmlSuivi()` / `_lignes()` — étudiants actifs de la classe (liste relue) + copies : pas commencé / en cours (temps restant) / rendu ; rappel du code de la classe
+- `_prolonger(copieId)` / `_liberer(copieId)` / `_fermer()` — `extendTdCopy` (+ 15 min), `releaseName`, `updateSession('fermer')`
+- `_corriger(id)` — passe la main à `DevoirCorrection` (retour « ← TD »)
+- `_voirCorrige(tdId)` — PDF du corrigé (Storage)
+
+## js/devoir/devoirCorrectionTd.js
+Relecture d'une copie de TD (appelée par DevoirCorrection).
+- `htmlPartie(copie, attribution, privee, fiche)` — énoncé de la partie, chaque `[data-bloc]` remplacé par la réponse échappée, badge, points, attendu, avis de l'IA
+- `htmlFiche(...)` / `htmlCarte(...)` — colonne de correction : origine, note de la partie, erreurs, « pénalisée une seule fois (déjà comptée en partie X) »
+- `verdict(c, p, fiche)` / `aDesPointsAVoir(fiche)` — auto juste, auto faux, IA, noté par vous, à voir
+- `apresRendu(zone)` / `agrandir(img)` / `fermerLoupe()` — captures lues par `getDownloadURL`, loupe
+- `retablir(ficheId, critereId)` — « Rétablir la pénalité » : `saveCorrection` du critère à sa valeur d'avant le dédoublonnage
+- Styles : `.dv-td-adm-*`, `.dv-td-corr-*` en fin de `css/styles.css`
 
 ## js/devoir/devoirSuivi.js
 Sous-onglet « Suivi », enseignant seul, lecture seule des corrections validées. Aucun appel à l'IA.
