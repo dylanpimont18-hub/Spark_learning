@@ -25,6 +25,12 @@ test('comparerChamp : nombres', () => {
   eq(T.comparerChamp('3,00 m', '300 cm'), 'a_voir');
   eq(T.comparerChamp('12', ''), 'faux');
   eq(T.comparerChamp('12', 'beaucoup'), 'a_voir');
+  eq(T.comparerChamp('9,05 m', 'Mur 12 : 9,05 m'), 'a_voir');
+  eq(T.comparerChamp('12', '15 portes dont 12'), 'a_voir');
+  eq(T.comparerChamp('5', '5/0'), 'a_voir');
+  eq(T.comparerChamp('2,5 m²', '2,5 m2'), 'juste');
+  eq(T.comparerChamp('2,5 m2', '2,5 m²'), 'juste');
+  eq(T.comparerChamp('0,129', '0,13'), 'a_voir');
 });
 test('comparerChamp : textes', () => {
   eq(T.comparerChamp('ARRIÈRE (nord)', 'arriere'), 'juste');
@@ -78,7 +84,7 @@ test('corrigerAuto : juste, dépendance faux', () => {
   let r = T.corrigerAuto(p, { c1: '3.6', c2: 'arrière' });
   eq(r.decides.c1.points_obtenus, 1); eq(r.decides.c1.statut, 'valide');
   eq(r.decides.c2.statut, 'valide'); eq(r.a_voir, []);
-  r = T.corrigerAuto(p, { c1: '4', c2: 'arrière' });
+  r = T.corrigerAuto(p, { c1: '7', c2: 'arrière' });
   eq(r.decides.c1.points_obtenus, 0); eq(r.decides.c1.statut, 'invalide');
   eq(r.decides.c1.justification, 'Comparaison automatique : 3,60 attendu.');
   assert.ok(!('c2' in r.decides)); eq(r.a_voir, ['c2']);

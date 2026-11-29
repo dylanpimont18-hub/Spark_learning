@@ -98,9 +98,23 @@ var DevoirTd = (function () {
     var valeur = parseFloat(brut);
     if (!isFinite(valeur)) return null;
     var reste = s.slice(m.index + m[0].length);
-    var u = /^\s*([^\s\d,;.()=:+\-−*\/]+)/.exec(reste);
+    // Unité juste après le nombre, exposant compris : m², m2, m³, m3 s'équivalent.
+    var u = /^\s*([^\s\d,;.()=:+\-−*\/]+[23]?)(?!\d)/.exec(reste);
     var unite = u ? u[1].toLowerCase().replace(/²/g, '2').replace(/³/g, '3') : '';
-    return { valeur: valeur, unite: unite };
+    var dec = /[.,](\d+)$/.exec(m[0]);
+    return { valeur: valeur, unite: unite, decimales: dec ? dec[1].length : 0 };
+  }
+
+  // Nombre de nombres distincts dans un texte (un « 2 » ou « 3 » collé à une unité, comme m2, est un exposant).
+  function compterNombres(s) {
+    var re = new RegExp(RE_NOMBRE, 'g');
+    var n = 0, m;
+    while ((m = re.exec(s))) {
+      var avant = m.index > 0 ? s.charAt(m.index - 1) : '';
+      if (/^[23]$/.test(m[0]) && /[A-Za-zµΩ°]/.test(avant)) continue;
+      n++;
+    }
+    return n;
   }
 
   // Casse, accents, tirets/espaces, apostrophes et article initial (le/la/les/l').
@@ -132,10 +146,14 @@ var DevoirTd = (function () {
     var na = lireNombre(att, true);
     if (na) {
       var nr = lireNombre(rep, false);
-      if (!nr) return 'a_voir';
+      if (!nr || compterNombres(rep) !== 1) return 'a_voir'; // plusieurs nombres : l'IA tranche
       if (na.unite && nr.unite && na.unite !== nr.unite) return 'a_voir';
       var ecart = Math.abs(nr.valeur - na.valeur);
-      return ecart <= TOLERANCE * Math.abs(na.valeur) + 1e-9 ? 'juste' : 'faux';
+      if (ecart <= TOLERANCE * Math.abs(na.valeur) + 1e-9) return 'juste';
+      // Arrondi de l'étudiant (attendu arrondi à ses propres décimales) : à vérifier, pas faux.
+      var p = Math.pow(10, nr.decimales);
+      if (Math.abs(Math.round(na.valeur * p) / p - nr.valeur) < 1e-9) return 'a_voir';
+      return 'faux';
     }
     var r = normaliser(rep);
     return r && variantes(att).indexOf(r) >= 0 ? 'juste' : 'a_voir';
