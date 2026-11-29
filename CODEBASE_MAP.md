@@ -528,10 +528,11 @@ Panneau d'administration (espace enseignant retiré le 2026-11-22) : annonce glo
 Moteur pur de la rubrique TD du module devoir (sans DOM) ; global `DevoirTd` + `module.exports`, copié dans `functions/vendor/` au build.
 - validerLot(lot) — erreurs françaises du lot TD
 - attributionsTd(td, corrige) — une attribution publique/privée par partie
-- comparerChamp(attendu, reponse) — juste, faux ou a_voir
+- comparerChamp(attendu, reponse) — juste, faux ou a_voir ; attendu composé (hors parenthèses, autre chose que nombre + un mot) → a_voir ; unité d'un seul côté et nombres différents → a_voir (réponse nue face à une unité : seulement sur un facteur puissance de 10)
 - corrigerAuto(privee, reponse) — décide les champs courts
 - cleErreur(etiquette) — clé d'erreur normalisée
 - dedoublonner(fiches) — rend les points d'erreurs répétées (`deja_comptee_dans` : partie de la 1re occurrence ; une erreur sans `critere_ids` n'est pas « déjà vue »)
+- erreurPubliee(erreur, fiche) — vraie si l'erreur coûte des points dans `finale` d'une fiche comptée (ni propagée, ni remboursée, ni annulée) : règle du retour publié et de la mention « sera publiée »
 - noteTd(fiches) — note sur 20 avec bonus
 
 ## js/devoir/devoirEngine.js
@@ -624,7 +625,8 @@ Tirage serveur avec le moteur partagé (`functions/vendor/devoirEngine.js`, copi
 
 ## functions/src/session.ts
 MVP-2 : sessions, entrée, brouillon, rendu.
-- `createSession` / `updateSession` — crée, ouvre (code), ferme, prolonge, archive ; `type: 'td'` → `creerSessionTd(d)` (un TD, sans code aléatoire, `lancer` refusé)
+- `createSession` / `updateSession` — crée, ouvre (code), ferme, prolonge, archive ; `type: 'td'` → `creerSessionTd(d)` (un TD, sans code aléatoire, `lancer` refusé ; refusé s'il existe déjà une séance non archivée du même TD pour la classe : « Ce TD existe déjà pour cette classe : rouvrez-le. »)
+- `updateSession` action `rouvrir` — TD `terminee` → `ouverte` (même séance ; copies rendues inchangées) ; refusée pour une évaluation ou une séance archivée
 - `listOpenClasses` — classes ayant un devoir ouvert (premier écran étudiant), sessions TD exclues
 - `joinSession` — classe, code puis nom ; copie `en_attente` tant que l'épreuve n'est pas lancée ; `reste_minutes` si déjà lancée ; refuse une session TD
 - `normaliserCode` / `clesTentatives` / `verifierTentatives` / `noterEchec` — limiteur de codes, partagé avec `td.ts`
@@ -652,6 +654,8 @@ Rubrique TD : entrée par code fixe de classe, minuteur propre à chaque copie, 
 - `reprendreCopiePubliee(...)` — TD fermé (`terminee` seulement, pas `archivee`) : reprise d'une copie publiée au nom libéré, minuteur inchangé
 - **Invariant d'accès au corrigé** : un poste (uid) n'a `devoir_td_acces/<uid>_<td>` que s'il ne tient aucune copie de ce TD sans retour publié. Tout rattachement d'un uid à une copie non publiée retire l'accès. Effet de bord assumé : sur un poste partagé, l'accès d'une autre copie déjà publiée peut être retiré ; on le récupère par « Libérer le nom » puis reprise depuis un poste.
 - `extendTdCopy` — enseignant : recule la fin d'une copie
+- `resetTdCopy({copie_id})` — enseignant : remet une copie à zéro tant qu'aucune fiche de correction n'existe (copie, partie privée, accès au corrigé de son uid, captures `devoir_td/<copie>/`) ; événement `reinitialisation`
+- `startTdCopy`, création d'une copie — refusée si l'étudiant a déjà une copie du même `td_id` dans une autre séance (une seule tentative par TD)
 - `startTdCopy` sur une copie au temps écoulé — la rend (`rendue_auto`) au lieu de la rouvrir
 - `extendTdCopy` — refuse au-delà de fin + `GRACE_MS` ; sinon fin = max(fin, maintenant) + minutes
 - `etatCopie(c)` / `expiree(c)` / `constaterExpiration(ref, detail)` — état affiché ; rend une copie expirée
@@ -663,7 +667,7 @@ Rubrique TD : entrée par code fixe de classe, minuteur propre à chaque copie, 
 ## functions/src/retour.ts
 Publication du retour d'un TD (enseignant), réservée aux sessions `type: 'td'`.
 - `publishFeedback({session_id})` — copies `validee` : `devoir_copies.retour`, accès au PDF ; une transaction par copie (correction, copie, fiches relues) ; `{publiees, ignorees, inchangees}`
-- `construireRetour(copie, correction, fiches)` — note /20, parties comptées (rang), erreurs IA uniques sans `propagee`
+- `construireRetour(copie, correction, fiches)` — note /20, parties comptées (rang), erreurs IA uniques qui ont coûté des points (`DevoirTd.erreurPubliee`)
 - `refAcces(uid, tdId)` — document `devoir_td_acces/<uid>_<td>` lu par `storage.rules`
 - `accesPermis(tx, uid, tdId, copieId)` / `poserAcces(tx, uid, tdId, copieId, permis)` — invariant : accès seulement si le poste ne tient aucune copie non publiée de ce TD (sinon l'accès est retiré, même à la publication ; récupération : « Libérer le nom »)
 
@@ -675,7 +679,8 @@ MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, test
 - `validerSortie(brut, d)` / `controler(o, d)` — schéma, points bornés, note recalculée
 - `preCorriger(d, appel)` — un nouvel essai au plus, puis erreur IA
 - `appelerModele(reglages, d)` — `messages.create` avec sortie structurée ; TD (`d.mode === 'td'`) : `PROMPT_SYSTEME_TD`, `SCHEMA_SORTIE_TD`
-- `PROMPT_SYSTEME_TD` / `SCHEMA_SORTIE_TD` / `VERSION_PROMPT_TD` — partie de TD : justification, capture, `critere_ids` par erreur, `etapes` vide
+- `PROMPT_SYSTEME_TD` / `SCHEMA_SORTIE_TD` / `VERSION_PROMPT_TD` — partie de TD : justification, capture, `critere_ids` par erreur, `etapes` vide ; `reponses_deja_notees` en contexte (version `td-2026-11-29.3`)
+- `dejaNotees(d)` — bloc `<reponses_deja_notees>` du message TD : champs décidés par le serveur (réponse, verdict juste/faux), hors barème, pour juger les justifications
 - `construireContenu(d)` — texte seul, ou texte puis chaque capture (libellé + image base64)
 - `capturePourIa(bloc, consigne, lu)` — texte et image d'une capture ; > `CAPTURE_MAX_OCTETS` (3,7 Mo) ou illisible : pas d'image, `doute` (critère forcé incertain par `controler` via `d.doutes`)
 - `texteEnonce(html)` — énoncé HTML en texte, repères `[bloc id]`, coupe « […] » à 12 000 caractères
@@ -684,7 +689,7 @@ MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, test
 MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.correction`.
 - `runPreCorrection` — par copie, secret `ANTHROPIC_API_KEY`, option `sans_ia` ; TD : champs décidés par `DevoirTd.corrigerAuto` (source `auto`, y compris `sans_ia`), le reste à l'IA, puis dédoublonnage ; une fiche TD « sans IA » encore incomplète est reprise par un passage avec l'IA, une fiche entièrement auto est sautée
 - `decisionsAuto(pa, bareme, reponses)` — critères décidés gratuitement (TD)
-- `preparerTd(copieId, a, pa, bareme, reponses)` — critères auto + demande IA (captures lues dans Storage)
+- `preparerTd(copieId, a, pa, bareme, reponses)` — critères auto + demande IA (captures lues dans Storage) ; champs auto joints en `reponses_deja_notees` (hors barème)
 - `finaleTd(auto, proposition, bareme)` — fusion auto + IA, ordre du barème
 - `dedoublonnerCopie(copieId, copie)` — une erreur technique répétée, une pénalité ; jamais de remboursement d'une réponse vide ou jugée « absente » ; `fiche.dedoublonnage[]`
 - `reponseTdVide(copieId, nature, valeur)` — réponse vide (capture : aucun fichier déposé)
@@ -723,8 +728,9 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - majCopie(copie) / afficherPartie(attId) — sommaire, captures, message ; changement de partie
 - _deposer(attId, blocId, fichier) / _versJpeg(fichier) — JPEG 0,85 puis uploadCapture
 - _majCapture(attId, blocId) — « Capture déposée », aperçu local ou Storage
-- ecranFin(copie) — « TD rendu », aucune note ; retour publié → `ecranRetour`
-- ecranRetour(copie) / _lienCorrige(tdId) — note /20, parties, erreurs relevées, lien du corrigé PDF
+- ecranFin(copie) — « TD rendu », aucune note ; retour publié → `ecranRetour` ; efface la mémoire locale de la copie (poste partagé)
+- ecranRetour(copie) / _lienCorrige(tdId) — note /20, parties, erreurs relevées, lien du corrigé PDF ; efface la mémoire locale (un retour se reconsulte par code + nom → « Voir la correction »)
+- _retourListe() — « Retour à la liste » : écran du code de la classe, sans nom choisi (poste partagé)
 - envoisEnCours() / attendreEnvois(ms) / _majRendre() — capture en route : « Rendre le TD » désactivé
 - _surGlisserGlobal(ev) — fichier lâché hors zone de capture : sans effet
 
@@ -756,7 +762,9 @@ Relecture des copies : liste triée (confiance basse en tête), copie par copie,
 Sous-onglet « TD » : import d'un lot + PDF du corrigé, TD importés, séances, ouverture pour une classe, suivi en direct.
 - `render(zone)` / `quitter()` — entrée, arrêt des écoutes
 - `_importer()` — `DevoirStore.saveLotTd`, erreurs du lot affichées, remplacement de version après confirmation
-- `_preparerOuverture(tdId)` / `_ouvrirPourClasse()` — classe (avec code des TD), durée (180 min par défaut) ; `createSession({type:'td'})` + `updateSession('ouvrir')`
+- `_preparerOuverture(tdId)` / `_ouvrirPourClasse()` — classe (avec code des TD), durée (180 min par défaut) ; `createSession({type:'td'})` + `updateSession('ouvrir')` ; séance non archivée du même TD pour la classe : brouillon ouvert, TD fermé rouvert (`_rouvrir`)
+- `_rouvrir(id)` — « Rouvrir » (liste des séances, tableau d'un TD fermé) : `updateSession('rouvrir')`
+- `_reinitialiser(copieId)` — « Réinitialiser la copie » (copie sans correction) : confirmation, `resetTdCopy`
 - `_ouvrirSuivi(id)` / `_htmlSuivi()` / `_lignes()` — étudiants actifs de la classe (liste relue) + copies : pas commencé / en cours (temps restant) / rendu ; rappel du code de la classe
 - `_prolonger(copieId)` / `_liberer(copieId)` / `_fermer()` — `extendTdCopy` (+ 15 min), `releaseName` (copie en cours, rendue ou publiée), `updateSession('fermer')`
 - `_corriger(id)` — passe la main à `DevoirCorrection` (retour « ← TD »)
@@ -767,7 +775,7 @@ Sous-onglet « TD » : import d'un lot + PDF du corrigé, TD importés, séances
 ## js/devoir/devoirCorrectionTd.js
 Relecture d'une copie de TD (appelée par DevoirCorrection).
 - `htmlPartie(copie, attribution, privee, fiche)` — énoncé de la partie, chaque `[data-bloc]` remplacé par la réponse échappée, badge, points, attendu, avis de l'IA
-- `htmlFiche(...)` / `htmlCarte(...)` — colonne de correction : origine, note de la partie, erreurs, « pénalisée une seule fois (déjà comptée en partie X) »
+- `htmlFiche(...)` / `htmlCarte(...)` — colonne de correction : origine, note de la partie, erreurs (« sera publiée » / « ne sera pas publiée », `DevoirTd.erreurPubliee`), « pénalisée une seule fois (déjà comptée en partie X) »
 - `verdict(c, p, fiche)` / `_initiaux(fiche)` / `aDesPointsAVoir(fiche)` — verdict par critère : « noté par vous » seulement si ses points diffèrent de l'instantané `modifications[0].avant` ; auto juste, auto faux, IA, à voir ; une partie non comptée n'a rien à voir
 - `aReprendreParIa(fiche)` / `relancerIa(copieId)` — « Relancer l'IA sur ce qui reste » (copie corrigée sans IA ; parties modifiées non touchées)
 - `apresRendu(zone)` / `agrandir(img)` / `fermerLoupe()` — captures lues par `getDownloadURL`, loupe
@@ -794,7 +802,7 @@ Classe de 11 étudiants et 6 exercices génériques de démonstration ; script q
 Fausse API Anthropic locale (port 5998) : aucun appel réel. Mots-clés `IA_JSON_INVALIDE_UNE_FOIS`, `IA_TOUJOURS_INVALIDE`, `IA_SOMME_FAUSSE`, `IA_CONFIANCE_BASSE`, `IA_ERREUR_UNITE` (TD). Contenu texte ou liste de blocs (images comptées dans `journal[].images`) ; mode TD : `critere_ids` dans les erreurs.
 
 ## scripts/test-devoir-{ia,regles,fonctions,e2e,tout}.js
-Suites de tests du module (226 tests : IA 28, règles 21 dont Storage 4, fonctions 126 dont `suiteTd`, `suiteTdCorrection` et `suiteTdPublication` 12, bout en bout 51 dont `suiteTd` 5 et `suiteTdEnseignant` 6) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct. `DEVOIR_E2E_SEULE=td` : la seule rubrique TD du bout en bout ; `pngTest(l, h)` : PNG de test sans dépendance.
+Suites de tests du module (232 tests : IA 29, règles 21 dont Storage 4, fonctions 130 dont `suiteTd`, `suiteTdCorrection` et `suiteTdPublication` (chaque suite TD sur son clone du TD de référence, `clonerTd(id)`), bout en bout 52 dont `suiteTd` 6 (poste partagé) et `suiteTdEnseignant` 6) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct. `DEVOIR_E2E_SEULE=td` : la seule rubrique TD du bout en bout ; `pngTest(l, h)` : PNG de test sans dépendance.
 
 ## scripts/test-devoir-td.js
 Tests Node du moteur TD (`js/devoir/devoirTd.js`) et de `DevoirEleveTd.reduireImage` : `node scripts/test-devoir-td.js`.
@@ -805,12 +813,14 @@ Extraction d'un TD Typst (HTML web + `typst query`) en lot `spark-devoir-td/1`, 
 - decouperTout(html) / decouperParties(html) — intro, parties A…F, exN, annexes
 - ajouterJustifications(partie) — jN après étape, jxK en fin d'exercice
 - extraireBlocs(partie, parId) — blocs court/long/capture/justification ordonnés
-- extraireTd({html, champs, meta}) — lot complet + corrigé (depend résolu)
+- extraireTd({html, champs, meta}) — lot complet + corrigé (depend résolu) ; `cle` en double → erreur
+- attendusVisibles(lot) — réponses attendues (≥ 4 caractères) recopiées dans le HTML public de leur partie (annexes exclues)
 
 ## scripts/build-devoir-td.js
 CLI : compile un TD en mode web (wrapper temporaire), `typst query`, écrit le lot JSON (BTS FED/production/devoirs-en-ligne/td) et copie les images vers `media/devoir-td/erpw/`.
 - construireTd({source, td}) — compile, interroge, extrait
 - lireEntete(typ) — titre et durée depuis `#entete(...)`
+- avertissement « attention : la réponse attendue de … figure telle quelle dans l'énoncé » (`attendusVisibles`)
 
 ## scripts/test-devoir-td-extract.js
-14 tests (fixture `scripts/fixtures/devoir-td/`, gitignoré donc ajouté avec `git add -f`) + cas réel TD01 sauté si typst/BTS FED absents.
+16 tests (fixture `scripts/fixtures/devoir-td/`, gitignoré donc ajouté avec `git add -f`) + cas réel TD01 sauté si typst/BTS FED absents.
