@@ -823,16 +823,20 @@ function pngTest(largeur, hauteur) {
 // Espace TD : premier écran « TD », code fixe de la classe, nom, liste des TD ouverts.
 async function entrerTd(navigateur, etudiant) {
   const etu = await nouvelEtudiant(navigateur);
-  await etu.page.goto(E.URL_SITE + '/devoirs', { waitUntil: 'networkidle2' });
-  await etu.page.waitForSelector('#de-entree-td', { timeout: ATTENTE });
-  await etu.page.click('#de-entree-td');
-  await etu.page.waitForSelector('#dv-td-code', { timeout: ATTENTE });
-  await etu.page.type('#dv-td-code', 'bts1');
-  await etu.page.click('#dv-td-valider-code');
-  await etu.page.waitForSelector('.de-nom[data-id="' + etudiant.id + '"]', { timeout: ATTENTE });
-  await etu.page.click('.de-nom[data-id="' + etudiant.id + '"]');
-  await etu.page.waitForSelector('.dv-td-liste', { timeout: ATTENTE });
+  await entrerSurPage(etu.page, etudiant);
   return Object.assign(etu, etudiant);
+}
+// Même parcours sur une page déjà ouverte (poste partagé).
+async function entrerSurPage(page, etudiant) {
+  await page.goto(E.URL_SITE + '/devoirs', { waitUntil: 'networkidle2' });
+  await page.waitForSelector('#de-entree-td', { timeout: ATTENTE });
+  await page.click('#de-entree-td');
+  await page.waitForSelector('#dv-td-code', { timeout: ATTENTE });
+  await page.type('#dv-td-code', 'bts1');
+  await page.click('#dv-td-valider-code');
+  await page.waitForSelector('.de-nom[data-id="' + etudiant.id + '"]', { timeout: ATTENTE });
+  await page.click('.de-nom[data-id="' + etudiant.id + '"]');
+  await page.waitForSelector('.dv-td-liste', { timeout: ATTENTE });
 }
 
 async function attendreTexte(page, selecteur, motif, quoi) {
@@ -987,13 +991,33 @@ async function suiteTd(test, ctx) {
     assert.strictEqual(c.reponses[attA].blocs.c2, 'arrière');
     assert.strictEqual(c.reponses[attA].blocs.j3, 'Lu dans le panneau Propriétés du niveau R+1.', 'justification dans la copie');
     assert.strictEqual(c.reponses[attA].blocs.k1, chemin, 'chemin de la capture dans la copie');
+    // Poste partagé : la mémoire locale de la copie s'efface dès l'écran de fin.
+    assert.strictEqual(await page.evaluate(() => localStorage.getItem('spark_devoir_eleve')), null, 'mémoire locale effacée à l\'écran de fin');
+  });
+  await test('td : poste partagé : après le rendu, l\'étudiant suivant arrive sur l\'écran d\'entrée', async () => {
+    const page = alice.page;
+    // « Retour à la liste » : écran du code de la classe, aucun nom choisi.
+    await page.click('#dv-td-retour-liste');
+    await page.waitForSelector('#dv-td-code', { timeout: ATTENTE });
+    assert.strictEqual(await page.$('.dv-td-liste'), null, 'pas la liste de l\'étudiant précédent');
+    // L'étudiant suivant rafraîchit la page : premier écran, rien de la copie précédente.
     await page.reload({ waitUntil: 'networkidle2' });
-    await attendreTexte(page, '#dv-td-fin', /TD rendu\./, 'écran de fin après rafraîchissement');
+    await page.waitForSelector('#de-entree-td', { timeout: ATTENTE });
+    assert.strictEqual(await page.$('#dv-td-fin'), null, 'pas l\'écran de fin du précédent');
+    assert.ok(!/Alice/.test(await page.evaluate(() => document.body.textContent)), 'aucun nom du précédent');
+    // Il entre avec son propre nom : sa liste, TD à faire.
+    await entrerSurPage(page, ctx.classe.etudiants[5]);
+    assert.ok(/À faire/.test(await texte(page, '.dv-td-ligne[data-session="' + sessionId + '"]')));
+    assert.ok(await page.$('.dv-td-ligne[data-session="' + sessionId + '"] .dv-td-commencer'), 'il peut commencer le TD');
+    await capture(page, 'td-poste-partage');
+    // Alice revient sur ce poste : son nom, puis sa copie rendue dans la liste.
+    await page.click('#dv-td-pas-moi');
+    await page.waitForSelector('.de-nom[data-id="' + alice.id + '"]', { timeout: ATTENTE });
+    await page.click('.de-nom[data-id="' + alice.id + '"]');
+    await page.waitForSelector('.dv-td-liste', { timeout: ATTENTE });
   });
   await test('td : la liste montre le TD rendu ; un TD commencé ailleurs n\'est pas repris ici ; « Reprendre » garde le minuteur', async () => {
     const page = alice.page;
-    await page.click('#dv-td-retour-liste');
-    await page.waitForSelector('.dv-td-liste', { timeout: ATTENTE });
     assert.ok(/Rendu/.test(await texte(page, '.dv-td-ligne')), await texte(page, '.dv-td-ligne'));
     assert.strictEqual(await page.$('.dv-td-commencer'), null, 'un TD rendu ne se recommence pas');
     // Bilal a commencé le TD sur un autre poste.
@@ -1381,11 +1405,17 @@ async function suiteTdEnseignant(test, ctx) {
     // Une erreur répétée : pénalisée une seule fois, pénalité rétablie à la demande.
     await attendreTexte(prof, carteB + ' .dv-td-corr-dedoublonnage', /pénalisée une seule fois \(déjà comptée en partie A\)/, 'dédoublonnage affiché');
     assert.strictEqual(await prof.$eval(carteB + ' .dc-points[data-critere="jx1"]', (i) => i.value), '1');
+    // Ce que l'étudiant verra : une erreur n'est publiée que si elle coûte des points.
+    const publication = (carte) => prof.$$eval(carte + ' .dv-td-corr-erreurs li', (l) => l.map((li) =>
+      [li.querySelector('strong').textContent, li.querySelector('.dv-td-corr-publication').textContent]));
+    assert.ok((await publication(carteA)).some((x) => x[0] === 'conversion d\'unités' && x[1] === 'sera publiée'), 'A : pénalisée, publiée');
+    assert.deepStrictEqual((await publication(carteB)).filter((x) => x[0] === 'conversion d\'unités'), [['conversion d\'unités', 'ne sera pas publiée']], 'B : points rendus, non publiée');
     await capture(prof, 'td-correction');
     await cliquerEnDirect(prof, carteB + ' .dv-td-corr-retablir');
     await attendreToast(prof, /^Pénalité rétablie\./, 'pénalité rétablie');
     await attendreTexte(prof, carteB + ' .dv-td-corr-dedoublonnage', /Pénalité rétablie/, 'ligne mise à jour');
-    const fB = (await E.lire('devoir_corrections/' + attB)).donnees;
+    assert.deepStrictEqual((await publication(carteB)).filter((x) => x[0] === 'conversion d\'unités'), [['conversion d\'unités', 'sera publiée']], 'B : pénalité rétablie, publiée');
+    const fB =(await E.lire('devoir_corrections/' + attB)).donnees;
     assert.deepStrictEqual([fB.finale.criteres.find((x) => x.critere_id === 'jx1').points_obtenus, fB.modifications.length, fB.source], [0, 1, 'enseignant']);
     // Validation : A 5 / 7, bonus 0 → 14,5 / 20.
     await cliquerEnDirect(prof, '#dc-valider');
@@ -1471,20 +1501,31 @@ async function suiteTdEnseignant(test, ctx) {
     assert.ok(note > 14.5, 'nouvelle note : ' + note);
     await attendreTexte(page, '#dv-td-retour-note', new RegExp('^' + String(note).replace('.', ',') + ' \\/ 20$'), 'nouvelle note visible');
     await attendreLigneSuivi(prof, 'etu-01', /publiée · /, 'badge retiré');
-    // 5. Liste des TD : le TD fermé reste listé, « Voir la correction » rouvre le retour.
+    // 5. Poste partagé : rien ne reste en mémoire, « Retour à la liste » ramène à l'écran du code ;
+    //    code et nom, puis « Voir la correction » rouvre le retour (TD fermé toujours listé).
+    assert.strictEqual(await page.evaluate(() => localStorage.getItem('spark_devoir_eleve')), null, 'mémoire locale effacée à l\'écran du retour');
     await page.click('#dv-td-retour-liste');
+    await page.waitForSelector('#dv-td-code', { timeout: ATTENTE });
+    await entrerSurPage(page, aliceTd);
     await page.waitForSelector('.dv-td-ligne[data-session="' + sessionId + '"] .dv-td-voir', { timeout: ATTENTE });
     assert.ok(/Corrigé/.test(await texte(page, '.dv-td-ligne[data-session="' + sessionId + '"]')));
     assert.strictEqual(await texte(page, '.dv-td-ligne[data-session="' + sessionId + '"] .dv-td-voir'), 'Voir la correction');
     await page.click('.dv-td-ligne[data-session="' + sessionId + '"] .dv-td-voir');
     await page.waitForSelector('#dv-td-retour-note', { timeout: ATTENTE });
+    // Rafraîchir (l'étudiant suivant) : premier écran, le retour ne reste pas affiché.
     await page.reload({ waitUntil: 'networkidle2' });
-    await attendreTexte(page, '#dv-td-retour-note', /\/ 20$/, 'retour après rafraîchissement');
+    await page.waitForSelector('#de-entree-td', { timeout: ATTENTE });
+    assert.strictEqual(await page.$('#dv-td-retour-note'), null, 'retour non réaffiché après rafraîchissement');
     await aliceTd.contexte.close();
   });
 
   await test('td : sans IA, une seule note saisie ne rend pas la copie validable en groupe', async () => {
-    const c = await E.appeler('createSession', { type: 'td', td_id: 'td-import', classe_id: 'classe-demo', titre: 'TD sans IA' }, ctx.profCompte.jeton);
+    // Une classe n'a qu'une séance non archivée par TD : ce test travaille sur une copie du TD importé.
+    for (const col of ['devoir_td', 'devoir_td_corriges']) {
+      const d = (await E.lire(col + '/td-import')).donnees;
+      await E.ecrire(col + '/td-import-b', Object.assign({}, d, col === 'devoir_td' ? { id: 'td-import-b' } : { td_id: 'td-import-b' }));
+    }
+    const c = await E.appeler('createSession', { type: 'td', td_id: 'td-import-b', classe_id: 'classe-demo', titre: 'TD sans IA' }, ctx.profCompte.jeton);
     assert.ok(c.ok, c.message);
     const sid = c.resultat.session_id;
     assert.ok((await E.appeler('updateSession', { session_id: sid, action: 'ouvrir' }, ctx.profCompte.jeton)).ok);

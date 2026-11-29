@@ -46,7 +46,7 @@ var DevoirEleveTd = {
     return h + ' h' + (r ? ' ' + String(r).padStart(2, '0') : '');
   },
 
-  // Reprise après rafraîchissement : le code et le nom mémorisés servent au retour à la liste.
+  // Reprise après rafraîchissement d'une copie en cours : code et nom mémorisés avec la copie.
   restaurer: function (m) {
     DevoirEleveTd._code = m.code_td || '';
     DevoirEleveTd._etudiant = m.etudiant_id ? { id: m.etudiant_id, nom: m.nom || '' } : null;
@@ -664,6 +664,7 @@ var DevoirEleveTd = {
     var e = D._esc;
     var contexte = copie.td_contexte || {};
     if (copie.retour) return T.ecranRetour(copie);
+    T._oublierCopie();
     D._racine.innerHTML =
       '<main class="de-centre"><div class="de-carte">' +
         '<h1 class="de-titre">TD — ' + e(contexte.titre || copie.titre || '') + '</h1>' +
@@ -675,14 +676,27 @@ var DevoirEleveTd = {
     document.getElementById('dv-td-retour-liste').addEventListener('click', T._retourListe);
   },
 
+  // Poste partagé : la copie n'est gardée en mémoire sur le poste que tant qu'elle est en cours.
+  // Écran de fin et écran du retour l'effacent ; un rafraîchissement ramène au premier écran, et
+  // un retour se reconsulte par le code et le nom (« Voir la correction »).
+  _oublierCopie: function () {
+    var D = DevoirEleve;
+    D._memoire(D.CLE, null);
+    if (D._copieId) D._memoire(D.CLE_VIE + D._copieId, null);
+  },
+
+  // « Retour à la liste » : écran du code de la classe, sans nom choisi (l'étudiant suivant choisit
+  // le sien, il ne voit pas la liste du précédent).
   _retourListe: function () {
     var D = DevoirEleve;
     var T = DevoirEleveTd;
+    T._oublierCopie();
     D._arreter();
     D._copie = null;
     D._copieId = null;
-    D._memoire(D.CLE, null);
-    if (T._code && T._etudiant) T._chargerListe(); else T.ecranCode();
+    T._etudiant = null;
+    T._etudiants = [];
+    T.ecranCode();
   },
 
   // 14.5 → « 14,5 » (virgule française).
@@ -704,7 +718,8 @@ var DevoirEleveTd = {
     var contexte = copie.td_contexte || {};
     var parties = Array.isArray(r.parties) ? r.parties : [];
     var erreurs = Array.isArray(r.erreurs) ? r.erreurs : [];
-    var cartes = parties.map(function (p) {
+    T._oublierCopie();
+    var cartes =parties.map(function (p) {
       return '<section class="dv-td-retour-partie">' +
         '<div class="dv-td-retour-partie-tete">' +
           '<h2 class="de-h2 dv-td-retour-partie-titre">' + e(p.titre) + (p.bonus ? ' <span class="dv-td-bonus">bonus</span>' : '') + '</h2>' +
