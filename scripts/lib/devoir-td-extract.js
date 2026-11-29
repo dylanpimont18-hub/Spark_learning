@@ -189,7 +189,12 @@ function extraireTd({ html, champs, meta }) {
 
   // Corrigé : réponses attendues, clés et dépendances résolues en identifiants.
   const parCle = {};
-  (champs || []).forEach(c => { if (c.cle) parCle[c.cle] = c.id; });
+  (champs || []).forEach(c => {
+    if (!c.cle) return;
+    // Une clé en double ferait pointer « depend » vers le mauvais champ, sans alerte.
+    if (parCle[c.cle]) throw new Error('Clé « ' + c.cle + ' » en double : champs ' + parCle[c.cle] + ' et ' + c.id + '. Chaque cle doit être unique dans un TD.');
+    parCle[c.cle] = c.id;
+  });
   const corrigeChamps = {};
   (champs || []).forEach(c => {
     if (c.type === 'capture') { corrigeChamps[c.id] = { consigne: aplatirTexte(c.consigne) }; return; }
@@ -216,4 +221,25 @@ function extraireTd({ html, champs, meta }) {
   };
 }
 
-module.exports = { FORMAT, BAREME_DEFAUT, ANNEXES, aplatirTexte, decouperTout, decouperParties, ajouterJustifications, extraireBlocs, imagesUtilisees, extraireTd };
+// ---------- Contrôle de fuite ----------
+
+// Réponses attendues (4 caractères au moins) recopiées telles quelles dans le HTML public de leur
+// partie (texte visible ou attribut) : l'étudiant les lirait dans l'énoncé. Les annexes, fournies
+// à l'étudiant, ne sont pas examinées. Renvoie [{ id, partie, attendu }] ; avertissement, pas erreur.
+function attendusVisibles(lot) {
+  const espaces = (s) => String(s).replace(/\s+/g, ' ').trim();
+  const champs = (lot.corrige && lot.corrige.champs) || {};
+  const trouves = [];
+  (lot.parties || []).forEach(p => {
+    const brut = espaces(decoderEntites(p.html || ''));
+    const visible = texteDeHtml(p.html || '');
+    (p.blocs || []).forEach(b => {
+      const attendu = espaces((champs[b.id] || {}).attendu || '');
+      if (attendu.length < 4) return;
+      if (visible.includes(attendu) || brut.includes(attendu)) trouves.push({ id: b.id, partie: p.id, attendu });
+    });
+  });
+  return trouves;
+}
+
+module.exports = { FORMAT, BAREME_DEFAUT, ANNEXES, aplatirTexte, decouperTout, decouperParties, ajouterJustifications, extraireBlocs, imagesUtilisees, extraireTd, attendusVisibles };

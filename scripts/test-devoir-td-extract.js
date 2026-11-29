@@ -99,6 +99,28 @@ test('depend avec une clé inconnue → erreur claire', () => {
   assert.throws(() => X.extraireTd({ html, champs: mauvais, meta }), /nexistepas/);
 });
 
+test('clé en double dans un TD → erreur claire (plus d\'écrasement silencieux)', () => {
+  const doublon = JSON.parse(JSON.stringify(champs));
+  const c4 = doublon.find(c => c.id === 'c4');
+  c4.cle = 'c1cle';
+  assert.throws(() => X.extraireTd({ html, champs: doublon, meta }), /Clé « c1cle » en double : champs c1 et c4/);
+});
+
+test('attendu recopié tel quel dans le HTML public de sa partie → avertissement', () => {
+  assert.deepStrictEqual(X.attendusVisibles(lot), [], 'fixture : aucune fuite');
+  const fuite = JSON.parse(JSON.stringify(lot));
+  fuite.parties[1].html = fuite.parties[1].html.replace('</p>', ' (réponse : 63,47 m²)</p>');
+  fuite.corrige.champs.c4.attendu = '63,47 m²';
+  assert.deepStrictEqual(X.attendusVisibles(fuite), [{ id: 'c4', partie: 'ex1', attendu: '63,47 m²' }]);
+  // Attendu court (moins de 4 caractères) ou présent seulement dans une autre partie : ignoré.
+  fuite.corrige.champs.c4.attendu = '63';
+  assert.deepStrictEqual(X.attendusVisibles(fuite), []);
+  const ailleurs = JSON.parse(JSON.stringify(lot));
+  ailleurs.parties[0].html += '<p>63,47</p>';
+  ailleurs.corrige.champs.c4.attendu = '63,47';
+  assert.deepStrictEqual(X.attendusVisibles(ailleurs), [], 'présent dans la partie A, attendu de la partie ex1');
+});
+
 test('champ du HTML sans entrée dans la requête → erreur', () => {
   assert.throws(() => X.extraireTd({ html, champs: champs.filter(c => c.id !== 'c4'), meta }), /c4/);
 });

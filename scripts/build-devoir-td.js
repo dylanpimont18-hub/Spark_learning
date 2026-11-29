@@ -1,6 +1,8 @@
 // Construit le lot JSON d'un TD Typst (série « ERP W ») : compile en mode web, interroge les champs, extrait.
 // Usage : node scripts/build-devoir-td.js --source "<…>/serie-erp-w" [--td 1] [--sortie "<BTS FED>/production/devoirs-en-ligne/td"]
 //         [--root "<racine Typst>"] [--serie erpw] [--logiciel "Revit 2026"] [--sans-images]
+// Contrôles : une cle en double arrête le traitement ; une réponse attendue recopiée dans l'énoncé de
+// sa partie est signalée (avertissement).
 // Sans --td : tous les TDxx-*-contenu.typ du dossier. Écrit uniquement : le lot (--sortie), les images (media/devoir-td/<serie>/)
 // et un fichier wrapper temporaire dans le dossier source, supprimé en fin de traitement.
 // Node natif uniquement ; typst doit être dans le PATH (ou variable TYPST).
@@ -123,6 +125,8 @@ function main(argv) {
     if (!argv.includes('--sans-images')) manquantes = copierImages(path.resolve(source), images, serie);
     console.log(lot.id + ' : ' + lot.parties.map(p => p.id).join(',') + ' | ' + JSON.stringify(parType) + ' | public ' + pub + ' o | ' + images.length + ' image(s) -> ' + fichier);
     if (manquantes.length) console.warn('  images absentes de assets/ : ' + manquantes.join(', '));
+    // Réponse attendue recopiée dans l'énoncé de sa partie : l'étudiant la lirait (à corriger dans le Typst).
+    X.attendusVisibles(lot).forEach(f => console.warn('  attention : la réponse attendue de ' + f.id + ' (partie ' + f.partie + ') figure telle quelle dans l\'énoncé : « ' + f.attendu + ' »'));
   }
 }
 
