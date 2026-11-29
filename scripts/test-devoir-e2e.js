@@ -848,6 +848,23 @@ async function attendreTexte(page, selecteur, motif, quoi) {
   }
 }
 
+// Toute capture déposée ouvre l'éditeur (rogner, encadrer) : on la valide telle quelle.
+async function validerEditeur(page) {
+  await page.waitForSelector('.dv-td-editeur #dv-ed-valider', { timeout: ATTENTE });
+  await page.click('#dv-ed-valider');
+  await page.waitForFunction(() => !document.querySelector('.dv-td-editeur'), { timeout: ATTENTE });
+}
+
+// Trace un rectangle sur la toile de l'éditeur, en fractions de sa taille affichée.
+async function tracer(page, x1, y1, x2, y2) {
+  const b = await page.$eval('#dv-ed-toile', (t) => { const r = t.getBoundingClientRect(); return { x: r.left, y: r.top, l: r.width, h: r.height }; });
+  await page.mouse.move(b.x + b.l * x1, b.y + b.h * y1);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.l * ((x1 + x2) / 2), b.y + b.h * ((y1 + y2) / 2), { steps: 3 });
+  await page.mouse.move(b.x + b.l * x2, b.y + b.h * y2, { steps: 3 });
+  await page.mouse.up();
+}
+
 async function suiteTd(test, ctx) {
   console.log('Rubrique TD dans le navigateur (minuteur par copie, captures, sans anti-triche)');
   const prof = ctx.profCompte;
@@ -922,8 +939,11 @@ async function suiteTd(test, ctx) {
     // Capture par le bouton de fichier : image de 2400 px, réduite dans le navigateur avant l'envoi.
     const fichier = require('path').join(require('os').tmpdir(), 'spark-td-capture-' + process.pid + '.png');
     require('fs').writeFileSync(fichier, pngTest(2400, 300));
+    // Le clic droit propose « Coller » : la zone porte une couche éditable.
+    assert.strictEqual(await page.$eval('.dv-td-capture[data-bloc="k1"] .dv-td-capture-coller', (z) => z.isContentEditable), true, 'couche de collage éditable');
     const entree = await page.$('.dv-td-capture[data-bloc="k1"] input[type="file"]');
     await entree.uploadFile(fichier);
+    await validerEditeur(page);
     await attendreTexte(page, '.dv-td-capture[data-bloc="k1"] .dv-td-capture-etat', /^Capture déposée/, 'capture déposée');
     require('fs').unlinkSync(fichier);
     assert.ok(await page.$eval('.dv-td-capture[data-bloc="k1"] .dv-td-capture-apercu', (i) => !i.hidden && !!i.getAttribute('src')), 'aperçu affiché');
@@ -941,9 +961,28 @@ async function suiteTd(test, ctx) {
       const blob = await new Promise((r) => toile.toBlob(r, 'image/png'));
       const dt = new DataTransfer();
       dt.items.add(new File([blob], 'collage.png', { type: 'image/png' }));
-      zone.focus();
-      zone.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      const couche = zone.querySelector('.dv-td-capture-coller');
+      couche.focus();
+      couche.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
     });
+    // Éditeur : rogner à 40 % de la largeur, tracer un cadre rouge, Ctrl+Z, un cadre bleu, valider.
+    await page.waitForSelector('#dv-ed-toile', { timeout: ATTENTE });
+    assert.strictEqual(await page.$eval('#dv-ed-toile', (t) => t.width), 3200, 'image collée en taille réelle dans l\'éditeur');
+    await page.click('.dv-td-editeur-outil[data-outil="rogner"]');
+    await tracer(page, 0.1, 0.02, 0.5, 0.98);
+    await page.waitForSelector('#dv-ed-appliquer:not([hidden])', { timeout: ATTENTE });
+    await page.click('#dv-ed-appliquer');
+    const larg = await page.$eval('#dv-ed-toile', (t) => t.width);
+    assert.ok(larg > 1150 && larg < 1400, 'image rognée à ~40 % : ' + larg);
+    assert.strictEqual(await page.$eval('.dv-td-editeur-outil[data-outil="rouge"]', (b) => b.getAttribute('aria-pressed')), 'true', 'cadre rouge choisi après le rognage');
+    await tracer(page, 0.2, 0.2, 0.6, 0.7);
+    await page.keyboard.down('Control'); await page.keyboard.press('z'); await page.keyboard.up('Control');
+    assert.strictEqual(await page.$eval('#dv-ed-toile', (t) => t.width), larg, 'Ctrl+Z annule le cadre, pas le rognage');
+    await page.click('.dv-td-editeur-outil[data-outil="bleu"]');
+    await tracer(page, 0.3, 0.3, 0.7, 0.8);
+    const pixel = await page.$eval('#dv-ed-toile', (t) => { const r = t.getBoundingClientRect(); const x = Math.round(t.width * 0.3) + 3; const y = Math.round(t.height * 0.55); return Array.from(t.getContext('2d').getImageData(x, y, 1, 1).data.slice(0, 3)); });
+    assert.ok(pixel[2] > 180 && pixel[0] < 80, 'trait bleu dessiné sur l\'image : ' + pixel);
+    await validerEditeur(page);
     c = await attendreCopie(alice.id, sessionId, (x) => x.reponses[attA].version > version, 'capture remplacée par collage');
     assert.strictEqual(c.reponses[attA].blocs.k1, chemin);
     await attendreTexte(page, '.dv-td-capture[data-bloc="k1"] .dv-td-capture-etat', /^Capture déposée/, 'capture collée déposée');
@@ -976,7 +1015,8 @@ async function suiteTd(test, ctx) {
     } catch (e) {
       throw new Error('aperçu de la capture non relu depuis le stockage : ' + await page.$eval('.dv-td-capture[data-bloc="k1"]', (z) => z.innerHTML.slice(0, 300)));
     }
-    assert.strictEqual(await page.$eval('.dv-td-capture[data-bloc="k1"] .dv-td-capture-apercu', (i) => i.naturalWidth), 1600, 'image réduite à 1 600 px avant l\'envoi');
+    const largeurEnvoyee = await page.$eval('.dv-td-capture[data-bloc="k1"] .dv-td-capture-apercu', (i) => i.naturalWidth);
+    assert.ok(largeurEnvoyee > 1150 && largeurEnvoyee < 1400, 'image envoyée = image rognée (sous 1 600 px, non agrandie) : ' + largeurEnvoyee);
     // Rendu.
     await page.click('#de-rendre');
     await page.waitForSelector('#de-confirmer-rendu', { timeout: ATTENTE });
@@ -1112,9 +1152,9 @@ async function suiteTd(test, ctx) {
         const blob = await new Promise((r) => toile.toBlob(r, 'image/png'));
         const dt = new DataTransfer();
         dt.items.add(new File([blob], 'collage.png', { type: 'image/png' }));
-        zone.focus();
         zone.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
       });
+      await validerEditeur(page);
       await page.waitForFunction(() => document.getElementById('de-rendre').disabled, { timeout: ATTENTE });
       const deadline = Date.now() + ATTENTE;
       while (!retenues.length && Date.now() < deadline) await E.attendre(100);
@@ -1335,6 +1375,7 @@ async function suiteTdEnseignant(test, ctx) {
     await alice.page.evaluate(() => document.activeElement && document.activeElement.blur());
     await attendreEnregistre(alice.page);
     await (await alice.page.$('.dv-td-capture[data-bloc="k1"] input[type="file"]')).uploadFile(capturePng);
+    await validerEditeur(alice.page);
     await attendreTexte(alice.page, '.dv-td-capture[data-bloc="k1"] .dv-td-capture-etat', /^Capture déposée/, 'capture déposée');
     await alice.page.click('.dv-td-partie[data-att="' + attB + '"]');
     await saisir('c4', '64');

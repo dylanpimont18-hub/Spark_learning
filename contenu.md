@@ -54,6 +54,7 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | js/devoir/devoirFirebase.js | Appel des Cloud Functions (europe-west1) et bascule sur les émulateurs en local (port 5055) |
 | js/devoir/devoirEleve.js | Vue étudiant (`devoir.html`, `/devoirs`) : code, nom, blocs de réponse, brouillon, minuteur, rendu, signalement des sorties de page et des collages ; premier écran « Évaluation » / « TD » |
 | js/devoir/devoirEleveTd.js | Écran étudiant du TD : code de classe, nom, liste des TD, démarrage du minuteur, composition dans le fil du sujet, dépôt des captures (fichier ou collage), sans anti-triche |
+| js/devoir/devoirEditeurCapture.js | Éditeur de capture du TD avant envoi : coller (clic droit), rogner, encadrer en rouge ou bleu, annuler, valider |
 | js/devoir/devoirSessions.js | Sous-onglet « Évaluations » : création, ouverture, tableau de bord en direct, incidents anti-triche |
 | js/devoir/devoirTdAdmin.js | Sous-onglet « TD » : import d'un TD (lot + PDF du corrigé), ouverture pour une classe, suivi en direct (+ 15 min, libérer le nom, fermer) |
 | js/devoir/devoirTd.js | Moteur pur des TD (sans DOM, copié dans `functions/vendor/`) : attributions par parties, comparaison prudente des réponses, dédoublonnage des erreurs, note du TD |

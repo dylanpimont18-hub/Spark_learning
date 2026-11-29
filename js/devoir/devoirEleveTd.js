@@ -22,6 +22,7 @@ var DevoirEleveTd = {
   _etudiant: null,       // { id, nom } : nom choisi
   _apercus: {},          // 'attribution/bloc' → adresse locale de la dernière image déposée d'ici
   _envoisCapture: {},    // 'attribution/bloc' → dépôt en cours
+  _edites: {},           // 'attribution/bloc' → dernière image validée dans l'éditeur (« Modifier »)
   _collageBranche: false,
   _glisserBranche: false,
 
@@ -412,8 +413,11 @@ var DevoirEleveTd = {
     el.addEventListener('focus', function () { D._champActif = el; });
   },
 
-  // Zone de capture : la consigne reste affichée ; dépôt par fichier, par collage (Ctrl+V après
-  // Win+Maj+S) ou par glisser-déposer ; aperçu ; « Remplacer ».
+  // Zone de capture : la consigne reste affichée ; dépôt par collage (clic droit > Coller, ou
+  // Ctrl+V après Win+Maj+S), par le bouton « Coller la capture », par fichier ou par
+  // glisser-déposer. Chaque image passe par l'éditeur (rogner, encadrer) avant l'envoi.
+  // Le clic droit n'offre « Coller » que sur une zone éditable : une couche éditable et
+  // transparente couvre donc la zone ; toute frappe y est bloquée, seul le collage compte.
   _brancherCapture: function (el, att, bloc) {
     var D = DevoirEleve;
     var T = DevoirEleveTd;
@@ -422,17 +426,29 @@ var DevoirEleveTd = {
     el.classList.add('dv-td-capture');
     el.innerHTML =
       '<p class="dv-td-capture-consigne">' + e(consigne) + '</p>' +
-      '<div class="dv-td-capture-zone" tabindex="0" role="region" aria-label="Zone de collage de la capture : cliquez ici, puis Ctrl + V">' +
+      '<div class="dv-td-capture-zone">' +
         '<img class="dv-td-capture-apercu" alt="Aperçu de votre capture" hidden />' +
-        '<p class="dv-td-capture-aide">Faites votre capture avec <kbd>Win</kbd> + <kbd>Maj</kbd> + <kbd>S</kbd>, cliquez dans ce cadre, puis collez-la avec <kbd>Ctrl</kbd> + <kbd>V</kbd>. Vous pouvez aussi choisir un fichier.</p>' +
+        '<p class="dv-td-capture-aide">Faites votre capture avec <kbd>Win</kbd> + <kbd>Maj</kbd> + <kbd>S</kbd>, puis <strong>clic droit dans ce cadre &gt; Coller</strong> (ou <kbd>Ctrl</kbd> + <kbd>V</kbd>). Vous pourrez ensuite la rogner et encadrer le détail à montrer.</p>' +
+        '<div class="dv-td-capture-coller" contenteditable="true" spellcheck="false" role="textbox" aria-label="Zone de collage de la capture : clic droit puis Coller, ou Ctrl + V"></div>' +
       '</div>' +
       '<div class="dv-td-capture-actions">' +
+        '<button type="button" class="de-btn de-btn--secondaire dv-td-capture-presse">Coller la capture</button>' +
+        '<button type="button" class="de-btn de-btn--secondaire dv-td-capture-modifier" hidden>Modifier</button>' +
         '<label class="de-btn de-btn--secondaire dv-td-capture-btn"><input type="file" class="dv-td-capture-fichier dv-td-champ" accept="image/png,image/jpeg,image/webp" />' +
         '<span class="dv-td-capture-btn-texte">Choisir un fichier</span></label>' +
         '<p class="dv-td-capture-etat" role="status" aria-live="polite"></p>' +
       '</div>';
     var zone = el.querySelector('.dv-td-capture-zone');
+    var coller = el.querySelector('.dv-td-capture-coller');
     var fichier = el.querySelector('.dv-td-capture-fichier');
+    // Rien ne s'écrit dans la couche de collage : ni frappe, ni texte collé, ni dépôt de texte.
+    coller.addEventListener('beforeinput', function (ev) { ev.preventDefault(); });
+    coller.addEventListener('input', function () { coller.textContent = ''; });
+    el.querySelector('.dv-td-capture-presse').addEventListener('click', function () { T._collerPressePapiers(att.id, bloc.id); });
+    el.querySelector('.dv-td-capture-modifier').addEventListener('click', function () {
+      var image = T._edites[att.id + '/' + bloc.id];
+      if (image) T._deposer(att.id, bloc.id, image);
+    });
     fichier.addEventListener('change', function () {
       var f = fichier.files && fichier.files[0];
       fichier.value = '';
@@ -461,6 +477,7 @@ var DevoirEleveTd = {
     var D = DevoirEleve;
     var T = DevoirEleveTd;
     var cible = ev.target;
+    if (typeof DevoirEditeurCapture !== 'undefined' && DevoirEditeurCapture.ouvert()) return;
     if (cible && cible.closest && (cible.closest('.dv-td-capture') || /^(INPUT|TEXTAREA)$/.test(cible.tagName))) return;
     var section = document.querySelector('.dv-td-enonce[data-att="' + D._courant + '"]');
     if (!section) return;
@@ -469,6 +486,24 @@ var DevoirEleveTd = {
     if (!f || zones.length !== 1) return;
     ev.preventDefault();
     T._deposer(D._courant, zones[0].getAttribute('data-bloc'), f);
+  },
+
+  // Bouton « Coller la capture » : lecture du presse-papiers (Chrome demande l'autorisation une
+  // fois). Refus ou navigateur sans cette fonction : on indique le clic droit.
+  _collerPressePapiers: function (attId, blocId) {
+    var T = DevoirEleveTd;
+    var repli = 'Faites un clic droit dans le cadre de la capture, puis « Coller » (ou Ctrl + V).';
+    if (!navigator.clipboard || !navigator.clipboard.read) { T._etatCapture(attId, blocId, repli, 'erreur'); return; }
+    navigator.clipboard.read().then(function (items) {
+      for (var i = 0; i < items.length; i++) {
+        var type = (items[i].types || []).find(function (t) { return /^image\//.test(t); });
+        if (type) return items[i].getType(type);
+      }
+      return null;
+    }).then(function (blob) {
+      if (blob) T._deposer(attId, blocId, blob);
+      else T._etatCapture(attId, blocId, 'Le presse-papiers ne contient pas d\'image : faites d\'abord la capture (Win + Maj + S).', 'erreur');
+    }).catch(function () { T._etatCapture(attId, blocId, repli, 'erreur'); });
   },
 
   _imageDe: function (transfert) {
@@ -516,12 +551,27 @@ var DevoirEleveTd = {
     });
   },
 
+  // Toute image (collée, choisie, glissée, ou reprise par « Modifier ») passe par l'éditeur ;
+  // seule l'image validée est envoyée. « Abandonner » ne change rien à la capture déjà déposée.
   _deposer: function (attId, blocId, fichier) {
     var D = DevoirEleve;
     var T = DevoirEleveTd;
     var cle = attId + '/' + blocId;
     if (T._envoisCapture[cle] || !D._active(D._copie) || D._renduEnCours) return;
     if (!fichier || !/^image\/(png|jpeg|webp|gif|bmp)$/.test(fichier.type)) { T._etatCapture(attId, blocId, T.MESSAGE_IMAGE, 'erreur'); return; }
+    if (typeof DevoirEditeurCapture === 'undefined') { T._envoyerCapture(attId, blocId, fichier); return; }
+    DevoirEditeurCapture.ouvrir(fichier).then(function (image) {
+      if (!image) return;
+      T._edites[cle] = image;
+      T._envoyerCapture(attId, blocId, image);
+    }).catch(function () { T._etatCapture(attId, blocId, T.MESSAGE_IMAGE, 'erreur'); });
+  },
+
+  _envoyerCapture: function (attId, blocId, fichier) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var cle = attId + '/' + blocId;
+    if (T._envoisCapture[cle] || !D._active(D._copie) || D._renduEnCours) return;
     T._envoisCapture[cle] = true;
     T._majRendre();
     T._etatCapture(attId, blocId, 'Préparation de l\'image…');
@@ -577,6 +627,9 @@ var DevoirEleveTd = {
     var img = el.querySelector('.dv-td-capture-apercu');
     el.classList.toggle('dv-td-capture--deposee', !!chemin);
     el.querySelector('.dv-td-capture-btn-texte').textContent = chemin ? 'Remplacer' : 'Choisir un fichier';
+    // « Modifier » reprend l'image validée sur ce poste (une image relue dans le stockage ne peut
+    // pas être retouchée dans le navigateur : on la remplace).
+    el.querySelector('.dv-td-capture-modifier').hidden = !(chemin && T._edites[cle]);
     if (!chemin) { T._etatCapture(attId, blocId, 'Aucune capture pour le moment.'); return; }
     T._etatCapture(attId, blocId, 'Capture déposée', 'ok');
     if (T._apercus[cle]) {
@@ -663,6 +716,8 @@ var DevoirEleveTd = {
     var T = DevoirEleveTd;
     var e = D._esc;
     var contexte = copie.td_contexte || {};
+    // Copie rendue (ou temps écoulé) pendant une retouche : l'éditeur se ferme sans rien envoyer.
+    if (typeof DevoirEditeurCapture !== 'undefined') DevoirEditeurCapture.fermer(null);
     if (copie.retour) return T.ecranRetour(copie);
     T._oublierCopie();
     D._racine.innerHTML =

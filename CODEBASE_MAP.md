@@ -719,6 +719,15 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - `_battement()` / `_rendre(auto, apresAttente)` — minuteur, rendu anticipé ou automatique ; TD : attend au plus 10 s une capture en route
 - `_surFocus()` / `_collageBloque(type, champ)` — signale sorties de page et collages (jamais en TD)
 
+## js/devoir/devoirEditeurCapture.js
+Éditeur plein écran d'une capture de TD avant envoi (page étudiant) : rogner, cadres rouge/bleu, annuler (Ctrl+Z), tout recommencer, valider ; global `DevoirEditeurCapture` + `module.exports` (fonctions pures). Chargé par devoir.html avant devoirEleveTd.js.
+- ouvrir(fichier) — Promesse : Blob PNG validé, ou null (Abandonner, Échap, fin de copie)
+- fermer(resultat) / ouvert() — fermeture forcée (écran de fin)
+- normaliserRect(x1, y1, x2, y2, l, h) — rectangle tracé, borné, entier
+- epaisseur(l, h) — trait proportionnel, 3 px minimum
+- calculer(ops, l, h) — rognages successifs + cadres coupés au rognage final
+- COULEURS — rouge/bleu des cadres (données de l'image, valeurs fixes)
+
 ## js/devoir/devoirEleveTd.js
 Écran étudiant de la rubrique TD : code de classe, nom, liste, démarrage, composition dans le fil du sujet, captures ; global `DevoirEleveTd` + `module.exports` (fonction pure).
 - reduireImage(largeur, hauteur, max) — largeur ramenée à 1600 px, hauteur proportionnelle
@@ -726,8 +735,11 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - ecranDemarrage(td) / _commencer(td) — annonce 3 h, confirmation, startTdCopy
 - surCopie(copie) / ecranComposition(copie, zone) — énoncé construit une seule fois
 - majCopie(copie) / afficherPartie(attId) — sommaire, captures, message ; changement de partie
-- _deposer(attId, blocId, fichier) / _versJpeg(fichier) — JPEG 0,85 puis uploadCapture
-- _majCapture(attId, blocId) — « Capture déposée », aperçu local ou Storage
+- _brancherCapture(el, att, bloc) — zone de capture : couche `contenteditable` transparente (clic droit > Coller natif ; frappe bloquée), bouton « Coller la capture », fichier, glisser-déposer, « Modifier »
+- _collerPressePapiers(attId, blocId) — navigator.clipboard.read ; repli : indique le clic droit
+- _deposer(attId, blocId, fichier) — ouvre DevoirEditeurCapture ; l'image validée (gardée dans `_edites` pour « Modifier ») part par `_envoyerCapture`
+- _envoyerCapture(attId, blocId, image) / _versJpeg(fichier) — JPEG 0,85, largeur ≤ 1600, puis uploadCapture
+- _majCapture(attId, blocId) — « Capture déposée », aperçu local ou Storage ; « Modifier » seulement si l'image validée est sur ce poste
 - ecranFin(copie) — « TD rendu », aucune note ; retour publié → `ecranRetour` ; efface la mémoire locale de la copie (poste partagé)
 - ecranRetour(copie) / _lienCorrige(tdId) — note /20, parties, erreurs relevées, lien du corrigé PDF ; efface la mémoire locale (un retour se reconsulte par code + nom → « Voir la correction »)
 - _retourListe() — « Retour à la liste » : écran du code de la classe, sans nom choisi (poste partagé)

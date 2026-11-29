@@ -167,4 +167,43 @@ test('reduireImage ramène la largeur à 1600 px (hauteur proportionnelle)', () 
   eq(EcranTd.reduireImage(1600, 1600), { largeur: 1600, hauteur: 1600 });
 });
 
+const Ed = require('../js/devoir/devoirEditeurCapture.js');
+
+test('éditeur : un rectangle tracé dans n\'importe quel sens est ramené dans l\'image', () => {
+  eq(Ed.normaliserRect(10, 20, 110, 70, 1000, 500), { x: 10, y: 20, l: 100, h: 50 });
+  eq(Ed.normaliserRect(110, 70, 10, 20, 1000, 500), { x: 10, y: 20, l: 100, h: 50 });
+  eq(Ed.normaliserRect(-30, -10, 1200, 600, 1000, 500), { x: 0, y: 0, l: 1000, h: 500 });
+  eq(Ed.normaliserRect(10.4, 20.6, 50.5, 40.2, 1000, 500), { x: 10, y: 21, l: 41, h: 19 });
+});
+
+test('éditeur : épaisseur du trait proportionnelle, 3 px au moins', () => {
+  assert.strictEqual(Ed.epaisseur(3840, 2160), 15);
+  assert.strictEqual(Ed.epaisseur(1600, 900), 6);
+  assert.strictEqual(Ed.epaisseur(300, 200), 3);
+});
+
+test('éditeur : rognages successifs et cadres suivent l\'image affichée', () => {
+  // Sans opération : image entière, aucun cadre.
+  eq(Ed.calculer([], 1920, 1080), { rognage: { x: 0, y: 0, l: 1920, h: 1080 }, cadres: [] });
+  // Rognage, puis cadre tracé dans l'image rognée, puis second rognage dans la première.
+  const ops = [
+    { type: 'rogner', rect: { x: 100, y: 50, l: 800, h: 600 } },
+    { type: 'cadre', couleur: 'rouge', rect: { x: 10, y: 20, l: 100, h: 50 } },
+    { type: 'rogner', rect: { x: 5, y: 10, l: 400, h: 300 } }
+  ];
+  eq(Ed.calculer(ops, 1920, 1080), {
+    rognage: { x: 105, y: 60, l: 400, h: 300 },
+    cadres: [{ x: 5, y: 10, l: 100, h: 50, couleur: 'rouge' }]
+  });
+});
+
+test('éditeur : un cadre coupé par un rognage ne garde que sa partie visible ; hors champ, il disparaît', () => {
+  const ops = [
+    { type: 'cadre', couleur: 'bleu', rect: { x: 50, y: 50, l: 200, h: 100 } },
+    { type: 'cadre', couleur: 'rouge', rect: { x: 700, y: 700, l: 50, h: 50 } },
+    { type: 'rogner', rect: { x: 100, y: 0, l: 500, h: 500 } }
+  ];
+  eq(Ed.calculer(ops, 1000, 1000).cadres, [{ x: 0, y: 50, l: 150, h: 100, couleur: 'bleu' }]);
+});
+
 console.log('\n' + passes + ' tests passés');
