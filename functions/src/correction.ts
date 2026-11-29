@@ -9,7 +9,8 @@ import {
 } from './commun';
 import { finaliserExpirees } from './session';
 import {
-  Demande, Critere, ImageCapture, VERSION_PROMPT, VERSION_PROMPT_TD, MODELE_PAR_DEFAUT, preCorriger, appelerModele, reponseVide, correctionReponseVide
+  Demande, Critere, ImageCapture, VERSION_PROMPT, VERSION_PROMPT_TD, MODELE_PAR_DEFAUT, preCorriger, appelerModele, reponseVide, correctionReponseVide,
+  capturePourIa, texteEnonce
 } from './ia';
 import { getStorage } from 'firebase-admin/storage';
 
@@ -87,9 +88,7 @@ function stable(v: any): string {
 // ── TD : comparaison automatique des champs courts, puis l'IA pour le reste ──────────────────
 
 const NATURES_TD = ['champ', 'long', 'capture', 'justification'];
-const ENONCE_TD_MAX = 12000;
 const TYPES_IMAGE: Record<string, ImageCapture['type_mime']> = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
-const CAPTURE_DEPOSEE = '« capture déposée »';
 
 function critereTd(b: Donnees): Critere {
   const c: Critere = { id: b.id, label: b.label, points: b.points, nature: NATURES_TD.indexOf(b.nature) !== -1 ? b.nature : 'champ' };
@@ -97,39 +96,29 @@ function critereTd(b: Donnees): Critere {
   return c;
 }
 
-// Énoncé HTML d'une partie ramené à du texte. Les zones de réponse (data-bloc) deviennent des
-// repères « [bloc c1] » pour que l'IA sache où se place chaque réponse.
-function entite(nom: string): string {
-  const n: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', hellip: '…', deg: '°', sup2: '²', sup3: '³', eacute: 'é', egrave: 'è', agrave: 'à', ccedil: 'ç' };
-  if (nom[0] === '#') {
-    const code = nom[1] === 'x' || nom[1] === 'X' ? parseInt(nom.slice(2), 16) : parseInt(nom.slice(1), 10);
-    return isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : ' ';
-  }
-  return Object.prototype.hasOwnProperty.call(n, nom) ? n[nom] : ' ';
-}
-export function texteEnonce(html: any): string {
-  return String(html || '')
-    .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<[a-z][^>]*\bdata-bloc\s*=\s*["']([^"']+)["'][^>]*>/gi, ' [bloc $1] ')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&(#x?[0-9a-f]+|[a-z][a-z0-9]*);/gi, (_, nom) => entite(nom))
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, ENONCE_TD_MAX);
+// Chemin d'une capture déposée par uploadCapture : seul le dossier de cette copie est accepté.
+function cheminCapture(copieId: string, chemin: any): string | null {
+  if (typeof chemin !== 'string' || chemin.indexOf('devoir_td/' + copieId + '/') !== 0) return null;
+  return TYPES_IMAGE[(chemin.split('.').pop() || '').toLowerCase()] ? chemin : null;
 }
 
-// Capture déposée par uploadCapture : seul un chemin du dossier de cette copie est lu.
-async function lireCapture(copieId: string, chemin: any): Promise<{ type_mime: ImageCapture['type_mime']; base64: string } | null> {
-  if (typeof chemin !== 'string' || chemin.indexOf('devoir_td/' + copieId + '/') !== 0) return null;
-  const type = TYPES_IMAGE[(chemin.split('.').pop() || '').toLowerCase()];
-  if (!type) return null;
+// null : aucune capture déposée ; 'illisible' : déposée mais impossible à télécharger.
+async function lireCapture(copieId: string, valeur: any): Promise<{ type_mime: ImageCapture['type_mime']; contenu: Buffer } | 'illisible' | null> {
+  const chemin = cheminCapture(copieId, valeur);
+  if (!chemin) return null;
   try {
     const [contenu] = await getStorage().bucket().file(chemin).download();
-    return contenu.length ? { type_mime: type, base64: contenu.toString('base64') } : null;
+    return contenu.length ? { type_mime: TYPES_IMAGE[(chemin.split('.').pop() || '').toLowerCase()], contenu } : 'illisible';
   } catch (e) {
     console.warn('Capture illisible (' + chemin + ') : ' + (e as Error).message);
-    return null;
+    return 'illisible';
   }
+}
+
+// Réponse de l'étudiant à un critère de TD : vide (capture : aucun fichier déposé) ou non.
+function reponseTdVide(copieId: string, nature: string | undefined, valeur: any): boolean {
+  if (nature === 'capture') return !cheminCapture(copieId, valeur);
+  return !(typeof valeur === 'string' && valeur.trim());
 }
 
 interface PreparationTd { auto: Record<string, Donnees>; demande: Demande | null }
@@ -168,22 +157,24 @@ async function preparerTd(copieId: string, a: Donnees, pa: Donnees, bareme: Crit
 
   const reponse: Record<string, string> = {};
   const images: ImageCapture[] = [];
+  const doutes: Record<string, string> = {};
   for (const b of restants) {
     if (b.nature === 'capture') {
-      const im = await lireCapture(copieId, reponses[b.id]);
-      reponse[b.id] = im ? CAPTURE_DEPOSEE : '';
-      if (im) images.push({ bloc_id: b.id, consigne: b.attendu || b.label, type_mime: im.type_mime, base64: im.base64 });
+      // Capture trop lourde ou illisible : pas d'image, un libellé qui le dit, critère incertain.
+      const c = capturePourIa(b.id, b.attendu || b.label, await lireCapture(copieId, reponses[b.id]));
+      reponse[b.id] = c.texte;
+      if (c.image) images.push(c.image);
+      if (c.doute) doutes[b.id] = c.doute;
     } else {
       reponse[b.id] = typeof reponses[b.id] === 'string' ? reponses[b.id] : '';
     }
   }
-  return {
-    auto,
-    demande: {
-      attribution_id: a.id, mode: 'td', enonce: texteEnonce(a.enonce), valeurs, corrige, bareme: restants,
-      blocs: restants.map((b) => ({ id: b.id, label: libelles[b.id] || b.label })), reponse, images
-    }
+  const demande: Demande = {
+    attribution_id: a.id, mode: 'td', enonce: texteEnonce(a.enonce), valeurs, corrige, bareme: restants,
+    blocs: restants.map((b) => ({ id: b.id, label: libelles[b.id] || b.label })), reponse, images
   };
+  if (Object.keys(doutes).length) demande.doutes = doutes;
+  return { auto, demande };
 }
 
 // Finale d'une partie de TD : critères décidés automatiquement (marqués source « auto ») et
@@ -200,7 +191,9 @@ function finaleTd(auto: Record<string, Donnees>, proposition: Donnees | null, ba
 // l'IA (champ « ia ») n'est jamais touchée. Toutes les fiches comptées servent à repérer la première
 // occurrence ; seules celles que l'enseignant n'a ni validées ni modifiées sont corrigées. Les points
 // rendus lors d'un passage précédent sont d'abord repris : relancer donne le même résultat.
-async function dedoublonnerCopie(copieId: string): Promise<void> {
+// Seule une erreur technique répétée est remboursée : jamais un critère dont la réponse est vide
+// (capture : aucun fichier déposé) ni un critère que l'IA a jugé « absent ».
+async function dedoublonnerCopie(copieId: string, copie: Donnees): Promise<void> {
   const docs = (await db().collection(COL.corrections).where('copie_id', '==', copieId).get()).docs;
   const modifiable = (f: Donnees) => f.statut !== 'validee' && !(f.modifications || []).length;
   const entrees = docs.map((doc) => {
@@ -215,10 +208,17 @@ async function dedoublonnerCopie(copieId: string): Promise<void> {
     return { doc, f, entree: { attribution_id: f.attribution_id, rang: f.rang, finale, ia: f.ia } };
   }).filter((x) => x.f.compte_dans_note !== false);
   const changes: Donnees[] = DevoirTd.dedoublonner(entrees.map((x) => x.entree));
+  const remboursable = (f: Donnees, ch: Donnees): boolean => {
+    const crit = ((f.finale || {}).criteres || []).find((k: Donnees) => k.critere_id === ch.critere_id) || {};
+    const valeur = (((copie.reponses || {})[f.attribution_id] || {}).blocs || {})[ch.critere_id];
+    if (reponseTdVide(copieId, crit.nature, valeur)) return false;
+    const parIa = ((f.ia || {}).criteres || []).find((k: Donnees) => k.critere_id === ch.critere_id);
+    return !(parIa && parIa.statut === 'absent');
+  };
   for (const x of entrees) {
     if (!modifiable(x.f)) continue;
     const finale = x.entree.finale;
-    const dedoublonnage = changes.filter((ch) => ch.attribution_id === x.f.attribution_id).map((ch) => {
+    const dedoublonnage = changes.filter((ch) => ch.attribution_id === x.f.attribution_id && remboursable(x.f, ch)).map((ch) => {
       const c = finale.criteres.find((k: Donnees) => k.critere_id === ch.critere_id);
       c.points_obtenus = ch.apres;
       return { critere_id: ch.critere_id, etiquette: ch.etiquette, avant: ch.avant, apres: ch.apres, deja_comptee_dans: ch.deja_comptee_dans };
@@ -354,7 +354,12 @@ export const runPreCorrection = onCall({ region: REGION, secrets: [CLE_IA], time
     let essais = 0;
     let modele = reglages.modele;
     if (reponseVide(demande)) {
-      proposition = correctionReponseVide(demande);
+      const vide = correctionReponseVide(demande);
+      // TD : des champs ont été remplis (et notés automatiquement), seul le reste est vide.
+      if (td && Object.keys(auto).some((id) => !reponseTdVide(copieId, auto[id].nature, reponses[id]))) {
+        vide.commentaire_pour_etudiant = 'Certaines réponses de cette partie n\'ont pas été saisies.';
+      }
+      proposition = vide;
       modele = 'aucun (réponse vide)';
       bilan.vides++;
     } else {
@@ -381,7 +386,7 @@ export const runPreCorrection = onCall({ region: REGION, secrets: [CLE_IA], time
   await enParallele(taches, PARALLELE);
   // TD : une fois toutes les parties traitées, une erreur répétée d'une partie à l'autre n'est
   // pénalisée qu'une fois.
-  if (copie.type === 'td' && !sansIa) await dedoublonnerCopie(copieId);
+  if (copie.type === 'td' && !sansIa) await dedoublonnerCopie(copieId, copie);
   // Le statut de la copie n'est touché que si des fiches ont été écrites : relancer sur une copie
   // déjà validée ne lui retire pas sa validation.
   if (bilan.corrigees + bilan.erreurs + bilan.preparees > 0 || !prive.correction) {

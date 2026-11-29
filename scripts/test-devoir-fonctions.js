@@ -1606,6 +1606,70 @@ async function suiteTdCorrection(test, prof, fausseIa) {
     [fA, fC] = await fiches(u.copieId);
     assert.deepStrictEqual([fC.finale.note, fC.dedoublonnage.length, critere(fA, 'c3').points_obtenus], [2, 1, 0]);
   });
+
+  // La fausse IA relève, en mode TD, « réponse incomplète » avec les critères des blocs vides dans
+  // critere_ids : le serveur ne doit jamais rendre les points d'une réponse absente.
+  await test('td : deux justifications vides en A et ex1 ne se remboursent pas', async () => {
+    const u = await commencer(sId, 'etu-05');
+    // c4 dans une autre unité : « à voir », envoyé à l'IA avec la justification vide (sinon la
+    // partie ex1, entièrement vide côté IA, ne donnerait lieu à aucun appel).
+    await composerTd(u, [{ c1: '3,6', c2: 'nord', c3: 'Je masque la catégorie.' }, { c4: '634700 cm²' }]);
+    await rendreTd(u);
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: u.copieId }, prof.jeton)).ok);
+    const [fA, fC] = await fiches(u.copieId);
+    const incomplete = (f) => f.ia.erreurs.filter((e) => e.etiquette === 'réponse incomplète').map((e) => e.critere_ids);
+    assert.deepStrictEqual([incomplete(fA), incomplete(fC)], [[['j3', 'k1']], [['jx1']]], 'même étiquette dans les deux parties');
+    assert.deepStrictEqual([critere(fA, 'j3').points_obtenus, critere(fC, 'jx1').points_obtenus, critere(fC, 'c4').points_obtenus], [0, 0, 1]);
+    assert.deepStrictEqual([fC.finale.note, fC.dedoublonnage || []], [1, []]);
+  });
+  await test('td : une erreur technique répétée reste pénalisée une fois', async () => {
+    // A : justification vide (omission) et erreur d'unité ; ex1 : la même erreur d'unité.
+    const u = await commencer(sId, 'etu-06');
+    const att = await composerTd(u, [
+      { c1: '3,6', c2: 'nord', c3: 'IA_ERREUR_UNITE hauteur en cm' },
+      { c4: '63,47', jx1: 'IA_ERREUR_UNITE surface en cm²' }
+    ]);
+    await rendreTd(u);
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: u.copieId }, prof.jeton)).ok);
+    const [fA, fC] = await fiches(u.copieId);
+    assert.deepStrictEqual(['j3', 'k1', 'c3'].map((id) => critere(fA, id).points_obtenus), [0, 0, 0], 'A : omissions et première occurrence pénalisées');
+    assert.deepStrictEqual(fC.dedoublonnage, [{ critere_id: 'jx1', etiquette: 'conversion d\'unités', avant: 0, apres: 1, deja_comptee_dans: att[0] }]);
+    assert.strictEqual(fC.finale.note, 2);
+  });
+  await test('td : champs remplis et reste vide → aucune requête, commentaire juste', async () => {
+    const u = await commencer(sId, 'etu-07');
+    await composerTd(u, [{ c1: '3,6', c2: 'nord' }, null]);
+    await rendreTd(u);
+    const avant = fausseIa.journal.length;
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: u.copieId }, prof.jeton)).ok);
+    assert.strictEqual(fausseIa.journal.length, avant, 'aucune requête');
+    const [fA, fC] = await fiches(u.copieId);
+    assert.deepStrictEqual([fA.finale.note, fA.ia.commentaire_pour_etudiant, fA.ia.alertes], [2, 'Certaines réponses de cette partie n\'ont pas été saisies.', ['reponse_vide']]);
+    assert.strictEqual(fC.ia.commentaire_pour_etudiant, 'Aucune réponse n\'a été saisie pour cet exercice.', 'partie entièrement vide');
+  });
+  await test('td : capture trop lourde ou illisible → pas d\'image, critère incertain', async () => {
+    const lourd = await commencer(sId, 'etu-08');
+    const attL = await composerTd(lourd, [{ c1: '3,6', c2: 'nord', j3: 'Vue 3D.', c3: 'Je masque.' }, null]);
+    const d = await deposerCapture(lourd, attL[0], 'image/jpeg', image('image/jpeg', Math.round(3.8 * 1024 * 1024)));
+    assert.ok(d.ok, d.message);
+    await rendreTd(lourd);
+    // Capture dont le fichier a disparu du stockage : chemin valide, téléchargement impossible.
+    const perdu = await commencer(sId, 'etu-09');
+    const attP = await composerTd(perdu, [{ c1: '3,6', c2: 'nord', j3: 'Vue 3D.', c3: 'Je masque.' }, null]);
+    await rendreTd(perdu);
+    const c = await copie(perdu.copieId);
+    const reponses = Object.assign({}, c.reponses);
+    reponses[attP[0]] = Object.assign({}, reponses[attP[0]], { blocs: Object.assign({}, reponses[attP[0]].blocs, { k1: 'devoir_td/' + perdu.copieId + '/' + attP[0] + '_k1.png' }) });
+    await E.majChamps('devoir_copies/' + perdu.copieId, { reponses });
+    for (const [u, att, texte] of [[lourd, attL, '« capture déposée, trop lourde pour être lue »'], [perdu, attP, '« capture déposée, illisible par le serveur »']]) {
+      assert.ok((await E.appeler('runPreCorrection', { copie_id: u.copieId }, prof.jeton)).ok);
+      const [req] = appelsPour([att[0]]);
+      assert.strictEqual(req.images, 0, 'aucune image envoyée');
+      assert.ok(req.message.indexOf('"k1": "' + texte + '"') !== -1, texte);
+      const [fA] = await fiches(u.copieId);
+      assert.deepStrictEqual([fA.ia.criteres.find((x) => x.critere_id === 'k1').incertain, fA.prioritaire], [true, true]);
+    }
+  });
   await E.appeler('updateSession', { session_id: sId, action: 'fermer' }, prof.jeton);
 }
 

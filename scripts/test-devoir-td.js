@@ -110,6 +110,10 @@ test('dedoublonner : erreur déjà vue rendue', () => {
   // erreur propagée ignorée
   f[0].ia.erreurs = [{ etiquette: 'Conversion d\'unités', critere_ids: ['c4'], propagee: true }];
   eq(T.dedoublonner(f), []);
+  // une erreur sans critère perdu n'est pas « déjà vue » : la même étiquette plus loin reste pénalisée
+  f[0].ia.erreurs = [{ etiquette: 'Conversion d\'unités', critere_ids: ['c4'], propagee: false }];
+  f[1].ia.erreurs = [{ etiquette: 'conversion d\'unités', critere_ids: [], propagee: false }];
+  eq(T.dedoublonner(f), []);
 });
 test('noteTd : bonus et plafond', () => {
   eq(T.noteTd([{ compte_dans_note: true, bonus: false, finale: { note: 15, note_max: 20 } },

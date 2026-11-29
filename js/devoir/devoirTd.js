@@ -219,9 +219,10 @@ var DevoirTd = (function () {
           });
         });
       });
+      // Une erreur qui ne fait perdre aucun critère n'a rien coûté : elle n'est pas « déjà vue ».
       erreurs.forEach(function (e) {
         var k = cleErreur(e.etiquette);
-        if (!vues[k]) vues[k] = { attribution_id: f.attribution_id };
+        if (!vues[k] && (e.critere_ids || []).length) vues[k] = { attribution_id: f.attribution_id };
       });
     });
     return changes;

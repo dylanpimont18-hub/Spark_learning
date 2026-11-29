@@ -530,7 +530,7 @@ Moteur pur de la rubrique TD du module devoir (sans DOM) ; global `DevoirTd` + `
 - comparerChamp(attendu, reponse) — juste, faux ou a_voir
 - corrigerAuto(privee, reponse) — décide les champs courts
 - cleErreur(etiquette) — clé d'erreur normalisée
-- dedoublonner(fiches) — rend les points d'erreurs répétées (`deja_comptee_dans` : partie de la 1re occurrence)
+- dedoublonner(fiches) — rend les points d'erreurs répétées (`deja_comptee_dans` : partie de la 1re occurrence ; une erreur sans `critere_ids` n'est pas « déjà vue »)
 - noteTd(fiches) — note sur 20 avec bonus
 
 ## js/devoir/devoirEngine.js
@@ -664,14 +664,16 @@ MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, test
 - `appelerModele(reglages, d)` — `messages.create` avec sortie structurée ; TD (`d.mode === 'td'`) : `PROMPT_SYSTEME_TD`, `SCHEMA_SORTIE_TD`
 - `PROMPT_SYSTEME_TD` / `SCHEMA_SORTIE_TD` / `VERSION_PROMPT_TD` — partie de TD : justification, capture, `critere_ids` par erreur, `etapes` vide
 - `construireContenu(d)` — texte seul, ou texte puis chaque capture (libellé + image base64)
+- `capturePourIa(bloc, consigne, lu)` — texte et image d'une capture ; > `CAPTURE_MAX_OCTETS` (3,7 Mo) ou illisible : pas d'image, `doute` (critère forcé incertain par `controler` via `d.doutes`)
+- `texteEnonce(html)` — énoncé HTML en texte, repères `[bloc id]`, coupe « […] » à 12 000 caractères
 
 ## functions/src/correction.ts
 MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.correction`.
 - `runPreCorrection` — par copie, secret `ANTHROPIC_API_KEY`, option `sans_ia` ; TD : champs décidés par `DevoirTd.corrigerAuto` (source `auto`), le reste à l'IA, puis dédoublonnage
 - `preparerTd(copieId, a, pa, bareme, reponses)` — critères auto + demande IA (captures lues dans Storage)
 - `finaleTd(auto, proposition, bareme)` — fusion auto + IA, ordre du barème
-- `dedoublonnerCopie(copieId)` — une erreur répétée, une pénalité ; `fiche.dedoublonnage[]`
-- `texteEnonce(html)` — énoncé HTML en texte, repères `[bloc id]`
+- `dedoublonnerCopie(copieId, copie)` — une erreur technique répétée, une pénalité ; jamais de remboursement d'une réponse vide ou jugée « absente » ; `fiche.dedoublonnage[]`
+- `reponseTdVide(copieId, nature, valeur)` — réponse vide (capture : aucun fichier déposé)
 - `saveCorrection` — modification manuelle, proposition IA conservée
 - `validateCorrection` / `noteSur20(points, max)` — note sur 20 au demi-point
 
@@ -750,7 +752,7 @@ Classe de 11 étudiants et 6 exercices génériques de démonstration ; script q
 Fausse API Anthropic locale (port 5998) : aucun appel réel. Mots-clés `IA_JSON_INVALIDE_UNE_FOIS`, `IA_TOUJOURS_INVALIDE`, `IA_SOMME_FAUSSE`, `IA_CONFIANCE_BASSE`, `IA_ERREUR_UNITE` (TD). Contenu texte ou liste de blocs (images comptées dans `journal[].images`) ; mode TD : `critere_ids` dans les erreurs.
 
 ## scripts/test-devoir-{ia,regles,fonctions,e2e,tout}.js
-Suites de tests du module (196 tests : IA 25, règles 21 dont Storage 4, fonctions 106 dont `suiteTd` 23 et `suiteTdCorrection` 4, bout en bout 44 dont `suiteTd` 4) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct. `DEVOIR_E2E_SEULE=td` : la seule rubrique TD du bout en bout ; `pngTest(l, h)` : PNG de test sans dépendance.
+Suites de tests du module (203 tests : IA 28, règles 21 dont Storage 4, fonctions 110 dont `suiteTd` 23 et `suiteTdCorrection` 8, bout en bout 44 dont `suiteTd` 4) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct. `DEVOIR_E2E_SEULE=td` : la seule rubrique TD du bout en bout ; `pngTest(l, h)` : PNG de test sans dépendance.
 
 ## scripts/test-devoir-td.js
 Tests Node du moteur TD (`js/devoir/devoirTd.js`) et de `DevoirEleveTd.reduireImage` : `node scripts/test-devoir-td.js`.
