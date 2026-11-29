@@ -114,9 +114,14 @@ var DevoirEleve = {
     D._code = m.code || '';
     D._app.firestore().collection('devoir_copies').doc(m.copie_id).get().then(function (doc) {
       if (!doc.exists) throw new Error('copie absente');
+      var lue = doc.data();
       D._ouvrirCopie(m.copie_id);
-      // Fait constater la reconnexion au serveur (journal, temps écoulé) et recale l'horloge.
-      if (D._active(doc.data()) && D._code) {
+      // TD : startTdCopy rappelé sur sa propre copie la renvoie telle quelle (le minuteur n'est
+      // jamais relancé, un temps écoulé la rend) avec l'heure du serveur : l'horloge est recalée.
+      if (D._active(lue) && D._estTd(lue) && m.etudiant_id) {
+        DevoirFirebase.appeler('startTdCopy', { session_id: lue.session_id, etudiant_id: m.etudiant_id }).then(function (r) { D._caler(r.maintenant); }).catch(function () {});
+      } else if (D._active(lue) && D._code) {
+        // Fait constater la reconnexion au serveur (journal, temps écoulé) et recale l'horloge.
         // Temps écoulé depuis le dernier signe de vie de la page : consigné pour l'enseignant.
         var vie = D._memoire(D.CLE_VIE + m.copie_id);
         var silence = typeof vie === 'number' ? Math.max(0, Date.now() - vie) : 0;
@@ -683,9 +688,20 @@ var DevoirEleve = {
     document.getElementById('de-annuler-rendu').focus();
   },
 
-  _rendre: function (auto) {
+  // apresAttente : TD, attente des captures en route déjà faite (au plus 10 s).
+  _rendre: function (auto, apresAttente) {
     var D = DevoirEleve;
     if (D._renduEnCours) return;
+    if (!apresAttente && D._estTd(D._copie) && window.DevoirEleveTd && DevoirEleveTd.envoisEnCours()) {
+      // Une capture en cours d'envoi part avant le rendu, sans retenir la copie plus de 10 s.
+      D._renduEnCours = true;
+      D._bandeau('Envoi de capture en cours… votre TD sera rendu juste après.');
+      DevoirEleveTd.attendreEnvois(DevoirEleveTd.ATTENTE_ENVOI_MS).then(function () {
+        D._renduEnCours = false;
+        D._rendre(auto, true);
+      });
+      return;
+    }
     D._renduEnCours = true;
     Array.prototype.forEach.call(D._racine.querySelectorAll('.de-champ, .de-btn, .de-onglet, .dv-td-champ'), function (x) { x.disabled = true; });
     D._bandeau(auto ? 'Temps écoulé : envoi de votre copie…' : 'Envoi de votre copie…');

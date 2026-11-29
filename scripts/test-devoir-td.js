@@ -124,10 +124,12 @@ test('noteTd : bonus et plafond', () => {
   eq(T.noteTd([{ compte_dans_note: false, bonus: false, finale: { note: 5, note_max: 10 } }]).note, 0);
   eq(T.noteTd([]).note, 0);
 });
-test('reduireImage ramène une image 3840 px à 1600 px', () => {
+test('reduireImage ramène la largeur à 1600 px (hauteur proportionnelle)', () => {
   eq(EcranTd.reduireImage(3840, 2160), { largeur: 1600, hauteur: 900 });
   eq(EcranTd.reduireImage(1200, 800), { largeur: 1200, hauteur: 800 });
-  eq(EcranTd.reduireImage(1000, 4000), { largeur: 400, hauteur: 1600 });
+  // Capture haute et étroite (page entière) : largeur déjà sous 1600, image inchangée.
+  eq(EcranTd.reduireImage(1000, 4000), { largeur: 1000, hauteur: 4000 });
+  eq(EcranTd.reduireImage(2400, 300), { largeur: 1600, hauteur: 200 });
   eq(EcranTd.reduireImage(3000, 1000, 1000), { largeur: 1000, hauteur: 333 });
   eq(EcranTd.reduireImage(1600, 1600), { largeur: 1600, hauteur: 1600 });
 });

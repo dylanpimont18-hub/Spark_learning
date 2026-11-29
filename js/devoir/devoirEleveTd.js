@@ -4,10 +4,14 @@
 // sujet → rendu. Brouillon, minuteur et rendu sont ceux de l'évaluation (DevoirEleve) ; ce
 // fichier ne fait que l'affichage propre au TD et le dépôt des captures d'écran.
 // Pas d'anti-triche en TD : ni signalement des sorties de page, ni collage bloqué (coller une
-// capture est justement le geste attendu). La page ne reçoit ni corrigé, ni barème, ni note.
+// capture est justement le geste attendu). La page ne reçoit ni corrigé, ni barème, ni note
+// avant la publication par l'enseignant (publishFeedback, functions/src/retour.ts) : la copie
+// porte alors un champ « retour » (note, commentaire par partie, erreurs relevées) et le poste
+// qui tient la copie peut lire le corrigé PDF (storage.rules).
 // Fonction pure reduireImage exportée pour les tests Node (scripts/test-devoir-td.js).
 var DevoirEleveTd = {
-  LARGEUR_MAX: 1600,          // ≈ 1 600 px : lisible pour l'enseignant, léger à envoyer
+  LARGEUR_MAX: 1600,          // largeur ramenée à 1 600 px : lisible pour l'enseignant, léger à envoyer
+  ATTENTE_ENVOI_MS: 10000,    // fin du temps : le rendu automatique attend au plus 10 s une capture en route
   QUALITE_JPEG: 0.85,
   MESSAGE_IMAGE: 'Image illisible ou type non accepté (JPEG, PNG ou WebP).',
   MESSAGE_RESEAU: 'Envoi impossible pour le moment : vérifiez le réseau, puis recommencez.',
@@ -19,15 +23,17 @@ var DevoirEleveTd = {
   _apercus: {},          // 'attribution/bloc' → adresse locale de la dernière image déposée d'ici
   _envoisCapture: {},    // 'attribution/bloc' → dépôt en cours
   _collageBranche: false,
+  _glisserBranche: false,
 
   // ── Fonction pure ──────────────────────────────────────────────────────────
-  // Dimensions de l'image envoyée : le plus grand côté ramené à « max » pixels, proportions gardées.
+  // Dimensions de l'image envoyée : la LARGEUR ramenée à « max » pixels, hauteur proportionnelle.
+  // Une capture haute et étroite (page entière) dont la largeur ne dépasse pas « max » est gardée.
   reduireImage: function (largeur, hauteur, max) {
     var limite = max || DevoirEleveTd.LARGEUR_MAX;
     var l = Number(largeur) || 0;
     var h = Number(hauteur) || 0;
     if (l <= 0 || h <= 0) return { largeur: 0, hauteur: 0 };
-    var echelle = Math.min(1, limite / Math.max(l, h));
+    var echelle = Math.min(1, limite / l);
     return { largeur: Math.max(1, Math.round(l * echelle)), hauteur: Math.max(1, Math.round(h * echelle)) };
   },
 
@@ -124,7 +130,8 @@ var DevoirEleveTd = {
     return 'À faire · ' + DevoirEleveTd._duree(td.duree_minutes);
   },
 
-  // Un TD par ligne avec son état. « Reprendre » seulement sur le poste où il a été commencé.
+  // Un TD par ligne avec son état. « Reprendre » et « Voir la correction » seulement sur le poste
+  // où il a été commencé (la copie, donc le retour, n'est lisible que de ce poste).
   ecranListe: function (tds, erreur) {
     var D = DevoirEleve;
     var T = DevoirEleveTd;
@@ -134,6 +141,8 @@ var DevoirEleveTd = {
       if (td.etat === 'a_faire') action = '<button class="de-btn dv-td-commencer" data-session="' + e(td.session_id) + '">Commencer</button>';
       else if (td.etat === 'en_cours' && td.sur_ce_poste) action = '<button class="de-btn dv-td-reprendre" data-session="' + e(td.session_id) + '">Reprendre</button>';
       else if (td.etat === 'en_cours') action = '<span class="dv-td-ailleurs">En cours sur un autre poste : demandez à votre enseignant</span>';
+      else if (td.etat === 'corrige' && td.sur_ce_poste) action = '<button class="de-btn dv-td-voir" data-session="' + e(td.session_id) + '">Voir la correction</button>';
+      else if (td.etat === 'corrige') action = '<span class="dv-td-ailleurs">Correction consultable sur le poste où vous avez composé : sinon, demandez à votre enseignant</span>';
       return '<li class="dv-td-ligne" data-session="' + e(td.session_id) + '">' +
         '<span class="dv-td-ligne-texte"><strong class="dv-td-ligne-titre">' + e(td.titre) + '</strong>' +
         '<span class="dv-td-ligne-etat dv-td-ligne-etat--' + e(td.etat) + '">' + e(T._libelleEtat(td)) + '</span></span>' + action + '</li>';
@@ -154,11 +163,12 @@ var DevoirEleveTd = {
       T._etudiant = null;
       if (T._etudiants.length) T.ecranNoms(); else T.ecranCode();
     });
-    Array.prototype.forEach.call(D._racine.querySelectorAll('.dv-td-commencer, .dv-td-reprendre'), function (b) {
+    Array.prototype.forEach.call(D._racine.querySelectorAll('.dv-td-commencer, .dv-td-reprendre, .dv-td-voir'), function (b) {
       b.addEventListener('click', function () {
         var td = tds.find(function (x) { return x.session_id === b.getAttribute('data-session'); });
         if (!td) return;
-        if (td.etat === 'en_cours') T._ouvrir(td.copie_id);   // copie de ce poste : rouverte telle quelle
+        // Copie de ce poste : rouverte telle quelle (composition, ou écran du retour si publié).
+        if (td.etat === 'en_cours' || td.etat === 'corrige') T._ouvrir(td.copie_id);
         else T.ecranDemarrage(td);
       });
     });
@@ -278,6 +288,7 @@ var DevoirEleveTd = {
         '<div class="de-entete-titre"><strong>' + e(contexte.titre || copie.titre || 'TD') + '</strong><span>' + e(copie.nom) + '</span></div>' +
         '<div class="de-etat" id="de-etat" aria-live="polite"></div>' +
         '<div class="de-minuteur" id="de-minuteur" role="timer" aria-label="Temps restant"></div>' +
+        '<span class="dv-td-rendre-aide" id="dv-td-rendre-aide" role="status" hidden>Envoi de capture en cours…</span>' +
         '<button class="de-btn" id="de-rendre">Rendre le TD</button>' +
       '</header>' +
       '<div class="de-bandeau" id="de-bandeau" role="status"></div>' +
@@ -308,8 +319,52 @@ var DevoirEleveTd = {
       T._collageBranche = true;
       document.addEventListener('paste', T._surCollageGlobal);
     }
+    if (!T._glisserBranche) {
+      T._glisserBranche = true;
+      document.addEventListener('dragover', T._surGlisserGlobal);
+      document.addEventListener('drop', T._surGlisserGlobal);
+    }
     T.majCopie(copie);
+    T._majRendre();
     D._majEtat();
+  },
+
+  // Fichier glissé hors d'une zone de capture : le navigateur l'ouvrirait à la place du TD (la
+  // page serait quittée). Neutralisé tant que la composition est à l'écran ; un texte glissé dans
+  // un champ de saisie reste permis.
+  _surGlisserGlobal: function (ev) {
+    if (!document.getElementById('dv-td-composition')) return;
+    var cible = ev.target;
+    if (cible && cible.closest && cible.closest('.dv-td-capture-zone')) return;
+    var types = ev.dataTransfer && ev.dataTransfer.types ? Array.prototype.slice.call(ev.dataTransfer.types) : [];
+    var fichier = types.indexOf('Files') !== -1;
+    if (!fichier && cible && /^(INPUT|TEXTAREA)$/.test(cible.tagName)) return;
+    ev.preventDefault();
+    if (ev.type === 'dragover' && ev.dataTransfer) ev.dataTransfer.dropEffect = 'none';
+  },
+
+  // Une capture en cours d'envoi : « Rendre le TD » attend qu'elle soit arrivée.
+  envoisEnCours: function () { return Object.keys(DevoirEleveTd._envoisCapture).length > 0; },
+
+  _majRendre: function () {
+    var T = DevoirEleveTd;
+    var envoi = T.envoisEnCours();
+    var bouton = document.getElementById('de-rendre');
+    var aide = document.getElementById('dv-td-rendre-aide');
+    if (bouton && document.getElementById('dv-td-composition') && !DevoirEleve._renduEnCours) bouton.disabled = envoi;
+    if (aide) aide.hidden = !envoi;
+  },
+
+  // Résolue quand plus aucune capture n'est en route, ou au bout de « ms » millisecondes.
+  attendreEnvois: function (ms) {
+    var T = DevoirEleveTd;
+    var limite = Date.now() + (ms || T.ATTENTE_ENVOI_MS);
+    return new Promise(function (resolve) {
+      (function verifier() {
+        if (!T.envoisEnCours() || Date.now() >= limite) resolve();
+        else setTimeout(verifier, 200);
+      })();
+    });
   },
 
   _brancherPartie: function (section, att) {
@@ -411,7 +466,7 @@ var DevoirEleveTd = {
     return fichiers.find(function (x) { return /^image\//.test(x.type); }) || null;
   },
 
-  // Image → JPEG (qualité 0,85), plus grand côté ramené à 1 600 px. Renvoie le base64 brut
+  // Image → JPEG (qualité 0,85), largeur ramenée à 1 600 px. Renvoie le base64 brut
   // (sans le préfixe « data:image/jpeg;base64, ») et une adresse locale pour l'aperçu.
   _versJpeg: function (fichier) {
     var T = DevoirEleveTd;
@@ -453,6 +508,7 @@ var DevoirEleveTd = {
     if (T._envoisCapture[cle] || !D._active(D._copie) || D._renduEnCours) return;
     if (!fichier || !/^image\/(png|jpeg|webp|gif|bmp)$/.test(fichier.type)) { T._etatCapture(attId, blocId, T.MESSAGE_IMAGE, 'erreur'); return; }
     T._envoisCapture[cle] = true;
+    T._majRendre();
     T._etatCapture(attId, blocId, 'Préparation de l\'image…');
     var apercu = null;
     T._versJpeg(fichier).then(function (r) {
@@ -461,6 +517,7 @@ var DevoirEleveTd = {
       return DevoirFirebase.appeler('uploadCapture', { copie_id: D._copieId, attribution_id: attId, bloc_id: blocId, type_mime: 'image/jpeg', base64: r.base64 });
     }).then(function (res) {
       delete T._envoisCapture[cle];
+      T._majRendre();
       if (T._apercus[cle]) URL.revokeObjectURL(T._apercus[cle]);
       T._apercus[cle] = apercu;
       // Le serveur a déjà enregistré le chemin : le brouillon le reflète sans être « à envoyer ».
@@ -470,6 +527,7 @@ var DevoirEleveTd = {
       T._majSommaire();
     }).catch(function (err) {
       delete T._envoisCapture[cle];
+      T._majRendre();
       if (apercu) URL.revokeObjectURL(apercu);
       var code = (err && err.code) || '';
       var message = /invalid-argument|failed-precondition|permission-denied|not-found/.test(code) || (err && err.message === T.MESSAGE_IMAGE)
@@ -580,15 +638,17 @@ var DevoirEleveTd = {
   // Rendu refusé (horloge du poste en avance) : la composition reprend, sans être reconstruite.
   reactiver: function () {
     Array.prototype.forEach.call(DevoirEleve._racine.querySelectorAll('.dv-td-champ, .de-btn'), function (x) { x.disabled = false; });
+    DevoirEleveTd._majRendre();
     DevoirEleve._bandeau('');
   },
 
-  // Écran final : confirmation seule, aucune note.
+  // Écran final : confirmation seule, aucune note, tant que le retour n'est pas publié.
   ecranFin: function (copie) {
     var D = DevoirEleve;
     var T = DevoirEleveTd;
     var e = D._esc;
     var contexte = copie.td_contexte || {};
+    if (copie.retour) return T.ecranRetour(copie);
     D._racine.innerHTML =
       '<main class="de-centre"><div class="de-carte">' +
         '<h1 class="de-titre">TD — ' + e(contexte.titre || copie.titre || '') + '</h1>' +
@@ -597,13 +657,91 @@ var DevoirEleveTd = {
         '<p class="de-nom-final">' + e(copie.nom) + '</p>' +
         '<button class="de-btn de-btn--secondaire" id="dv-td-retour-liste">Retour à la liste des TD</button>' +
       '</div></main>';
-    document.getElementById('dv-td-retour-liste').addEventListener('click', function () {
-      D._arreter();
-      D._copie = null;
-      D._copieId = null;
-      D._memoire(D.CLE, null);
-      if (T._code && T._etudiant) T._chargerListe(); else T.ecranCode();
-    });
+    document.getElementById('dv-td-retour-liste').addEventListener('click', T._retourListe);
+  },
+
+  _retourListe: function () {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    D._arreter();
+    D._copie = null;
+    D._copieId = null;
+    D._memoire(D.CLE, null);
+    if (T._code && T._etudiant) T._chargerListe(); else T.ecranCode();
+  },
+
+  // 14.5 → « 14,5 » (virgule française).
+  _fr: function (n) {
+    var x = Math.round((Number(n) || 0) * 100) / 100;
+    return String(x).replace('.', ',');
+  },
+
+  CHEMIN_CORRIGE: function (tdId) { return 'devoir_td_corriges/' + tdId + '/corrige.pdf'; },
+  MESSAGE_CORRIGE_INDISPONIBLE: 'Le corrigé n\'est pas encore disponible. Réessayez un peu plus tard, ou demandez-le à votre enseignant.',
+
+  // Retour publié par l'enseignant : note sur 20, une carte par partie (points, commentaire),
+  // erreurs relevées, et le corrigé PDF (lecture ouverte par le serveur à ce poste).
+  ecranRetour: function (copie) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var e = D._esc;
+    var r = copie.retour || {};
+    var contexte = copie.td_contexte || {};
+    var parties = Array.isArray(r.parties) ? r.parties : [];
+    var erreurs = Array.isArray(r.erreurs) ? r.erreurs : [];
+    var cartes = parties.map(function (p) {
+      return '<section class="dv-td-retour-partie">' +
+        '<div class="dv-td-retour-partie-tete">' +
+          '<h2 class="de-h2 dv-td-retour-partie-titre">' + e(p.titre) + (p.bonus ? ' <span class="dv-td-bonus">bonus</span>' : '') + '</h2>' +
+          '<span class="dv-td-retour-points">' + e(T._fr(p.points)) + ' / ' + e(T._fr(p.max)) + '</span>' +
+        '</div>' +
+        (p.commentaire ? '<p class="dv-td-retour-commentaire">' + e(p.commentaire) + '</p>' : '') +
+      '</section>';
+    }).join('');
+    var blocErreurs = erreurs.length
+      ? '<ul class="dv-td-retour-erreurs">' + erreurs.map(function (x) {
+          return '<li><strong>' + e(x.etiquette) + '</strong>' + (x.description ? ' — ' + e(x.description) : '') + '</li>';
+        }).join('') + '</ul>'
+      : '<p class="de-info">Aucune erreur particulière n\'a été relevée dans votre copie.</p>';
+    D._racine.innerHTML =
+      '<main class="de-centre dv-td-retour-page"><div class="de-carte de-carte--large dv-td-retour" id="dv-td-retour">' +
+        '<h1 class="de-titre">TD — ' + e(contexte.titre || copie.titre || '') + '</h1>' +
+        '<p class="de-nom-final">' + e(copie.nom) + '</p>' +
+        '<p class="dv-td-retour-note" id="dv-td-retour-note" aria-label="Note du TD"><strong>' + e(T._fr(r.note)) + '</strong><span> / ' + e(r.note_sur || 20) + '</span></p>' +
+        '<p class="de-info">Voici le retour de votre enseignant. Prenez le temps de relire chaque partie : les commentaires vous montrent ce qui est réussi et ce qui peut encore progresser.</p>' +
+        cartes +
+        '<section class="dv-td-retour-bloc" aria-labelledby="dv-td-retour-erreurs-titre">' +
+          '<h2 class="de-h2" id="dv-td-retour-erreurs-titre">Erreurs relevées</h2>' + blocErreurs +
+        '</section>' +
+        '<section class="dv-td-retour-bloc">' +
+          '<h2 class="de-h2">Corrigé du TD</h2>' +
+          '<p class="de-info">Comparez votre démarche à celle du corrigé, partie par partie.</p>' +
+          '<div class="de-actions" id="dv-td-corrige"><span class="de-info">Préparation du corrigé…</span></div>' +
+        '</section>' +
+        '<button class="de-btn de-btn--secondaire" id="dv-td-retour-liste">Retour à la liste des TD</button>' +
+      '</div></main>';
+    document.getElementById('dv-td-retour-liste').addEventListener('click', T._retourListe);
+    T._lienCorrige(r.td_id || copie.td_id);
+  },
+
+  // Adresse du PDF demandée dès l'affichage : le bouton devient un lien direct (pas de fenêtre
+  // bloquée par le navigateur). Échec (accès pas encore ouvert, réseau) : un message apaisant.
+  _lienCorrige: function (tdId) {
+    var T = DevoirEleveTd;
+    var echec = function () {
+      var z = document.getElementById('dv-td-corrige');
+      if (z) z.innerHTML = '<p class="de-info" id="dv-td-corrige-indisponible">' + DevoirEleve._esc(T.MESSAGE_CORRIGE_INDISPONIBLE) + '</p>';
+    };
+    if (!document.getElementById('dv-td-corrige')) return;
+    if (!tdId) return echec();
+    try {
+      DevoirEleve._app.storage().ref(T.CHEMIN_CORRIGE(tdId)).getDownloadURL().then(function (url) {
+        var z = document.getElementById('dv-td-corrige');
+        if (!z) return;
+        z.innerHTML = '<a class="de-btn" id="dv-td-telecharger" target="_blank" rel="noopener" download="corrige.pdf">Télécharger le corrigé</a>';
+        z.querySelector('a').setAttribute('href', url);
+      }).catch(echec);
+    } catch (err) { echec(); }
   }
 };
 

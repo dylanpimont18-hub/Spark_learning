@@ -2,7 +2,8 @@
 // « spark-devoir-td/1 » et PDF du corrigé), liste des TD et des séances, ouverture d'un TD pour une
 // classe (les étudiants entrent avec le code fixe de leur classe et démarrent chacun leur minuteur),
 // tableau de suivi en direct, puis correction (DevoirCorrection, rendu des parties par
-// DevoirCorrectionTd). Lecture : DevoirStore ; actions sur les séances : Cloud Functions.
+// DevoirCorrectionTd) et publication du retour aux étudiants (publishFeedback).
+// Lecture : DevoirStore ; actions sur les séances : Cloud Functions.
 var DevoirTdAdmin = {
   _zone: null,
   _vue: 'liste',           // 'liste' | 'ouvrir' | 'suivi' | 'correction' (DevoirCorrection)
@@ -12,6 +13,7 @@ var DevoirTdAdmin = {
   _td: null,               // TD à ouvrir pour une classe
   _session: null,          // séance affichée dans le tableau de suivi
   _copies: [],
+  _prives: {},             // copieId → partie privée (statut de correction, note, retour_obsolete)
   _ecoutes: [],
   _tic: null,
   _dernierSync: 0,
@@ -287,6 +289,8 @@ var DevoirTdAdmin = {
     T._vue = 'suivi';
     T._session = T._seances.find(function (s) { return s.id === id; }) || { id: id };
     T._copies = [];
+    T._prives = {};
+    T._chargerPrives(id);
     var erreur = function (err) { console.error('[DevoirTdAdmin] écoute :', err); T._toast('Lecture en direct interrompue : ' + (err.message || err.code), 'error'); };
     T._ecoutes.push(DevoirStore.ecouterSession(id, function (s) { if (s) { T._session = s; T._afficher(); } }, erreur));
     T._ecoutes.push(DevoirStore.ecouterCopies(id, function (copies) { T._copies = copies; T._afficher(); }, erreur));
@@ -294,6 +298,57 @@ var DevoirTdAdmin = {
     DevoirStore.listClasses().then(function (cl) { T._classes = cl; DevoirAdmin._classes = cl; T._afficher(); }).catch(function (err) { console.error(err); });
     T._tic = setInterval(T._majTemps, 1000);
     T._afficher();
+  },
+
+  // Statuts de correction des copies (lus une fois : la correction se fait dans un autre écran).
+  _chargerPrives: function (sessionId) {
+    var T = DevoirTdAdmin;
+    return DevoirStore.listPrives(sessionId).then(function (liste) {
+      if (!T._session || T._session.id !== sessionId) return;
+      T._prives = {};
+      liste.forEach(function (p) { T._prives[p.id] = p; });
+      T._afficher();
+    }).catch(function (err) { console.error('[DevoirTdAdmin] corrections :', err); });
+  },
+
+  _fr: function (x) { return String(Math.round((Number(x) || 0) * 100) / 100).replace('.', ','); },
+
+  // État du retour d'une copie : à publier (validée), publié, ou modifié depuis la publication.
+  _etatRetour: function (c) {
+    var T = DevoirTdAdmin;
+    var correction = ((T._prives[c.id] || {}).correction) || {};
+    var validee = correction.statut === 'validee';
+    // Publiée puis modifiée (marque du serveur), ou revalidée avec une autre note.
+    if (c.retour && (correction.retour_obsolete || (validee && correction.note_finale !== c.retour.note))) return { code: 'obsolete', aPublier: validee };
+    if (c.retour) return { code: 'publiee', aPublier: false };
+    if (validee) return { code: 'validee', aPublier: true, note: correction.note_finale };
+    return { code: '', aPublier: false };
+  },
+
+  _htmlRetour: function (c) {
+    var T = DevoirTdAdmin;
+    var e = T._esc;
+    if (!c) return '<td>—</td>';
+    var r = T._etatRetour(c);
+    if (r.code === 'obsolete') return '<td><span class="dv-etat dv-etat--avert dv-td-adm-obsolete" title="L\'étudiant voit encore l\'ancien retour : validez la copie, puis publiez de nouveau">Modifiée depuis la publication</span></td>';
+    if (r.code === 'publiee') return '<td><span class="dv-etat dv-etat--ok">publiée · ' + e(T._fr(c.retour.note)) + ' / 20</span></td>';
+    if (r.code === 'validee') return '<td><span class="dv-etat dv-etat--info">validée, à publier · ' + e(T._fr(r.note)) + ' / 20</span></td>';
+    return '<td>—</td>';
+  },
+
+  // Publie les copies validées de la séance : note, commentaires, erreurs relevées et corrigé
+  // deviennent visibles pour chaque étudiant concerné. Les copies déjà publiées puis modifiées
+  // et validées de nouveau sont republiées.
+  _publier: async function () {
+    var T = DevoirTdAdmin;
+    var n = T._copies.filter(function (c) { return T._etatRetour(c).aPublier; }).length;
+    if (!n || !T._session) return;
+    if (!confirm('Publier ' + n + ' copie' + (n > 1 ? 's' : '') + ' ?\n\nChaque étudiant concerné verra sa note, les commentaires, les erreurs relevées et le corrigé du TD.')) return;
+    var bouton = document.getElementById('dv-td-adm-publier');
+    if (bouton) bouton.disabled = true;
+    var r = await T._action('publishFeedback', { session_id: T._session.id });
+    if (r && typeof r.publiees === 'number') T._toast(r.publiees + ' copie' + (r.publiees > 1 ? 's publiées' : ' publiée') + '.', 'success');
+    await T._chargerPrives(T._session.id);
   },
 
   // Étudiants actifs de la classe, puis ceux qui ont une copie sans y figurer (partis depuis).
@@ -342,8 +397,10 @@ var DevoirTdAdmin = {
         temps = '<td class="dv-carte-meta">' + (rendu ? 'rendu à ' + e(new Date(rendu).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) : '—') + '</td>';
       }
       return '<tr class="ds-ligne' + (c ? '' : ' ds-ligne--absent') + '" data-etudiant="' + e(l.etudiant.id) + '">' +
-        '<td>' + e(l.etudiant.nom) + '</td><td>' + etat + '</td>' + temps + '<td class="dv-carte-actions">' + actions + '</td></tr>';
+        '<td>' + e(l.etudiant.nom) + '</td><td>' + etat + '</td>' + temps + T._htmlRetour(c) + '<td class="dv-carte-actions">' + actions + '</td></tr>';
     }).join('');
+    var aPublier = T._copies.filter(function (c) { return T._etatRetour(c).aPublier; }).length;
+    var obsoletes = T._copies.filter(function (c) { return T._etatRetour(c).code === 'obsolete'; }).length;
     var code = classe && classe.code_td;
     return '<div class="ds-direct dv-td-adm-suivi" data-session="' + e(s.id) + '">' +
       '<div class="ds-entete">' +
@@ -357,8 +414,11 @@ var DevoirTdAdmin = {
       '<div class="dv-boutons">' +
         (ouverte ? '<button class="ap-reject-btn" id="dv-td-adm-fermer" onclick="DevoirTdAdmin._fermer()">Fermer le TD</button>' : '') +
         '<button class="ap-save-btn" id="dv-td-adm-corriger" onclick="DevoirTdAdmin._corriger(\'' + e(s.id) + '\')">Corriger</button>' +
+        '<button class="ap-save-btn" id="dv-td-adm-publier" onclick="DevoirTdAdmin._publier()"' + (aPublier ? '' : ' disabled') +
+          ' title="Les étudiants voient leur note, les commentaires, les erreurs relevées et le corrigé du TD">Publier les copies validées (' + aPublier + ')</button>' +
       '</div>' +
-      '<table class="dv-table ds-table"><thead><tr><th>Étudiant</th><th>État</th><th>Temps restant</th><th></th></tr></thead><tbody>' + lignes + '</tbody></table>' +
+      (obsoletes ? '<div class="dv-msg dv-msg--avert">' + obsoletes + ' copie' + (obsoletes > 1 ? 's modifiées' : ' modifiée') + ' depuis la publication : l\'étudiant voit encore l\'ancien retour. Validez-la' + (obsoletes > 1 ? 's' : '') + ', puis publiez de nouveau.</div>' : '') +
+      '<table class="dv-table ds-table"><thead><tr><th>Étudiant</th><th>État</th><th>Temps restant</th><th>Retour</th><th></th></tr></thead><tbody>' + lignes + '</tbody></table>' +
     '</div>';
   },
 

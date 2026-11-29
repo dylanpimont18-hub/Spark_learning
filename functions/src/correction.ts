@@ -420,6 +420,10 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
     const snap = await tx.get(ref);
     if (!snap.exists) throw new HttpsError('not-found', 'Fiche de correction introuvable : lancez d\'abord la pré-correction (avec ou sans IA).');
     const c = snap.data() as Donnees;
+    // Copie déjà publiée (TD) : l'étudiant garde l'ancien retour jusqu'à la prochaine
+    // publication ; la marque « retour_obsolete » le signale à l'enseignant.
+    const copieLue = await tx.get(db().collection(COL.copies).doc(c.copie_id));
+    const publiee = copieLue.exists && !!(copieLue.data() as Donnees).retour;
     const finale: Donnees = JSON.parse(JSON.stringify(c.finale));
     if (d.criteres !== undefined) {
       if (!Array.isArray(d.criteres)) throw new HttpsError('invalid-argument', 'criteres : liste attendue.');
@@ -456,9 +460,10 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
       modifications: (c.modifications || []).concat([modification]).slice(-MODIFICATIONS_GARDEES),
       updated_at: FieldValue.serverTimestamp()
     });
-    if (c.statut === 'validee') {
-      tx.set(db().collection(COL.prive).doc(c.copie_id), { correction: { statut: 'pre_corrigee', note_finale: null } }, { merge: true });
-    }
+    const correction: Donnees = {};
+    if (c.statut === 'validee') Object.assign(correction, { statut: 'pre_corrigee', note_finale: null });
+    if (publiee) correction.retour_obsolete = true;
+    if (Object.keys(correction).length) tx.set(db().collection(COL.prive).doc(c.copie_id), { correction }, { merge: true });
     return { note: finale.note, note_max: finale.note_max, statut: 'brouillon' };
   });
 });

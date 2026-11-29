@@ -1751,6 +1751,156 @@ async function suiteTdCorrection(test, prof, fausseIa) {
   await E.appeler('updateSession', { session_id: sId, action: 'fermer' }, prof.jeton);
 }
 
+// ── Rubrique TD : publication du retour (note, commentaires, erreurs relevées, corrigé PDF) ──
+async function suiteTdPublication(test, prof, exercices) {
+  console.log('TD — publication du retour : rien avant, note et corrigé après');
+  const sId = await creerTd(prof, 'classe-demo', { titre: 'TD publication' });
+  const PDF = 'devoir_td_corriges/td-fixture/corrige.pdf';
+  assert.strictEqual((await E.deposer(PDF, Buffer.from('%PDF-1.4 corrigé de fixture'), 'application/pdf', prof.jeton)).statut, 200);
+  const acces = (u) => 'devoir_td_acces/' + u.uid + '_td-fixture';
+  const publier = async () => {
+    const r = await E.appeler('publishFeedback', { session_id: sId }, prof.jeton);
+    assert.ok(r.ok, 'publishFeedback : ' + r.message);
+    return r.resultat;
+  };
+  const ligne = async (u) => {
+    const r = await E.appeler('joinTdSpace', { code: 'BTS1', etudiant_id: u.etudiantId }, u.jeton);
+    assert.ok(r.ok, 'joinTdSpace : ' + r.message);
+    return r.resultat.tds.find((t) => t.session_id === sId) || null;
+  };
+  const lueParEtudiant = async (u) => {
+    const r = await E.lire('devoir_copies/' + u.copieId, u.jeton);
+    assert.strictEqual(r.statut, 200);
+    return r.donnees;
+  };
+  let alice, bilal;
+
+  await test('publication : rien de visible avant', async () => {
+    alice = await commencer(sId, 'etu-01');
+    await composerTd(alice, [
+      { c1: '3,6', c2: 'nord', j3: 'Lu dans les propriétés du niveau.', c3: 'IA_ERREUR_UNITE hauteur donnée en cm' },
+      { c4: '63,47', jx1: 'IA_ERREUR_UNITE surface en cm²' }
+    ]);
+    await rendreTd(alice);
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: alice.copieId }, prof.jeton)).ok);
+    const v = await E.appeler('validateCorrection', { copie_id: alice.copieId }, prof.jeton);
+    assert.ok(v.ok, v.message);
+    const c = await lueParEtudiant(alice);
+    assert.strictEqual(c.retour, undefined, 'aucun retour avant publication');
+    assert.ok(!/"(note|note_finale|points|bareme|corrige)"/.test(JSON.stringify(c)), 'ni note ni barème dans la copie');
+    assert.strictEqual((await E.telecharger(PDF, alice.jeton)).statut, 403, 'corrigé PDF refusé');
+    assert.strictEqual((await E.lire(acces(alice))).ok, false, 'aucun accès ouvert');
+    assert.strictEqual((await ligne(alice)).etat, 'rendu');
+  });
+
+  await test('publication : note et corrigé visibles après', async () => {
+    const [fA, fB] = await fiches(alice.copieId);
+    // Variantes d'une même étiquette (casse, apostrophe, point final) et erreur propagée : une
+    // erreur n'apparaît qu'une fois, une erreur propagée n'apparaît pas.
+    await E.majChamps('devoir_corrections/' + fB._id, { ia: Object.assign({}, fB.ia, { erreurs: fB.ia.erreurs.concat([
+      { etiquette: 'Conversion d’unités.', description: 'Doublon.', gravite: 'mineure', critere_ids: ['jx1'], propagee: false },
+      { etiquette: 'valeur reprise', description: 'Conséquence d\'une erreur précédente.', gravite: 'mineure', critere_ids: ['c4'], propagee: true },
+      { etiquette: 'arrondi', description: 'Résultat arrondi trop tôt.', gravite: 'mineure', critere_ids: ['c4'], propagee: false }
+    ]) }) });
+    assert.deepStrictEqual(await publier(), { publiees: 1, ignorees: 0, inchangees: 0 });
+    const c = await lueParEtudiant(alice);
+    const p = (await prive(alice.copieId)).correction;
+    assert.deepStrictEqual(Object.keys(c.retour).sort(), ['erreurs', 'note', 'note_sur', 'parties', 'publie_a', 'td_id']);
+    assert.deepStrictEqual([c.retour.note, c.retour.note_sur, c.retour.td_id, c.retour.publie_a instanceof Date], [p.note_finale, 20, 'td-fixture', true]);
+    assert.deepStrictEqual(c.retour.parties, [
+      { titre: 'Partie A — Ouvrir la maquette', points: fA.finale.note, max: 7, bonus: false, commentaire: fA.finale.commentaire_pour_etudiant },
+      { titre: 'Exercice 1 — Calcul d’une surface', points: fB.finale.note, max: 2, bonus: true, commentaire: fB.finale.commentaire_pour_etudiant }
+    ]);
+    assert.ok(c.retour.parties[0].commentaire, 'commentaire de la partie');
+    assert.deepStrictEqual(c.retour.erreurs, [
+      { etiquette: 'réponse incomplète', description: 'Un bloc au moins est resté vide.' },
+      { etiquette: 'conversion d\'unités', description: 'Valeur donnée dans une autre unité que celle demandée (simulée).' },
+      { etiquette: 'arrondi', description: 'Résultat arrondi trop tôt.' }
+    ]);
+    assert.ok(!/attendu|bareme|critere|confiance|gravite|extrait|justification|modification|axes/i.test(JSON.stringify(c.retour)), 'rien du barème ni de l\'IA : ' + JSON.stringify(c.retour));
+    assert.deepStrictEqual((await E.lire(acces(alice))).donnees, { uid: alice.uid, td_id: 'td-fixture', copie_id: alice.copieId });
+    const lu = await E.telecharger(PDF, alice.jeton);
+    assert.deepStrictEqual([lu.statut, lu.taille > 0], [200, true], 'corrigé PDF lisible');
+    assert.strictEqual((await E.telecharger(PDF, (await E.connexionAnonyme()).jeton)).statut, 403, 'pas pour un autre poste');
+    assert.ok(!p.retour_obsolete);
+    const l = await ligne(alice);
+    assert.deepStrictEqual([l.etat, l.sur_ce_poste, l.copie_id], ['corrige', true, alice.copieId]);
+  });
+
+  await test('publication : une copie non validée n\'est pas publiée', async () => {
+    bilal = await commencer(sId, 'etu-02');
+    await composerTd(bilal, [{ c1: '3,6', c2: 'nord' }, null]);
+    await rendreTd(bilal);
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: bilal.copieId, sans_ia: true }, prof.jeton)).ok);
+    const avant = (await lueParEtudiant(alice)).retour;
+    assert.deepStrictEqual(await publier(), { publiees: 0, ignorees: 1, inchangees: 1 }, 'Alice déjà publiée à l\'identique, Bilal ignoré');
+    assert.deepStrictEqual((await lueParEtudiant(alice)).retour, avant, 'retour d\'Alice non réécrit (date de publication comprise)');
+    assert.strictEqual((await lueParEtudiant(bilal)).retour, undefined);
+    assert.strictEqual((await E.lire(acces(bilal))).ok, false);
+    assert.strictEqual((await E.telecharger(PDF, bilal.jeton)).statut, 403);
+    assert.strictEqual((await ligne(bilal)).etat, 'rendu');
+    // Une modification sur une copie jamais publiée ne la marque pas « obsolète ».
+    const [fA] = await fiches(bilal.copieId);
+    assert.ok((await E.appeler('saveCorrection', { attribution_id: fA.attribution_id, commentaire_pour_etudiant: 'Bon début.' }, prof.jeton)).ok);
+    assert.strictEqual((await prive(bilal.copieId)).correction.retour_obsolete, undefined);
+  });
+
+  await test('publication : saveCorrection après publication marque le retour obsolète', async () => {
+    const avant = (await lueParEtudiant(alice)).retour;
+    const [fA] = await fiches(alice.copieId);
+    const criteres = fA.finale.criteres.map((k) => ({ critere_id: k.critere_id, points_obtenus: k.points_max }));
+    const s = await E.appeler('saveCorrection', { attribution_id: fA.attribution_id, criteres, commentaire_pour_etudiant: 'Très bon travail, tout est juste.' }, prof.jeton);
+    assert.ok(s.ok, s.message);
+    let p = (await prive(alice.copieId)).correction;
+    assert.deepStrictEqual([p.retour_obsolete, p.statut], [true, 'pre_corrigee']);
+    assert.deepStrictEqual((await lueParEtudiant(alice)).retour, avant, 'l\'étudiant garde l\'ancien retour');
+    // Non revalidée : pas republiée.
+    assert.deepStrictEqual(await publier(), { publiees: 0, ignorees: 2, inchangees: 0 });
+    assert.deepStrictEqual((await lueParEtudiant(alice)).retour, avant);
+    assert.ok((await E.appeler('validateCorrection', { copie_id: alice.copieId }, prof.jeton)).ok);
+    assert.strictEqual((await prive(alice.copieId)).correction.retour_obsolete, true, 'toujours obsolète tant que non republiée');
+    assert.deepStrictEqual(await publier(), { publiees: 1, ignorees: 1, inchangees: 0 });
+    p = (await prive(alice.copieId)).correction;
+    assert.ok(!p.retour_obsolete, 'republier efface la marque');
+    const apres = (await lueParEtudiant(alice)).retour;
+    assert.deepStrictEqual([apres.note, apres.parties[0].points, apres.parties[0].commentaire], [p.note_finale, 7, 'Très bon travail, tout est juste.']);
+    assert.ok(apres.note > avant.note);
+  });
+
+  await test('publication : un nom libéré puis repris retrouve l\'accès au corrigé', async () => {
+    assert.ok((await E.appeler('releaseName', { copie_id: alice.copieId }, prof.jeton)).ok);
+    const poste = await commencer(sId, 'etu-01');
+    assert.strictEqual(poste.copieId, alice.copieId);
+    assert.strictEqual(typeof poste.depart.maintenant, 'number', 'heure du serveur renvoyée');
+    assert.ok((await lueParEtudiant(poste)).retour, 'retour lisible sur le nouveau poste');
+    assert.deepStrictEqual((await E.lire(acces(poste))).donnees, { uid: poste.uid, td_id: 'td-fixture', copie_id: alice.copieId });
+    assert.strictEqual((await E.telecharger(PDF, poste.jeton)).statut, 200);
+    alice = poste;
+  });
+
+  await test('publication : un TD fermé reste dans la liste tant qu\'un retour y est publié', async () => {
+    assert.ok((await E.appeler('updateSession', { session_id: sId, action: 'fermer' }, prof.jeton)).ok);
+    const l = await ligne(alice);
+    assert.ok(l, 'TD fermé listé pour Alice');
+    assert.deepStrictEqual([l.etat, l.sur_ce_poste, l.copie_id, l.titre], ['corrige', true, alice.copieId, 'TD publication']);
+    assert.strictEqual(await ligne(bilal), null, 'TD fermé sans retour : retiré de la liste');
+    // Publier après la fermeture reste possible : la copie de Bilal, validée, apparaît à son tour.
+    assert.ok((await E.appeler('validateCorrection', { copie_id: bilal.copieId }, prof.jeton)).ok);
+    assert.deepStrictEqual(await publier(), { publiees: 1, ignorees: 0, inchangees: 1 });
+    assert.strictEqual((await ligne(bilal)).etat, 'corrige');
+    assert.strictEqual((await E.telecharger(PDF, bilal.jeton)).statut, 200);
+  });
+
+  await test('publication : réservée à l\'enseignant et aux TD', async () => {
+    assert.strictEqual((await E.appeler('publishFeedback', { session_id: sId }, alice.jeton)).code, 'PERMISSION_DENIED');
+    assert.strictEqual((await E.appeler('publishFeedback', { session_id: 'inconnue' }, prof.jeton)).code, 'NOT_FOUND');
+    const evaluation = await ouvrirSession(prof, exercices.slice(0, 3));
+    const r = await E.appeler('publishFeedback', { session_id: evaluation.sessionId }, prof.jeton);
+    assert.deepStrictEqual([r.code, r.message], ['FAILED_PRECONDITION', 'La publication des retours n\'existe que pour les TD.']);
+    await E.appeler('updateSession', { session_id: evaluation.sessionId, action: 'fermer' }, prof.jeton);
+  });
+}
+
 async function lancer() {
   const { test, etat } = E.cadre();
   await E.toutEffacer();
@@ -1764,6 +1914,7 @@ async function lancer() {
     await suiteRedige(test, prof, rediges, fausseIa);
     await suiteTd(test, prof, exercices, td);
     await suiteTdCorrection(test, prof, fausseIa);
+    await suiteTdPublication(test, prof, exercices);
     await suiteAttente(test, prof, exercices);   // en dernier : ses tirages s'ajoutent à l'historique des étudiants
   } finally {
     serveur.close();

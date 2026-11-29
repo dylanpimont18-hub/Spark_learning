@@ -985,6 +985,7 @@ async function suiteTd(test, ctx) {
     assert.strictEqual(c.statut, 'rendue');
     assert.strictEqual(c.reponses[attA].blocs.c1, '3,6', 'valeur du trou dans la copie');
     assert.strictEqual(c.reponses[attA].blocs.c2, 'arrière');
+    assert.strictEqual(c.reponses[attA].blocs.j3, 'Lu dans le panneau Propriétés du niveau R+1.', 'justification dans la copie');
     assert.strictEqual(c.reponses[attA].blocs.k1, chemin, 'chemin de la capture dans la copie');
     await page.reload({ waitUntil: 'networkidle2' });
     await attendreTexte(page, '#dv-td-fin', /TD rendu\./, 'écran de fin après rafraîchissement');
@@ -1028,6 +1029,94 @@ async function suiteTd(test, ctx) {
     assert.strictEqual((await copieDe(carla.id, sessionId)).fin.getTime(), finAvant, 'minuteur inchangé');
     await carla.contexte.close();
     await alice.contexte.close();
+  });
+  await test('td : horloge du poste recalée au rechargement ; fichier glissé hors zone neutralisé ; rendu retenu par une capture en route', async () => {
+    const etu = await entrerTd(ctx.navigateur, ctx.classe.etudiants[3]);
+    const page = etu.page;
+    await page.click('.dv-td-ligne[data-session="' + sessionId + '"] .dv-td-commencer');
+    await page.waitForSelector('#dv-td-commencer', { timeout: ATTENTE });
+    await page.click('#dv-td-commencer');
+    await page.waitForSelector('#dv-td-confirmer', { timeout: ATTENTE });
+    await page.click('#dv-td-confirmer');
+    await page.waitForSelector('.dv-td-enonce [data-bloc="c1"]', { timeout: ATTENTE });
+    const depart = await copieDe(etu.id, sessionId);
+    const att = depart.attributions.find((a) => a.partie === 'A').id;
+    // 1. Horloge du poste en avance de 10 minutes : après un rechargement, le minuteur est recalé
+    //    sur l'heure du serveur (sinon il afficherait environ 2:50).
+    await page.evaluateOnNewDocument(() => { const vrai = Date.now; Date.now = () => vrai() + 10 * 60000; });
+    await page.reload({ waitUntil: 'networkidle2' });
+    await page.waitForSelector('.dv-td-enonce [data-bloc="c1"]', { timeout: ATTENTE });
+    try {
+      await page.waitForFunction(() => /^(2:59:\d{2}|3:00:00)$/.test(document.getElementById('de-minuteur').textContent), { timeout: ATTENTE });
+    } catch (e) {
+      throw new Error('minuteur non recalé sur le serveur : ' + await texte(page, '#de-minuteur'));
+    }
+    // 2. Un fichier lâché hors d'une zone de capture ne fait pas quitter la page ; un texte glissé
+    //    dans un champ reste permis.
+    const glisser = await page.evaluate(() => {
+      const fichier = new DataTransfer();
+      fichier.items.add(new File(['x'], 'plan.png', { type: 'image/png' }));
+      const evenement = (type, cible, dt) => { const ev = new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }); cible.dispatchEvent(ev); return ev.defaultPrevented; };
+      const texteGlisse = new DataTransfer();
+      texteGlisse.setData('text/plain', 'Nord');
+      const champ = document.querySelector('.dv-td-enonce [data-bloc="c1"]');
+      return {
+        survolPage: evenement('dragover', document.body, fichier),
+        lacherPage: evenement('drop', document.querySelector('.dv-td-texte'), fichier),
+        lacherChamp: evenement('drop', champ, fichier),
+        texteChamp: evenement('dragover', champ, texteGlisse)
+      };
+    });
+    assert.deepStrictEqual(glisser, { survolPage: true, lacherPage: true, lacherChamp: true, texteChamp: false });
+    assert.ok(/\/devoirs/.test(page.url()), 'toujours sur la page du TD');
+    // 3. Capture en route : « Rendre le TD » est désactivé ; la fin du temps attend l'envoi.
+    const retenues = [];
+    const soumissions = [];
+    let retenir = true;
+    const surRequete = (req) => {
+      const url = req.url().split('?')[0];
+      if (/\/submitCopy$/.test(url) && req.method() === 'POST') soumissions.push(Date.now());
+      if (retenir && /\/uploadCapture$/.test(url) && req.method() === 'POST') { retenues.push(req); return; }
+      req.continue();
+    };
+    await page.setRequestInterception(true);
+    page.on('request', surRequete);
+    try {
+      await page.$eval('.dv-td-capture[data-bloc="k1"] .dv-td-capture-zone', async (zone) => {
+        const toile = document.createElement('canvas');
+        toile.width = 800; toile.height = 300;
+        const blob = await new Promise((r) => toile.toBlob(r, 'image/png'));
+        const dt = new DataTransfer();
+        dt.items.add(new File([blob], 'collage.png', { type: 'image/png' }));
+        zone.focus();
+        zone.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      });
+      await page.waitForFunction(() => document.getElementById('de-rendre').disabled, { timeout: ATTENTE });
+      const deadline = Date.now() + ATTENTE;
+      while (!retenues.length && Date.now() < deadline) await E.attendre(100);
+      assert.strictEqual(retenues.length, 1, 'envoi de la capture retenu');
+      assert.deepStrictEqual(await page.$eval('#dv-td-rendre-aide', (a) => [a.hidden, a.textContent.trim()]), [false, 'Envoi de capture en cours…']);
+      assert.strictEqual(await page.$eval('#de-rendre', (b) => b.disabled), true, '« Rendre le TD » désactivé');
+      // Fin du temps pendant l'envoi (dans la tolérance du serveur) : le rendu automatique attend
+      // la capture au lieu de partir sans elle.
+      await E.majChamps('devoir_copies/' + depart._id, { fin: new Date(Date.now() + 500) });
+      await page.waitForFunction(() => document.getElementById('de-minuteur').textContent === '0:00', { timeout: ATTENTE });
+      await E.attendre(800);
+      assert.strictEqual(soumissions.length, 0, 'aucun rendu avant la fin de l\'envoi');
+      assert.ok(/^Envoi de capture en cours/.test(await texte(page, '#de-bandeau')), await texte(page, '#de-bandeau'));
+      retenir = false;
+      retenues.forEach((r) => r.continue());
+      await attendreTexte(page, '#dv-td-fin', /TD rendu\./, 'TD rendu une fois la capture arrivée');
+      assert.strictEqual(soumissions.length, 1, 'un seul rendu');
+    } finally {
+      retenir = false;
+      page.off('request', surRequete);
+      await page.setRequestInterception(false).catch(() => null);
+    }
+    const c = await copieDe(etu.id, sessionId);
+    assert.ok(/^rendue/.test(c.statut), c.statut);
+    assert.strictEqual(c.reponses[att].blocs.k1, 'devoir_td/' + c._id + '/' + att + '_k1.jpg', 'capture comprise dans la copie rendue');
+    await etu.contexte.close();
   });
 }
 
@@ -1106,7 +1195,7 @@ async function suiteTdEnseignant(test, ctx) {
   const capturePng = path.join(dossier, 'capture.png');
   fs.writeFileSync(capturePng, pngTest(2400, 300));
   const dialogues = [];
-  let prof, sessionId, copieAlice, attA, attB, bilal, chloe;
+  let prof, sessionId, copieAlice, attA, attB, bilal, chloe, aliceTd;
 
   await test('td : la page publique ne télécharge pas le SDK Storage', async () => {
     const contexte = await ctx.navigateur.createBrowserContext();
@@ -1232,7 +1321,7 @@ async function suiteTdEnseignant(test, ctx) {
     await alice.page.waitForSelector('#de-confirmer-rendu', { timeout: ATTENTE });
     await alice.page.click('#de-confirmer-rendu');
     await attendreTexte(alice.page, '#dv-td-fin', /TD rendu\./, 'TD rendu');
-    await alice.contexte.close();
+    aliceTd = alice;   // reste ouverte sur l'écran de fin : le retour y apparaîtra à la publication
     await attendreLigneSuivi(prof, 'etu-01', /rendu/, 'Alice rendu');
 
     // 4. Bilal (autre poste) : + 15 min, puis nom libéré ; Chloé : une copie où l'IA doute.
@@ -1318,6 +1407,76 @@ async function suiteTdEnseignant(test, ctx) {
     await cliquerTexte(prof, 'button', '← TD');
     await prof.waitForSelector('.dv-td-adm-seance[data-session="' + sessionId + '"]', { timeout: ATTENTE });
     assert.ok(/terminé/.test(await texte(prof, '.dv-td-adm-seance[data-session="' + sessionId + '"]')));
+  });
+
+  // Ouvre le tableau de la séance (TD fermé : « Voir les copies ») depuis la liste de la rubrique.
+  const voirCopies = async () => {
+    await cliquerTexte(prof, '.dv-subtab', 'TD');
+    await prof.waitForSelector('.dv-td-adm-seance[data-session="' + sessionId + '"]', { timeout: ATTENTE });
+    await cliquerTexte(prof, '.dv-td-adm-seance[data-session="' + sessionId + '"] button', 'Voir les copies');
+    await prof.waitForSelector('.dv-td-adm-suivi[data-session="' + sessionId + '"] #dv-td-adm-publier', { timeout: ATTENTE });
+  };
+  await test('td : publication du retour ; l\'étudiante voit sa note, les commentaires, les erreurs relevées et le corrigé', async () => {
+    const page = aliceTd.page;
+    assert.strictEqual(await page.$('#dv-td-retour'), null, 'rien avant la publication');
+    // 1. Tableau de la séance : deux copies validées, à publier.
+    await voirCopies();
+    await attendreLigneSuivi(prof, 'etu-01', /validée, à publier · 14,5 \/ 20/, 'Alice validée, à publier');
+    await attendreTexte(prof, '#dv-td-adm-publier', /^Publier les copies validées \(2\)$/, 'deux copies à publier');
+    await cliquerEnDirect(prof, '#dv-td-adm-publier');
+    await attendreToast(prof, /^2 copies publiées\.$/, 'publication');
+    assert.ok(dialogues.some((m) => /^Publier 2 copies \?/.test(m) && /note, les commentaires, les erreurs relevées et le corrigé/.test(m)), JSON.stringify(dialogues.slice(-2)));
+    await attendreLigneSuivi(prof, 'etu-01', /publiée · 14,5 \/ 20/, 'Alice publiée');
+    await attendreTexte(prof, '#dv-td-adm-publier', /\(0\)$/, 'plus rien à publier');
+    assert.ok((await E.lire('devoir_copies/' + chloe.copieId)).donnees.retour === undefined, 'copie non validée : non publiée');
+    // 2. L'écran de fin de l'étudiante devient l'écran du retour, sans rien du barème.
+    await attendreTexte(page, '#dv-td-retour-note', /^14,5 \/ 20$/, 'note du TD');
+    assert.deepStrictEqual(await page.$$eval('.dv-td-retour-partie-titre', (l) => l.map((h) => h.textContent.replace(/\s+/g, ' ').trim())),
+      ['Partie A — ' + base.parties[0].titre, 'Exercice 1 — ' + base.parties[1].titre + ' bonus']);
+    assert.deepStrictEqual(await page.$$eval('.dv-td-retour-points', (l) => l.map((x) => x.textContent.trim())), ['5 / 7', '0 / 2']);
+    assert.ok(/Correction simulée/.test(await texte(page, '.dv-td-retour-commentaire')), 'commentaire de la partie');
+    const erreurs = await page.$$eval('.dv-td-retour-erreurs li', (l) => l.map((x) => x.textContent.trim()));
+    assert.ok(erreurs.length >= 1 && erreurs.filter((x) => /^conversion d'unités/.test(x)).length === 1, 'erreur répétée listée une fois : ' + JSON.stringify(erreurs));
+    const corps = (await page.content()).replace(/<head[\s\S]*<\/head>/, '');
+    assert.ok(!/Attendu|3,60|barème|confiance|note pour l/i.test(corps), 'ni attendu, ni barème, ni note pour l\'enseignant');
+    // 3. Le corrigé PDF : lien direct, lisible par ce poste.
+    try {
+      await page.waitForSelector('#dv-td-telecharger[href]', { timeout: ATTENTE });
+    } catch (e) {
+      throw new Error('lien du corrigé absent : ' + await texte(page, '#dv-td-corrige'));
+    }
+    assert.strictEqual(await texte(page, '#dv-td-telecharger'), 'Télécharger le corrigé');
+    const pdfLu = await page.$eval('#dv-td-telecharger', async (a) => { const r = await fetch(a.href); return [r.status, (await r.arrayBuffer()).byteLength]; });
+    assert.deepStrictEqual([pdfLu[0], pdfLu[1] > 100], [200, true], 'PDF du corrigé téléchargé : ' + JSON.stringify(pdfLu));
+    await capture(page, 'td-retour');
+    // 4. Modification après publication : badge côté enseignant, ancien retour gardé côté étudiant.
+    const fA = (await E.lire('devoir_corrections/' + attA)).donnees;
+    const criteres = fA.finale.criteres.map((k) => ({ critere_id: k.critere_id, points_obtenus: k.critere_id === 'c3' ? k.points_max : k.points_obtenus }));
+    assert.ok((await E.appeler('saveCorrection', { attribution_id: attA, criteres }, ctx.profCompte.jeton)).ok);
+    await voirCopies();
+    await attendreLigneSuivi(prof, 'etu-01', /Modifiée depuis la publication/, 'badge de copie modifiée');
+    assert.ok(/1 copie modifiée depuis la publication/.test(await texte(prof, '.dv-td-adm-suivi .dv-msg--avert')));
+    await attendreTexte(prof, '#dv-td-adm-publier', /\(0\)$/, 'copie à revalider avant de republier');
+    assert.strictEqual(await texte(page, '#dv-td-retour-note'), '14,5 / 20', 'l\'étudiante garde l\'ancien retour');
+    assert.ok((await E.appeler('validateCorrection', { copie_id: copieAlice }, ctx.profCompte.jeton)).ok);
+    await voirCopies();
+    await attendreTexte(prof, '#dv-td-adm-publier', /^Publier les copies validées \(1\)$/, 'copie modifiée à republier');
+    await cliquerEnDirect(prof, '#dv-td-adm-publier');
+    await attendreToast(prof, /^1 copie publiée\.$/, 'republication');
+    const note = (await E.lire('devoir_copies_prive/' + copieAlice)).donnees.correction.note_finale;
+    assert.ok(note > 14.5, 'nouvelle note : ' + note);
+    await attendreTexte(page, '#dv-td-retour-note', new RegExp('^' + String(note).replace('.', ',') + ' \\/ 20$'), 'nouvelle note visible');
+    await attendreLigneSuivi(prof, 'etu-01', /publiée · /, 'badge retiré');
+    // 5. Liste des TD : le TD fermé reste listé, « Voir la correction » rouvre le retour.
+    await page.click('#dv-td-retour-liste');
+    await page.waitForSelector('.dv-td-ligne[data-session="' + sessionId + '"] .dv-td-voir', { timeout: ATTENTE });
+    assert.ok(/Corrigé/.test(await texte(page, '.dv-td-ligne[data-session="' + sessionId + '"]')));
+    assert.strictEqual(await texte(page, '.dv-td-ligne[data-session="' + sessionId + '"] .dv-td-voir'), 'Voir la correction');
+    await page.click('.dv-td-ligne[data-session="' + sessionId + '"] .dv-td-voir');
+    await page.waitForSelector('#dv-td-retour-note', { timeout: ATTENTE });
+    await page.reload({ waitUntil: 'networkidle2' });
+    await attendreTexte(page, '#dv-td-retour-note', /\/ 20$/, 'retour après rafraîchissement');
+    await aliceTd.contexte.close();
   });
 
   await test('td : sans IA, une seule note saisie ne rend pas la copie validable en groupe', async () => {

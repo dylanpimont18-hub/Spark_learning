@@ -10,6 +10,7 @@ import {
 } from './commun';
 import { getStorage } from 'firebase-admin/storage';
 import { idCopie, figer, normaliserCode, clesTentatives, verifierTentatives, noterEchec, lireCopieDe, enregistrerVersion } from './session';
+import { refAcces } from './retour';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const DevoirTd: any = require('../vendor/devoirTd.js');
@@ -78,13 +79,16 @@ export const joinTdSpace = onCall(OPTIONS, async (req) => {
   const etudiant = etudiants.find((s) => s.id === etudiantId);
   if (!etudiant) throw new HttpsError('not-found', MESSAGE_NOM);
 
-  const ouvertes = await db().collection(COL.sessions).where('classe_id', '==', classeDoc.id).where('statut', '==', 'ouverte').get();
-  const sessions = ouvertes.docs.filter((doc) => doc.data().type === 'td');
+  // TD ouverts, et TD fermés où cet étudiant a un retour publié (reconsultable après la fermeture).
+  const [ouvertes, fermees] = await Promise.all(['ouverte', 'terminee'].map((statut) =>
+    db().collection(COL.sessions).where('classe_id', '==', classeDoc.id).where('statut', '==', statut).get()));
+  const sessions = ouvertes.docs.concat(fermees.docs).filter((doc) => doc.data().type === 'td');
   const copies = sessions.length ? await db().getAll(...sessions.map((s) => db().collection(COL.copies).doc(idCopie(s.id, etudiantId)))) : [];
   const tds: Donnees[] = [];
   for (let i = 0; i < sessions.length; i++) {
     const s = sessions[i].data();
     let c: Donnees | null = copies[i].exists ? copies[i].data() as Donnees : null;
+    if (s.statut !== 'ouverte' && !(c && c.retour)) continue;
     if (c && expiree(c)) c = await constaterExpiration(copies[i].ref, 'temps écoulé (constaté à l\'ouverture de l\'espace TD)');
     const etat = etatCopie(c);
     const ligne: Donnees = { session_id: sessions[i].id, titre: s.titre, duree_minutes: s.duree_minutes, etat, sur_ce_poste: !!c && c.uid === uid };
@@ -152,6 +156,8 @@ export const startTdCopy = onCall(OPTIONS, async (req) => {
       if (!c.uid) {
         // Nom libéré par l'enseignant (poste planté) : la copie est reprise telle quelle.
         tx.update(copieRef, { uid, updated_at: FieldValue.serverTimestamp() });
+        // Retour déjà publié : le nouveau poste lit aussi le corrigé PDF (storage.rules).
+        if (c.retour && c.td_id) tx.set(refAcces(uid, c.td_id), { uid, td_id: c.td_id, copie_id: copieId });
         tx.set(refNouvelEvenement(), donneesEvenement({
           session_id: sessionId, copie_id: copieId, etudiant_id: etudiantId, type: 'reconnect', detail: 'reprise après libération du nom'
         }));
