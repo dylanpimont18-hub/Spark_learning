@@ -669,13 +669,14 @@ MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, test
 
 ## functions/src/correction.ts
 MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.correction`.
-- `runPreCorrection` — par copie, secret `ANTHROPIC_API_KEY`, option `sans_ia` ; TD : champs décidés par `DevoirTd.corrigerAuto` (source `auto`), le reste à l'IA, puis dédoublonnage
+- `runPreCorrection` — par copie, secret `ANTHROPIC_API_KEY`, option `sans_ia` ; TD : champs décidés par `DevoirTd.corrigerAuto` (source `auto`, y compris `sans_ia`), le reste à l'IA, puis dédoublonnage
+- `decisionsAuto(pa, bareme, reponses)` — critères décidés gratuitement (TD)
 - `preparerTd(copieId, a, pa, bareme, reponses)` — critères auto + demande IA (captures lues dans Storage)
 - `finaleTd(auto, proposition, bareme)` — fusion auto + IA, ordre du barème
 - `dedoublonnerCopie(copieId, copie)` — une erreur technique répétée, une pénalité ; jamais de remboursement d'une réponse vide ou jugée « absente » ; `fiche.dedoublonnage[]`
 - `reponseTdVide(copieId, nature, valeur)` — réponse vide (capture : aucun fichier déposé)
 - `saveCorrection` — modification manuelle, proposition IA conservée
-- `validateCorrection` / `noteSur20(points, max)` — note sur 20 au demi-point
+- `validateCorrection` / `noteSur20(points, max)` — note sur 20 au demi-point ; TD : `DevoirTd.noteTd` (bonus ajoutés aux points hors maximum, plafond 20)
 
 ## devoir.html
 Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEleve.js`, `devoirEleveTd.js`.

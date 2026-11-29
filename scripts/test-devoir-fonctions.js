@@ -1670,6 +1670,62 @@ async function suiteTdCorrection(test, prof, fausseIa) {
       assert.deepStrictEqual([fA.ia.criteres.find((x) => x.critere_id === 'k1').incertain, fA.prioritaire], [true, true]);
     }
   });
+  await test('td : sans IA, les trous sont quand même comparés', async () => {
+    const u = await commencer(sId, 'etu-10');
+    await composerTd(u, [{ c1: '3,6', c2: 'nord', j3: 'Vue en élévation.', c3: 'Je masque.' }, { c4: '63,47', jx1: 'Nomenclature.' }]);
+    await rendreTd(u);
+    const avant = fausseIa.journal.length;
+    const r = await E.appeler('runPreCorrection', { copie_id: u.copieId, sans_ia: true }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual(r.resultat.preparees, 2);
+    assert.strictEqual(fausseIa.journal.length, avant, 'aucune requête IA');
+    const [fA, fB] = await fiches(u.copieId);
+    assert.deepStrictEqual([fA.source, fA.ia, fB.source, fB.ia], ['auto', null, 'auto', null]);
+    assert.deepStrictEqual(['c1', 'c2'].map((id) => [critere(fA, id).points_obtenus, critere(fA, id).source]), [[1, 'auto'], [1, 'auto']]);
+    assert.deepStrictEqual([critere(fB, 'c4').points_obtenus, critere(fB, 'c4').source], [1, 'auto']);
+    assert.deepStrictEqual(['j3', 'k1', 'c3'].map((id) => critere(fA, id).points_obtenus), [0, 0, 0], 'le reste est à corriger à la main');
+    assert.deepStrictEqual([fA.finale.note, fB.finale.note], [2, 1]);
+  });
+
+  // Fiche A : 7 points ; ex1 : bonus de 2 points, hors du maximum.
+  async function noterTd(etu, fractionA, fractionBonus) {
+    await composerTd(etu, [{ c1: '3,6' }, { c4: '63,47' }]);
+    await rendreTd(etu);
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: etu.copieId, sans_ia: true }, prof.jeton)).ok);
+    const [fA, fB] = await fiches(etu.copieId);
+    for (const [f, frac] of [[fA, fractionA], [fB, fractionBonus]]) {
+      const criteres = f.finale.criteres.map((c) => ({ critere_id: c.critere_id, points_obtenus: c.points_max * frac }));
+      const s = await E.appeler('saveCorrection', { attribution_id: f.attribution_id, criteres }, prof.jeton);
+      assert.ok(s.ok, s.message);
+    }
+    const v = await E.appeler('validateCorrection', { copie_id: etu.copieId }, prof.jeton);
+    assert.ok(v.ok, v.message);
+    return v.resultat;
+  }
+  const sNote = await creerTd(prof, 'classe-demo', { titre: 'TD note' });
+  await test('td : la partie bonus s\'ajoute sans dépasser 20', async () => {
+    // Moitié de A (3,5) + bonus complet (2), maximum 7 : 5,5 / 7 ≈ 15,71 → 15,5 (sans bonus : 10).
+    const moyen = await noterTd(await commencer(sNote, 'etu-01'), 0.5, 1);
+    assert.deepStrictEqual([moyen.points, moyen.points_max, moyen.note_sur], [5.5, 7, 20]);
+    assert.strictEqual(moyen.note_finale, 15.5);
+    // Tout juste + bonus : 9 / 7 → plafonné à 20, les points restent consignés.
+    const u = await commencer(sNote, 'etu-02');
+    const plafond = await noterTd(u, 1, 1);
+    assert.deepStrictEqual([plafond.note_finale, plafond.points, plafond.points_max, plafond.note_sur], [20, 9, 7, 20]);
+    const p = (await prive(u.copieId)).correction;
+    assert.deepStrictEqual([p.statut, p.note_finale, p.note_sur, p.points, p.points_max], ['validee', 20, 20, 9, 7]);
+  });
+  await test('td : une fiche non comptée ne pèse ni dans les points ni dans le maximum', async () => {
+    const u = await commencer(sNote, 'etu-03');
+    await composerTd(u, [{ c1: '3,6', c2: 'nord' }, { c4: '63,47' }]);
+    await rendreTd(u);
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: u.copieId, sans_ia: true }, prof.jeton)).ok);
+    const [, fB] = await fiches(u.copieId);
+    assert.ok((await E.appeler('saveCorrection', { attribution_id: fB.attribution_id, compte_dans_note: false }, prof.jeton)).ok);
+    const v = (await E.appeler('validateCorrection', { copie_id: u.copieId }, prof.jeton)).resultat;
+    assert.deepStrictEqual([v.points, v.points_max, v.note_finale], [2, 7, 5.5]);
+  });
+  await E.appeler('updateSession', { session_id: sNote, action: 'fermer' }, prof.jeton);
   await E.appeler('updateSession', { session_id: sId, action: 'fermer' }, prof.jeton);
 }
 

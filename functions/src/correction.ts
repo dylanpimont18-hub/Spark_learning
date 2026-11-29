@@ -125,7 +125,7 @@ interface PreparationTd { auto: Record<string, Donnees>; demande: Demande | null
 
 // Critères décidés par la comparaison automatique, et demande à l'IA pour les autres (null si
 // tout est décidé). La demande ne porte que sur les critères non décidés.
-async function preparerTd(copieId: string, a: Donnees, pa: Donnees, bareme: Critere[], reponses: Donnees): Promise<PreparationTd> {
+function decisionsAuto(pa: Donnees, bareme: Critere[], reponses: Donnees): { r: Donnees; auto: Record<string, Donnees> } {
   const r = DevoirTd.corrigerAuto(pa, reponses);
   const auto: Record<string, Donnees> = {};
   bareme.forEach((b) => {
@@ -138,6 +138,11 @@ async function preparerTd(copieId: string, a: Donnees, pa: Donnees, bareme: Crit
       incertain: false, source: 'auto'
     };
   });
+  return { r, auto };
+}
+
+async function preparerTd(copieId: string, a: Donnees, pa: Donnees, bareme: Critere[], reponses: Donnees): Promise<PreparationTd> {
+  const { r, auto } = decisionsAuto(pa, bareme, reponses);
   const restants = bareme.filter((b) => !auto[b.id]);
   if (!restants.length) return { auto, demande: null };
 
@@ -317,9 +322,12 @@ export const runPreCorrection = onCall({ region: REGION, secrets: [CLE_IA], time
     if (dejaLa && (dejaLa.ia || dejaLa.source === 'auto') && !forcer) { bilan.ignorees++; return; }
     if (sansIa) {
       if (!dejaLa) {
+        // TD : la comparaison automatique est gratuite, elle s'applique aussi sans IA ; le reste
+        // reste à 0 pour la correction manuelle.
+        const auto = td ? decisionsAuto(pa, bareme, ((copie.reponses || {})[a.id] || {}).blocs || {}).auto : {};
         await ref.set(Object.assign({}, base, {
-          statut: 'brouillon', compte_dans_note: true, source: 'enseignant', ia: null, erreur_ia: null, prioritaire: false,
-          finale: finaleDepuis(null, bareme), modifications: [], created_at: FieldValue.serverTimestamp()
+          statut: 'brouillon', compte_dans_note: true, source: Object.keys(auto).length ? 'auto' : 'enseignant', ia: null, erreur_ia: null, prioritaire: false,
+          finale: td ? finaleTd(auto, null, bareme) : finaleDepuis(null, bareme), modifications: [], created_at: FieldValue.serverTimestamp()
         }));
         bilan.preparees++;
       } else { bilan.ignorees++; }
@@ -482,7 +490,12 @@ export const validateCorrection = onCall({ region: REGION, maxInstances: 10 }, a
     if (f.compte_dans_note) { points += f.finale.note; max += f.finale.note_max; }
     lot.update(doc.ref, { statut: 'validee', validee_a: FieldValue.serverTimestamp(), validee_par: uid, updated_at: FieldValue.serverTimestamp() });
   });
-  const note = noteSur20(points, max);
+  let note = noteSur20(points, max);
+  // TD : les fiches « bonus » ajoutent leurs points sans compter dans le maximum ; note plafonnée à 20.
+  if (copie.type === 'td') {
+    const r = DevoirTd.noteTd(fiches.docs.map((doc) => doc.data()));
+    note = r.note; points = r.points; max = r.points_max;
+  }
   lot.set(db().collection(COL.prive).doc(copieId), {
     correction: { statut: 'validee', note_finale: note, note_sur: NOTE_SUR, points, points_max: max, validee_a: FieldValue.serverTimestamp(), validee_par: uid },
     updated_at: FieldValue.serverTimestamp()
