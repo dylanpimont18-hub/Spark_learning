@@ -1,0 +1,610 @@
+// Vue étudiant de la rubrique TD (page devoir.html, entrée « TD » du premier écran).
+// Code fixe de la classe (BTS1, BTS2…) → nom → liste des TD ouverts → démarrage par l'étudiant
+// (son minuteur à lui, fixé par le serveur : functions/src/td.ts) → composition dans le fil du
+// sujet → rendu. Brouillon, minuteur et rendu sont ceux de l'évaluation (DevoirEleve) ; ce
+// fichier ne fait que l'affichage propre au TD et le dépôt des captures d'écran.
+// Pas d'anti-triche en TD : ni signalement des sorties de page, ni collage bloqué (coller une
+// capture est justement le geste attendu). La page ne reçoit ni corrigé, ni barème, ni note.
+// Fonction pure reduireImage exportée pour les tests Node (scripts/test-devoir-td.js).
+var DevoirEleveTd = {
+  LARGEUR_MAX: 1600,          // ≈ 1 600 px : lisible pour l'enseignant, léger à envoyer
+  QUALITE_JPEG: 0.85,
+  MESSAGE_IMAGE: 'Image illisible ou type non accepté (JPEG, PNG ou WebP).',
+  MESSAGE_RESEAU: 'Envoi impossible pour le moment : vérifiez le réseau, puis recommencez.',
+
+  _code: '',             // code de classe tapé
+  _classeNom: '',
+  _etudiants: [],        // liste de la classe (écran des noms)
+  _etudiant: null,       // { id, nom } : nom choisi
+  _apercus: {},          // 'attribution/bloc' → adresse locale de la dernière image déposée d'ici
+  _envoisCapture: {},    // 'attribution/bloc' → dépôt en cours
+  _collageBranche: false,
+
+  // ── Fonction pure ──────────────────────────────────────────────────────────
+  // Dimensions de l'image envoyée : le plus grand côté ramené à « max » pixels, proportions gardées.
+  reduireImage: function (largeur, hauteur, max) {
+    var limite = max || DevoirEleveTd.LARGEUR_MAX;
+    var l = Number(largeur) || 0;
+    var h = Number(hauteur) || 0;
+    if (l <= 0 || h <= 0) return { largeur: 0, hauteur: 0 };
+    var echelle = Math.min(1, limite / Math.max(l, h));
+    return { largeur: Math.max(1, Math.round(l * echelle)), hauteur: Math.max(1, Math.round(h * echelle)) };
+  },
+
+  // 180 → « 3 h » ; 90 → « 1 h 30 » ; 45 → « 45 min ».
+  _duree: function (minutes) {
+    var m = Math.max(0, Math.round(Number(minutes) || 0));
+    var h = Math.floor(m / 60);
+    var r = m % 60;
+    if (!h) return m + ' min';
+    return h + ' h' + (r ? ' ' + String(r).padStart(2, '0') : '');
+  },
+
+  // Reprise après rafraîchissement : le code et le nom mémorisés servent au retour à la liste.
+  restaurer: function (m) {
+    DevoirEleveTd._code = m.code_td || '';
+    DevoirEleveTd._etudiant = m.etudiant_id ? { id: m.etudiant_id, nom: m.nom || '' } : null;
+  },
+
+  // ── Entrée : code de la classe, nom, liste des TD ────────────────────────────
+  ecranCode: function (erreur) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    D._racine.innerHTML =
+      '<main class="de-centre"><form class="de-carte" id="dv-td-form-code" autocomplete="off">' +
+        '<h1 class="de-titre">TD</h1>' +
+        '<label class="de-label" for="dv-td-code">Code de votre classe, donné par votre enseignant (par exemple BTS1)</label>' +
+        '<input class="de-code" id="dv-td-code" name="code" inputmode="text" maxlength="12" autocapitalize="characters" spellcheck="false" value="' + D._esc(T._code) + '" />' +
+        '<p class="de-erreur" id="dv-td-erreur" role="alert">' + D._esc(erreur || '') + '</p>' +
+        '<button class="de-btn" type="submit" id="dv-td-valider-code">Continuer</button>' +
+        '<button class="de-lien" type="button" id="dv-td-retour-accueil">Retour au premier écran</button>' +
+      '</form></main>';
+    document.getElementById('dv-td-retour-accueil').addEventListener('click', function () { D._ecranAccueil(); });
+    var champ = document.getElementById('dv-td-code');
+    champ.focus();
+    champ.addEventListener('input', function () { champ.value = champ.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+    document.getElementById('dv-td-form-code').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      T._code = champ.value;
+      if (T._code.length < 2) { document.getElementById('dv-td-erreur').textContent = 'Saisissez le code de votre classe.'; return; }
+      document.getElementById('dv-td-valider-code').disabled = true;
+      DevoirFirebase.appeler('joinTdSpace', { code: T._code }).then(function (r) {
+        D._caler(r.maintenant);
+        T._classeNom = r.classe_nom || '';
+        T._etudiants = r.etudiants || [];
+        T.ecranNoms();
+      }).catch(function (err) { T.ecranCode(D._messageErreur(err)); });
+    });
+  },
+
+  ecranNoms: function (erreur) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var e = D._esc;
+    D._racine.innerHTML =
+      '<main class="de-centre"><div class="de-carte de-carte--large">' +
+        '<h1 class="de-titre">' + e(T._classeNom || 'TD') + '</h1>' +
+        '<p class="de-label">Choisissez votre nom dans la liste</p>' +
+        '<p class="de-erreur" role="alert">' + e(erreur || '') + '</p>' +
+        '<div class="de-noms">' + T._etudiants.map(function (x) {
+          return '<button class="de-nom" data-id="' + e(x.id) + '">' + e(x.nom) + '</button>';
+        }).join('') + '</div>' +
+        '<button class="de-lien" id="dv-td-retour-code">Changer de code</button>' +
+      '</div></main>';
+    document.getElementById('dv-td-retour-code').addEventListener('click', function () { T.ecranCode(); });
+    Array.prototype.forEach.call(D._racine.querySelectorAll('.de-nom'), function (b) {
+      b.addEventListener('click', function () {
+        T._etudiant = T._etudiants.find(function (x) { return x.id === b.getAttribute('data-id'); }) || null;
+        T._chargerListe();
+      });
+    });
+  },
+
+  _chargerListe: function () {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    if (!T._code || !T._etudiant) return T.ecranCode();
+    D._ecranMessage('Chargement…');
+    DevoirFirebase.appeler('joinTdSpace', { code: T._code, etudiant_id: T._etudiant.id }).then(function (r) {
+      D._caler(r.maintenant);
+      T._classeNom = r.classe_nom || T._classeNom;
+      if (r.etudiant) T._etudiant = r.etudiant;
+      T.ecranListe(r.tds || []);
+    }).catch(function (err) { T.ecranCode(D._messageErreur(err)); });
+  },
+
+  _libelleEtat: function (td) {
+    var D = DevoirEleve;
+    if (td.etat === 'en_cours') {
+      var reste = typeof td.fin === 'number' ? Math.max(0, Math.round((td.fin - D._maintenant()) / 60000)) : null;
+      return 'En cours' + (reste === null ? '' : ' · il reste environ ' + DevoirEleveTd._duree(reste));
+    }
+    if (td.etat === 'rendu') return 'Rendu';
+    if (td.etat === 'corrige') return 'Corrigé';
+    return 'À faire · ' + DevoirEleveTd._duree(td.duree_minutes);
+  },
+
+  // Un TD par ligne avec son état. « Reprendre » seulement sur le poste où il a été commencé.
+  ecranListe: function (tds, erreur) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var e = D._esc;
+    var lignes = tds.map(function (td) {
+      var action = '';
+      if (td.etat === 'a_faire') action = '<button class="de-btn dv-td-commencer" data-session="' + e(td.session_id) + '">Commencer</button>';
+      else if (td.etat === 'en_cours' && td.sur_ce_poste) action = '<button class="de-btn dv-td-reprendre" data-session="' + e(td.session_id) + '">Reprendre</button>';
+      else if (td.etat === 'en_cours') action = '<span class="dv-td-ailleurs">En cours sur un autre poste : demandez à votre enseignant</span>';
+      return '<li class="dv-td-ligne" data-session="' + e(td.session_id) + '">' +
+        '<span class="dv-td-ligne-texte"><strong class="dv-td-ligne-titre">' + e(td.titre) + '</strong>' +
+        '<span class="dv-td-ligne-etat dv-td-ligne-etat--' + e(td.etat) + '">' + e(T._libelleEtat(td)) + '</span></span>' + action + '</li>';
+    }).join('');
+    D._racine.innerHTML =
+      '<main class="de-centre"><div class="de-carte de-carte--large">' +
+        '<h1 class="de-titre">Vos TD</h1>' +
+        '<p class="de-info">' + e(T._etudiant ? T._etudiant.nom : '') + (T._classeNom ? ' · ' + e(T._classeNom) : '') + '</p>' +
+        '<p class="de-erreur" role="alert">' + e(erreur || '') + '</p>' +
+        (tds.length
+          ? '<ul class="dv-td-liste">' + lignes + '</ul>'
+          : '<p class="de-info dv-td-liste">Aucun TD n\'est ouvert pour le moment. Attendez le signal de votre enseignant.</p>') +
+        '<div class="de-actions"><button class="de-btn de-btn--secondaire" id="dv-td-actualiser">Actualiser</button></div>' +
+        '<button class="de-lien" id="dv-td-pas-moi">Ce n\'est pas mon nom</button>' +
+      '</div></main>';
+    document.getElementById('dv-td-actualiser').addEventListener('click', function () { T._chargerListe(); });
+    document.getElementById('dv-td-pas-moi').addEventListener('click', function () {
+      T._etudiant = null;
+      if (T._etudiants.length) T.ecranNoms(); else T.ecranCode();
+    });
+    Array.prototype.forEach.call(D._racine.querySelectorAll('.dv-td-commencer, .dv-td-reprendre'), function (b) {
+      b.addEventListener('click', function () {
+        var td = tds.find(function (x) { return x.session_id === b.getAttribute('data-session'); });
+        if (!td) return;
+        if (td.etat === 'en_cours') T._ouvrir(td.copie_id);   // copie de ce poste : rouverte telle quelle
+        else T.ecranDemarrage(td);
+      });
+    });
+  },
+
+  ecranDemarrage: function (td) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var e = D._esc;
+    D._racine.innerHTML =
+      '<main class="de-centre"><div class="de-carte">' +
+        '<h1 class="de-titre">TD — ' + e(td.titre) + '</h1>' +
+        '<p class="de-info" id="dv-td-annonce">Vous aurez ' + e(T._duree(td.duree_minutes)) + '. Le minuteur ne s\'arrête pas, même si vous fermez la page.</p>' +
+        '<p class="de-info">Vos réponses sont enregistrées automatiquement au fil du TD. Vous pourrez rendre avant la fin.</p>' +
+        '<div class="de-actions" id="dv-td-actions-demarrage"><button class="de-btn" id="dv-td-commencer">Commencer le TD</button>' +
+        '<button class="de-btn de-btn--secondaire" id="dv-td-retour">Revenir à la liste</button></div>' +
+        '<div id="dv-td-confirmation"></div>' +
+        '<p class="de-erreur" id="dv-td-erreur-demarrage" role="alert"></p>' +
+      '</div></main>';
+    document.getElementById('dv-td-retour').addEventListener('click', function () { T._chargerListe(); });
+    document.getElementById('dv-td-commencer').addEventListener('click', function () {
+      var actions = document.getElementById('dv-td-actions-demarrage');
+      var zone = document.getElementById('dv-td-confirmation');
+      actions.hidden = true;
+      zone.innerHTML =
+        '<div class="de-confirmation" role="dialog" aria-label="Confirmation du démarrage">' +
+          '<p>Le minuteur démarre dès que vous confirmez. <strong>Commencer maintenant ?</strong></p>' +
+          '<div class="de-actions"><button class="de-btn" id="dv-td-confirmer">Oui, commencer</button>' +
+          '<button class="de-btn de-btn--secondaire" id="dv-td-annuler">Pas maintenant</button></div>' +
+        '</div>';
+      document.getElementById('dv-td-annuler').addEventListener('click', function () { zone.innerHTML = ''; actions.hidden = false; });
+      document.getElementById('dv-td-confirmer').addEventListener('click', function () { T._commencer(td); });
+      document.getElementById('dv-td-confirmer').focus();
+    });
+  },
+
+  _commencer: function (td) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var bouton = document.getElementById('dv-td-confirmer');
+    if (bouton) bouton.disabled = true;
+    DevoirFirebase.appeler('startTdCopy', { session_id: td.session_id, etudiant_id: T._etudiant.id }).then(function (r) {
+      D._caler(r.maintenant);
+      T._ouvrir(r.copie_id);
+    }).catch(function (err) {
+      if (bouton) bouton.disabled = false;
+      var zone = document.getElementById('dv-td-erreur-demarrage');
+      if (zone) zone.textContent = D._messageErreur(err);
+    });
+  },
+
+  _ouvrir: function (copieId) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    D._memoire(D.CLE, { type: 'td', code_td: T._code, etudiant_id: T._etudiant ? T._etudiant.id : '', nom: T._etudiant ? T._etudiant.nom : '', copie_id: copieId });
+    D._ecranMessage('Ouverture du TD…');
+    D._ouvrirCopie(copieId);
+  },
+
+  // ── Composition ──────────────────────────────────────────────────────────────
+  // Chaque état reçu de la copie passe ici (DevoirEleve._surCopie). L'énoncé n'est construit
+  // qu'une fois : les mises à jour suivantes ne touchent qu'au sommaire, aux captures et au
+  // message, jamais aux champs où l'étudiant est peut-être en train d'écrire.
+  surCopie: function (copie) {
+    var cadre = document.getElementById('dv-td-composition');
+    if (cadre && cadre.getAttribute('data-copie') === DevoirEleve._copieId) DevoirEleveTd.majCopie(copie);
+    else DevoirEleveTd.ecranComposition(copie, DevoirEleve._racine);
+  },
+
+  _libelles: function (parties) {
+    var libelles = {};
+    var bonus = 0;
+    parties.forEach(function (a) { libelles[a.id] = a.bonus ? 'Exercice ' + (++bonus) : 'Partie ' + a.partie; });
+    return libelles;
+  },
+
+  ecranComposition: function (copie, zone) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var e = D._esc;
+    var contexte = copie.td_contexte || {};
+    var annexes = Array.isArray(contexte.annexes) ? contexte.annexes : [];
+    var parties = D._exercicesVisibles(copie);
+    var libelles = T._libelles(parties);
+    var sommaire =
+      '<nav class="dv-td-sommaire" aria-label="Sommaire du TD">' +
+        '<p class="dv-td-sommaire-titre">Sommaire</p>' +
+        '<ul>' + parties.map(function (a) {
+          return '<li><button type="button" class="dv-td-partie" data-att="' + e(a.id) + '">' +
+            '<span class="dv-td-partie-nom">' + e(libelles[a.id]) + (a.bonus ? ' <span class="dv-td-bonus">bonus</span>' : '') + '</span>' +
+            '<span class="dv-td-partie-titre">' + e(a.titre) + '</span>' +
+            '<span class="dv-td-partie-etat"></span></button></li>';
+        }).join('') + '</ul>' +
+        (annexes.length
+          ? '<p class="dv-td-sommaire-titre">Annexes</p><ul>' + annexes.map(function (x, i) {
+              return '<li><button type="button" class="dv-td-lien-annexe" data-annexe="' + i + '">' + e(x.titre || 'Annexe ' + (i + 1)) + '</button></li>';
+            }).join('') + '</ul>'
+          : '') +
+      '</nav>';
+    var enonces = parties.map(function (a, i) {
+      var suivante = parties[i + 1];
+      return '<section class="dv-td-enonce" data-att="' + e(a.id) + '" aria-labelledby="dv-td-h-' + i + '"' + (a.id === D._courant ? '' : ' hidden') + '>' +
+        // Sujet rédigé par l'enseignant (HTML extrait du Typst, sans corrigé) : inséré tel quel.
+        (i === 0 && contexte.intro ? '<div class="dv-td-intro dv-td-texte">' + contexte.intro + '</div>' : '') +
+        '<h2 class="de-h2" id="dv-td-h-' + i + '">' + e(libelles[a.id]) + ' — ' + e(a.titre) + (a.bonus ? ' <span class="dv-td-bonus">bonus</span>' : '') + '</h2>' +
+        '<div class="dv-td-texte">' + a.enonce + '</div>' +
+        (suivante ? '<div class="dv-td-suite"><button type="button" class="de-btn de-btn--secondaire dv-td-aller" data-att="' + e(suivante.id) + '">Passer à : ' + e(libelles[suivante.id]) + ' →</button></div>' : '') +
+      '</section>';
+    }).join('');
+    var blocAnnexes = annexes.length
+      ? '<section class="dv-td-annexes" aria-label="Annexes">' + annexes.map(function (x, i) {
+          return '<details class="dv-td-annexe" id="dv-td-annexe-' + i + '"><summary>' + e(x.titre || 'Annexe ' + (i + 1)) + '</summary><div class="dv-td-texte">' + (x.html || '') + '</div></details>';
+        }).join('') + '</section>'
+      : '';
+    zone.innerHTML =
+      '<header class="de-entete">' +
+        '<div class="de-entete-titre"><strong>' + e(contexte.titre || copie.titre || 'TD') + '</strong><span>' + e(copie.nom) + '</span></div>' +
+        '<div class="de-etat" id="de-etat" aria-live="polite"></div>' +
+        '<div class="de-minuteur" id="de-minuteur" role="timer" aria-label="Temps restant"></div>' +
+        '<button class="de-btn" id="de-rendre">Rendre le TD</button>' +
+      '</header>' +
+      '<div class="de-bandeau" id="de-bandeau" role="status"></div>' +
+      '<div id="dv-td-message"></div>' +
+      '<div class="dv-td-cadre" id="dv-td-composition" data-copie="' + e(D._copieId) + '">' + sommaire +
+        '<main class="dv-td-copie">' + enonces + blocAnnexes + '</main>' +
+      '</div>' +
+      '<div id="de-modale"></div>';
+    D._katex();
+    parties.forEach(function (a) {
+      var section = zone.querySelector('.dv-td-enonce[data-att="' + a.id + '"]');
+      if (section) T._brancherPartie(section, a);
+    });
+    Array.prototype.forEach.call(zone.querySelectorAll('.dv-td-partie, .dv-td-aller'), function (b) {
+      b.addEventListener('click', function () { T.afficherPartie(b.getAttribute('data-att')); });
+    });
+    Array.prototype.forEach.call(zone.querySelectorAll('.dv-td-lien-annexe'), function (b) {
+      b.addEventListener('click', function () {
+        var d = document.getElementById('dv-td-annexe-' + b.getAttribute('data-annexe'));
+        if (!d) return;
+        d.open = true;
+        d.scrollIntoView({ block: 'start' });
+        d.querySelector('summary').focus();
+      });
+    });
+    document.getElementById('de-rendre').addEventListener('click', D._demanderRendu);
+    if (!T._collageBranche) {
+      T._collageBranche = true;
+      document.addEventListener('paste', T._surCollageGlobal);
+    }
+    T.majCopie(copie);
+    D._majEtat();
+  },
+
+  _brancherPartie: function (section, att) {
+    var T = DevoirEleveTd;
+    var blocs = {};
+    (att.blocs || []).forEach(function (b) { blocs[b.id] = b; });
+    Array.prototype.forEach.call(section.querySelectorAll('[data-bloc]'), function (el) {
+      var bloc = blocs[el.getAttribute('data-bloc')];
+      if (!bloc) { if ('disabled' in el) el.disabled = true; return; }   // zone inconnue du serveur : non enregistrable
+      if (bloc.type === 'capture' || el.classList.contains('sl-capture')) T._brancherCapture(el, att, bloc);
+      else if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') T._brancherChamp(el, att, bloc);
+    });
+  },
+
+  _brancherChamp: function (el, att, bloc) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    el.classList.add('dv-td-champ');
+    el.value = (D._brouillons[att.id] || {})[bloc.id] || '';
+    el.maxLength = bloc.long ? 6000 : 2000;
+    el.setAttribute('spellcheck', 'false');
+    el.setAttribute('autocomplete', 'off');
+    el.setAttribute('aria-label', bloc.label || 'Réponse');
+    if (el.classList.contains('sl-justif')) {
+      el.setAttribute('placeholder', 'Où avez-vous trouvé ces valeurs, et comment les avez-vous obtenues ?');
+      el.insertAdjacentHTML('beforebegin', '<span class="dv-td-justif-label" aria-hidden="true">Justification</span>');
+    }
+    el.addEventListener('input', function () { D._majBloc(att.id, bloc.id, el.value); T._majSommaire(); });
+    el.addEventListener('blur', function () { D._envoyer(att.id); });
+    el.addEventListener('focus', function () { D._champActif = el; });
+  },
+
+  // Zone de capture : la consigne reste affichée ; dépôt par fichier, par collage (Ctrl+V après
+  // Win+Maj+S) ou par glisser-déposer ; aperçu ; « Remplacer ».
+  _brancherCapture: function (el, att, bloc) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var e = D._esc;
+    var consigne = el.textContent.trim() || bloc.label || 'Capture d\'écran';
+    el.classList.add('dv-td-capture');
+    el.innerHTML =
+      '<p class="dv-td-capture-consigne">' + e(consigne) + '</p>' +
+      '<div class="dv-td-capture-zone" tabindex="0" role="region" aria-label="Zone de collage de la capture : cliquez ici, puis Ctrl + V">' +
+        '<img class="dv-td-capture-apercu" alt="Aperçu de votre capture" hidden />' +
+        '<p class="dv-td-capture-aide">Faites votre capture avec <kbd>Win</kbd> + <kbd>Maj</kbd> + <kbd>S</kbd>, cliquez dans ce cadre, puis collez-la avec <kbd>Ctrl</kbd> + <kbd>V</kbd>. Vous pouvez aussi choisir un fichier.</p>' +
+      '</div>' +
+      '<div class="dv-td-capture-actions">' +
+        '<label class="de-btn de-btn--secondaire dv-td-capture-btn"><input type="file" class="dv-td-capture-fichier dv-td-champ" accept="image/png,image/jpeg,image/webp" />' +
+        '<span class="dv-td-capture-btn-texte">Choisir un fichier</span></label>' +
+        '<p class="dv-td-capture-etat" role="status" aria-live="polite"></p>' +
+      '</div>';
+    var zone = el.querySelector('.dv-td-capture-zone');
+    var fichier = el.querySelector('.dv-td-capture-fichier');
+    fichier.addEventListener('change', function () {
+      var f = fichier.files && fichier.files[0];
+      fichier.value = '';
+      if (f) T._deposer(att.id, bloc.id, f);
+    });
+    zone.addEventListener('paste', function (ev) {
+      ev.stopPropagation();   // le collage global ne le traite pas une seconde fois
+      var f = T._imageDe(ev.clipboardData);
+      ev.preventDefault();
+      if (f) T._deposer(att.id, bloc.id, f);
+      else T._etatCapture(att.id, bloc.id, 'Le presse-papiers ne contient pas d\'image : faites d\'abord la capture (Win + Maj + S).', 'erreur');
+    });
+    zone.addEventListener('dragover', function (ev) { ev.preventDefault(); zone.classList.add('dv-td-capture-zone--survol'); });
+    zone.addEventListener('dragleave', function () { zone.classList.remove('dv-td-capture-zone--survol'); });
+    zone.addEventListener('drop', function (ev) {
+      ev.preventDefault();
+      zone.classList.remove('dv-td-capture-zone--survol');
+      var f = T._imageDe(ev.dataTransfer);
+      if (f) T._deposer(att.id, bloc.id, f);
+    });
+  },
+
+  // Collage d'une image hors d'un champ de saisie : elle va dans l'unique zone de capture de la
+  // partie affichée (s'il y en a plusieurs, l'étudiant clique d'abord dans la bonne).
+  _surCollageGlobal: function (ev) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var cible = ev.target;
+    if (cible && cible.closest && (cible.closest('.dv-td-capture') || /^(INPUT|TEXTAREA)$/.test(cible.tagName))) return;
+    var section = document.querySelector('.dv-td-enonce[data-att="' + D._courant + '"]');
+    if (!section) return;
+    var zones = section.querySelectorAll('.dv-td-capture[data-bloc]');
+    var f = T._imageDe(ev.clipboardData);
+    if (!f || zones.length !== 1) return;
+    ev.preventDefault();
+    T._deposer(D._courant, zones[0].getAttribute('data-bloc'), f);
+  },
+
+  _imageDe: function (transfert) {
+    if (!transfert) return null;
+    var items = transfert.items ? Array.prototype.slice.call(transfert.items) : [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].kind === 'file' && /^image\//.test(items[i].type)) { var f = items[i].getAsFile(); if (f) return f; }
+    }
+    var fichiers = transfert.files ? Array.prototype.slice.call(transfert.files) : [];
+    return fichiers.find(function (x) { return /^image\//.test(x.type); }) || null;
+  },
+
+  // Image → JPEG (qualité 0,85), plus grand côté ramené à 1 600 px. Renvoie le base64 brut
+  // (sans le préfixe « data:image/jpeg;base64, ») et une adresse locale pour l'aperçu.
+  _versJpeg: function (fichier) {
+    var T = DevoirEleveTd;
+    return new Promise(function (resolve, reject) {
+      var source = URL.createObjectURL(fichier);
+      var img = new Image();
+      img.onload = function () {
+        var t = T.reduireImage(img.naturalWidth, img.naturalHeight);
+        if (!t.largeur) { URL.revokeObjectURL(source); reject(new Error(T.MESSAGE_IMAGE)); return; }
+        var toile = document.createElement('canvas');
+        toile.width = t.largeur;
+        toile.height = t.hauteur;
+        var c = toile.getContext('2d');
+        // Fond blanc sous les zones transparentes d'un PNG (le JPEG n'a pas de transparence) :
+        // une donnée de l'image envoyée, pas une couleur de l'interface.
+        c.fillStyle = '#ffffff';
+        c.fillRect(0, 0, t.largeur, t.hauteur);
+        c.drawImage(img, 0, 0, t.largeur, t.hauteur);
+        URL.revokeObjectURL(source);
+        toile.toBlob(function (blob) {
+          if (!blob) { reject(new Error(T.MESSAGE_IMAGE)); return; }
+          var lecteur = new FileReader();
+          lecteur.onload = function () {
+            resolve({ base64: String(lecteur.result).replace(/^data:[^,]*;base64,/, ''), url: URL.createObjectURL(blob) });
+          };
+          lecteur.onerror = function () { reject(new Error(T.MESSAGE_IMAGE)); };
+          lecteur.readAsDataURL(blob);
+        }, 'image/jpeg', T.QUALITE_JPEG);
+      };
+      img.onerror = function () { URL.revokeObjectURL(source); reject(new Error(T.MESSAGE_IMAGE)); };
+      img.src = source;
+    });
+  },
+
+  _deposer: function (attId, blocId, fichier) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var cle = attId + '/' + blocId;
+    if (T._envoisCapture[cle] || !D._active(D._copie) || D._renduEnCours) return;
+    if (!fichier || !/^image\/(png|jpeg|webp|gif|bmp)$/.test(fichier.type)) { T._etatCapture(attId, blocId, T.MESSAGE_IMAGE, 'erreur'); return; }
+    T._envoisCapture[cle] = true;
+    T._etatCapture(attId, blocId, 'Préparation de l\'image…');
+    var apercu = null;
+    T._versJpeg(fichier).then(function (r) {
+      apercu = r.url;
+      T._etatCapture(attId, blocId, 'Envoi de la capture…');
+      return DevoirFirebase.appeler('uploadCapture', { copie_id: D._copieId, attribution_id: attId, bloc_id: blocId, type_mime: 'image/jpeg', base64: r.base64 });
+    }).then(function (res) {
+      delete T._envoisCapture[cle];
+      if (T._apercus[cle]) URL.revokeObjectURL(T._apercus[cle]);
+      T._apercus[cle] = apercu;
+      // Le serveur a déjà enregistré le chemin : le brouillon le reflète sans être « à envoyer ».
+      if (!D._brouillons[attId]) D._brouillons[attId] = {};
+      D._brouillons[attId][blocId] = res.chemin;
+      T._majCapture(attId, blocId, true);
+      T._majSommaire();
+    }).catch(function (err) {
+      delete T._envoisCapture[cle];
+      if (apercu) URL.revokeObjectURL(apercu);
+      var code = (err && err.code) || '';
+      var message = /invalid-argument|failed-precondition|permission-denied|not-found/.test(code) || (err && err.message === T.MESSAGE_IMAGE)
+        ? err.message : T.MESSAGE_RESEAU;
+      T._majCapture(attId, blocId);
+      T._etatCapture(attId, blocId, message, 'erreur');
+    });
+  },
+
+  _capture: function (attId, blocId) {
+    return document.querySelector('.dv-td-enonce[data-att="' + attId + '"] .dv-td-capture[data-bloc="' + blocId + '"]');
+  },
+
+  _etatCapture: function (attId, blocId, texte, genre) {
+    var el = DevoirEleveTd._capture(attId, blocId);
+    var etat = el && el.querySelector('.dv-td-capture-etat');
+    if (!etat) return;
+    etat.textContent = texte || '';
+    etat.className = 'dv-td-capture-etat' + (genre ? ' dv-td-capture-etat--' + genre : '');
+  },
+
+  // Chemin enregistré (copie reçue du serveur, sinon brouillon) → « Capture déposée », aperçu
+  // local s'il vient de ce poste, sinon relu dans Storage (lecture réservée à son auteur).
+  _majCapture: function (attId, blocId, force) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var cle = attId + '/' + blocId;
+    var el = T._capture(attId, blocId);
+    if (!el || (T._envoisCapture[cle] && !force)) return;
+    var serveur = (((D._copie || {}).reponses || {})[attId] || {}).blocs || {};
+    var chemin = serveur[blocId] || (D._brouillons[attId] || {})[blocId] || '';
+    var img = el.querySelector('.dv-td-capture-apercu');
+    el.classList.toggle('dv-td-capture--deposee', !!chemin);
+    el.querySelector('.dv-td-capture-btn-texte').textContent = chemin ? 'Remplacer' : 'Choisir un fichier';
+    if (!chemin) { T._etatCapture(attId, blocId, 'Aucune capture pour le moment.'); return; }
+    T._etatCapture(attId, blocId, 'Capture déposée', 'ok');
+    if (T._apercus[cle]) {
+      if (img.getAttribute('src') !== T._apercus[cle]) img.setAttribute('src', T._apercus[cle]);
+      img.hidden = false;
+    } else if (img.getAttribute('data-chemin') !== chemin) {
+      img.setAttribute('data-chemin', chemin);
+      try {
+        D._app.storage().ref(chemin).getDownloadURL().then(function (url) {
+          if (T._apercus[cle]) return;   // une nouvelle image a été déposée entre-temps
+          img.setAttribute('src', url);
+          img.hidden = false;
+        }).catch(function () { /* aperçu indisponible : la capture reste bien déposée */ });
+      } catch (e) { /* Storage non chargé : pas d'aperçu */ }
+    }
+  },
+
+  _etatPartie: function (att) {
+    var valeurs = DevoirEleve._brouillons[att.id] || {};
+    var blocs = att.blocs || [];
+    var remplis = blocs.filter(function (b) { return String(valeurs[b.id] || '').trim(); }).length;
+    if (blocs.length && remplis === blocs.length) return 'rempli';
+    return remplis ? 'partiel' : 'vide';
+  },
+
+  _majSommaire: function () {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    if (!D._copie) return;
+    D._exercicesVisibles(D._copie).forEach(function (a) {
+      var b = document.querySelector('.dv-td-partie[data-att="' + a.id + '"]');
+      if (!b) return;
+      var etat = T._etatPartie(a);
+      b.classList.toggle('active', a.id === D._courant);
+      if (a.id === D._courant) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+      b.classList.toggle('dv-td-partie--partiel', etat === 'partiel');
+      b.classList.toggle('dv-td-partie--rempli', etat === 'rempli');
+      b.querySelector('.dv-td-partie-etat').textContent = etat === 'rempli' ? 'remplie' : (etat === 'partiel' ? 'commencée' : '');
+    });
+  },
+
+  afficherPartie: function (attId) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    if (!attId || attId === D._courant) return;
+    var quitte = D._courant;
+    D._courant = attId;
+    Array.prototype.forEach.call(document.querySelectorAll('.dv-td-enonce'), function (s) { s.hidden = s.getAttribute('data-att') !== attId; });
+    T._majSommaire();
+    var section = document.querySelector('.dv-td-enonce[data-att="' + attId + '"]');
+    if (section) section.scrollIntoView({ block: 'start' });
+    // Enregistre la partie quittée et signale au serveur la partie affichée.
+    D._envoyer(quitte, true);
+  },
+
+  // Nouvel état de la copie, composition déjà à l'écran : message, captures, sommaire.
+  majCopie: function (copie) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var zone = document.getElementById('dv-td-message');
+    if (zone) {
+      var texte = copie.message && copie.message.texte ? copie.message.texte : '';
+      if (zone.getAttribute('data-texte') !== texte) {
+        zone.setAttribute('data-texte', texte);
+        zone.innerHTML = texte ? '<div class="de-message" role="alert">' + D._esc(texte) + '</div>' : '';
+      }
+    }
+    D._exercicesVisibles(copie).forEach(function (a) {
+      (a.blocs || []).forEach(function (b) { if (b.type === 'capture') T._majCapture(a.id, b.id); });
+    });
+    T._majSommaire();
+  },
+
+  // Rendu refusé (horloge du poste en avance) : la composition reprend, sans être reconstruite.
+  reactiver: function () {
+    Array.prototype.forEach.call(DevoirEleve._racine.querySelectorAll('.dv-td-champ, .de-btn'), function (x) { x.disabled = false; });
+    DevoirEleve._bandeau('');
+  },
+
+  // Écran final : confirmation seule, aucune note.
+  ecranFin: function (copie) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var e = D._esc;
+    var contexte = copie.td_contexte || {};
+    D._racine.innerHTML =
+      '<main class="de-centre"><div class="de-carte">' +
+        '<h1 class="de-titre">TD — ' + e(contexte.titre || copie.titre || '') + '</h1>' +
+        (copie.statut === 'rendue_auto' ? '<p class="de-info">Le temps est écoulé : votre TD a été rendu automatiquement, avec tout ce qui était enregistré.</p>' : '') +
+        '<p class="de-info" id="dv-td-fin">TD rendu. Votre enseignant vous enverra la correction.</p>' +
+        '<p class="de-nom-final">' + e(copie.nom) + '</p>' +
+        '<button class="de-btn de-btn--secondaire" id="dv-td-retour-liste">Retour à la liste des TD</button>' +
+      '</div></main>';
+    document.getElementById('dv-td-retour-liste').addEventListener('click', function () {
+      D._arreter();
+      D._copie = null;
+      D._copieId = null;
+      D._memoire(D.CLE, null);
+      if (T._code && T._etudiant) T._chargerListe(); else T.ecranCode();
+    });
+  }
+};
+
+if (typeof module !== 'undefined' && module.exports) module.exports = DevoirEleveTd;

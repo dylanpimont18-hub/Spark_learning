@@ -72,6 +72,7 @@ Pré-rend en HTML statique chaque URL de `sitemap.xml` via Puppeteer headless, p
 ## css/styles.css
 Système de design complet : variables CSS (`--primary`, `--secondary`, `--accent`, `--error`, `--space-*`), thèmes, composants UI.
 - (2026-10-13, mobile) `.contact-btn` passe en bas à **droite** sous 1024 px et `.scroll-top-btn` s'empile au-dessus : à gauche, la bulle recouvrait la réponse D des quiz, « Valider » des évaluations et les liens du footer ; `.footer` reçoit un `padding-bottom` à ≤ 600 px pour que les deux boutons flottent sur du vide en fin de page
+- `.dv-td-*` (fin de fichier) — écran étudiant du TD : premier écran à deux entrées, liste, sommaire collant, énoncé à trous, zones de capture, annexes repliables
 - `.scroll-fade[data-fade=left|right|both]` — fondu de bord (`mask-image`) d'un conteneur qui défile horizontalement (`.tab-bar`, `.level-switch-tabs`, `.theme-switch-tabs`) ; l'attribut est posé par `initScrollFades()` (`js/utils/ui-helpers.js`), jamais à la main
 - Cibles tactiles ≥ 24 px (WCAG 2.2) sans changer le visuel : `.breadcrumb-link`, `.footer-legal-link`, `.promo-link` (padding + marges négatives), `.promo-dot` (pseudo-élément `::before` de 32 × 24 px), `.promo-pause` et `.contact-panel-close` (`min-width/height: 32px`)
 - `.hero-title { text-wrap: balance }` + espace insécable avant le « : » dans `js/views/home.js` : sur mobile, le deux-points se retrouvait seul sur sa ligne
@@ -669,24 +670,37 @@ MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.corre
 - `validateCorrection` / `noteSur20(points, max)` — note sur 20 au demi-point
 
 ## devoir.html
-Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase, `devoirFirebase.js`, `devoirEleve.js`.
+Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEleve.js`, `devoirEleveTd.js`.
 
 ## js/devoir/devoirFirebase.js
 Appel des Cloud Functions et bascule sur les émulateurs (uniquement sur `localhost:5055`).
-- `preparer()` / `brancher(app)` — avant et après `initializeApp` (appelés par `AuthService.init`)
+- `preparer()` / `brancher(app)` — avant et après `initializeApp` (appelés par `AuthService.init`) ; en émulateur : seau `demo-spark-devoir.appspot.com` et Storage sur le port 9199 (si le SDK Storage est chargé)
 - `appeler(nom, donnees)` — charge le SDK Functions à la demande, appelle
 
 ## js/devoir/devoirEleve.js
-Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée `devoir` (identité anonyme séparée du site).
-- `init()` / `_reprendre()` — connexion anonyme, reprise de la copie mémorisée
+Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée `devoir` (identité anonyme séparée du site). Copie de TD (`type: 'td'`) déléguée à `DevoirEleveTd` pour l'affichage, sans anti-triche.
+- `init()` / `_reprendre()` — connexion anonyme, reprise de la copie mémorisée (évaluation ou TD)
+- `_ecranAccueil()` — premier écran : « Évaluation » ou « TD »
 - `_ecranClasse()` / `_ecranCode()` — choix de la classe, puis code
 - `_entrer(etudiantId)` — joinSession, liste des noms puis copie
 - `_ecranAttente(copie)` — nom en grand jusqu'au lancement
 - `CONSIGNE` — consigne générale « expliquez tout, formule en lettres avec les unités » (attente et copie)
 - `_surCopie(copie)` / `_ecranCopie()` — état serveur en direct, écran d'épreuve
+- `_majBloc(attId, blocId, valeur)` — saisie d'un bloc : brouillon, copie locale, envoi programmé (évaluation et TD)
 - `_envoyer(attId, force)` / `_toutEnvoyer()` — brouillon automatique, reprise hors ligne
 - `_battement()` / `_rendre(auto)` — minuteur, rendu anticipé ou automatique
-- `_surFocus()` / `_collageBloque(type, champ)` — signale sorties de page et collages
+- `_surFocus()` / `_collageBloque(type, champ)` — signale sorties de page et collages (jamais en TD)
+
+## js/devoir/devoirEleveTd.js
+Écran étudiant de la rubrique TD : code de classe, nom, liste, démarrage, composition dans le fil du sujet, captures ; global `DevoirEleveTd` + `module.exports` (fonction pure).
+- reduireImage(largeur, hauteur, max) — plus grand côté ramené à 1600 px
+- ecranCode() / ecranNoms() / ecranListe(tds) — entrée par joinTdSpace, un TD par ligne
+- ecranDemarrage(td) / _commencer(td) — annonce 3 h, confirmation, startTdCopy
+- surCopie(copie) / ecranComposition(copie, zone) — énoncé construit une seule fois
+- majCopie(copie) / afficherPartie(attId) — sommaire, captures, message ; changement de partie
+- _deposer(attId, blocId, fichier) / _versJpeg(fichier) — JPEG 0,85 puis uploadCapture
+- _majCapture(attId, blocId) — « Capture déposée », aperçu local ou Storage
+- ecranFin(copie) — « TD rendu », aucune note
 
 ## js/devoir/devoirSessions.js
 Sous-onglet « Sessions » : liste, création, tableau de bord en direct.
@@ -730,7 +744,10 @@ Classe de 11 étudiants et 6 exercices génériques de démonstration ; script q
 Fausse API Anthropic locale (port 5998) : aucun appel réel. Mots-clés `IA_JSON_INVALIDE_UNE_FOIS`, `IA_TOUJOURS_INVALIDE`, `IA_SOMME_FAUSSE`, `IA_CONFIANCE_BASSE`.
 
 ## scripts/test-devoir-{ia,regles,fonctions,e2e,tout}.js
-Suites de tests du module (184 tests : IA 21, règles 21 dont Storage 4, fonctions 102 dont `suiteTd` 23, bout en bout 40) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct.
+Suites de tests du module (188 tests : IA 21, règles 21 dont Storage 4, fonctions 102 dont `suiteTd` 23, bout en bout 44 dont `suiteTd` 4) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct. `DEVOIR_E2E_SEULE=td` : la seule rubrique TD du bout en bout ; `pngTest(l, h)` : PNG de test sans dépendance.
+
+## scripts/test-devoir-td.js
+Tests Node du moteur TD (`js/devoir/devoirTd.js`) et de `DevoirEleveTd.reduireImage` : `node scripts/test-devoir-td.js`.
 
 ## scripts/lib/devoir-td-extract.js
 Extraction d'un TD Typst (HTML web + `typst query`) en lot `spark-devoir-td/1`, sans dépendance.

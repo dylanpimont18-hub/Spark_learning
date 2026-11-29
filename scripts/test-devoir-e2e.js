@@ -148,9 +148,12 @@ async function saisirCode(page, code) {
   await page.waitForSelector('.de-noms', { timeout: ATTENTE });
 }
 
-// Premier écran de l'étudiant : sa classe (seules celles qui ont un devoir ouvert sont proposées).
+// Premier écran de l'étudiant : « Évaluation » ou « TD ». Puis, pour une évaluation, sa classe
+// (seules celles qui ont un devoir ouvert sont proposées).
 async function choisirClasse(page) {
   await page.goto(E.URL_SITE + '/devoirs', { waitUntil: 'networkidle2' });
+  await page.waitForSelector('#de-entree-evaluation', { timeout: ATTENTE });
+  await page.click('#de-entree-evaluation');
   await page.waitForSelector('.de-classe[data-id="classe-demo"]', { timeout: ATTENTE });
   await page.click('.de-classe[data-id="classe-demo"]');
   await page.waitForSelector('#de-code', { timeout: ATTENTE });
@@ -790,6 +793,244 @@ async function suiteRedige(test, ctx) {
   });
 }
 
+// ── Rubrique TD : l'étudiant démarre seul, compose, dépose une capture, rend ──
+// PNG valide de largeur × hauteur pixels (RVB, compressé par zlib), généré sans dépendance.
+function pngTest(largeur, hauteur) {
+  const zlib = require('zlib');
+  const table = [];
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; table[n] = c >>> 0; }
+  const crc = (b) => { let c = 0xFFFFFFFF; for (const x of b) c = table[(c ^ x) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const morceau = (type, donnees) => {
+    const t = Buffer.from(type, 'latin1');
+    const l = Buffer.alloc(4); l.writeUInt32BE(donnees.length);
+    const c = Buffer.alloc(4); c.writeUInt32BE(crc(Buffer.concat([t, donnees])));
+    return Buffer.concat([l, t, donnees, c]);
+  };
+  const entete = Buffer.alloc(13);
+  entete.writeUInt32BE(largeur, 0); entete.writeUInt32BE(hauteur, 4);
+  entete[8] = 8; entete[9] = 2;   // 8 bits par canal, RVB
+  const lignes = Buffer.alloc((largeur * 3 + 1) * hauteur);
+  for (let y = 0; y < hauteur; y++) {
+    for (let x = 0; x < largeur; x++) {
+      const i = y * (largeur * 3 + 1) + 1 + x * 3;
+      lignes[i] = (x * 7) & 0xFF; lignes[i + 1] = (y * 5) & 0xFF; lignes[i + 2] = 128;
+    }
+  }
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+    morceau('IHDR', entete), morceau('IDAT', zlib.deflateSync(lignes)), morceau('IEND', Buffer.alloc(0))]);
+}
+
+// Espace TD : premier écran « TD », code fixe de la classe, nom, liste des TD ouverts.
+async function entrerTd(navigateur, etudiant) {
+  const etu = await nouvelEtudiant(navigateur);
+  await etu.page.goto(E.URL_SITE + '/devoirs', { waitUntil: 'networkidle2' });
+  await etu.page.waitForSelector('#de-entree-td', { timeout: ATTENTE });
+  await etu.page.click('#de-entree-td');
+  await etu.page.waitForSelector('#dv-td-code', { timeout: ATTENTE });
+  await etu.page.type('#dv-td-code', 'bts1');
+  await etu.page.click('#dv-td-valider-code');
+  await etu.page.waitForSelector('.de-nom[data-id="' + etudiant.id + '"]', { timeout: ATTENTE });
+  await etu.page.click('.de-nom[data-id="' + etudiant.id + '"]');
+  await etu.page.waitForSelector('.dv-td-liste', { timeout: ATTENTE });
+  return Object.assign(etu, etudiant);
+}
+
+async function attendreTexte(page, selecteur, motif, quoi) {
+  try {
+    await page.waitForFunction((sel, src) => { const el = document.querySelector(sel); return !!el && new RegExp(src).test(el.textContent.trim()); }, { timeout: ATTENTE }, selecteur, motif.source);
+  } catch (e) {
+    const vu = await page.$eval(selecteur, (el) => el.textContent.trim()).catch(() => '(absent)');
+    throw new Error('délai dépassé : ' + quoi + ' — « ' + vu + ' »');
+  }
+}
+
+async function suiteTd(test, ctx) {
+  console.log('Rubrique TD dans le navigateur (minuteur par copie, captures, sans anti-triche)');
+  const prof = ctx.profCompte;
+  const lot = require('./fixtures/devoir-td/lot-mini.json');
+  let sessionId, alice, copieId, attA;
+  await test('td : premier écran à deux entrées ; code BTS1, nom, liste des TD ouverts', async () => {
+    const c = await E.appeler('createSession', { type: 'td', td_id: 'td-fixture', classe_id: 'classe-demo' }, prof.jeton);
+    assert.ok(c.ok, 'createSession (td) : ' + c.message);
+    sessionId = c.resultat.session_id;
+    const o = await E.appeler('updateSession', { session_id: sessionId, action: 'ouvrir' }, prof.jeton);
+    assert.ok(o.ok, 'ouverture du TD : ' + o.message);
+    // Code faux : message du serveur, pas d'accès.
+    const intrus = await nouvelEtudiant(ctx.navigateur);
+    await intrus.page.goto(E.URL_SITE + '/devoirs', { waitUntil: 'networkidle2' });
+    await intrus.page.waitForSelector('#de-entree-td', { timeout: ATTENTE });
+    assert.deepStrictEqual(await intrus.page.$$eval('.dv-td-entree', (l) => l.map((b) => b.querySelector('.dv-td-entree-titre').textContent.trim())), ['Évaluation', 'TD']);
+    await capture(intrus.page, 'td-accueil');
+    await intrus.page.click('#de-entree-td');
+    await intrus.page.waitForSelector('#dv-td-code', { timeout: ATTENTE });
+    await intrus.page.type('#dv-td-code', 'ZZZ9');
+    await intrus.page.click('#dv-td-valider-code');
+    await attendreTexte(intrus.page, '#dv-td-erreur', /^Code de classe inconnu\.$/, 'message de code faux');
+    await intrus.contexte.close();
+    alice = await entrerTd(ctx.navigateur, ctx.classe.etudiants[0]);
+    const lignes = await alice.page.$$eval('.dv-td-ligne', (l) => l.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+    assert.strictEqual(lignes.length, 1, JSON.stringify(lignes));
+    assert.ok(/TD de fixture/.test(lignes[0]) && /À faire/.test(lignes[0]) && /Commencer/.test(lignes[0]), lignes[0]);
+    await capture(alice.page, 'td-liste');
+  });
+  await test('td : écran de démarrage, confirmation, puis composition avec minuteur de 3 h', async () => {
+    await alice.page.click('.dv-td-ligne .dv-td-commencer');
+    await alice.page.waitForSelector('#dv-td-commencer', { timeout: ATTENTE });
+    assert.strictEqual(await texte(alice.page, '.de-titre'), 'TD — ' + lot.titre);
+    assert.strictEqual(await texte(alice.page, '#dv-td-annonce'), 'Vous aurez 3 h. Le minuteur ne s\'arrête pas, même si vous fermez la page.');
+    assert.strictEqual(await texte(alice.page, '#dv-td-commencer'), 'Commencer le TD');
+    assert.strictEqual((await E.chercher('devoir_copies', 'session_id', sessionId)).docs.length, 0, 'rien ne démarre avant la confirmation');
+    await capture(alice.page, 'td-demarrage');
+    await alice.page.click('#dv-td-commencer');
+    await alice.page.waitForSelector('#dv-td-confirmer', { timeout: ATTENTE });
+    await alice.page.click('#dv-td-confirmer');
+    await alice.page.waitForSelector('.dv-td-enonce [data-bloc="c1"]', { timeout: ATTENTE });
+    const c = await copieDe(alice.id, sessionId);
+    copieId = c._id;
+    attA = c.attributions.find((a) => a.partie === 'A').id;
+    assert.strictEqual(c.type, 'td');
+    await alice.page.waitForFunction(() => /\d/.test(document.getElementById('de-minuteur').textContent), { timeout: ATTENTE });
+    const m = await texte(alice.page, '#de-minuteur');
+    assert.ok(/^(2:59:5\d|3:00:00)$/.test(m), 'minuteur de 3 h : ' + m);
+    assert.strictEqual(await texte(alice.page, '#de-rendre'), 'Rendre le TD');
+    // Sommaire : les deux parties ; mise en situation en tête de la première ; annexe repliée.
+    assert.deepStrictEqual(await alice.page.$$eval('.dv-td-partie', (l) => l.map((b) => b.getAttribute('data-att'))), c.attributions.map((a) => a.id));
+    assert.ok(/MISE EN SITUATION/.test(await texte(alice.page, '.dv-td-enonce[data-att="' + attA + '"] .dv-td-intro')), 'mise en situation');
+    assert.strictEqual(await alice.page.$eval('.dv-td-annexe', (d) => d.open), false, 'annexe repliée');
+    await alice.page.click('.dv-td-lien-annexe');
+    assert.strictEqual(await alice.page.$eval('.dv-td-annexe', (d) => d.open), true, 'annexe ouverte depuis le sommaire');
+    assert.ok(/Altitude/.test(await texte(alice.page, '.dv-td-annexe')));
+    // Zone de capture : la consigne reste visible, un bouton de fichier et la zone de collage.
+    assert.ok(/Capture de la vue 3D filtrée/.test(await texte(alice.page, '.dv-td-capture[data-bloc="k1"]')));
+    assert.ok(await alice.page.$('.dv-td-capture[data-bloc="k1"] input[type="file"]'), 'bouton de fichier');
+    const html = (await alice.page.content()).replace(/<head[\s\S]*<\/head>/, '');
+    assert.ok(!/corrig|barème|bareme|3,60|ARRIÈRE|63,47/i.test(html), 'ni corrigé, ni barème, ni réponse attendue dans la page');
+  });
+  await test('td : commencer, remplir un trou, coller une capture, rendre', async () => {
+    const page = alice.page;
+    await page.$eval('.dv-td-enonce [data-bloc="c1"]', (t) => t.focus());
+    await page.keyboard.type('3,6');
+    await page.$eval('.dv-td-enonce [data-bloc="j3"]', (t) => t.focus());
+    await page.keyboard.type('Lu dans le panneau Propriétés du niveau R+1.');
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await attendreEnregistre(page);
+    assert.ok(/partiel/.test(await page.$eval('.dv-td-partie[data-att="' + attA + '"]', (b) => b.className)), 'partie A partiellement remplie');
+    // Capture par le bouton de fichier : image de 2400 px, réduite dans le navigateur avant l'envoi.
+    const fichier = require('path').join(require('os').tmpdir(), 'spark-td-capture-' + process.pid + '.png');
+    require('fs').writeFileSync(fichier, pngTest(2400, 300));
+    const entree = await page.$('.dv-td-capture[data-bloc="k1"] input[type="file"]');
+    await entree.uploadFile(fichier);
+    await attendreTexte(page, '.dv-td-capture[data-bloc="k1"] .dv-td-capture-etat', /^Capture déposée/, 'capture déposée');
+    require('fs').unlinkSync(fichier);
+    assert.ok(await page.$eval('.dv-td-capture[data-bloc="k1"] .dv-td-capture-apercu', (i) => !i.hidden && !!i.getAttribute('src')), 'aperçu affiché');
+    assert.ok(/Remplacer/.test(await texte(page, '.dv-td-capture[data-bloc="k1"] .dv-td-capture-btn')), 'bouton « Remplacer »');
+    let c = await attendreCopie(alice.id, sessionId, (x) => /_k1\.jpg$/.test((((x.reponses || {})[attA] || {}).blocs || {}).k1 || ''), 'chemin de la capture dans la copie');
+    const chemin = c.reponses[attA].blocs.k1;
+    assert.strictEqual(chemin, 'devoir_td/' + copieId + '/' + attA + '_k1.jpg');
+    const f = await E.lireFichier(chemin);
+    assert.ok(f.existe && f.contentType === 'image/jpeg', JSON.stringify(f));
+    const version = c.reponses[attA].version;
+    // Collage d'une image (Ctrl+V après Win+Maj+S) : même geste par un événement « paste » construit.
+    await page.$eval('.dv-td-capture[data-bloc="k1"] .dv-td-capture-zone', async (zone) => {
+      const toile = document.createElement('canvas');
+      toile.width = 3200; toile.height = 400;
+      const blob = await new Promise((r) => toile.toBlob(r, 'image/png'));
+      const dt = new DataTransfer();
+      dt.items.add(new File([blob], 'collage.png', { type: 'image/png' }));
+      zone.focus();
+      zone.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    });
+    c = await attendreCopie(alice.id, sessionId, (x) => x.reponses[attA].version > version, 'capture remplacée par collage');
+    assert.strictEqual(c.reponses[attA].blocs.k1, chemin);
+    await attendreTexte(page, '.dv-td-capture[data-bloc="k1"] .dv-td-capture-etat', /^Capture déposée/, 'capture collée déposée');
+    await capture(page, 'td-composition');
+    // Changement d'onglet de plusieurs secondes : aucun anti-triche en TD.
+    await quitterPage(alice, 2600);
+    await E.attendre(800);
+    assert.strictEqual(await page.$eval('#de-bandeau', (b) => b.classList.contains('visible') ? b.textContent : ''), '', 'aucune bannière');
+    assert.strictEqual(await page.$('.de-message'), null);
+    const ev = (await E.chercher('devoir_evenements', 'copie_id', copieId)).docs.map((e) => e.type);
+    assert.ok(!ev.some((t) => /focus|paste|drop/.test(t)), 'aucune sortie de page ni collage journalisé : ' + ev.join());
+    c = await copieDe(alice.id, sessionId);
+    assert.deepStrictEqual([c.changements_utilises, c.statut, c.attributions.every((a) => a.statut === 'active')], [0, 'en_cours', true]);
+    // Une mise à jour de la copie venue du serveur ne réécrit pas l'énoncé (saisie en cours gardée).
+    await page.$eval('.dv-td-enonce [data-bloc="c2"]', (t) => { t.__marque = 1; t.focus(); });
+    await page.keyboard.type('arrière');
+    await E.majChamps('devoir_copies/' + copieId, { fin: new Date(c.fin.getTime() - 60000) });
+    await page.waitForFunction(() => /^2:5[78]:\d{2}$/.test(document.getElementById('de-minuteur').textContent), { timeout: ATTENTE });
+    assert.deepStrictEqual(await page.$eval('.dv-td-enonce [data-bloc="c2"]', (t) => [t.__marque, t.value, document.activeElement === t]), [1, 'arrière', true], 'champ intact');
+    // Rafraîchissement : retour direct sur la composition, réponses et capture comprises.
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await attendreEnregistre(page);
+    await page.reload({ waitUntil: 'networkidle2' });
+    await page.waitForSelector('.dv-td-enonce [data-bloc="c1"]', { timeout: ATTENTE });
+    assert.deepStrictEqual(await page.$eval('.dv-td-enonce', (s) => ['c1', 'c2', 'j3'].map((b) => s.querySelector('[data-bloc="' + b + '"]').value)),
+      ['3,6', 'arrière', 'Lu dans le panneau Propriétés du niveau R+1.']);
+    await attendreTexte(page, '.dv-td-capture[data-bloc="k1"] .dv-td-capture-etat', /^Capture déposée/, 'capture retrouvée après rafraîchissement');
+    try {
+      await page.waitForFunction(() => { const i = document.querySelector('.dv-td-capture[data-bloc="k1"] .dv-td-capture-apercu'); return i && !i.hidden && i.complete && i.naturalWidth > 0; }, { timeout: ATTENTE });
+    } catch (e) {
+      throw new Error('aperçu de la capture non relu depuis le stockage : ' + await page.$eval('.dv-td-capture[data-bloc="k1"]', (z) => z.innerHTML.slice(0, 300)));
+    }
+    assert.strictEqual(await page.$eval('.dv-td-capture[data-bloc="k1"] .dv-td-capture-apercu', (i) => i.naturalWidth), 1600, 'image réduite à 1 600 px avant l\'envoi');
+    // Rendu.
+    await page.click('#de-rendre');
+    await page.waitForSelector('#de-confirmer-rendu', { timeout: ATTENTE });
+    await page.click('#de-confirmer-rendu');
+    await attendreTexte(page, '#dv-td-fin', /TD rendu\. Votre enseignant vous enverra la correction\./, 'écran de fin du TD');
+    const corps = (await page.content()).replace(/<head[\s\S]*<\/head>/, '');
+    assert.ok(!/\bnote\b|\/ ?20|barème|points/i.test(corps), 'écran de fin sans note');
+    await capture(page, 'td-fin');
+    c = await copieDe(alice.id, sessionId);
+    assert.strictEqual(c.statut, 'rendue');
+    assert.strictEqual(c.reponses[attA].blocs.c1, '3,6', 'valeur du trou dans la copie');
+    assert.strictEqual(c.reponses[attA].blocs.c2, 'arrière');
+    assert.strictEqual(c.reponses[attA].blocs.k1, chemin, 'chemin de la capture dans la copie');
+    await page.reload({ waitUntil: 'networkidle2' });
+    await attendreTexte(page, '#dv-td-fin', /TD rendu\./, 'écran de fin après rafraîchissement');
+  });
+  await test('td : la liste montre le TD rendu ; un TD commencé ailleurs n\'est pas repris ici ; « Reprendre » garde le minuteur', async () => {
+    const page = alice.page;
+    await page.click('#dv-td-retour-liste');
+    await page.waitForSelector('.dv-td-liste', { timeout: ATTENTE });
+    assert.ok(/Rendu/.test(await texte(page, '.dv-td-ligne')), await texte(page, '.dv-td-ligne'));
+    assert.strictEqual(await page.$('.dv-td-commencer'), null, 'un TD rendu ne se recommence pas');
+    // Bilal a commencé le TD sur un autre poste.
+    const autrePoste = await E.connexionAnonyme();
+    assert.ok((await E.appeler('startTdCopy', { session_id: sessionId, etudiant_id: 'etu-02' }, autrePoste.jeton)).ok);
+    const bilal = await entrerTd(ctx.navigateur, ctx.classe.etudiants[1]);
+    assert.strictEqual(await texte(bilal.page, '.dv-td-ligne .dv-td-ailleurs'), 'En cours sur un autre poste : demandez à votre enseignant');
+    assert.strictEqual(await bilal.page.$('.dv-td-ligne button'), null, 'ni « Commencer » ni « Reprendre »');
+    await capture(bilal.page, 'td-autre-poste');
+    await bilal.contexte.close();
+    // Même poste, mémoire locale effacée : « Reprendre » rouvre la composition sans relancer le minuteur.
+    const carla = await entrerTd(ctx.navigateur, ctx.classe.etudiants[2]);
+    await carla.page.click('.dv-td-commencer');
+    await carla.page.waitForSelector('#dv-td-commencer', { timeout: ATTENTE });
+    await carla.page.click('#dv-td-commencer');
+    await carla.page.waitForSelector('#dv-td-confirmer', { timeout: ATTENTE });
+    await carla.page.click('#dv-td-confirmer');
+    await carla.page.waitForSelector('.dv-td-enonce [data-bloc="c1"]', { timeout: ATTENTE });
+    const finAvant = (await copieDe(carla.id, sessionId)).fin.getTime();
+    await carla.page.evaluate(() => localStorage.clear());
+    await carla.page.goto(E.URL_SITE + '/devoirs', { waitUntil: 'networkidle2' });
+    await carla.page.waitForSelector('#de-entree-td', { timeout: ATTENTE });
+    await carla.page.click('#de-entree-td');
+    await carla.page.waitForSelector('#dv-td-code', { timeout: ATTENTE });
+    await carla.page.type('#dv-td-code', 'BTS1');
+    await carla.page.click('#dv-td-valider-code');
+    await carla.page.waitForSelector('.de-nom[data-id="' + carla.id + '"]', { timeout: ATTENTE });
+    await carla.page.click('.de-nom[data-id="' + carla.id + '"]');
+    await carla.page.waitForSelector('.dv-td-reprendre', { timeout: ATTENTE });
+    assert.ok(/En cours/.test(await texte(carla.page, '.dv-td-ligne')));
+    await carla.page.click('.dv-td-reprendre');
+    await carla.page.waitForSelector('.dv-td-enonce [data-bloc="c1"]', { timeout: ATTENTE });
+    assert.strictEqual((await copieDe(carla.id, sessionId)).fin.getTime(), finAvant, 'minuteur inchangé');
+    await carla.contexte.close();
+    await alice.contexte.close();
+  });
+}
+
 // Après un échec, décrit l'état des pages ouvertes : un test instable laisse ainsi une trace
 // exploitable (adresse, texte affiché) au lieu d'un simple délai dépassé.
 async function diagnostic(ctx) {
@@ -818,10 +1059,14 @@ async function lancer() {
   const ctx = { navigateur, classe: semis.classe, exercices: semis.exercices, profCompte: semis.prof, fausseIa };
   ctxDiagnostic = ctx;
   try {
-    await suiteMvp2(test, ctx);
-    await suiteMvp3(test, ctx);
-    await suiteMvp4(test, ctx);
-    await suiteRedige(test, ctx);
+    // DEVOIR_E2E_SEULE=td : la seule rubrique TD (mise au point rapide ; elle ne dépend pas des autres).
+    if (process.env.DEVOIR_E2E_SEULE !== 'td') {
+      await suiteMvp2(test, ctx);
+      await suiteMvp3(test, ctx);
+      await suiteMvp4(test, ctx);
+      await suiteRedige(test, ctx);
+    }
+    await suiteTd(test, ctx);
   } finally {
     await navigateur.close();
     serveurIa.close();

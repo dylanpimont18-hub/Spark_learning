@@ -7,6 +7,9 @@
 // Anti-triche (MVP-3) : la page signale au serveur ses sorties (onglet masqué, fenêtre inactive)
 // et les collages qu'elle bloque ; c'est le serveur qui mesure l'absence et applique la règle
 // (functions/src/antitriche.ts). Le blocage est dissuasif, pas absolu.
+// Premier écran : « Évaluation » (ce parcours) ou « TD » (js/devoir/devoirEleveTd.js, code fixe de
+// la classe). Une copie de TD (copie.type === 'td') reprend le brouillon, le minuteur et le rendu
+// de ce fichier, sans aucun anti-triche : ni signalement des sorties, ni collage bloqué.
 var DevoirEleve = {
   CLE: 'spark_devoir_eleve',                 // { code, copie_id } : reprise après rafraîchissement
   CLE_BROUILLON: 'spark_devoir_brouillon_',  // + copie_id : saisie conservée hors ligne
@@ -106,7 +109,8 @@ var DevoirEleve = {
   _reprendre: function () {
     var D = DevoirEleve;
     var m = D._memoire(D.CLE);
-    if (!m || !m.copie_id) return D._ecranClasse();
+    if (!m || !m.copie_id) return D._ecranAccueil();
+    if (m.type === 'td' && window.DevoirEleveTd) DevoirEleveTd.restaurer(m);
     D._code = m.code || '';
     D._app.firestore().collection('devoir_copies').doc(m.copie_id).get().then(function (doc) {
       if (!doc.exists) throw new Error('copie absente');
@@ -121,7 +125,7 @@ var DevoirEleve = {
     }).catch(function () {
       // Copie reprise sur un autre poste, ou session d'un autre jour : retour au premier écran.
       D._memoire(D.CLE, null);
-      D._ecranClasse();
+      D._ecranAccueil();
     });
   },
 
@@ -130,7 +134,26 @@ var DevoirEleve = {
     DevoirEleve._racine.innerHTML = '<main class="de-centre"><div class="de-carte"><p class="de-info">' + DevoirEleve._esc(texte) + '</p></div></main>';
   },
 
-  // Premier écran : la classe (seules celles qui ont un devoir ouvert sont proposées).
+  // Premier écran : évaluation (code de session aléatoire) ou TD (code fixe de la classe).
+  _ecranAccueil: function () {
+    var D = DevoirEleve;
+    D._classe = null;
+    D._racine.innerHTML =
+      '<main class="de-centre"><div class="de-carte de-carte--large">' +
+        '<h1 class="de-titre">Devoir en classe</h1>' +
+        '<p class="de-label">Que faites-vous aujourd\'hui ?</p>' +
+        '<div class="dv-td-entrees">' +
+          '<button class="dv-td-entree" id="de-entree-evaluation"><span class="dv-td-entree-titre">Évaluation</span>' +
+            '<span class="dv-td-entree-aide">Devoir surveillé : vous entrerez le code de session donné par votre enseignant.</span></button>' +
+          '<button class="dv-td-entree" id="de-entree-td"><span class="dv-td-entree-titre">TD</span>' +
+            '<span class="dv-td-entree-aide">Travaux dirigés : vous entrerez le code de votre classe (BTS1, BTS2…).</span></button>' +
+        '</div>' +
+      '</div></main>';
+    document.getElementById('de-entree-evaluation').addEventListener('click', function () { D._ecranClasse(); });
+    document.getElementById('de-entree-td').addEventListener('click', function () { DevoirEleveTd.ecranCode(); });
+  },
+
+  // Évaluation : la classe (seules celles qui ont un devoir ouvert sont proposées).
   _ecranClasse: function (erreur) {
     var D = DevoirEleve;
     var e = D._esc;
@@ -147,7 +170,9 @@ var DevoirEleve = {
             : '<p class="de-info">Aucun devoir n\'est ouvert pour le moment. Attendez le signal de votre enseignant.</p>' +
               '<button class="de-btn" id="de-actualiser">Actualiser</button>') +
           '<p class="de-erreur" role="alert">' + e(erreur || '') + '</p>' +
+          '<button class="de-lien" id="de-retour-accueil">Retour au premier écran</button>' +
         '</div></main>';
+      document.getElementById('de-retour-accueil').addEventListener('click', function () { D._ecranAccueil(); });
       var actualiser = document.getElementById('de-actualiser');
       if (actualiser) actualiser.addEventListener('click', function () { D._ecranClasse(); });
       Array.prototype.forEach.call(D._racine.querySelectorAll('.de-classe'), function (b) {
@@ -342,6 +367,7 @@ var DevoirEleve = {
     var D = DevoirEleve;
     var premiere = !D._copie;
     var avant = D._copie ? D._signature(D._copie) : '';
+    var td = D._estTd(copie);
     D._copie = copie;
     if (copie.statut === 'en_attente') { if (premiere) D._ecranAttente(copie); return; }
     if (premiere || avant.indexOf('en_attente') === 0) D._initialiserBrouillons(copie);
@@ -352,10 +378,15 @@ var DevoirEleve = {
       var reprise = visibles.find(function (a) { return a.id === copie.exercice_courant; });
       D._courant = (remplacant || reprise || visibles[0] || {}).id || null;
     }
-    if (premiere || avant !== D._signature(copie)) D._ecranCopie();
+    // TD : l'énoncé n'est construit qu'une fois ; les états suivants ne mettent à jour que le
+    // sommaire, les captures et le message (la saisie en cours n'est jamais effacée).
+    if (td) DevoirEleveTd.surCopie(copie);
+    else if (premiere || avant !== D._signature(copie)) D._ecranCopie();
     if (!D._tic) D._tic = setInterval(D._battement, 500);
     D._battement();
   },
+
+  _estTd: function (copie) { return !!copie && copie.type === 'td'; },
 
   _initialiserBrouillons: function (copie) {
     var D = DevoirEleve;
@@ -371,12 +402,26 @@ var DevoirEleve = {
         if (local.brouillons && local.brouillons[attId]) { D._brouillons[attId] = local.brouillons[attId]; D._sales[attId] = true; }
       });
     }
+    // Captures de TD : seul le serveur écrit leur chemin ; il prime sur un brouillon local plus ancien.
+    (copie.attributions || []).forEach(function (a) {
+      (a.blocs || []).forEach(function (b) {
+        var v = (((copie.reponses || {})[a.id] || {}).blocs || {})[b.id];
+        if (b.type !== 'capture' || typeof v !== 'string' || !v) return;
+        if (!D._brouillons[a.id]) D._brouillons[a.id] = {};
+        D._brouillons[a.id][b.id] = v;
+      });
+    });
   },
 
   _ecranCopie: function () {
     var D = DevoirEleve;
     var e = D._esc;
     var copie = D._copie;
+    if (D._estTd(copie)) {
+      // Énoncé du TD déjà à l'écran : il est seulement réactivé, jamais reconstruit.
+      if (document.getElementById('dv-td-composition')) return DevoirEleveTd.reactiver();
+      return DevoirEleveTd.ecranComposition(copie, D._racine);
+    }
     var visibles = D._exercicesVisibles(copie);
     var att = visibles.find(function (a) { return a.id === D._courant; });
     // Si l'écran est reconstruit pendant la frappe (message du serveur, prolongation…), le
@@ -463,10 +508,16 @@ var DevoirEleve = {
   },
 
   _surSaisie: function (champ) {
+    DevoirEleve._majBloc(DevoirEleve._courant, champ.getAttribute('data-bloc'), champ.value);
+  },
+
+  // Saisie d'un bloc (évaluation ou TD) : brouillon à l'écran, copie locale, et envoi programmé
+  // (au plus tard AUTOSAVE_MS après, par _battement ; tout de suite en quittant le champ).
+  _majBloc: function (attId, blocId, valeur) {
     var D = DevoirEleve;
-    var attId = D._courant;
+    if (!attId || !blocId) return;
     if (!D._brouillons[attId]) D._brouillons[attId] = {};
-    D._brouillons[attId][champ.getAttribute('data-bloc')] = champ.value;
+    D._brouillons[attId][blocId] = valeur;
     D._sales[attId] = true;
     D._memoire(D.CLE_BROUILLON + D._copieId, { brouillons: D._brouillons, sales: D._sales });
     D._majEtat();
@@ -505,7 +556,8 @@ var DevoirEleve = {
   // Page masquée (autre onglet, fenêtre réduite) ou fenêtre inactive (autre application).
   _surFocus: function () {
     var D = DevoirEleve;
-    if (!D._active(D._copie) || D._renduEnCours) { D._absence = null; return; }
+    // TD : pas d'anti-triche, les sorties de page ne sont ni signalées ni comptées.
+    if (!D._active(D._copie) || D._renduEnCours || D._estTd(D._copie)) { D._absence = null; return; }
     var absent = document.hidden || !document.hasFocus();
     if (absent && !D._absence) {
       // Un rafraîchissement ou une fermeture masque aussi la page : ce n'est pas une sortie.
@@ -618,11 +670,12 @@ var DevoirEleve = {
     var D = DevoirEleve;
     var zone = document.getElementById('de-modale');
     if (!zone) return;
+    var td = D._estTd(D._copie);
     zone.innerHTML =
       '<div class="de-voile"><div class="de-carte" role="dialog" aria-modal="true" aria-labelledby="de-modale-titre">' +
-        '<h2 class="de-h2" id="de-modale-titre">Rendre votre copie ?</h2>' +
+        '<h2 class="de-h2" id="de-modale-titre">' + (td ? 'Rendre le TD ?' : 'Rendre votre copie ?') + '</h2>' +
         '<p class="de-info">Après le rendu, vous ne pourrez plus rien modifier.</p>' +
-        '<div class="de-actions"><button class="de-btn" id="de-confirmer-rendu">Oui, rendre ma copie</button>' +
+        '<div class="de-actions"><button class="de-btn" id="de-confirmer-rendu">' + (td ? 'Oui, rendre le TD' : 'Oui, rendre ma copie') + '</button>' +
         '<button class="de-btn de-btn--secondaire" id="de-annuler-rendu">Continuer à composer</button></div>' +
       '</div></div>';
     document.getElementById('de-confirmer-rendu').addEventListener('click', function () { D._rendre(false); });
@@ -634,7 +687,7 @@ var DevoirEleve = {
     var D = DevoirEleve;
     if (D._renduEnCours) return;
     D._renduEnCours = true;
-    Array.prototype.forEach.call(D._racine.querySelectorAll('.de-champ, .de-btn, .de-onglet'), function (x) { x.disabled = true; });
+    Array.prototype.forEach.call(D._racine.querySelectorAll('.de-champ, .de-btn, .de-onglet, .dv-td-champ'), function (x) { x.disabled = true; });
     D._bandeau(auto ? 'Temps écoulé : envoi de votre copie…' : 'Envoi de votre copie…');
     var brouillons = {};
     Object.keys(D._sales).forEach(function (attId) { brouillons[attId] = D._brouillons[attId] || {}; });
@@ -668,6 +721,7 @@ var DevoirEleve = {
     var D = DevoirEleve;
     if (D._tic) { clearInterval(D._tic); D._tic = null; }
     D._memoire(D.CLE_BROUILLON + D._copieId, null);
+    if (D._estTd(copie)) return DevoirEleveTd.ecranFin(copie);
     var verrouillee = copie.statut === 'verrouillee';
     D._racine.innerHTML =
       '<main class="de-centre"><div class="de-carte">' +

@@ -1,9 +1,11 @@
-// Tests du moteur pur de la rubrique TD (js/devoir/devoirTd.js).
+// Tests du moteur pur de la rubrique TD (js/devoir/devoirTd.js) et des fonctions pures de l'écran
+// étudiant (js/devoir/devoirEleveTd.js).
 // Usage : node scripts/test-devoir-td.js
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const T = require('../js/devoir/devoirTd.js');
+const EcranTd = require('../js/devoir/devoirEleveTd.js');
 
 let passes = 0;
 function test(nom, fn) {
@@ -117,6 +119,13 @@ test('noteTd : bonus et plafond', () => {
                { compte_dans_note: true, bonus: true, finale: { note: 4, note_max: 5 } }]).note, 20);
   eq(T.noteTd([{ compte_dans_note: false, bonus: false, finale: { note: 5, note_max: 10 } }]).note, 0);
   eq(T.noteTd([]).note, 0);
+});
+test('reduireImage ramène une image 3840 px à 1600 px', () => {
+  eq(EcranTd.reduireImage(3840, 2160), { largeur: 1600, hauteur: 900 });
+  eq(EcranTd.reduireImage(1200, 800), { largeur: 1200, hauteur: 800 });
+  eq(EcranTd.reduireImage(1000, 4000), { largeur: 400, hauteur: 1600 });
+  eq(EcranTd.reduireImage(3000, 1000, 1000), { largeur: 1000, hauteur: 333 });
+  eq(EcranTd.reduireImage(1600, 1600), { largeur: 1600, hauteur: 1600 });
 });
 
 console.log('\n' + passes + ' tests passés');

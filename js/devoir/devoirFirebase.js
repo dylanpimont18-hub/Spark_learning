@@ -16,9 +16,13 @@ var DevoirFirebase = {
   _fonctions: null,
   _sdkPromise: null,
 
-  // Avant firebase.initializeApp : en local, pointe la configuration sur le projet de démo.
+  // Avant firebase.initializeApp : en local, pointe la configuration sur le projet de démo (et sur
+  // son seau de stockage, celui où l'émulateur des Cloud Functions dépose les captures de TD).
   preparer: function () {
-    if (DevoirFirebase.EMULATEUR && typeof FIREBASE_CONFIG !== 'undefined') FIREBASE_CONFIG.projectId = DevoirFirebase.PROJET_DEMO;
+    if (DevoirFirebase.EMULATEUR && typeof FIREBASE_CONFIG !== 'undefined') {
+      FIREBASE_CONFIG.projectId = DevoirFirebase.PROJET_DEMO;
+      FIREBASE_CONFIG.storageBucket = DevoirFirebase.PROJET_DEMO + '.appspot.com';
+    }
   },
 
   // Juste après firebase.initializeApp, avant le premier accès à Auth ou Firestore.
@@ -30,6 +34,8 @@ var DevoirFirebase = {
     DevoirFirebase._branche = true;
     DevoirFirebase.app().auth().useEmulator('http://127.0.0.1:9099', { disableWarnings: true });
     DevoirFirebase.app().firestore().useEmulator('127.0.0.1', 8080);
+    // Storage n'est chargé que par la page étudiant (lecture de ses propres captures de TD).
+    if (typeof DevoirFirebase.app().storage === 'function') DevoirFirebase.app().storage().useEmulator('127.0.0.1', 9199);
   },
 
   app: function () { return DevoirFirebase._app || firebase.app(); },
