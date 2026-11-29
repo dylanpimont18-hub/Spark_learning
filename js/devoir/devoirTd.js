@@ -191,7 +191,8 @@ var DevoirTd = (function () {
     return String(etiquette || '').toLowerCase().replace(/[’‘ʼ`´]/g, "'").replace(/\s+/g, ' ').trim().replace(/[.;:!]+$/, '').trim();
   }
 
-  // fiches d'une copie ; ne modifie pas l'entrée, renvoie les points à rendre.
+  // fiches d'une copie ; ne modifie pas l'entrée, renvoie les points à rendre. Chaque change
+  // nomme la partie où l'erreur a été comptée la première fois (deja_comptee_dans).
   function dedoublonner(fiches) {
     var tri = (fiches || []).slice().sort(function (a, b) { return a.rang - b.rang; });
     var vues = {};
@@ -212,10 +213,16 @@ var DevoirTd = (function () {
           var crit = ((f.finale && f.finale.criteres) || []).filter(function (c) { return c.critere_id === id; })[0];
           if (!crit || crit.points_obtenus >= crit.points_max) return;
           rendus[id] = true;
-          changes.push({ attribution_id: f.attribution_id, critere_id: id, etiquette: e.etiquette, avant: crit.points_obtenus, apres: crit.points_max });
+          changes.push({
+            attribution_id: f.attribution_id, critere_id: id, etiquette: e.etiquette, avant: crit.points_obtenus, apres: crit.points_max,
+            deja_comptee_dans: vues[cleErreur(e.etiquette)].attribution_id
+          });
         });
       });
-      erreurs.forEach(function (e) { vues[cleErreur(e.etiquette)] = true; });
+      erreurs.forEach(function (e) {
+        var k = cleErreur(e.etiquette);
+        if (!vues[k]) vues[k] = { attribution_id: f.attribution_id };
+      });
     });
     return changes;
   }

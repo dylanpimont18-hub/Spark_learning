@@ -102,7 +102,7 @@ test('dedoublonner : erreur déjà vue rendue', () => {
   ];
   const copie = JSON.stringify(f);
   const r = T.dedoublonner(f);
-  eq(r, [{ attribution_id: 'B', critere_id: 'c4', etiquette: 'Conversion d’unités', avant: 0, apres: 1 }]);
+  eq(r, [{ attribution_id: 'B', critere_id: 'c4', etiquette: 'Conversion d’unités', avant: 0, apres: 1, deja_comptee_dans: 'A' }]);
   eq(JSON.stringify(f), copie);
   // une autre erreur nouvelle sur le même critère : pas de remise
   f[0].ia.erreurs.push({ etiquette: 'Autre faute', critere_ids: ['c4'], propagee: false });

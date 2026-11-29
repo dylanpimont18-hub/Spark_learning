@@ -9,8 +9,12 @@ import {
 } from './commun';
 import { finaliserExpirees } from './session';
 import {
-  Demande, Critere, VERSION_PROMPT, MODELE_PAR_DEFAUT, preCorriger, appelerModele, reponseVide, correctionReponseVide
+  Demande, Critere, ImageCapture, VERSION_PROMPT, VERSION_PROMPT_TD, MODELE_PAR_DEFAUT, preCorriger, appelerModele, reponseVide, correctionReponseVide
 } from './ia';
+import { getStorage } from 'firebase-admin/storage';
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const DevoirTd: any = require('../vendor/devoirTd.js');
 
 // Clé lue dans le gestionnaire de secrets : firebase functions:secrets:set ANTHROPIC_API_KEY.
 // Elle n'est accessible qu'à runPreCorrection, jamais au navigateur ni au dépôt.
@@ -56,7 +60,8 @@ function finaleDepuis(proposition: Donnees | null, bareme: Critere[]): Donnees {
   const criteres = bareme.map((b) => {
     const c = proposition ? proposition.criteres.find((x: Donnees) => x.critere_id === b.id) : null;
     const critere: Donnees = { critere_id: b.id, label: b.label, points_obtenus: c ? c.points_obtenus : 0, points_max: b.points };
-    if (b.nature === 'element') critere.nature = 'element';   // élément attendu d'une question rédigée
+    // « element » : élément attendu d'une question rédigée ; TD : champ, long, capture, justification.
+    if (b.nature) critere.nature = b.nature;
     return critere;
   });
   return {
@@ -67,6 +72,167 @@ function finaleDepuis(proposition: Donnees | null, bareme: Critere[]): Donnees {
     axes_progression: proposition ? proposition.axes_progression : [],
     erreurs: proposition ? proposition.erreurs : []
   };
+}
+
+function arrondi(x: number): number { return Math.round(x * 100) / 100; }
+
+// Sérialisation à clés triées : deux lectures Firestore d'un même objet se comparent sans
+// dépendre de l'ordre des champs.
+function stable(v: any): string {
+  if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+}
+
+// ── TD : comparaison automatique des champs courts, puis l'IA pour le reste ──────────────────
+
+const NATURES_TD = ['champ', 'long', 'capture', 'justification'];
+const ENONCE_TD_MAX = 12000;
+const TYPES_IMAGE: Record<string, ImageCapture['type_mime']> = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+const CAPTURE_DEPOSEE = '« capture déposée »';
+
+function critereTd(b: Donnees): Critere {
+  const c: Critere = { id: b.id, label: b.label, points: b.points, nature: NATURES_TD.indexOf(b.nature) !== -1 ? b.nature : 'champ' };
+  if (b.attendu) c.attendu = String(b.attendu);
+  return c;
+}
+
+// Énoncé HTML d'une partie ramené à du texte. Les zones de réponse (data-bloc) deviennent des
+// repères « [bloc c1] » pour que l'IA sache où se place chaque réponse.
+function entite(nom: string): string {
+  const n: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', hellip: '…', deg: '°', sup2: '²', sup3: '³', eacute: 'é', egrave: 'è', agrave: 'à', ccedil: 'ç' };
+  if (nom[0] === '#') {
+    const code = nom[1] === 'x' || nom[1] === 'X' ? parseInt(nom.slice(2), 16) : parseInt(nom.slice(1), 10);
+    return isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : ' ';
+  }
+  return Object.prototype.hasOwnProperty.call(n, nom) ? n[nom] : ' ';
+}
+export function texteEnonce(html: any): string {
+  return String(html || '')
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[a-z][^>]*\bdata-bloc\s*=\s*["']([^"']+)["'][^>]*>/gi, ' [bloc $1] ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&(#x?[0-9a-f]+|[a-z][a-z0-9]*);/gi, (_, nom) => entite(nom))
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, ENONCE_TD_MAX);
+}
+
+// Capture déposée par uploadCapture : seul un chemin du dossier de cette copie est lu.
+async function lireCapture(copieId: string, chemin: any): Promise<{ type_mime: ImageCapture['type_mime']; base64: string } | null> {
+  if (typeof chemin !== 'string' || chemin.indexOf('devoir_td/' + copieId + '/') !== 0) return null;
+  const type = TYPES_IMAGE[(chemin.split('.').pop() || '').toLowerCase()];
+  if (!type) return null;
+  try {
+    const [contenu] = await getStorage().bucket().file(chemin).download();
+    return contenu.length ? { type_mime: type, base64: contenu.toString('base64') } : null;
+  } catch (e) {
+    console.warn('Capture illisible (' + chemin + ') : ' + (e as Error).message);
+    return null;
+  }
+}
+
+interface PreparationTd { auto: Record<string, Donnees>; demande: Demande | null }
+
+// Critères décidés par la comparaison automatique, et demande à l'IA pour les autres (null si
+// tout est décidé). La demande ne porte que sur les critères non décidés.
+async function preparerTd(copieId: string, a: Donnees, pa: Donnees, bareme: Critere[], reponses: Donnees): Promise<PreparationTd> {
+  const r = DevoirTd.corrigerAuto(pa, reponses);
+  const auto: Record<string, Donnees> = {};
+  bareme.forEach((b) => {
+    const dec = r.decides[b.id];
+    if (!dec) return;
+    auto[b.id] = {
+      critere_id: b.id, label: b.label, points_obtenus: dec.points_obtenus, points_max: b.points, nature: b.nature,
+      statut: dec.statut, justification: dec.justification,
+      extrait_reponse: typeof reponses[b.id] === 'string' ? reponses[b.id].slice(0, 400) : '',
+      incertain: false, source: 'auto'
+    };
+  });
+  const restants = bareme.filter((b) => !auto[b.id]);
+  if (!restants.length) return { auto, demande: null };
+
+  // Champ « à voir » qui dépend d'une réponse précédente : l'IA reçoit la valeur amont saisie.
+  const valeurs: Donnees = {};
+  const depend: Donnees = pa.depend || {};
+  const corrigePa: Donnees = pa.corrige || {};
+  (r.a_voir as string[]).forEach((id) => {
+    (depend[id] || []).forEach((amont: string) => {
+      valeurs[amont] = { reponse_etudiant: typeof reponses[amont] === 'string' ? reponses[amont] : '', attendu: corrigePa[amont] === undefined ? '' : String(corrigePa[amont]) };
+    });
+  });
+  const corrige: Donnees = {};
+  restants.forEach((b) => { if (corrigePa[b.id] !== undefined) corrige[b.id] = corrigePa[b.id]; });
+  const libelles: Record<string, string> = {};
+  (a.blocs || []).forEach((b: Donnees) => { libelles[b.id] = b.label; });
+
+  const reponse: Record<string, string> = {};
+  const images: ImageCapture[] = [];
+  for (const b of restants) {
+    if (b.nature === 'capture') {
+      const im = await lireCapture(copieId, reponses[b.id]);
+      reponse[b.id] = im ? CAPTURE_DEPOSEE : '';
+      if (im) images.push({ bloc_id: b.id, consigne: b.attendu || b.label, type_mime: im.type_mime, base64: im.base64 });
+    } else {
+      reponse[b.id] = typeof reponses[b.id] === 'string' ? reponses[b.id] : '';
+    }
+  }
+  return {
+    auto,
+    demande: {
+      attribution_id: a.id, mode: 'td', enonce: texteEnonce(a.enonce), valeurs, corrige, bareme: restants,
+      blocs: restants.map((b) => ({ id: b.id, label: libelles[b.id] || b.label })), reponse, images
+    }
+  };
+}
+
+// Finale d'une partie de TD : critères décidés automatiquement (marqués source « auto ») et
+// critères de l'IA, dans l'ordre du barème complet.
+function finaleTd(auto: Record<string, Donnees>, proposition: Donnees | null, bareme: Critere[]): Donnees {
+  const f = finaleDepuis(proposition, bareme);
+  f.criteres = f.criteres.map((c: Donnees) => auto[c.critere_id] ? Object.assign({}, auto[c.critere_id]) : c);
+  f.note = arrondi(f.criteres.reduce((s: number, c: Donnees) => s + c.points_obtenus, 0));
+  return f;
+}
+
+// Une erreur relevée dans plusieurs parties d'une même copie n'est pénalisée qu'une fois
+// (DevoirTd.dedoublonner) : les points rendus sont consignés dans fiche.dedoublonnage, la sortie de
+// l'IA (champ « ia ») n'est jamais touchée. Toutes les fiches comptées servent à repérer la première
+// occurrence ; seules celles que l'enseignant n'a ni validées ni modifiées sont corrigées. Les points
+// rendus lors d'un passage précédent sont d'abord repris : relancer donne le même résultat.
+async function dedoublonnerCopie(copieId: string): Promise<void> {
+  const docs = (await db().collection(COL.corrections).where('copie_id', '==', copieId).get()).docs;
+  const modifiable = (f: Donnees) => f.statut !== 'validee' && !(f.modifications || []).length;
+  const entrees = docs.map((doc) => {
+    const f = doc.data();
+    const finale: Donnees = JSON.parse(JSON.stringify(f.finale || { criteres: [] }));
+    if (modifiable(f)) {
+      (f.dedoublonnage || []).forEach((x: Donnees) => {
+        const c = (finale.criteres || []).find((k: Donnees) => k.critere_id === x.critere_id);
+        if (c && c.points_obtenus === x.apres) c.points_obtenus = x.avant;
+      });
+    }
+    return { doc, f, entree: { attribution_id: f.attribution_id, rang: f.rang, finale, ia: f.ia } };
+  }).filter((x) => x.f.compte_dans_note !== false);
+  const changes: Donnees[] = DevoirTd.dedoublonner(entrees.map((x) => x.entree));
+  for (const x of entrees) {
+    if (!modifiable(x.f)) continue;
+    const finale = x.entree.finale;
+    const dedoublonnage = changes.filter((ch) => ch.attribution_id === x.f.attribution_id).map((ch) => {
+      const c = finale.criteres.find((k: Donnees) => k.critere_id === ch.critere_id);
+      c.points_obtenus = ch.apres;
+      return { critere_id: ch.critere_id, etiquette: ch.etiquette, avant: ch.avant, apres: ch.apres, deja_comptee_dans: ch.deja_comptee_dans };
+    });
+    finale.note = arrondi(finale.criteres.reduce((s: number, k: Donnees) => s + k.points_obtenus, 0));
+    if (stable(finale) === stable(x.f.finale) && stable(dedoublonnage) === stable(x.f.dedoublonnage || [])) continue;
+    const avant = stable(x.f.finale);
+    await db().runTransaction(async (tx) => {
+      const frais = (await tx.get(x.doc.ref)).data() as Donnees;
+      // Fiche modifiée entre-temps (enseignant, autre passage) : on n'écrase rien.
+      if (!frais || !modifiable(frais) || stable(frais.finale) !== avant) return;
+      tx.update(x.doc.ref, { finale, dedoublonnage, updated_at: FieldValue.serverTimestamp() });
+    });
+  }
 }
 
 async function enParallele<T>(taches: (() => Promise<T>)[], limite: number): Promise<T[]> {
@@ -123,15 +289,18 @@ export const runPreCorrection = onCall({ region: REGION, secrets: [CLE_IA], time
     const ref = db().collection(COL.corrections).doc(a.id);
     const dejaLa = existantes[a.id];
     if (!pa) { bilan.ignorees++; return; }
-    const bareme: Critere[] = (pa.bareme || []).map((b: Donnees) => b.nature === 'element'
+    const td = pa.type === 'td';
+    const bareme: Critere[] = (pa.bareme || []).map((b: Donnees) => td ? critereTd(b) : b.nature === 'element'
       ? { id: b.id, label: b.label, points: b.points, nature: 'element', attendu: b.attendu || '' }
       : { id: b.id, label: b.label, points: b.points });
-    const base = {
+    const base: Donnees = {
       session_id: copie.session_id, copie_id: copieId, etudiant_id: copie.etudiant_id, attribution_id: a.id,
       exercice_id: pa.exercice_id, rang: a.rang, statut_attribution: a.statut, updated_at: FieldValue.serverTimestamp(),
       // Pour le suivi par chapitre (panneau admin) : repris de l'exercice au moment du tirage.
       chapitre: pa.chapitre || null, titre: pa.titre || a.titre || '', type: pa.type || 'chiffre'
     };
+    // TD : partie du sujet et partie bonus (ses points s'ajoutent sans compter dans le maximum).
+    if (td) Object.assign(base, { partie: a.partie || null, bonus: !!pa.bonus });
     if (!estNotable(copie, a)) {
       // Exercice invalidé ou remplacement annulé : fiche créée, non notée par l'IA.
       if (!dejaLa) {
@@ -145,7 +314,7 @@ export const runPreCorrection = onCall({ region: REGION, secrets: [CLE_IA], time
     }
     // Ne jamais écraser le travail de l'enseignant : fiche validée ou déjà modifiée à la main.
     if (dejaLa && (dejaLa.statut === 'validee' || (dejaLa.modifications || []).length)) { bilan.ignorees++; return; }
-    if (dejaLa && dejaLa.ia && !forcer) { bilan.ignorees++; return; }
+    if (dejaLa && (dejaLa.ia || dejaLa.source === 'auto') && !forcer) { bilan.ignorees++; return; }
     if (sansIa) {
       if (!dejaLa) {
         await ref.set(Object.assign({}, base, {
@@ -156,11 +325,30 @@ export const runPreCorrection = onCall({ region: REGION, secrets: [CLE_IA], time
       } else { bilan.ignorees++; }
       return;
     }
-    const demande: Demande = {
-      attribution_id: a.id, enonce: a.enonce, valeurs: pa.valeurs || {}, corrige: pa.corrige || {}, bareme,
-      blocs: (a.blocs || []).map((b: Donnees) => ({ id: b.id, label: b.label })),
-      reponse: ((copie.reponses || {})[a.id] || {}).blocs || {}
-    };
+    const reponses: Donnees = ((copie.reponses || {})[a.id] || {}).blocs || {};
+    let auto: Record<string, Donnees> = {};
+    let demande: Demande;
+    if (td) {
+      const p = await preparerTd(copieId, a, pa, bareme, reponses);
+      auto = p.auto;
+      if (!p.demande) {
+        // Tous les critères tranchés par la comparaison automatique : aucun appel à l'IA.
+        await ref.set(Object.assign({}, base, {
+          statut: 'brouillon', compte_dans_note: true, source: 'auto', ia: null, erreur_ia: null, prioritaire: false,
+          finale: finaleTd(auto, null, bareme), modifications: [], created_at: FieldValue.serverTimestamp()
+        }));
+        bilan.corrigees++;
+        return;
+      }
+      demande = p.demande;
+    } else {
+      demande = {
+        attribution_id: a.id, enonce: a.enonce, valeurs: pa.valeurs || {}, corrige: pa.corrige || {}, bareme,
+        blocs: (a.blocs || []).map((b: Donnees) => ({ id: b.id, label: b.label })),
+        reponse: reponses
+      };
+    }
+    const finale = (prop: Donnees | null) => td ? finaleTd(auto, prop, bareme) : finaleDepuis(prop, bareme);
     let proposition: Donnees | null = null;
     let erreur: string | null = null;
     let essais = 0;
@@ -176,20 +364,24 @@ export const runPreCorrection = onCall({ region: REGION, secrets: [CLE_IA], time
     if (proposition) {
       await ref.set(Object.assign({}, base, {
         statut: 'brouillon', compte_dans_note: true, source: 'ia', erreur_ia: null, prioritaire: proposition.prioritaire,
-        ia: Object.assign({}, proposition, { modele, version_prompt: VERSION_PROMPT, essais, cree_a: Timestamp.now() }),
-        finale: finaleDepuis(proposition, bareme), modifications: [], created_at: FieldValue.serverTimestamp()
+        ia: Object.assign({}, proposition, { modele, version_prompt: td ? VERSION_PROMPT_TD : VERSION_PROMPT, essais, cree_a: Timestamp.now() }),
+        finale: finale(proposition), modifications: [], created_at: FieldValue.serverTimestamp()
       }));
       bilan.corrigees++;
     } else {
-      // Statut « erreur IA » : la fiche existe, vide, pour une correction manuelle (§6).
+      // Statut « erreur IA » : la fiche existe, vide (TD : avec les critères décidés
+      // automatiquement), pour une correction manuelle (§6).
       await ref.set(Object.assign({}, base, {
         statut: 'erreur_ia', compte_dans_note: true, source: 'enseignant', ia: null, erreur_ia: erreur, prioritaire: true,
-        finale: finaleDepuis(null, bareme), modifications: [], created_at: FieldValue.serverTimestamp()
+        finale: finale(null), modifications: [], created_at: FieldValue.serverTimestamp()
       }));
       bilan.erreurs++;
     }
   });
   await enParallele(taches, PARALLELE);
+  // TD : une fois toutes les parties traitées, une erreur répétée d'une partie à l'autre n'est
+  // pénalisée qu'une fois.
+  if (copie.type === 'td' && !sansIa) await dedoublonnerCopie(copieId);
   // Le statut de la copie n'est touché que si des fiches ont été écrites : relancer sur une copie
   // déjà validée ne lui retire pas sa validation.
   if (bilan.corrigees + bilan.erreurs + bilan.preparees > 0 || !prive.correction) {

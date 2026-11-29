@@ -1479,6 +1479,136 @@ async function suiteTd(test, prof, exercices, lot) {
   await E.supprimer('devoir_classes/classe-td2');
 }
 
+// ── Rubrique TD : pré-correction (champs courts comparés au corrigé, le reste à l'IA simulée) ──
+// Fixture : partie A (c1, c2 champs ; j3 justification ; k1 capture ; c3 long), partie ex1 (c4 champ ;
+// jx1 justification). c2 dépend de c1.
+async function composerTd(etu, reponses) {
+  const c = await copie(etu.copieId);
+  const att = c.attributions.slice().sort((a, b) => a.rang - b.rang);
+  for (let i = 0; i < att.length; i++) {
+    if (!reponses[i]) continue;
+    const r = await E.appeler('saveDraft', { copie_id: etu.copieId, attribution_id: att[i].id, blocs: reponses[i] }, etu.jeton);
+    assert.ok(r.ok && r.resultat.enregistre, 'saveDraft : ' + r.message);
+  }
+  return att.map((a) => a.id);
+}
+async function rendreTd(etu) {
+  assert.strictEqual((await E.appeler('submitCopy', { copie_id: etu.copieId }, etu.jeton)).resultat.statut, 'rendue');
+}
+function bareme(requete) {
+  const m = /<donnees>([\s\S]*?)<\/donnees>/.exec(requete.message);
+  return JSON.parse(m[1]).bareme.map((c) => c.critere_id);
+}
+function critere(fiche, id) { return fiche.finale.criteres.find((c) => c.critere_id === id); }
+
+async function suiteTdCorrection(test, prof, fausseIa) {
+  console.log('TD — pré-correction : comparaison automatique, IA pour le reste, une erreur une pénalité');
+  const sId = await creerTd(prof, 'classe-demo', { titre: 'TD pré-correction' });
+  const appelsPour = (ids) => fausseIa.journal.filter((r) => ids.some((id) => r.message.indexOf('"attribution_id": "' + id + '"') !== -1));
+
+  await test('td : trous justes et faux décidés sans IA', async () => {
+    const u = await commencer(sId, 'etu-01');
+    const att = await composerTd(u, [
+      { c1: '3,6', c2: 'Nord', j3: 'Cote lue entre les niveaux dans la vue en élévation.', c3: 'Je masque les fenêtres puis je vérifie.' },
+      { c4: '64', jx1: 'Surface lue dans la nomenclature des pièces.' }
+    ]);
+    await rendreTd(u);
+    const r = await E.appeler('runPreCorrection', { copie_id: u.copieId }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.deepStrictEqual([r.resultat.corrigees, r.resultat.erreurs, r.resultat.vides], [2, 0, 0]);
+    const req = appelsPour(att);
+    assert.strictEqual(req.length, 2, 'un appel par partie');
+    assert.deepStrictEqual(bareme(req[0]).concat(bareme(req[1])).sort(), ['c3', 'j3', 'jx1', 'k1'], 'aucun critère « champ » décidé dans la demande');
+    assert.ok(req.every((x) => /pré-correction/.test(x.systeme) && /« critere_ids »/.test(x.systeme)), 'prompt TD');
+    assert.ok(req.every((x) => x.images === 0), 'pas de capture déposée : aucune image');
+    // Parties traitées en parallèle : ordre des requêtes quelconque.
+    const envoyes = req.map((x) => Object.keys(JSON.parse(/<reponse_etudiant>([\s\S]*?)<\/reponse_etudiant>/.exec(x.message)[1])).sort().join(',')).sort();
+    assert.deepStrictEqual(envoyes, ['c3,j3,k1', 'jx1'], 'les réponses décidées ne sont pas envoyées');
+    const [fA, fB] = await fiches(u.copieId);
+    assert.deepStrictEqual([fA.type, fA.partie, fA.bonus, fA.chapitre, fA.source, fA.statut], ['td', 'A', false, null, 'ia', 'brouillon']);
+    assert.deepStrictEqual([fB.partie, fB.bonus], ['ex1', true]);
+    assert.deepStrictEqual(fA.finale.criteres.map((c) => c.critere_id), ['c1', 'c2', 'j3', 'k1', 'c3'], 'ordre du barème');
+    assert.deepStrictEqual(['c1', 'c2'].map((id) => [critere(fA, id).points_obtenus, critere(fA, id).statut, critere(fA, id).source, critere(fA, id).incertain]),
+      [[1, 'valide', 'auto', false], [1, 'valide', 'auto', false]]);
+    assert.deepStrictEqual([critere(fA, 'c1').extrait_reponse, critere(fA, 'c1').justification], ['3,6', 'Comparaison automatique : 3,60 attendu.']);
+    assert.deepStrictEqual([critere(fB, 'c4').points_obtenus, critere(fB, 'c4').statut, critere(fB, 'c4').source, critere(fB, 'c4').nature], [0, 'invalide', 'auto', 'champ']);
+    assert.deepStrictEqual([critere(fA, 'k1').points_obtenus, critere(fA, 'k1').nature, critere(fA, 'k1').source], [0, 'capture', undefined], 'capture absente : zéro');
+    assert.deepStrictEqual([fA.finale.note, fA.finale.note_max, fB.finale.note, fB.finale.note_max], [5, 7, 1, 2]);
+    assert.deepStrictEqual(fA.ia.criteres.map((c) => c.critere_id), ['j3', 'k1', 'c3'], 'ia : la sortie de l\'IA seule');
+    assert.ok(fA.ia.erreurs.every((e) => Array.isArray(e.critere_ids)));
+    assert.deepStrictEqual(fA.ia.etapes, []);
+    assert.ok(/^td-\d{4}-\d{2}-\d{2}\.\d+$/.test(fA.ia.version_prompt), 'version du prompt TD : ' + fA.ia.version_prompt);
+  });
+
+  await test('td : capture envoyée en image à l\'IA', async () => {
+    const u = await commencer(sId, 'etu-02');
+    const att = await composerTd(u, [{ c1: '3,6', c2: 'arrière', j3: 'Vue 3D, filtre de visibilité.', c3: 'Je masque la catégorie.' }, { c4: '63,47', jx1: 'Nomenclature.' }]);
+    const png = image('image/png', 3000);
+    const d = await deposerCapture(u, att[0], 'image/png', png);
+    assert.ok(d.ok, d.message);
+    await rendreTd(u);
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: u.copieId }, prof.jeton)).ok);
+    const [reqA] = appelsPour([att[0]]);
+    assert.strictEqual(reqA.images, 1);
+    const contenu = reqA.corps.messages[0].content;
+    assert.deepStrictEqual(contenu.map((b) => b.type), ['text', 'text', 'image']);
+    assert.strictEqual(contenu[1].text, 'Capture k1 — consigne : Capture de la vue 3D filtrée');
+    assert.deepStrictEqual(contenu[2].source, { type: 'base64', media_type: 'image/png', data: png });
+    assert.ok(/"k1": "« capture déposée »"/.test(reqA.message));
+    assert.ok(reqA.message.indexOf('devoir_td/') === -1, 'le chemin de stockage n\'est pas envoyé');
+    const [reqB] = appelsPour([att[1]]);
+    assert.strictEqual(typeof reqB.corps.messages[0].content, 'string', 'sans capture : texte seul');
+    const [fA] = await fiches(u.copieId);
+    assert.strictEqual(critere(fA, 'k1').points_obtenus, 2);
+    assert.strictEqual(fA.finale.note, 7);
+  });
+
+  await test('td : partie entièrement vide → aucune requête IA', async () => {
+    const u = await commencer(sId, 'etu-03');
+    const att = await composerTd(u, [null, { c4: '63,47 m²' }]);
+    // Partie ex1 réduite à son champ : tout est décidé automatiquement, rien n'est soumis à l'IA.
+    const p = await prive(u.copieId);
+    const attributions = Object.assign({}, p.attributions);
+    attributions[att[1]] = Object.assign({}, attributions[att[1]], { bareme: attributions[att[1]].bareme.filter((b) => b.id === 'c4') });
+    await E.majChamps('devoir_copies_prive/' + u.copieId, { attributions });
+    await rendreTd(u);
+    const avant = fausseIa.journal.length;
+    const r = await E.appeler('runPreCorrection', { copie_id: u.copieId }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual(fausseIa.journal.length, avant, 'aucune requête');
+    assert.deepStrictEqual([r.resultat.vides, r.resultat.erreurs], [1, 0]);
+    const [fA, fB] = await fiches(u.copieId);
+    assert.deepStrictEqual([fA.statut, fA.finale.note, fA.ia.modele, fA.ia.alertes, fA.prioritaire], ['brouillon', 0, 'aucun (réponse vide)', ['reponse_vide'], false]);
+    assert.deepStrictEqual([fB.statut, fB.source, fB.ia, fB.prioritaire, fB.finale.note, fB.finale.note_max], ['brouillon', 'auto', null, false, 1, 1]);
+    assert.strictEqual(critere(fB, 'c4').source, 'auto');
+  });
+
+  await test('td : même erreur en A et en C → pénalisée une fois', async () => {
+    // « C » : la seconde partie du fixture (ex1), où la fausse IA relève la même étiquette.
+    const u = await commencer(sId, 'etu-04');
+    const att = await composerTd(u, [
+      { c1: '3,6', c2: 'nord', j3: 'Vue en élévation.', c3: 'IA_ERREUR_UNITE hauteur donnée en cm' },
+      { c4: '63,47', jx1: 'IA_ERREUR_UNITE surface en cm²' }
+    ]);
+    await rendreTd(u);
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: u.copieId }, prof.jeton)).ok);
+    let [fA, fC] = await fiches(u.copieId);
+    const unite = (f) => f.ia.erreurs.filter((e) => e.etiquette === 'conversion d\'unités');
+    assert.deepStrictEqual([unite(fA).map((e) => e.critere_ids), unite(fC).map((e) => e.critere_ids)], [[['c3']], [['jx1']]]);
+    assert.strictEqual(critere(fA, 'c3').points_obtenus, 0, 'première occurrence : pénalisée');
+    assert.strictEqual(critere(fC, 'jx1').points_obtenus, 1, 'la fiche C retrouve ses points');
+    assert.strictEqual(fC.finale.note, 2);
+    assert.deepStrictEqual(fC.dedoublonnage, [{ critere_id: 'jx1', etiquette: 'conversion d\'unités', avant: 0, apres: 1, deja_comptee_dans: att[0] }]);
+    assert.deepStrictEqual(fA.dedoublonnage || [], []);
+    assert.strictEqual(fC.ia.criteres.find((c) => c.critere_id === 'jx1').points_obtenus, 0, 'ia intacte');
+    // Relancer ne rend pas les points deux fois et ne change rien.
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: u.copieId }, prof.jeton)).ok);
+    [fA, fC] = await fiches(u.copieId);
+    assert.deepStrictEqual([fC.finale.note, fC.dedoublonnage.length, critere(fA, 'c3').points_obtenus], [2, 1, 0]);
+  });
+  await E.appeler('updateSession', { session_id: sId, action: 'fermer' }, prof.jeton);
+}
+
 async function lancer() {
   const { test, etat } = E.cadre();
   await E.toutEffacer();
@@ -1491,6 +1621,7 @@ async function lancer() {
     await suiteMvp4(test, prof, exercices, fausseIa);
     await suiteRedige(test, prof, rediges, fausseIa);
     await suiteTd(test, prof, exercices, td);
+    await suiteTdCorrection(test, prof, fausseIa);
     await suiteAttente(test, prof, exercices);   // en dernier : ses tirages s'ajoutent à l'historique des étudiants
   } finally {
     serveur.close();

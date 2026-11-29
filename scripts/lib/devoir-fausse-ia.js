@@ -13,10 +13,15 @@
 //   IA_INCERTAIN               → éléments attendus marqués « incertain »
 //   IA_CITATION_INVENTEE       → citation absente de la copie (le serveur doit le relever)
 //   IA_SANS_CITATION           → élément validé sans passage cité (idem)
+//   IA_ERREUR_UNITE            → TD : dans un bloc, zéro sur ce critère et une erreur « conversion
+//                                d'unités » qui le cite dans critere_ids (dédoublonnage d'une copie)
+//
+// Partie de TD (« mode »: "td" dans <donnees>) : le contenu peut être une liste de blocs (texte puis
+// captures en image) ; les erreurs portent critere_ids et « etapes » reste vide.
 const http = require('http');
 const { PORTS, HOTE } = require('./devoir-emulateur.js');
 
-const journal = [];          // requêtes reçues : { cle, modele, systeme, message, corps }
+const journal = [];          // requêtes reçues : { cle, modele, systeme, message, images, corps }
 const dejaVues = {};         // attribution_id → nombre d'appels
 
 function extraire(message, balise) {
@@ -29,6 +34,7 @@ function corriger(message) {
   const reponse = extraire(message, 'reponse_etudiant') || {};
   const tout = Object.keys(reponse).map((k) => reponse[k]).join(' ');
   const id = donnees.attribution_id;
+  const td = donnees.mode === 'td';
   dejaVues[id] = (dejaVues[id] || 0) + 1;
 
   if (/IA_TOUJOURS_INVALIDE/.test(tout)) return JSON.stringify({ attribution_id: id, note: 'vingt sur vingt' });
@@ -41,12 +47,13 @@ function corriger(message) {
     const element = c.nature === 'element';
     const source = element ? redaction : (reponse[c.critere_id] || '');
     const rempli = !!source.trim();
+    const unite = td && !element && /IA_ERREUR_UNITE/.test(source);
     let extrait = source.trim().slice(0, 40);
     if (element && /IA_CITATION_INVENTEE/.test(tout)) extrait = 'un passage que la copie ne contient pas';
     if (element && /IA_SANS_CITATION/.test(tout)) extrait = '';
     return {
-      critere_id: c.critere_id, points_obtenus: rempli ? c.points_max : 0, points_max: c.points_max,
-      statut: rempli ? 'valide' : 'absent',
+      critere_id: c.critere_id, points_obtenus: rempli && !unite ? c.points_max : 0, points_max: c.points_max,
+      statut: unite ? 'invalide' : (rempli ? 'valide' : 'absent'),
       justification: rempli ? (element ? 'Élément retrouvé dans la rédaction (correction simulée).' : 'Bloc rempli (correction simulée).') : 'Bloc laissé vide.',
       extrait_reponse: extrait,
       incertain: element && /IA_INCERTAIN/.test(tout)
@@ -63,7 +70,7 @@ function corriger(message) {
     // Démarche du technicien (règle 14 du prompt) : étapes aux libellés imposés. Simulation :
     // une étape est « validée » si le bloc correspondant est rempli ; « Contrôler » est absente
     // sauf si la copie contient le mot « ordre de grandeur ».
-    etapes: (function () {
+    etapes: td ? [] : (function () {
       const rempli = (id) => !!(reponse[id] || '').trim();
       const aDesBlocs = donnees.bareme.some((c) => c.nature !== 'element');
       const e = [];
@@ -77,8 +84,16 @@ function corriger(message) {
       }
       return e;
     })(),
-    erreurs: criteres.some((c) => c.statut === 'absent')
-      ? [{ etiquette: 'réponse incomplète', description: 'Un bloc au moins est resté vide.', gravite: 'mineure', extrait_reponse: '', propagee: false }] : [],
+    erreurs: (function () {
+      const absents = criteres.filter((c) => c.statut === 'absent').map((c) => c.critere_id);
+      const e = absents.length ? [{ etiquette: 'réponse incomplète', description: 'Un bloc au moins est resté vide.', gravite: 'mineure', extrait_reponse: '', propagee: false }] : [];
+      if (!td) return e;
+      if (e.length) e[0].critere_ids = absents;
+      donnees.bareme.filter((c) => /IA_ERREUR_UNITE/.test(reponse[c.critere_id] || '')).forEach((c) => {
+        e.push({ etiquette: 'conversion d\'unités', description: 'Valeur donnée dans une autre unité que celle demandée (simulée).', gravite: 'mineure', extrait_reponse: '', propagee: false, critere_ids: [c.critere_id] });
+      });
+      return e;
+    })(),
     axes_progression: [{ axe: 'Rédaction', action_concrete: 'Refaire l\'exercice en écrivant chaque étape du calcul.' }],
     commentaire_pour_etudiant: 'Correction simulée : le raisonnement est présent.',
     note_pour_enseignant: 'Proposition produite par la fausse IA des tests.',
@@ -97,10 +112,14 @@ function demarrer() {
       if (req.method !== 'POST' || !/\/v1\/messages/.test(req.url)) { res.writeHead(404); return res.end(); }
       let demande;
       try { demande = JSON.parse(corps); } catch (e) { res.writeHead(400); return res.end(); }
-      const message = typeof demande.messages[0].content === 'string' ? demande.messages[0].content : demande.messages[0].content.map((b) => b.text || '').join('');
+      // Contenu texte, ou liste de blocs (partie de TD avec captures) : texte des blocs « text » mis
+      // bout à bout, blocs « image » comptés.
+      const contenu = demande.messages[0].content;
+      const message = typeof contenu === 'string' ? contenu : contenu.filter((b) => b.type === 'text').map((b) => b.text || '').join('\n');
+      const images = typeof contenu === 'string' ? 0 : contenu.filter((b) => b.type === 'image').length;
       // Le SDK envoie une vraie clé « sk-ant-… » dans x-api-key, toute autre valeur en jeton Bearer.
       const cle = req.headers['x-api-key'] || String(req.headers.authorization || '').replace(/^Bearer /, '');
-      journal.push({ cle, modele: demande.model, systeme: demande.system, message, corps: demande });
+      journal.push({ cle, modele: demande.model, systeme: demande.system, message, images, corps: demande });
       const texte = corriger(message);
       res.writeHead(200, { 'Content-Type': 'application/json', 'request-id': 'req_test_' + journal.length });
       res.end(JSON.stringify({
