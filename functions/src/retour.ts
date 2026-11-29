@@ -20,6 +20,21 @@ export function refAcces(uid: string, tdId: string) {
   return db().collection(COL.tdAcces).doc(uid + '_' + tdId);
 }
 
+// Invariant : un poste (uid) n'a accès au corrigé d'un TD que s'il ne tient AUCUNE copie de ce TD
+// sans retour publié (copieId : la copie qu'on publie ou qu'on rattache, comptée comme publiée).
+// À lire dans la transaction, avant toute écriture.
+export async function accesPermis(tx: FirebaseFirestore.Transaction, uid: string, tdId: string, copieId: string): Promise<boolean> {
+  const tenues = await tx.get(db().collection(COL.copies).where('uid', '==', uid).where('td_id', '==', tdId));
+  return tenues.docs.every((d) => d.id === copieId || !!(d.data() as Donnees).retour);
+}
+
+// Ouvre l'accès si l'invariant le permet, sinon le retire (poste partagé : un accès ouvert pour un
+// autre étudiant est révoqué ; celui-ci se récupère par « Libérer le nom » puis reprise).
+export function poserAcces(tx: FirebaseFirestore.Transaction, uid: string, tdId: string, copieId: string, permis: boolean): void {
+  if (permis) tx.set(refAcces(uid, tdId), { uid, td_id: tdId, copie_id: copieId });
+  else tx.delete(refAcces(uid, tdId));
+}
+
 // Retour lisible par l'étudiant, construit à partir des fiches de correction de la copie.
 // Les parties suivent l'ordre du sujet et gardent le libellé de l'écran de composition
 // (« Partie A », puis « Exercice 1 » pour les parties bonus) ; une partie non comptée est omise.
@@ -98,6 +113,8 @@ export const publishFeedback = onCall(OPTIONS, async (req) => {
       const retour = construireRetour(copie, correction, f.docs.map((x) => x.data()));
       // Déjà publiée à l'identique : rien n'est réécrit (la date de publication reste la vraie).
       if (copie.retour && !correction.retour_obsolete && stable(sansDate(copie.retour)) === stable(sansDate(retour))) return 'inchangees';
+      // Le poste qui tient la copie compose peut-être un autre exemplaire de ce TD : pas d'accès alors.
+      const permis = copie.uid && copie.td_id ? await accesPermis(tx, copie.uid, copie.td_id, doc.id) : false;
       tx.update(doc.ref, { retour, updated_at: FieldValue.serverTimestamp() });
       tx.update(priveRef, {
         'correction.retour_obsolete': FieldValue.delete(),
@@ -105,7 +122,7 @@ export const publishFeedback = onCall(OPTIONS, async (req) => {
         updated_at: FieldValue.serverTimestamp()
       });
       // Nom libéré (uid vide) : l'accès sera ouvert au poste qui reprendra la copie (startTdCopy).
-      if (copie.uid && copie.td_id) tx.set(refAcces(copie.uid, copie.td_id), { uid: copie.uid, td_id: copie.td_id, copie_id: doc.id });
+      if (copie.uid && copie.td_id) poserAcces(tx, copie.uid, copie.td_id, doc.id, permis);
       return 'publiees';
     });
     bilan[issue as 'publiees' | 'ignorees' | 'inchangees']++;

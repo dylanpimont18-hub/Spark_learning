@@ -10,7 +10,7 @@ import {
 } from './commun';
 import { getStorage } from 'firebase-admin/storage';
 import { idCopie, figer, normaliserCode, clesTentatives, verifierTentatives, noterEchec, lireCopieDe, enregistrerVersion } from './session';
-import { refAcces } from './retour';
+import { accesPermis, poserAcces } from './retour';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const DevoirTd: any = require('../vendor/devoirTd.js');
@@ -128,7 +128,7 @@ export const startTdCopy = onCall(OPTIONS, async (req) => {
   const tdId: string = (session.td || {}).id;
 
   // TD fermé : seule la reprise d'une copie au retour publié, dont le nom a été libéré, est permise.
-  if (session.statut !== 'ouverte') return reprendreCopiePubliee(copieRef, uid, sessionId, etudiantId);
+  if (session.statut !== 'ouverte') return reprendreCopiePubliee(copieRef, uid, sessionId, etudiantId, session.statut);
 
   // Première fois : le sujet et le corrigé sont lus hors transaction, les attributions préparées.
   let sujet: Donnees | null = null;
@@ -159,10 +159,12 @@ export const startTdCopy = onCall(OPTIONS, async (req) => {
         return { copie_id: copieId, statut: 'rendue_auto', fin: millis(c.fin), maintenant: Date.now() };
       }
       if (!c.uid) {
-        // Nom libéré par l'enseignant (poste planté) : la copie est reprise telle quelle.
+        // Nom libéré par l'enseignant (poste planté) : la copie est reprise telle quelle. Accès au
+        // corrigé : ouvert seulement pour une copie publiée (invariant d'accesPermis), retiré sinon
+        // (copie en cours ou non publiée : le poste ne garde pas l'accès d'un autre étudiant).
+        const permis = c.retour && c.td_id ? await accesPermis(tx, uid, c.td_id, copieId) : false;
         tx.update(copieRef, { uid, updated_at: FieldValue.serverTimestamp() });
-        // Retour déjà publié : le nouveau poste lit aussi le corrigé PDF (storage.rules).
-        if (c.retour && c.td_id) tx.set(refAcces(uid, c.td_id), { uid, td_id: c.td_id, copie_id: copieId });
+        if (c.td_id) poserAcces(tx, uid, c.td_id, copieId, permis);
         tx.set(refNouvelEvenement(), donneesEvenement({
           session_id: sessionId, copie_id: copieId, etudiant_id: etudiantId, type: 'reconnect', detail: 'reprise après libération du nom'
         }));
@@ -172,7 +174,7 @@ export const startTdCopy = onCall(OPTIONS, async (req) => {
     if (!sujet) throw new HttpsError('aborted', 'Réessayez.');   // copie supprimée entre-temps
     // Une nouvelle composition ne commence jamais avec l'accès au corrigé (poste partagé : un
     // accès ouvert pour l'étudiant précédent sur ce même TD est retiré).
-    tx.delete(refAcces(uid, tdId));
+    poserAcces(tx, uid, tdId, copieId, false);
 
     const debut = Date.now();
     const duree: number = fraiche.duree_minutes || DEFAUTS.duree_td_minutes;
@@ -220,14 +222,17 @@ export const startTdCopy = onCall(OPTIONS, async (req) => {
 // TD fermé : un étudiant dont le nom a été libéré reprend, depuis un autre poste, sa copie au retour
 // publié (reconsultation de la correction). Le minuteur n'est pas touché ; l'accès au corrigé est
 // ouvert au nouveau poste. Tout autre cas reste refusé.
-async function reprendreCopiePubliee(copieRef: FirebaseFirestore.DocumentReference, uid: string, sessionId: string, etudiantId: string): Promise<Donnees> {
+async function reprendreCopiePubliee(copieRef: FirebaseFirestore.DocumentReference, uid: string, sessionId: string, etudiantId: string, statutSession: string): Promise<Donnees> {
+  // Seulement un TD fermé (« terminee ») : ni brouillon, ni séance archivée.
+  if (statutSession !== 'terminee') throw new HttpsError('failed-precondition', MESSAGE_FERME);
   return db().runTransaction(async (tx) => {
     const cs = await tx.get(copieRef);
     const c = cs.exists ? cs.data() as Donnees : null;
     if (!c || !c.retour || (c.uid && c.uid !== uid)) throw new HttpsError('failed-precondition', MESSAGE_FERME);
     if (!c.uid) {
+      const permis = c.td_id ? await accesPermis(tx, uid, c.td_id, copieRef.id) : false;
       tx.update(copieRef, { uid, updated_at: FieldValue.serverTimestamp() });
-      if (c.td_id) tx.set(refAcces(uid, c.td_id), { uid, td_id: c.td_id, copie_id: copieRef.id });
+      if (c.td_id) poserAcces(tx, uid, c.td_id, copieRef.id, permis);
       tx.set(refNouvelEvenement(), donneesEvenement({
         session_id: sessionId, copie_id: copieRef.id, etudiant_id: etudiantId, type: 'reconnect', detail: 'reprise du retour publié après libération du nom (TD fermé)'
       }));

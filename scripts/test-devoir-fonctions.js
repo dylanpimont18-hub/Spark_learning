@@ -1945,6 +1945,63 @@ async function suiteTdPublication(test, prof, exercices) {
     await E.appeler('updateSession', { session_id: s2, action: 'fermer' }, prof.jeton);
   });
 
+  // Invariant : un poste n'a accès au corrigé d'un TD que s'il ne tient aucune copie de ce TD sans
+  // retour publié.
+  const s3 = await creerTd(prof, 'classe-demo', { titre: 'TD publication ter' });
+  const posteP = await E.connexionAnonyme();
+  let eve;
+  const corrigerEtValider = async (u) => {
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: u.copieId, sans_ia: true }, prof.jeton)).ok);
+    assert.ok((await E.appeler('validateCorrection', { copie_id: u.copieId }, prof.jeton)).ok);
+  };
+  const publierS3 = async () => (await E.appeler('publishFeedback', { session_id: s3 }, prof.jeton)).resultat;
+  await test('publication : publier après qu\'un autre étudiant a commencé le même TD sur ce poste n\'ouvre pas le corrigé', async () => {
+    eve = await commencer(s3, 'etu-07', posteP);
+    await composerTd(eve, [{ c1: '3,6' }, null]);
+    await rendreTd(eve);
+    await corrigerEtValider(eve);
+    // Fanny commence le même TD sur le même poste, avant la publication du retour d'Eve.
+    const fanny = await commencer(s3, 'etu-08', posteP);
+    assert.deepStrictEqual(await publierS3(), { publiees: 1, ignorees: 1, inchangees: 0 });
+    assert.ok((await copie(eve.copieId)).retour, 'le retour d\'Eve est bien publié');
+    assert.strictEqual((await E.lire(acces(posteP))).ok, false, 'pas d\'accès : Fanny compose sur ce poste');
+    assert.strictEqual((await E.telecharger(PDF, posteP.jeton)).statut, 403);
+    // Republier ne l'ouvre pas davantage.
+    const pe = await prive(eve.copieId);
+    await E.majChamps('devoir_copies_prive/' + eve.copieId, { correction: Object.assign({}, pe.correction, { retour_obsolete: true }) });
+    assert.deepStrictEqual(await publierS3(), { publiees: 1, ignorees: 1, inchangees: 0 });
+    assert.strictEqual((await E.telecharger(PDF, posteP.jeton)).statut, 403, 'republication : toujours refusé');
+    // Fanny rend, est corrigée et publiée : plus aucune copie non publiée sur ce poste.
+    await composerTd(fanny, [{ c1: '3,6' }, null]);
+    await rendreTd(fanny);
+    await corrigerEtValider(fanny);
+    assert.deepStrictEqual(await publierS3(), { publiees: 1, ignorees: 0, inchangees: 1 });
+    assert.strictEqual((await E.telecharger(PDF, posteP.jeton)).statut, 200, 'accès ouvert une fois toutes les copies du poste publiées');
+  });
+
+  await test('publication : reprendre un TD en cours sur un poste qui avait accès retire l\'accès', async () => {
+    const gaby = await commencer(s3, 'etu-09');   // autre poste, TD en cours
+    assert.ok((await E.appeler('releaseName', { copie_id: gaby.copieId }, prof.jeton)).ok);
+    assert.strictEqual((await E.telecharger(PDF, posteP.jeton)).statut, 200, 'contrôle : le poste P a l\'accès');
+    const reprise = await E.appeler('startTdCopy', { session_id: s3, etudiant_id: 'etu-09' }, posteP.jeton);
+    assert.ok(reprise.ok, reprise.message);
+    const c = await copie(gaby.copieId);
+    assert.deepStrictEqual([c.uid, /^(connecte|en_cours)$/.test(c.statut)], [posteP.uid, true], 'TD en cours repris sur le poste P');
+    assert.strictEqual((await E.lire(acces(posteP))).ok, false, 'accès retiré');
+    assert.strictEqual((await E.telecharger(PDF, posteP.jeton)).statut, 403, 'corrigé refusé pendant la composition de Gaby');
+  });
+
+  await test('publication : une copie d\'une session archivée ne se reprend pas', async () => {
+    assert.ok((await E.appeler('updateSession', { session_id: s3, action: 'fermer' }, prof.jeton)).ok);
+    assert.ok((await E.appeler('releaseName', { copie_id: eve.copieId }, prof.jeton)).ok);
+    assert.ok((await E.appeler('updateSession', { session_id: s3, action: 'archiver' }, prof.jeton)).ok);
+    const nouveau = await E.connexionAnonyme();
+    const r = await E.appeler('startTdCopy', { session_id: s3, etudiant_id: 'etu-07' }, nouveau.jeton);
+    assert.deepStrictEqual([r.code, r.message], ['FAILED_PRECONDITION', 'Ce TD n\'est pas ouvert. Voyez avec votre enseignant.']);
+    assert.strictEqual((await copie(eve.copieId)).uid, null, 'copie non rattachée');
+    assert.strictEqual((await E.telecharger(PDF, nouveau.jeton)).statut, 403);
+  });
+
   await test('publication : réservée à l\'enseignant et aux TD', async () => {
     assert.strictEqual((await E.appeler('publishFeedback', { session_id: sId }, alice.jeton)).code, 'PERMISSION_DENIED');
     assert.strictEqual((await E.appeler('publishFeedback', { session_id: 'inconnue' }, prof.jeton)).code, 'NOT_FOUND');

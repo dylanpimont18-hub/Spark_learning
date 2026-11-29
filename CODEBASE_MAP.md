@@ -648,7 +648,9 @@ MVP-3 : perte de focus, remplacement, collage, annulation.
 ## functions/src/td.ts
 Rubrique TD : entrée par code fixe de classe, minuteur propre à chaque copie, attributions = parties (`functions/vendor/devoirTd.js`).
 - `joinTdSpace` — code de classe → noms ; nom → TD ouverts (et TD fermés dont la copie a un `retour` publié) et état de la copie
-- `startTdCopy` — « Commencer » : crée la copie, fin = clic + durée ; rappel sur sa copie : la renvoie telle quelle avec `maintenant` (recalage d'horloge au rechargement) ; reprise après nom libéré d'une copie publiée : ouvre l'accès au corrigé au nouveau poste (`devoir_td_acces`) ; nouvelle copie : retire l'accès du poste à ce TD ; TD fermé : seule la reprise d'une copie publiée au nom libéré (`reprendreCopiePubliee`) ; ligne `libre` (nom libéré) dans `joinTdSpace`
+- `startTdCopy` — « Commencer » : crée la copie, fin = clic + durée ; rappel sur sa copie : la renvoie telle quelle avec `maintenant` (recalage d'horloge au rechargement) ; reprise après nom libéré : accès au corrigé ouvert seulement pour une copie publiée (`accesPermis`), retiré pour une copie en cours ou non publiée ; nouvelle copie : retire l'accès du poste à ce TD ; ligne `libre` (nom libéré) dans `joinTdSpace`
+- `reprendreCopiePubliee(...)` — TD fermé (`terminee` seulement, pas `archivee`) : reprise d'une copie publiée au nom libéré, minuteur inchangé
+- **Invariant d'accès au corrigé** : un poste (uid) n'a `devoir_td_acces/<uid>_<td>` que s'il ne tient aucune copie de ce TD sans retour publié. Tout rattachement d'un uid à une copie non publiée retire l'accès. Effet de bord assumé : sur un poste partagé, l'accès d'une autre copie déjà publiée peut être retiré ; on le récupère par « Libérer le nom » puis reprise depuis un poste.
 - `extendTdCopy` — enseignant : recule la fin d'une copie
 - `startTdCopy` sur une copie au temps écoulé — la rend (`rendue_auto`) au lieu de la rouvrir
 - `extendTdCopy` — refuse au-delà de fin + `GRACE_MS` ; sinon fin = max(fin, maintenant) + minutes
@@ -663,6 +665,7 @@ Publication du retour d'un TD (enseignant), réservée aux sessions `type: 'td'`
 - `publishFeedback({session_id})` — copies `validee` : `devoir_copies.retour`, accès au PDF ; une transaction par copie (correction, copie, fiches relues) ; `{publiees, ignorees, inchangees}`
 - `construireRetour(copie, correction, fiches)` — note /20, parties comptées (rang), erreurs IA uniques sans `propagee`
 - `refAcces(uid, tdId)` — document `devoir_td_acces/<uid>_<td>` lu par `storage.rules`
+- `accesPermis(tx, uid, tdId, copieId)` / `poserAcces(tx, uid, tdId, copieId, permis)` — invariant : accès seulement si le poste ne tient aucune copie non publiée de ce TD (sinon l'accès est retiré, même à la publication ; récupération : « Libérer le nom »)
 
 ## functions/src/ia.ts
 MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, testable seul.
@@ -791,7 +794,7 @@ Classe de 11 étudiants et 6 exercices génériques de démonstration ; script q
 Fausse API Anthropic locale (port 5998) : aucun appel réel. Mots-clés `IA_JSON_INVALIDE_UNE_FOIS`, `IA_TOUJOURS_INVALIDE`, `IA_SOMME_FAUSSE`, `IA_CONFIANCE_BASSE`, `IA_ERREUR_UNITE` (TD). Contenu texte ou liste de blocs (images comptées dans `journal[].images`) ; mode TD : `critere_ids` dans les erreurs.
 
 ## scripts/test-devoir-{ia,regles,fonctions,e2e,tout}.js
-Suites de tests du module (223 tests : IA 28, règles 21 dont Storage 4, fonctions 123 dont `suiteTd`, `suiteTdCorrection` et `suiteTdPublication` 9, bout en bout 51 dont `suiteTd` 5 et `suiteTdEnseignant` 6) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct. `DEVOIR_E2E_SEULE=td` : la seule rubrique TD du bout en bout ; `pngTest(l, h)` : PNG de test sans dépendance.
+Suites de tests du module (226 tests : IA 28, règles 21 dont Storage 4, fonctions 126 dont `suiteTd`, `suiteTdCorrection` et `suiteTdPublication` 12, bout en bout 51 dont `suiteTd` 5 et `suiteTdEnseignant` 6) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct. `DEVOIR_E2E_SEULE=td` : la seule rubrique TD du bout en bout ; `pngTest(l, h)` : PNG de test sans dépendance.
 
 ## scripts/test-devoir-td.js
 Tests Node du moteur TD (`js/devoir/devoirTd.js`) et de `DevoirEleveTd.reduireImage` : `node scripts/test-devoir-td.js`.

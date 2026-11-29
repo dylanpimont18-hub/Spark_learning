@@ -461,11 +461,14 @@ var DevoirTdAdmin = {
     var c = T._copies.find(function (x) { return x.id === copieId; });
     if (c && !T._estActive(c)) {
       // Copie rendue ou publiée : l'ancien poste perd aussi l'accès au corrigé.
-      if (!confirm('Libérer le nom de ' + nom + ' ? L\'étudiant pourra ouvrir sa copie depuis un autre poste.')) return;
+      var suite = c.retour
+        ? 'L\'étudiant pourra consulter sa correction depuis un autre poste.'
+        : 'L\'étudiant pourra consulter sa correction depuis un autre poste une fois publiée.';
+      if (!confirm('Libérer le nom de ' + nom + ' ? ' + suite)) return;
       await T._action('releaseName', { copie_id: copieId }, 'Nom libéré : ' + nom + ' pourra ouvrir sa copie depuis un autre poste.');
       return;
     }
-    if (!confirm('Libérer le nom de ' + nom + ' ? Il pourra reprendre son TD là où il en était, depuis un autre poste. Le poste actuel perd la main. Le minuteur continue.')) return;
+    if (!confirm('Libérer le nom de ' + nom + ' ? L\'étudiant pourra reprendre son TD sur un autre poste. Le poste actuel perd la main ; le minuteur continue.')) return;
     await T._action('releaseName', { copie_id: copieId }, 'Nom libéré : ' + nom + ' peut reprendre son TD sur un autre poste.');
   },
 
