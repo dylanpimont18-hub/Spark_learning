@@ -124,7 +124,8 @@ function reponseTdVide(copieId: string, nature: string | undefined, valeur: any)
 interface PreparationTd { auto: Record<string, Donnees>; demande: Demande | null }
 
 // Critères décidés par la comparaison automatique, et demande à l'IA pour les autres (null si
-// tout est décidé). La demande ne porte que sur les critères non décidés.
+// tout est décidé). La demande ne porte que sur les critères non décidés ; les champs décidés y
+// figurent en contexte (reponses_deja_notees), hors barème.
 function decisionsAuto(pa: Donnees, bareme: Critere[], reponses: Donnees): { r: Donnees; auto: Record<string, Donnees> } {
   const r = DevoirTd.corrigerAuto(pa, reponses);
   const auto: Record<string, Donnees> = {};
@@ -179,6 +180,13 @@ async function preparerTd(copieId: string, a: Donnees, pa: Donnees, bareme: Crit
     blocs: restants.map((b) => ({ id: b.id, label: libelles[b.id] || b.label })), reponse, images
   };
   if (Object.keys(doutes).length) demande.doutes = doutes;
+  // Champs déjà notés par la comparaison automatique : hors barème, donnés en contexte pour que
+  // l'IA juge les justifications au regard des valeurs qu'elles justifient.
+  const dejaNotees: NonNullable<Demande['reponses_deja_notees']> = {};
+  Object.keys(auto).forEach((id) => {
+    dejaNotees[id] = { reponse: typeof reponses[id] === 'string' ? reponses[id] : '', verdict: auto[id].statut === 'valide' ? 'juste' : 'faux' };
+  });
+  if (Object.keys(dejaNotees).length) demande.reponses_deja_notees = dejaNotees;
   return { auto, demande };
 }
 
