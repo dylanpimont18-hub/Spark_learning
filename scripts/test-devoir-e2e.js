@@ -1108,6 +1108,18 @@ async function suiteTdEnseignant(test, ctx) {
   const dialogues = [];
   let prof, sessionId, copieAlice, attA, attB, bilal, chloe;
 
+  await test('td : la page publique ne télécharge pas le SDK Storage', async () => {
+    const contexte = await ctx.navigateur.createBrowserContext();
+    const page = await contexte.newPage();
+    const vues = [];
+    page.on('request', (r) => vues.push(r.url()));
+    await page.goto(E.URL_SITE + '/', { waitUntil: 'networkidle2' });
+    assert.ok(vues.some((u) => /firebase-firestore-compat/.test(u)), 'contrôle : SDK Firestore chargé');
+    assert.ok(!vues.some((u) => /firebase-storage/.test(u)), 'aucune requête vers firebase-storage : ' + vues.filter((u) => /gstatic/.test(u)).join(' | '));
+    assert.strictEqual(await page.evaluate(() => typeof firebase.storage), 'undefined');
+    await contexte.close();
+  });
+
   await test('td : code des TD de la classe : affiché, mis en majuscules, unique', async () => {
     // Suite complète : l'enseignant est déjà connecté dans ce navigateur (page des suites précédentes).
     prof = ctx.prof || await ouvrirPanneauDevoirs(ctx.navigateur);
@@ -1158,6 +1170,7 @@ async function suiteTdEnseignant(test, ctx) {
     // Lot valide : sujet sans corrigé, corrigé à part, PDF dans le stockage.
     await importer(lotV1);
     await attendreTexte(prof, '#dv-td-adm-import-msg', /^TD importé : « TD importé », version v1\.$/, 'import réussi');
+    assert.strictEqual(await prof.evaluate(() => typeof firebase.storage), 'function', 'SDK Storage chargé à la demande pour l\'enseignant');
     await prof.waitForSelector('.dv-td-adm-td[data-td="td-import"]', { timeout: ATTENTE });
     // Nouvelle version du même TD : remplacement après confirmation.
     await importer(lotV2);
@@ -1305,6 +1318,56 @@ async function suiteTdEnseignant(test, ctx) {
     await cliquerTexte(prof, 'button', '← TD');
     await prof.waitForSelector('.dv-td-adm-seance[data-session="' + sessionId + '"]', { timeout: ATTENTE });
     assert.ok(/terminé/.test(await texte(prof, '.dv-td-adm-seance[data-session="' + sessionId + '"]')));
+  });
+
+  await test('td : sans IA, une seule note saisie ne rend pas la copie validable en groupe', async () => {
+    const c = await E.appeler('createSession', { type: 'td', td_id: 'td-import', classe_id: 'classe-demo', titre: 'TD sans IA' }, ctx.profCompte.jeton);
+    assert.ok(c.ok, c.message);
+    const sid = c.resultat.session_id;
+    assert.ok((await E.appeler('updateSession', { session_id: sid, action: 'ouvrir' }, ctx.profCompte.jeton)).ok);
+    const dimitri = await composerTdApi(sid, 'etu-04', [{ c1: '3,6', c2: 'nord', j3: 'Vue en élévation.', c3: 'Je masque la catégorie.' }, { c4: '63,47', jx1: 'Nomenclature.' }]);
+    assert.strictEqual((await E.appeler('submitCopy', { copie_id: dimitri.copieId }, dimitri.jeton)).resultat.statut, 'rendue');
+    assert.ok((await E.appeler('updateSession', { session_id: sid, action: 'fermer' }, ctx.profCompte.jeton)).ok);
+    await cliquerTexte(prof, '.dv-subtab', 'TD');
+    await prof.waitForSelector('.dv-td-adm-seance[data-session="' + sid + '"]', { timeout: ATTENTE });
+    await cliquerTexte(prof, '.dv-td-adm-seance[data-session="' + sid + '"] button', 'Corriger');
+    await cliquerEnDirect(prof, '#dc-sans-ia');
+    await prof.waitForFunction(() => Array.from(document.querySelectorAll('.ds-table tbody tr')).some((r) => /pré-corrigée, à relire/.test(r.cells[2].textContent)), { timeout: ATTENTE });
+    assert.strictEqual(await texte(prof, '#dc-valider-sans-doute'), 'Valider les copies sans point à voir (0)');
+    const copie = (await E.lire('devoir_copies/' + dimitri.copieId)).donnees;
+    const attA = copie.attributions.find((a) => a.partie === 'A').id;
+    const attB = copie.attributions.find((a) => a.partie === 'ex1').id;
+    const carteA = '.dc-exercice[data-att="' + attA + '"]';
+    const carteB = '.dc-exercice[data-att="' + attB + '"]';
+    const badge = (carte, id) => prof.$eval(carte + ' .dv-td-corr-rep[data-critere="' + id + '"] .dv-td-corr-badge', (b) => b.textContent.trim());
+    await cliquerEnDirect(prof, '.ds-table tr[data-copie="' + dimitri.copieId + '"] button');
+    await prof.waitForSelector(carteA + ' .dv-td-corr-enonce', { timeout: ATTENTE });
+    assert.deepStrictEqual([await badge(carteA, 'c1'), await badge(carteA, 'j3'), await badge(carteA, 'k1'), await badge(carteA, 'c3')], ['auto juste', 'à voir', 'à voir', 'à voir']);
+    // Une seule note saisie (justification de A) : les autres réponses de A restent « à voir ».
+    await prof.$eval(carteA + ' .dc-points[data-critere="j3"]', (i) => { i.value = '1'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+    await prof.click(carteA + ' .dc-enregistrer');
+    await attendreToast(prof, /^Modifications enregistrées/, 'note enregistrée');
+    await prof.waitForFunction((sel) => { const b = document.querySelector(sel + ' .dv-td-corr-rep[data-critere="j3"] .dv-td-corr-badge'); return b && b.textContent.trim() === 'noté par vous'; }, { timeout: ATTENTE }, carteA);
+    assert.deepStrictEqual([await badge(carteA, 'c1'), await badge(carteA, 'k1'), await badge(carteA, 'c3')], ['auto juste', 'à voir', 'à voir'], 'les autres réponses restent à voir');
+    // L'IA reprend ce qui reste : la partie modifiée n'est pas touchée.
+    assert.ok(/1 partie sans proposition/.test(await texte(prof, '#dc-relancer-ia + .dv-aide')));
+    await cliquerEnDirect(prof, '#dc-relancer-ia');
+    await attendreToast(prof, /^1 partie pré-corrigée par l'IA\.$/, 'relance de l\'IA');
+    await prof.waitForFunction((sel) => { const b = document.querySelector(sel + ' .dv-td-corr-rep[data-critere="jx1"] .dv-td-corr-badge'); return b && b.textContent.trim() === 'IA'; }, { timeout: ATTENTE }, carteB);
+    assert.deepStrictEqual([await badge(carteA, 'j3'), await badge(carteA, 'k1')], ['noté par vous', 'à voir'], 'partie A intacte');
+    assert.strictEqual(await prof.$('#dc-relancer-ia'), null, 'plus rien à relancer');
+    const fA = (await E.lire('devoir_corrections/' + attA)).donnees;
+    assert.deepStrictEqual([fA.ia, fA.modifications.length], [null, 1], 'partie modifiée non renvoyée à l\'IA');
+    await cliquerTexte(prof, 'button', '← Liste des copies');
+    await attendreTexte(prof, '#dc-valider-sans-doute', /\(0\)$/, 'copie avec des réponses à voir : non comptée');
+    // Une partie retirée de la note ne retient plus la copie.
+    await cliquerEnDirect(prof, '.ds-table tr[data-copie="' + dimitri.copieId + '"] button');
+    await prof.waitForSelector(carteA + ' .dc-compte', { timeout: ATTENTE });
+    await prof.click(carteA + ' .dc-compte');
+    await prof.click(carteA + ' .dc-enregistrer');
+    await attendreToast(prof, /^Modifications enregistrées/, 'partie retirée de la note');
+    await cliquerTexte(prof, 'button', '← Liste des copies');
+    await attendreTexte(prof, '#dc-valider-sans-doute', /\(1\)$/, 'partie non comptée ignorée');
     fs.rmSync(dossier, { recursive: true, force: true });
     if (prof !== ctx.prof) await prof.close();
   });

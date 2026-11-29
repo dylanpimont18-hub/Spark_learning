@@ -9,12 +9,15 @@ var DevoirFirebase = {
   REGION: 'europe-west1',
   PROJET_DEMO: 'demo-spark-devoir',
   SDK_FONCTIONS: 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js',
+  SDK_STOCKAGE: 'https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js',
   EMULATEUR: (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && location.port === '5055',
 
   _app: null,          // application Firebase utilisée (par défaut : celle du site)
   _branche: false,
   _fonctions: null,
   _sdkPromise: null,
+  _stockagePromise: null,
+  _stockageBranche: false,   // émulateur Storage déjà branché sur l'application
 
   // Avant firebase.initializeApp : en local, pointe la configuration sur le projet de démo (et sur
   // son seau de stockage, celui où l'émulateur des Cloud Functions dépose les captures de TD).
@@ -34,9 +37,40 @@ var DevoirFirebase = {
     DevoirFirebase._branche = true;
     DevoirFirebase.app().auth().useEmulator('http://127.0.0.1:9099', { disableWarnings: true });
     DevoirFirebase.app().firestore().useEmulator('127.0.0.1', 8080);
-    // Storage : page étudiant (ses propres captures de TD) et panneau enseignant (captures des
-    // copies, PDF des corrigés de TD).
-    if (typeof DevoirFirebase.app().storage === 'function') DevoirFirebase.app().storage().useEmulator('127.0.0.1', 9199);
+    // Storage chargé d'avance : page étudiant seulement (ses propres captures de TD). Le panneau
+    // enseignant le charge à la demande (stockage()).
+    if (typeof DevoirFirebase.app().storage === 'function') {
+      DevoirFirebase.app().storage().useEmulator('127.0.0.1', 9199);
+      DevoirFirebase._stockageBranche = true;
+    }
+  },
+
+  _chargerScript: function (src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.onload = function () { resolve(); };
+      s.onerror = function () { reject(new Error('Service indisponible (réseau ?)')); };
+      document.head.appendChild(s);
+    });
+  },
+
+  // Storage (captures des copies de TD, PDF des corrigés) : SDK chargé une seule fois, à la
+  // première demande du panneau enseignant ; les visiteurs du site ne le téléchargent pas.
+  // Renvoie une promesse de l'instance Storage de l'application (émulateur branché en local).
+  stockage: function () {
+    var F = DevoirFirebase;
+    if (!F._stockagePromise) {
+      F._stockagePromise = (typeof firebase.storage === 'function' ? Promise.resolve() : F._chargerScript(F.SDK_STOCKAGE)).then(function () {
+        var st = F.app().storage();
+        if (F.EMULATEUR && !F._stockageBranche) {
+          F._stockageBranche = true;
+          st.useEmulator('127.0.0.1', 9199);
+        }
+        return st;
+      }, function (err) { F._stockagePromise = null; throw err; });
+    }
+    return F._stockagePromise;
   },
 
   app: function () { return DevoirFirebase._app || firebase.app(); },

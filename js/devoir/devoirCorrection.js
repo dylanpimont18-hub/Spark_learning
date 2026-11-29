@@ -272,7 +272,11 @@ var DevoirCorrection = {
     } else if (etat.code === 'a_faire') {
       pied = '<p class="dv-vide">Cette copie n\'a pas encore de fiche de correction : revenez à la liste pour lancer la pré-correction (avec ou sans IA).</p>';
     } else {
-      pied = '<div class="dv-boutons dv-boutons--fin"><button class="ap-save-btn" id="dc-valider" onclick="DevoirCorrection._valider()">Valider la copie</button>' +
+      // TD corrigé sans l'IA : les réponses encore à juger peuvent lui être envoyées.
+      var aReprendre = copie.type === 'td' ? fiches.filter(DevoirCorrectionTd.aReprendreParIa).length : 0;
+      pied = (aReprendre ? '<div class="dv-boutons"><button class="dv-btn-secondaire" id="dc-relancer-ia" onclick="DevoirCorrectionTd.relancerIa(\'' + e(copie.id) + '\')">Relancer l\'IA sur ce qui reste</button>' +
+          '<span class="dv-aide">' + aReprendre + ' partie' + (aReprendre > 1 ? 's' : '') + ' sans proposition de l\'IA ; vos parties modifiées ne sont pas touchées.</span></div>' : '') +
+        '<div class="dv-boutons dv-boutons--fin"><button class="ap-save-btn" id="dc-valider" onclick="DevoirCorrection._valider()">Valider la copie</button>' +
         '<span class="dv-aide">Enregistre vos modifications, puis calcule la note finale sur 20 (arrondie au demi-point).</span></div>';
     }
     return '<div class="ds-direct dc-copie">' +

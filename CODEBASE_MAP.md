@@ -7,7 +7,7 @@ SPA Vanilla JS sans bundler. Chargement des scripts via `index.html` (ordre crit
 ## index.html
 Point d'entrée unique. Déclare l'ordre de chargement de tous les scripts.
 - Chargement : `<script defer src="...">` dans l'ordre exact requis (Firebase → authService → views (authView, adminPanel) → data → engines → components → app) ; `defer` sur toutes les balises locales/externes pour ne plus bloquer le parsing HTML — l'ordre relatif d'exécution est préservé par la spec `defer`
-- Firebase : app, auth, firestore et storage compat 10.12.2 (storage : captures des copies de TD et PDF des corrigés, panneau enseignant) ; module devoir côté admin : `devoirTd.js`, `devoirTdAdmin.js`, `devoirCorrectionTd.js` avant `devoirAdmin.js`
+- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirTd.js`, `devoirTdAdmin.js`, `devoirCorrectionTd.js` avant `devoirAdmin.js`
 - `preconnect` posés pour les 4 origines externes utilisées (`fonts.googleapis.com`/`fonts.gstatic.com`, `www.gstatic.com` Firebase, `cdn.jsdelivr.net` KaTeX)
 - Aucun bouton de connexion dans l'interface (retiré le 2026-11-22) : les comptes existants se connectent via l'adresse non listée `/connexion` (vue `connexion` → `AuthView.render(true)`, noindex, absente du sitemap)
 - Barre du haut (2026-11-23) : `#nav-parcours` renommé « Modules pré-bac » (bouton, vers `/subjects`) et `#nav-btsfed` « BTS FED » (vrai lien `<a href="/bts-fed">`, crawlable, navigation SPA au clic) ; sous 600 px, libellés courts en texte (`.nav-short-text`) : « Pré-bac » / « BTS FED », tient à 360 px
@@ -688,6 +688,7 @@ Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json
 ## js/devoir/devoirFirebase.js
 Appel des Cloud Functions et bascule sur les émulateurs (uniquement sur `localhost:5055`).
 - `preparer()` / `brancher(app)` — avant et après `initializeApp` (appelés par `AuthService.init`) ; en émulateur : seau `demo-spark-devoir.appspot.com` et Storage sur le port 9199 (si le SDK Storage est chargé)
+- `stockage()` — promesse de l'instance Storage ; SDK `firebase-storage-compat` injecté une seule fois à la demande (panneau enseignant), émulateur branché après chargement
 - `appeler(nom, donnees)` — charge le SDK Functions à la demande, appelle
 
 ## js/devoir/devoirEleve.js
@@ -753,7 +754,8 @@ Sous-onglet « TD » : import d'un lot + PDF du corrigé, TD importés, séances
 Relecture d'une copie de TD (appelée par DevoirCorrection).
 - `htmlPartie(copie, attribution, privee, fiche)` — énoncé de la partie, chaque `[data-bloc]` remplacé par la réponse échappée, badge, points, attendu, avis de l'IA
 - `htmlFiche(...)` / `htmlCarte(...)` — colonne de correction : origine, note de la partie, erreurs, « pénalisée une seule fois (déjà comptée en partie X) »
-- `verdict(c, p, fiche)` / `aDesPointsAVoir(fiche)` — auto juste, auto faux, IA, noté par vous, à voir
+- `verdict(c, p, fiche)` / `_initiaux(fiche)` / `aDesPointsAVoir(fiche)` — verdict par critère : « noté par vous » seulement si ses points diffèrent de l'instantané `modifications[0].avant` ; auto juste, auto faux, IA, à voir ; une partie non comptée n'a rien à voir
+- `aReprendreParIa(fiche)` / `relancerIa(copieId)` — « Relancer l'IA sur ce qui reste » (copie corrigée sans IA ; parties modifiées non touchées)
 - `apresRendu(zone)` / `agrandir(img)` / `fermerLoupe()` — captures lues par `getDownloadURL`, loupe
 - `retablir(ficheId, critereId)` — « Rétablir la pénalité » : `saveCorrection` du critère à sa valeur d'avant le dédoublonnage
 - Styles : `.dv-td-adm-*`, `.dv-td-corr-*` en fin de `css/styles.css`

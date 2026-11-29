@@ -29,19 +29,34 @@ var DevoirCorrectionTd = {
     return ia;
   },
 
-  // Verdict d'un critère : décidé par la comparaison automatique, jugé par l'IA, noté par
-  // l'enseignant, ou encore à voir (IA pas sûre, pas d'IA, erreur IA).
+  // Points de chaque critère avant la première modification de l'enseignant (instantané
+  // modifications[0].avant), ou null si la fiche n'a jamais été modifiée.
+  _initiaux: function (fiche) {
+    var premiere = ((fiche && fiche.modifications) || [])[0];
+    if (!premiere || !premiere.avant || !Array.isArray(premiere.avant.criteres)) return null;
+    var points = {};
+    premiere.avant.criteres.forEach(function (k) { points[k.critere_id] = k.points_obtenus; });
+    return points;
+  },
+
+  // Verdict d'un critère : noté par l'enseignant (ses points ont changé depuis la proposition),
+  // décidé par la comparaison automatique, jugé par l'IA, ou encore à voir (IA pas sûre, pas
+  // d'IA, erreur IA). Critère par critère : une modification ailleurs dans la partie ne change rien.
   verdict: function (c, p, fiche) {
+    var initiaux = DevoirCorrectionTd._initiaux(fiche);
+    if (initiaux && initiaux[c.critere_id] !== undefined && initiaux[c.critere_id] !== c.points_obtenus) return { code: 'enseignant', libelle: 'noté par vous', classe: 'info' };
     if (c.source === 'auto') return c.statut === 'valide' ? { code: 'auto_juste', libelle: 'auto juste', classe: 'ok' } : { code: 'auto_faux', libelle: 'auto faux', classe: 'ko' };
-    if (fiche && (fiche.modifications || []).length) return { code: 'enseignant', libelle: 'noté par vous', classe: 'info' };
     if (p && !p.incertain) return { code: 'ia', libelle: 'IA', classe: 'info' };
     return { code: 'a_voir', libelle: 'à voir', classe: 'avert' };
   },
 
-  // Une partie a-t-elle encore un point à regarder avant de valider la copie ?
+  // Une partie a-t-elle encore un point à regarder avant de valider la copie ? Une partie qui ne
+  // compte pas dans la note n'en a pas (sauf erreur IA, que validateCorrection refuse).
   aDesPointsAVoir: function (fiche) {
     if (!fiche) return true;
-    if (fiche.prioritaire === true || fiche.statut === 'erreur_ia') return true;
+    if (fiche.statut === 'erreur_ia') return true;
+    if (fiche.compte_dans_note === false) return false;
+    if (fiche.prioritaire === true) return true;
     var T = DevoirCorrectionTd;
     var ia = T._iaParCritere(fiche);
     return ((fiche.finale && fiche.finale.criteres) || []).some(function (c) { return T.verdict(c, ia[c.critere_id], fiche).code === 'a_voir'; });
@@ -218,8 +233,7 @@ var DevoirCorrectionTd = {
       img.addEventListener('click', function () { T.agrandir(img); });
       img.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); T.agrandir(img); } });
       if (T._urls[chemin]) { img.src = T._urls[chemin]; return; }
-      if (typeof firebase.storage !== 'function') { if (etat) etat.textContent = 'Capture non affichable ici (stockage indisponible).'; return; }
-      firebase.storage().ref(chemin).getDownloadURL().then(function (url) {
+      DevoirFirebase.stockage().then(function (st) { return st.ref(chemin).getDownloadURL(); }).then(function (url) {
         T._urls[chemin] = url;
         img.src = url;
       }).catch(function (err) {
@@ -258,6 +272,39 @@ var DevoirCorrectionTd = {
     document.removeEventListener('keydown', T._surTouche);
     if (l.element.parentNode) l.element.parentNode.removeChild(l.element);
     if (l.retour && document.body.contains(l.retour)) l.retour.focus();
+  },
+
+  // Partie qu'un passage avec l'IA reprendrait sans forcer (correction.ts, runPreCorrection) :
+  // pas encore jugée par l'IA, jamais modifiée ni validée, des réponses non décidées automatiquement.
+  aReprendreParIa: function (fiche) {
+    if (!fiche || fiche.ia || (fiche.modifications || []).length) return false;
+    if (fiche.statut === 'validee' || fiche.statut === 'non_notee') return false;
+    return ((fiche.finale && fiche.finale.criteres) || []).some(function (c) { return c.source !== 'auto'; });
+  },
+
+  // « Relancer l'IA sur ce qui reste » (copie corrigée sans l'IA) : les parties modifiées par
+  // l'enseignant ne sont pas touchées.
+  relancerIa: async function (copieId) {
+    var C = DevoirCorrection;
+    if (Object.keys(C._modifie).length) { C._toast('Enregistrez d\'abord vos modifications.', 'error'); return; }
+    var n = C._fichesDe(copieId).filter(DevoirCorrectionTd.aReprendreParIa).length;
+    if (!n || C._enCours) return;
+    if (!confirm('Envoyer à l\'IA les réponses encore à juger (' + n + ' partie' + (n > 1 ? 's' : '') + ') ?\n\n' +
+      'Les parties que vous avez modifiées ne sont pas touchées. Les réponses sont envoyées à l\'API Anthropic sous un code interne, sans le nom de l\'étudiant.')) return;
+    C._enCours = true;
+    var bouton = document.getElementById('dc-relancer-ia');
+    if (bouton) bouton.disabled = true;
+    try {
+      var r = await DevoirFirebase.appeler('runPreCorrection', { copie_id: copieId });
+      C._toast((r.corrigees || 0) + ' partie' + ((r.corrigees || 0) > 1 ? 's' : '') + ' pré-corrigée' + ((r.corrigees || 0) > 1 ? 's' : '') + ' par l\'IA' +
+        (r.erreurs ? ', ' + r.erreurs + ' en erreur IA (à corriger à la main)' : '') + '.', r.erreurs ? 'error' : 'success');
+    } catch (err) {
+      console.error('[DevoirCorrectionTd] runPreCorrection :', err);
+      C._toast(err.message || 'Pré-correction impossible.', 'error');
+    }
+    C._enCours = false;
+    await C._chargerPrives();
+    C._afficher();
   },
 
   // « Rétablir la pénalité » : le critère reprend ses points d'avant le dédoublonnage. La fiche

@@ -105,7 +105,7 @@ var DevoirStore = {
       throw err;
     }
     var chemin = this.CHEMIN_PDF_TD(lot.id);
-    await firebase.storage().ref(chemin).put(fichierPdf, { contentType: 'application/pdf' });
+    await (await DevoirFirebase.stockage()).ref(chemin).put(fichierPdf, { contentType: 'application/pdf' });
     var sujet = JSON.parse(JSON.stringify(lot));
     var corrige = sujet.corrige;
     delete sujet.corrige;

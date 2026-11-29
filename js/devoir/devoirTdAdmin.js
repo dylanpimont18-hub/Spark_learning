@@ -212,7 +212,7 @@ var DevoirTdAdmin = {
   _voirCorrige: async function (tdId) {
     var fenetre = window.open('', '_blank');
     try {
-      var url = await firebase.storage().ref(DevoirStore.CHEMIN_PDF_TD(tdId)).getDownloadURL();
+      var url = await (await DevoirFirebase.stockage()).ref(DevoirStore.CHEMIN_PDF_TD(tdId)).getDownloadURL();
       if (fenetre) fenetre.location = url; else window.location.href = url;
     } catch (err) {
       if (fenetre) fenetre.close();
