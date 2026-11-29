@@ -211,6 +211,8 @@ export async function demarrerCopie(sessionId: string, session: Donnees, copieId
 // entrent avec le code fixe de leur classe et chacun démarre son propre minuteur en cliquant sur
 // « Commencer » (td.ts : joinTdSpace, startTdCopy).
 const MESSAGE_LANCER_TD = 'Un TD démarre quand l\'étudiant clique sur Commencer.';
+const MESSAGE_TD_EXISTE = 'Ce TD existe déjà pour cette classe : rouvrez-le.';
+const MESSAGE_ROUVRIR = 'Seul un TD fermé peut être rouvert.';
 
 async function creerSessionTd(d: Donnees): Promise<Donnees> {
   const tdId = texte(d.td_id, 'td_id');
@@ -231,17 +233,27 @@ async function creerSessionTd(d: Donnees): Promise<Donnees> {
     ? String(sujet.titre || tdId).slice(0, 120)
     : texte(d.titre, 'titre', 120);
 
+  // Une seule séance non archivée par TD et par classe : un TD fermé se rouvre (« rouvrir »), il
+  // ne se recrée pas (une nouvelle séance serait une seconde tentative). Requête lue dans la
+  // transaction : deux créations simultanées ne passent pas toutes les deux.
   const ref = db().collection(COL.sessions).doc();
-  await ref.set({
-    type: 'td',
-    titre, classe_id: classeId, classe_nom: cl.nom || '', etudiants,
-    td: { id: tdId, titre: sujet.titre || '', version: sujet.version || null },
-    exercice_ids: [], exercices: [],
-    code: null, statut: 'brouillon', lancee_a: null,
-    duree_minutes: duree, exercices_par_etudiant: parties.length, quota_remplacements: 0,
-    delai_perte_focus_ms: DEFAUTS.delai_perte_focus_ms,
-    ouverte_a: null, fermee_a: null,
-    created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp()
+  const memes = db().collection(COL.sessions).where('classe_id', '==', classeId).where('td.id', '==', tdId);
+  await db().runTransaction(async (tx) => {
+    const existantes = await tx.get(memes);
+    if (existantes.docs.some((s) => (s.data() as Donnees).type === 'td' && (s.data() as Donnees).statut !== 'archivee')) {
+      throw new HttpsError('failed-precondition', MESSAGE_TD_EXISTE);
+    }
+    tx.set(ref, {
+      type: 'td',
+      titre, classe_id: classeId, classe_nom: cl.nom || '', etudiants,
+      td: { id: tdId, titre: sujet.titre || '', version: sujet.version || null },
+      exercice_ids: [], exercices: [],
+      code: null, statut: 'brouillon', lancee_a: null,
+      duree_minutes: duree, exercices_par_etudiant: parties.length, quota_remplacements: 0,
+      delai_perte_focus_ms: DEFAUTS.delai_perte_focus_ms,
+      ouverte_a: null, fermee_a: null,
+      created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp()
+    });
   });
   return { session_id: ref.id, avertissement: null };
 }
@@ -372,6 +384,19 @@ export const updateSession = onCall(OPTIONS, async (req) => {
     await lot.commit();
     const rendues = await finaliserExpirees(sessionId, true, 'fermeture de la session');
     return { statut: 'terminee', copies_rendues_auto: rendues };
+  }
+
+  if (action === 'rouvrir') {
+    // TD fermé rouvert : les copies déjà rendues restent rendues (startTdCopy ne les relance pas),
+    // les étudiants qui n'avaient pas commencé peuvent le faire. Pas pour une évaluation, dont le
+    // code a été supprimé à la fermeture, ni pour une séance archivée.
+    if (s.type !== 'td' || s.statut !== 'terminee') throw new HttpsError('failed-precondition', MESSAGE_ROUVRIR);
+    await db().runTransaction(async (tx) => {
+      const frais = (await tx.get(ref)).data() as Donnees;
+      if (frais.statut !== 'terminee') throw new HttpsError('failed-precondition', MESSAGE_ROUVRIR);
+      tx.update(ref, { statut: 'ouverte', fermee_a: null, rouverte_a: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp() });
+    });
+    return { statut: 'ouverte' };
   }
 
   if (action === 'prolonger') {

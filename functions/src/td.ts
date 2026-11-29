@@ -10,7 +10,7 @@ import {
 } from './commun';
 import { getStorage } from 'firebase-admin/storage';
 import { idCopie, figer, normaliserCode, clesTentatives, verifierTentatives, noterEchec, lireCopieDe, enregistrerVersion } from './session';
-import { accesPermis, poserAcces } from './retour';
+import { accesPermis, poserAcces, refAcces } from './retour';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const DevoirTd: any = require('../vendor/devoirTd.js');
@@ -20,6 +20,8 @@ const MESSAGE_AMBIGU = 'Code de classe ambigu : prévenez votre enseignant.';
 const MESSAGE_FERME = 'Ce TD n\'est pas ouvert. Voyez avec votre enseignant.';
 const MESSAGE_NOM = 'Nom introuvable dans la liste de la classe.';
 const MESSAGE_AUTRE_POSTE = 'Ce TD est déjà commencé sur un autre poste. Si c\'est bien le vôtre, demandez à votre enseignant de libérer votre nom.';
+const MESSAGE_DEJA_COMPOSE = 'Vous avez déjà une copie de ce TD dans une autre séance. Voyez avec votre enseignant.';
+const MESSAGE_RAZ_CORRIGEE = 'Cette copie a déjà une correction : elle ne peut plus être réinitialisée.';
 
 type EtatTd = 'a_faire' | 'en_cours' | 'rendu' | 'corrige';
 
@@ -172,6 +174,10 @@ export const startTdCopy = onCall(OPTIONS, async (req) => {
       return { copie_id: copieId, statut: c.statut, fin: millis(c.fin), maintenant: Date.now() };
     }
     if (!sujet) throw new HttpsError('aborted', 'Réessayez.');   // copie supprimée entre-temps
+    // Une seule tentative par TD : une copie de ce TD dans une autre séance (même archivée) bloque
+    // la création. L'enseignant rouvre la séance d'origine, ou réinitialise la copie (resetTdCopy).
+    const dejaComposees = await tx.get(db().collection(COL.copies).where('etudiant_id', '==', etudiantId).where('td_id', '==', tdId));
+    if (dejaComposees.docs.some((x) => x.id !== copieId)) throw new HttpsError('failed-precondition', MESSAGE_DEJA_COMPOSE);
     // Une nouvelle composition ne commence jamais avec l'accès au corrigé (poste partagé : un
     // accès ouvert pour l'étudiant précédent sur ce même TD est retiré).
     poserAcces(tx, uid, tdId, copieId, false);
@@ -265,6 +271,41 @@ export const extendTdCopy = onCall(OPTIONS, async (req) => {
     }));
     return { fin };
   });
+});
+
+// ── Enseignant : remise à zéro d'une copie (commencée par erreur, par un tiers, avant une absence) ──
+// Seulement tant qu'aucune fiche de correction n'existe : la copie, sa partie privée et l'accès au
+// corrigé du poste qui la tenait sont supprimés ensemble, puis ses captures dans Storage. L'étudiant
+// peut ensuite recommencer, avec un nouveau minuteur (startTdCopy crée une copie neuve).
+export const resetTdCopy = onCall(OPTIONS, async (req) => {
+  await exigerEnseignant(req);
+  const copieId = texte((req.data || {}).copie_id, 'copie_id');
+  const copieRef = db().collection(COL.copies).doc(copieId);
+  const priveRef = db().collection(COL.prive).doc(copieId);
+  const fiches = db().collection(COL.corrections).where('copie_id', '==', copieId).limit(1);
+  await db().runTransaction(async (tx) => {
+    const [cs, fs] = await Promise.all([tx.get(copieRef), tx.get(fiches)]);
+    if (!cs.exists) throw new HttpsError('not-found', 'Copie introuvable.');
+    const c = cs.data() as Donnees;
+    if (c.type !== 'td') throw new HttpsError('failed-precondition', 'Seule une copie de TD peut être réinitialisée.');
+    if (!fs.empty) throw new HttpsError('failed-precondition', MESSAGE_RAZ_CORRIGEE);
+    tx.delete(copieRef);
+    tx.delete(priveRef);
+    if (c.uid && c.td_id) tx.delete(refAcces(c.uid, c.td_id));
+    tx.set(refNouvelEvenement(), donneesEvenement({
+      session_id: c.session_id, copie_id: copieId, etudiant_id: c.etudiant_id, type: 'reinitialisation',
+      detail: 'copie réinitialisée par l\'enseignant (réponses et captures effacées)'
+    }));
+  });
+  // Après la transaction : une copie corrigée entre-temps garde ses captures.
+  let capturesEffacees = true;
+  try {
+    await seau().deleteFiles({ prefix: 'devoir_td/' + copieId + '/' });
+  } catch (e) {
+    capturesEffacees = false;
+    console.warn('Captures de ' + copieId + ' non supprimées : ' + (e as Error).message);
+  }
+  return { ok: true, captures_effacees: capturesEffacees };
 });
 
 // ── Étudiant : dépôt d'une capture d'écran (bloc « capture ») ────────────────

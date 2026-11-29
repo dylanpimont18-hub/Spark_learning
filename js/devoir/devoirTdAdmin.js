@@ -152,7 +152,8 @@ var DevoirTdAdmin = {
         var actions = s.statut === 'brouillon'
           ? '<button class="ap-save-btn" onclick="DevoirTdAdmin._ouvrirBrouillon(\'' + e(s.id) + '\')">Ouvrir</button>'
           : '<button class="ap-save-btn" onclick="DevoirTdAdmin._ouvrirSuivi(\'' + e(s.id) + '\')">' + (s.statut === 'ouverte' ? 'Suivi' : 'Voir les copies') + '</button>' +
-            '<button class="ap-save-btn" onclick="DevoirTdAdmin._corriger(\'' + e(s.id) + '\')">Corriger</button>';
+            '<button class="ap-save-btn" onclick="DevoirTdAdmin._corriger(\'' + e(s.id) + '\')">Corriger</button>' +
+            (s.statut === 'terminee' ? '<button class="dv-btn-secondaire dv-td-adm-rouvrir" onclick="DevoirTdAdmin._rouvrir(\'' + e(s.id) + '\')">Rouvrir</button>' : '');
         return '<div class="dv-carte dv-td-adm-seance' + (s.statut === 'archivee' ? ' dv-carte--inactive' : '') + '" data-session="' + e(s.id) + '">' +
           '<div class="dv-carte-info">' +
             '<div class="dv-carte-titre">' + e(s.titre) + ' <span class="dv-etat dv-etat--' + (s.statut === 'ouverte' ? 'ok' : 'info') + '">' + e(T.LIBELLES_SEANCE[s.statut] || s.statut) + '</span></div>' +
@@ -265,10 +266,12 @@ var DevoirTdAdmin = {
     var duree = parseInt(document.getElementById('dv-td-adm-duree').value, 10);
     if (!classe || !classe.code_td) { T._toast('Choisissez une classe qui a un code des TD.', 'error'); return; }
     if (!(duree >= 30 && duree <= 480)) { T._toast('Durée : de 30 à 480 minutes.', 'error'); return; }
-    if (T._seances.some(function (s) { return s.statut === 'ouverte' && s.classe_id === classeId && (s.td || {}).id === td.id; })) {
-      T._toast('Ce TD est déjà ouvert pour cette classe.', 'error');
-      return;
-    }
+    // Une seule séance non archivée par TD et par classe (le serveur le vérifie aussi) : un TD
+    // fermé se rouvre, un brouillon s'ouvre, plutôt qu'une nouvelle séance (seconde tentative).
+    var existante = T._seances.find(function (s) { return s.statut !== 'archivee' && s.classe_id === classeId && (s.td || {}).id === td.id; });
+    if (existante && existante.statut === 'ouverte') { T._toast('Ce TD est déjà ouvert pour cette classe.', 'error'); return; }
+    if (existante && existante.statut === 'brouillon') { T._ouvrirBrouillon(existante.id); return; }
+    if (existante && existante.statut === 'terminee') { T._rouvrir(existante.id); return; }
     var bouton = document.getElementById('dv-td-adm-ouvrir-confirmer');
     bouton.disabled = true;
     var r = await T._action('createSession', { type: 'td', td_id: td.id, classe_id: classeId, duree_minutes: duree });
@@ -399,6 +402,9 @@ var DevoirTdAdmin = {
         if (c.uid) actions += '<button class="dv-btn-secondaire dv-td-adm-liberer" onclick="DevoirTdAdmin._liberer(\'' + e(c.id) + '\')" title="Permet à l\'étudiant d\'ouvrir sa copie depuis un autre poste">Libérer le nom</button>';
         else actions += '<span class="dv-etat dv-etat--info">nom libéré</span>';
       }
+      // Copie commencée par erreur, par un tiers ou avant une absence : remise à zéro possible tant
+      // qu'aucune correction n'a été préparée (le serveur le vérifie aussi).
+      if (c && !((T._prives[c.id] || {}).correction)) actions += '<button class="dv-btn-secondaire dv-td-adm-raz" onclick="DevoirTdAdmin._reinitialiser(\'' + e(c.id) + '\')">Réinitialiser la copie</button>';
       return '<tr class="ds-ligne' + (c ? '' : ' ds-ligne--absent') + '" data-etudiant="' + e(l.etudiant.id) + '">' +
         '<td>' + e(l.etudiant.nom) + '</td><td>' + etat + '</td>' + temps + T._htmlRetour(c) + '<td class="dv-carte-actions">' + actions + '</td></tr>';
     }).join('');
@@ -416,6 +422,7 @@ var DevoirTdAdmin = {
       (ouverte && !code ? '<div class="dv-msg dv-msg--avert">Cette classe n\'a plus de code des TD : les étudiants ne peuvent pas entrer. Renseignez-le dans la fiche de la classe.</div>' : '') +
       '<div class="dv-boutons">' +
         (ouverte ? '<button class="ap-reject-btn" id="dv-td-adm-fermer" onclick="DevoirTdAdmin._fermer()">Fermer le TD</button>' : '') +
+        (s.statut === 'terminee' ? '<button class="dv-btn-secondaire" id="dv-td-adm-rouvrir" onclick="DevoirTdAdmin._rouvrir(\'' + e(s.id) + '\')" title="Les copies déjà rendues restent rendues ; les étudiants qui ne l\'ont pas commencé pourront le faire">Rouvrir le TD</button>' : '') +
         '<button class="ap-save-btn" id="dv-td-adm-corriger" onclick="DevoirTdAdmin._corriger(\'' + e(s.id) + '\')">Corriger</button>' +
         '<button class="ap-save-btn" id="dv-td-adm-publier" onclick="DevoirTdAdmin._publier()"' + (aPublier ? '' : ' disabled') +
           ' title="Les étudiants voient leur note, les commentaires, les erreurs relevées et le corrigé du TD">Publier les copies validées (' + aPublier + ')</button>' +
@@ -470,6 +477,24 @@ var DevoirTdAdmin = {
     }
     if (!confirm('Libérer le nom de ' + nom + ' ? L\'étudiant pourra reprendre son TD sur un autre poste. Le poste actuel perd la main ; le minuteur continue.')) return;
     await T._action('releaseName', { copie_id: copieId }, 'Nom libéré : ' + nom + ' peut reprendre son TD sur un autre poste.');
+  },
+
+  // Copie effacée (réponses, captures, accès au corrigé) : l'étudiant recommence avec un minuteur neuf.
+  _reinitialiser: async function (copieId) {
+    var T = DevoirTdAdmin;
+    var duree = T._duree((T._session && T._session.duree_minutes) || T.DUREE_DEFAUT);
+    if (!confirm('Réinitialiser la copie de ' + T._nomCopie(copieId) + ' ?\n\nLes réponses et captures de cette copie seront effacées ; l\'étudiant pourra recommencer avec ' + duree + '.')) return;
+    await T._action('resetTdCopy', { copie_id: copieId }, 'Copie de ' + T._nomCopie(copieId) + ' réinitialisée.');
+  },
+
+  // TD fermé rouvert (même séance) : les copies rendues restent rendues.
+  _rouvrir: async function (id) {
+    var T = DevoirTdAdmin;
+    if (!confirm('Rouvrir ce TD ?\n\nLes copies déjà rendues restent rendues ; les étudiants qui ne l\'ont pas commencé pourront le faire.')) return;
+    if (!(await T._action('updateSession', { session_id: id, action: 'rouvrir' }, 'TD rouvert.'))) return;
+    var s = T._seances.find(function (x) { return x.id === id; });
+    if (s) s.statut = 'ouverte';
+    T._ouvrirSuivi(id);
   },
 
   _fermer: async function () {

@@ -3,5 +3,5 @@
 export { createSession, updateSession, syncSession, releaseName, listOpenClasses, leaveWaiting, joinSession, saveDraft, submitCopy } from './session';
 export { logEvent, replaceAssignment, cancelIncident, unlockCopy } from './antitriche';
 export { runPreCorrection, saveCorrection, validateCorrection } from './correction';
-export { joinTdSpace, startTdCopy, extendTdCopy, uploadCapture } from './td';
+export { joinTdSpace, startTdCopy, extendTdCopy, resetTdCopy, uploadCapture } from './td';
 export { publishFeedback } from './retour';

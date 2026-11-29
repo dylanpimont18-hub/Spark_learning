@@ -1028,6 +1028,23 @@ async function creerTd(prof, classeId, options) {
   return c.resultat.session_id;
 }
 
+// Copie du TD de référence sous un autre identifiant : une classe n'a qu'une séance non archivée
+// par TD, et un étudiant qu'une copie par TD ; chaque suite qui en a besoin travaille sur son TD.
+async function clonerTd(id) {
+  const sujet = (await E.lire('devoir_td/td-fixture')).donnees;
+  const corrige = (await E.lire('devoir_td_corriges/td-fixture')).donnees;
+  await E.ecrire('devoir_td/' + id, Object.assign({}, sujet, { id }));
+  await E.ecrire('devoir_td_corriges/' + id, Object.assign({}, corrige, { td_id: id }));
+  return id;
+}
+async function fermerEtArchiver(prof, sessionId) {
+  await E.appeler('updateSession', { session_id: sessionId, action: 'fermer' }, prof.jeton);
+  const a = await E.appeler('updateSession', { session_id: sessionId, action: 'archiver' }, prof.jeton);
+  assert.ok(a.ok, 'archivage : ' + a.message);
+}
+const MESSAGE_TD_EXISTE = 'Ce TD existe déjà pour cette classe : rouvrez-le.';
+const MESSAGE_DEJA_COMPOSE = 'Vous avez déjà une copie de ce TD dans une autre séance. Voyez avec votre enseignant.';
+
 // Clic sur « Commencer » : identité anonyme fournie (même poste) ou nouvelle (autre poste).
 async function commencer(sessionId, etudiantId, poste) {
   const u = poste || await E.connexionAnonyme();
@@ -1073,6 +1090,8 @@ async function suiteTd(test, prof, exercices, lot) {
   });
   let sTd, sTd2;
   const etu = {};
+  // Second TD (même contenu) pour les séances qui coexistent avec sTd dans la même classe.
+  const TD_B = await clonerTd('td-fixture-b');
 
   await test('td : lancer une session TD est refusé', async () => {
     assert.strictEqual((await E.appeler('createSession', { type: 'td', td_id: 'td-inconnu', classe_id: 'classe-demo' }, prof.jeton)).code, 'NOT_FOUND');
@@ -1091,7 +1110,10 @@ async function suiteTd(test, prof, exercices, lot) {
     const l = await E.appeler('updateSession', { session_id: sTd, action: 'lancer' }, prof.jeton);
     assert.deepStrictEqual([l.code, l.message], ['FAILED_PRECONDITION', MESSAGE_LANCER_TD]);
     assert.strictEqual((await E.lire('devoir_sessions/' + sTd)).donnees.lancee_a, null);
-    const t = await E.appeler('createSession', { type: 'td', td_id: 'td-fixture', classe_id: 'classe-demo', titre: 'TD renommé', duree_minutes: 240 }, prof.jeton);
+    // Une seule séance non archivée par TD et par classe : un TD fermé se rouvre (action « rouvrir »).
+    const doublon = await E.appeler('createSession', { type: 'td', td_id: 'td-fixture', classe_id: 'classe-demo' }, prof.jeton);
+    assert.deepStrictEqual([doublon.code, doublon.message], ['FAILED_PRECONDITION', MESSAGE_TD_EXISTE], 'séance en brouillon déjà là');
+    const t = await E.appeler('createSession', { type: 'td', td_id: TD_B, classe_id: 'classe-demo', titre: 'TD renommé', duree_minutes: 240 }, prof.jeton);
     const st = (await E.lire('devoir_sessions/' + t.resultat.session_id)).donnees;
     assert.deepStrictEqual([st.titre, st.duree_minutes], ['TD renommé', 240]);
     assert.ok((await E.appeler('updateSession', { session_id: t.resultat.session_id, action: 'supprimer' }, prof.jeton)).ok);
@@ -1133,7 +1155,7 @@ async function suiteTd(test, prof, exercices, lot) {
   });
 
   await test('td : la liste ne montre que les TD ouverts de la classe, avec l\'état de la copie de l\'étudiant', async () => {
-    const brouillon = await creerTd(prof, 'classe-demo', { brouillon: true, titre: 'TD pas encore ouvert' });
+    const brouillon = await creerTd(prof, 'classe-demo', { brouillon: true, titre: 'TD pas encore ouvert', td_id: TD_B });
     const evaluation = await ouvrirSession(prof, exercices, { attente: true });
     const u = await E.connexionAnonyme();
     let r = await espace(u, 'etu-01');
@@ -1201,7 +1223,7 @@ async function suiteTd(test, prof, exercices, lot) {
     assert.strictEqual(r.code, 'ALREADY_EXISTS');
     assert.strictEqual((await copie(etu.b.copieId)).uid, etu.b.uid);
     assert.strictEqual((await E.appeler('startTdCopy', { session_id: sTd, etudiant_id: 'inconnu' }, intrus.jeton)).code, 'NOT_FOUND');
-    const brouillon = await creerTd(prof, 'classe-demo', { brouillon: true });
+    const brouillon = await creerTd(prof, 'classe-demo', { brouillon: true, td_id: TD_B });
     assert.strictEqual((await E.appeler('startTdCopy', { session_id: brouillon, etudiant_id: 'etu-05' }, intrus.jeton)).code, 'FAILED_PRECONDITION', 'TD pas ouvert');
     await E.appeler('updateSession', { session_id: brouillon, action: 'supprimer' }, prof.jeton);
     assert.strictEqual((await E.appeler('startTdCopy', { session_id: sTd, etudiant_id: 'etu-05' }, null)).code, 'UNAUTHENTICATED');
@@ -1475,6 +1497,47 @@ async function suiteTd(test, prof, exercices, lot) {
     assert.ok(!(await espace(etu.c, 'etu-03')).tds.some((t) => t.session_id === sTd));
     assert.strictEqual((await E.appeler('startTdCopy', { session_id: sTd, etudiant_id: 'etu-06' }, etu.c.jeton)).code, 'FAILED_PRECONDITION');
   });
+
+  await test('td : rouvrir un TD fermé, les copies rendues restent rendues', async () => {
+    const avant = await copie(etu.b.copieId);
+    const r = await E.appeler('updateSession', { session_id: sTd, action: 'rouvrir' }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.deepStrictEqual(r.resultat, { statut: 'ouverte' });
+    const s = (await E.lire('devoir_sessions/' + sTd)).donnees;
+    assert.deepStrictEqual([s.statut, s.code], ['ouverte', null]);
+    const apres = await copie(etu.b.copieId);
+    assert.deepStrictEqual([apres.statut, apres.fin.getTime(), apres.rendue_a.getTime()], [avant.statut, avant.fin.getTime(), avant.rendue_a.getTime()], 'copie rendue inchangée');
+    const rappel = await E.appeler('startTdCopy', { session_id: sTd, etudiant_id: 'etu-02' }, etu.b.jeton);
+    assert.deepStrictEqual([rappel.ok, rappel.resultat && rappel.resultat.statut], [true, 'rendue_auto'], 'pas de seconde tentative');
+    assert.strictEqual((await espace(etu.b, 'etu-02')).tds.find((t) => t.session_id === sTd).etat, 'rendu');
+    // Un étudiant qui n'avait pas commencé peut le faire.
+    const nouveau = await commencer(sTd, 'etu-11');
+    assert.strictEqual(nouveau.depart.statut, 'connecte');
+    // Rouvrir n'a de sens que pour un TD fermé.
+    const encore = await E.appeler('updateSession', { session_id: sTd, action: 'rouvrir' }, prof.jeton);
+    assert.deepStrictEqual([encore.code, encore.message], ['FAILED_PRECONDITION', 'Seul un TD fermé peut être rouvert.']);
+    const evaluation = await ouvrirSession(prof, exercices.slice(0, 3));
+    await E.appeler('updateSession', { session_id: evaluation.sessionId, action: 'fermer' }, prof.jeton);
+    const ev = await E.appeler('updateSession', { session_id: evaluation.sessionId, action: 'rouvrir' }, prof.jeton);
+    assert.deepStrictEqual([ev.code, ev.message], ['FAILED_PRECONDITION', 'Seul un TD fermé peut être rouvert.'], 'évaluation : pas de réouverture');
+    assert.strictEqual((await E.appeler('updateSession', { session_id: sTd, action: 'rouvrir' }, (await E.connexionAnonyme()).jeton)).code, 'PERMISSION_DENIED');
+    assert.ok((await E.appeler('updateSession', { session_id: sTd, action: 'fermer' }, prof.jeton)).ok);
+  });
+
+  await test('td : une seule tentative par TD, même dans une autre séance', async () => {
+    assert.ok((await E.appeler('updateSession', { session_id: sTd, action: 'archiver' }, prof.jeton)).ok);
+    const archivee = await E.appeler('updateSession', { session_id: sTd, action: 'rouvrir' }, prof.jeton);
+    assert.strictEqual(archivee.code, 'FAILED_PRECONDITION', 'séance archivée : pas de réouverture');
+    // Séance archivée : une nouvelle séance du même TD est permise…
+    const s = await creerTd(prof, 'classe-demo', { titre: 'TD seconde séance' });
+    // …mais l'étudiant qui a déjà une copie de ce TD ne recommence pas.
+    const r = await E.appeler('startTdCopy', { session_id: s, etudiant_id: 'etu-02' }, etu.b.jeton);
+    assert.deepStrictEqual([r.code, r.message], ['FAILED_PRECONDITION', MESSAGE_DEJA_COMPOSE]);
+    assert.strictEqual((await E.lire('devoir_copies/' + s + '_etu-02')).ok, false, 'aucune copie créée');
+    const autrePoste = await E.appeler('startTdCopy', { session_id: s, etudiant_id: 'etu-03' }, (await E.connexionAnonyme()).jeton);
+    assert.deepStrictEqual([autrePoste.code, autrePoste.message], ['FAILED_PRECONDITION', MESSAGE_DEJA_COMPOSE]);
+    await fermerEtArchiver(prof, s);
+  });
   await E.appeler('updateSession', { session_id: sTd2, action: 'fermer' }, prof.jeton);
   await E.supprimer('devoir_classes/classe-td2');
 }
@@ -1503,7 +1566,7 @@ function critere(fiche, id) { return fiche.finale.criteres.find((c) => c.critere
 
 async function suiteTdCorrection(test, prof, fausseIa) {
   console.log('TD — pré-correction : comparaison automatique, IA pour le reste, une erreur une pénalité');
-  const sId = await creerTd(prof, 'classe-demo', { titre: 'TD pré-correction' });
+  const sId = await creerTd(prof, 'classe-demo', { titre: 'TD pré-correction', td_id: await clonerTd('td-fixture-corr') });
   const appelsPour = (ids) => fausseIa.journal.filter((r) => ids.some((id) => r.message.indexOf('"attribution_id": "' + id + '"') !== -1));
 
   await test('td : trous justes et faux décidés sans IA', async () => {
@@ -1524,6 +1587,15 @@ async function suiteTdCorrection(test, prof, fausseIa) {
     // Parties traitées en parallèle : ordre des requêtes quelconque.
     const envoyes = req.map((x) => Object.keys(JSON.parse(/<reponse_etudiant>([\s\S]*?)<\/reponse_etudiant>/.exec(x.message)[1])).sort().join(',')).sort();
     assert.deepStrictEqual(envoyes, ['c3,j3,k1', 'jx1'], 'les réponses décidées ne sont pas envoyées');
+    // …mais elles sont données en contexte (hors barème), pour juger les justifications.
+    const dejaNotees = req.map((x) => {
+      const m = /<reponses_deja_notees>([\s\S]*?)<\/reponses_deja_notees>/.exec(x.message);
+      return m ? JSON.parse(m[1]) : null;
+    }).sort((a, b) => Object.keys(b || {}).length - Object.keys(a || {}).length);
+    assert.deepStrictEqual(dejaNotees, [
+      { c1: { reponse: '3,6', verdict: 'juste' }, c2: { reponse: 'Nord', verdict: 'juste' } },
+      { c4: { reponse: '64', verdict: 'faux' } }
+    ], 'valeurs déjà notées envoyées en contexte');
     const [fA, fB] = await fiches(u.copieId);
     assert.deepStrictEqual([fA.type, fA.partie, fA.bonus, fA.chapitre, fA.source, fA.statut], ['td', 'A', false, null, 'ia', 'brouillon']);
     assert.deepStrictEqual([fB.partie, fB.bonus], ['ex1', true]);
@@ -1709,6 +1781,50 @@ async function suiteTdCorrection(test, prof, fausseIa) {
     assert.deepStrictEqual([fB.source, fB.ia, fB.finale.note], ['auto', null, 1]);
   });
 
+  // Copie commencée par erreur (ou par un tiers) : l'enseignant la remet à zéro tant qu'aucune
+  // fiche de correction n'existe.
+  const TD_RAZ = await clonerTd('td-fixture-raz');
+  const sRaz = await creerTd(prof, 'classe-demo', { titre: 'TD remise à zéro', td_id: TD_RAZ });
+  await test('td : réinitialiser une copie efface réponses, captures et accès, puis repart avec une nouvelle fin', async () => {
+    const u = await commencer(sRaz, 'etu-01');
+    const att = await composerTd(u, [{ c1: '3,6', j3: 'Vue en élévation.' }, null]);
+    assert.ok((await deposerCapture(u, att[0], 'image/png', image('image/png', 3000))).ok);
+    const dossier = 'devoir_td/' + u.copieId + '/';
+    assert.strictEqual((await E.listerFichiers(dossier)).length, 1, 'contrôle : une capture déposée');
+    // Accès au corrigé posé à la main (cas d'un poste qui l'aurait gardé) : il doit disparaître.
+    await E.ecrire('devoir_td_acces/' + u.uid + '_' + TD_RAZ, { uid: u.uid, td_id: TD_RAZ, copie_id: u.copieId });
+    const finAvant = (await copie(u.copieId)).fin.getTime();
+    assert.strictEqual((await E.appeler('resetTdCopy', { copie_id: u.copieId }, u.jeton)).code, 'PERMISSION_DENIED');
+    assert.strictEqual((await E.appeler('resetTdCopy', { copie_id: 'inconnue' }, prof.jeton)).code, 'NOT_FOUND');
+    const r = await E.appeler('resetTdCopy', { copie_id: u.copieId }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual((await E.lire('devoir_copies/' + u.copieId)).ok, false, 'copie supprimée');
+    assert.strictEqual((await E.lire('devoir_copies_prive/' + u.copieId)).ok, false, 'partie privée supprimée');
+    assert.strictEqual((await E.lire('devoir_td_acces/' + u.uid + '_' + TD_RAZ)).ok, false, 'accès au corrigé supprimé');
+    assert.deepStrictEqual(await E.listerFichiers(dossier), [], 'captures supprimées');
+    const ev = (await evenements(u.copieId)).filter((e) => e.type === 'reinitialisation');
+    assert.deepStrictEqual([ev.length, ev[0] && ev[0].etudiant_id, ev[0] && ev[0].session_id], [1, 'etu-01', sRaz], 'réinitialisation journalisée');
+    assert.strictEqual((await espace(u, 'etu-01')).tds.find((t) => t.session_id === sRaz).etat, 'a_faire');
+    await E.attendre(1100);
+    const deux = await commencer(sRaz, 'etu-01', u);
+    assert.strictEqual(deux.copieId, u.copieId, 'même identifiant de copie');
+    const c = await copie(deux.copieId);
+    assert.deepStrictEqual([c.statut, c.reponses], ['connecte', {}], 'copie neuve');
+    assert.ok(c.fin.getTime() > finAvant, 'nouvelle fin');
+    assert.strictEqual(c.fin.getTime() - c.debut.getTime(), 180 * 60000, '3 h de nouveau');
+  });
+  await test('td : une copie qui a une fiche de correction ne se réinitialise pas', async () => {
+    const u = await commencer(sRaz, 'etu-02');
+    await composerTd(u, [{ c1: '3,6' }, null]);
+    await rendreTd(u);
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: u.copieId, sans_ia: true }, prof.jeton)).ok);
+    const r = await E.appeler('resetTdCopy', { copie_id: u.copieId }, prof.jeton);
+    assert.deepStrictEqual([r.code, r.message], ['FAILED_PRECONDITION', 'Cette copie a déjà une correction : elle ne peut plus être réinitialisée.']);
+    assert.ok((await E.lire('devoir_copies/' + u.copieId)).ok, 'copie gardée');
+    assert.strictEqual((await fiches(u.copieId)).length, 2);
+  });
+  await fermerEtArchiver(prof, sRaz);
+
   // Fiche A : 7 points ; ex1 : bonus de 2 points, hors du maximum.
   async function noterTd(etu, fractionA, fractionBonus) {
     await composerTd(etu, [{ c1: '3,6' }, { c4: '63,47' }]);
@@ -1724,7 +1840,7 @@ async function suiteTdCorrection(test, prof, fausseIa) {
     assert.ok(v.ok, v.message);
     return v.resultat;
   }
-  const sNote = await creerTd(prof, 'classe-demo', { titre: 'TD note' });
+  const sNote = await creerTd(prof, 'classe-demo', { titre: 'TD note', td_id: await clonerTd('td-fixture-note') });
   await test('td : la partie bonus s\'ajoute sans dépasser 20', async () => {
     // Moitié de A (3,5) + bonus complet (2), maximum 7 : 5,5 / 7 ≈ 15,71 → 15,5 (sans bonus : 10).
     const moyen = await noterTd(await commencer(sNote, 'etu-01'), 0.5, 1);
@@ -1754,10 +1870,11 @@ async function suiteTdCorrection(test, prof, fausseIa) {
 // ── Rubrique TD : publication du retour (note, commentaires, erreurs relevées, corrigé PDF) ──
 async function suiteTdPublication(test, prof, exercices) {
   console.log('TD — publication du retour : rien avant, note et corrigé après');
-  const sId = await creerTd(prof, 'classe-demo', { titre: 'TD publication' });
-  const PDF = 'devoir_td_corriges/td-fixture/corrige.pdf';
+  const TD = await clonerTd('td-fixture-pub');
+  const sId = await creerTd(prof, 'classe-demo', { titre: 'TD publication', td_id: TD });
+  const PDF = 'devoir_td_corriges/' + TD + '/corrige.pdf';
   assert.strictEqual((await E.deposer(PDF, Buffer.from('%PDF-1.4 corrigé de fixture'), 'application/pdf', prof.jeton)).statut, 200);
-  const acces = (u) => 'devoir_td_acces/' + u.uid + '_td-fixture';
+  const acces = (u) => 'devoir_td_acces/' + u.uid + '_' + TD;
   const publier = async () => {
     const r = await E.appeler('publishFeedback', { session_id: sId }, prof.jeton);
     assert.ok(r.ok, 'publishFeedback : ' + r.message);
@@ -1806,7 +1923,7 @@ async function suiteTdPublication(test, prof, exercices) {
     const c = await lueParEtudiant(alice);
     const p = (await prive(alice.copieId)).correction;
     assert.deepStrictEqual(Object.keys(c.retour).sort(), ['erreurs', 'note', 'note_sur', 'parties', 'publie_a', 'td_id']);
-    assert.deepStrictEqual([c.retour.note, c.retour.note_sur, c.retour.td_id, c.retour.publie_a instanceof Date], [p.note_finale, 20, 'td-fixture', true]);
+    assert.deepStrictEqual([c.retour.note, c.retour.note_sur, c.retour.td_id, c.retour.publie_a instanceof Date], [p.note_finale, 20, TD, true]);
     assert.deepStrictEqual(c.retour.parties, [
       { titre: 'Partie A — Ouvrir la maquette', points: fA.finale.note, max: 7, bonus: false, commentaire: fA.finale.commentaire_pour_etudiant },
       { titre: 'Exercice 1 — Calcul d’une surface', points: fB.finale.note, max: 2, bonus: true, commentaire: fB.finale.commentaire_pour_etudiant }
@@ -1814,11 +1931,10 @@ async function suiteTdPublication(test, prof, exercices) {
     assert.ok(c.retour.parties[0].commentaire, 'commentaire de la partie');
     assert.deepStrictEqual(c.retour.erreurs, [
       { etiquette: 'réponse incomplète', description: 'Un bloc au moins est resté vide.' },
-      { etiquette: 'conversion d\'unités', description: 'Valeur donnée dans une autre unité que celle demandée (simulée).' },
-      { etiquette: 'arrondi', description: 'Résultat arrondi trop tôt.' }
-    ]);
+      { etiquette: 'conversion d\'unités', description: 'Valeur donnée dans une autre unité que celle demandée (simulée).' }
+    ], '« arrondi » cite c4, noté juste : elle n\'a rien coûté, elle n\'est pas publiée');
     assert.ok(!/attendu|bareme|critere|confiance|gravite|extrait|justification|modification|axes/i.test(JSON.stringify(c.retour)), 'rien du barème ni de l\'IA : ' + JSON.stringify(c.retour));
-    assert.deepStrictEqual((await E.lire(acces(alice))).donnees, { uid: alice.uid, td_id: 'td-fixture', copie_id: alice.copieId });
+    assert.deepStrictEqual((await E.lire(acces(alice))).donnees, { uid: alice.uid, td_id: TD, copie_id: alice.copieId });
     const lu = await E.telecharger(PDF, alice.jeton);
     assert.deepStrictEqual([lu.statut, lu.taille > 0], [200, true], 'corrigé PDF lisible');
     assert.strictEqual((await E.telecharger(PDF, (await E.connexionAnonyme()).jeton)).statut, 403, 'pas pour un autre poste');
@@ -1864,6 +1980,9 @@ async function suiteTdPublication(test, prof, exercices) {
     assert.ok(!p.retour_obsolete, 'republier efface la marque');
     const apres = (await lueParEtudiant(alice)).retour;
     assert.deepStrictEqual([apres.note, apres.parties[0].points, apres.parties[0].commentaire], [p.note_finale, 7, 'Très bon travail, tout est juste.']);
+    // Points rendus par l'enseignant en A, et par le dédoublonnage en exercice 1 : plus aucune
+    // erreur ne coûte de points, aucune n'est publiée.
+    assert.deepStrictEqual(apres.erreurs, [], 'erreurs annulées ou remboursées retirées du retour');
     assert.ok(apres.note > avant.note);
   });
 
@@ -1878,7 +1997,7 @@ async function suiteTdPublication(test, prof, exercices) {
     assert.strictEqual(poste.copieId, alice.copieId);
     assert.strictEqual(typeof poste.depart.maintenant, 'number', 'heure du serveur renvoyée');
     assert.ok((await lueParEtudiant(poste)).retour, 'retour lisible sur le nouveau poste');
-    assert.deepStrictEqual((await E.lire(acces(poste))).donnees, { uid: poste.uid, td_id: 'td-fixture', copie_id: alice.copieId });
+    assert.deepStrictEqual((await E.lire(acces(poste))).donnees, { uid: poste.uid, td_id: TD, copie_id: alice.copieId });
     assert.strictEqual((await E.telecharger(PDF, poste.jeton)).statut, 200);
     alice = poste;
   });
@@ -1910,7 +2029,7 @@ async function suiteTdPublication(test, prof, exercices) {
     assert.deepStrictEqual([poste.copieId, poste.depart.statut, typeof poste.depart.maintenant], [bilal.copieId, 'rendue', 'number']);
     const c = await copie(bilal.copieId);
     assert.deepStrictEqual([c.uid, c.fin.getTime(), c.statut], [poste.uid, finAvant, 'rendue'], 'copie rattachée, minuteur inchangé');
-    assert.deepStrictEqual((await E.lire(acces(poste))).donnees, { uid: poste.uid, td_id: 'td-fixture', copie_id: bilal.copieId });
+    assert.deepStrictEqual((await E.lire(acces(poste))).donnees, { uid: poste.uid, td_id: TD, copie_id: bilal.copieId });
     assert.strictEqual((await E.telecharger(PDF, poste.jeton)).statut, 200);
     assert.deepStrictEqual([(await ligne(poste)).etat, (await ligne(poste)).sur_ce_poste], ['corrige', true]);
     // Rappel depuis le même poste : sans effet. Depuis un troisième poste : refusé.
@@ -1924,12 +2043,15 @@ async function suiteTdPublication(test, prof, exercices) {
     assert.strictEqual((await E.appeler('startTdCopy', { session_id: sId, etudiant_id: 'etu-05' }, (await E.connexionAnonyme()).jeton)).code, 'FAILED_PRECONDITION');
     assert.strictEqual((await E.lire('devoir_copies/' + sId + '_etu-05')).ok, false, 'aucune copie créée sur un TD fermé');
   });
+  let s2Archive = null;
 
   await test('publication : un nouvel étudiant sur le même poste n\'a pas le corrigé avant sa publication', async () => {
     // Même poste (même identité anonyme) qu'Alice, dont le retour est publié : nouvelle séance du
     // même TD, un autre étudiant y compose.
     assert.strictEqual((await E.telecharger(PDF, alice.jeton)).statut, 200, 'contrôle : accès d\'Alice sur ce poste');
-    const s2 = await creerTd(prof, 'classe-demo', { titre: 'TD publication bis' });
+    // Même TD, nouvelle séance : la précédente doit être archivée (une séance par TD et par classe).
+    assert.ok((await E.appeler('updateSession', { session_id: sId, action: 'archiver' }, prof.jeton)).ok);
+    const s2 = s2Archive = await creerTd(prof, 'classe-demo', { titre: 'TD publication bis', td_id: TD });
     const dimitri = await commencer(s2, 'etu-06', alice);
     assert.strictEqual(dimitri.uid, alice.uid, 'même poste');
     assert.strictEqual((await E.lire(acces(dimitri))).ok, false, 'accès retiré au début de la composition');
@@ -1947,7 +2069,8 @@ async function suiteTdPublication(test, prof, exercices) {
 
   // Invariant : un poste n'a accès au corrigé d'un TD que s'il ne tient aucune copie de ce TD sans
   // retour publié.
-  const s3 = await creerTd(prof, 'classe-demo', { titre: 'TD publication ter' });
+  if (s2Archive) await E.appeler('updateSession', { session_id: s2Archive, action: 'archiver' }, prof.jeton);
+  const s3 = await creerTd(prof, 'classe-demo', { titre: 'TD publication ter', td_id: TD });
   const posteP = await E.connexionAnonyme();
   let eve;
   const corrigerEtValider = async (u) => {
