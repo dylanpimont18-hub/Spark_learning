@@ -31,7 +31,11 @@ export const COL = {
   evenements: 'devoir_evenements',
   historique: 'devoir_historique',
   tentatives: 'devoir_tentatives',
-  corrections: 'devoir_corrections'
+  corrections: 'devoir_corrections',
+  // Rubrique TD : sujet importé (sans réponse), corrigé à part, accès au corrigé après publication.
+  td: 'devoir_td',
+  tdCorriges: 'devoir_td_corriges',
+  tdAcces: 'devoir_td_acces'
 };
 
 // Valeurs par défaut du cahier des charges (§11).
@@ -39,7 +43,9 @@ export const DEFAUTS = {
   duree_minutes: 60,
   exercices_par_etudiant: 3,
   quota_remplacements: 2,
-  delai_perte_focus_ms: 2000
+  delai_perte_focus_ms: 2000,
+  // Un TD : 3 h par étudiant, à partir de son clic sur « Commencer » (réglable de 30 à 480).
+  duree_td_minutes: 180
 };
 
 // Tolérance réseau après la fin du temps : un dernier enregistrement parti à la dernière seconde

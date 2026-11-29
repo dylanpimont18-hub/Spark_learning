@@ -26,7 +26,7 @@ function genererCode(): string {
   return c;
 }
 
-function normaliserCode(v: any): string {
+export function normaliserCode(v: any): string {
   return typeof v === 'string' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) : '';
 }
 
@@ -35,14 +35,15 @@ export function idCopie(sessionId: string, etudiantId: string): string {
 }
 
 // ── Limitation des tentatives de code (§8) ───────────────────────────────────
-function clesTentatives(req: CallableRequest<any>, uid: string): { cle: string; max: number }[] {
+// Partagée avec l'entrée de l'espace TD (td.ts : joinTdSpace) : mêmes seuils, mêmes compteurs.
+export function clesTentatives(req: CallableRequest<any>, uid: string): { cle: string; max: number }[] {
   const cles = [{ cle: 'uid_' + uid, max: ECHECS_MAX_UID }];
   const ip = req.rawRequest && (req.rawRequest.ip || '');
   if (ip) cles.push({ cle: 'ip_' + createHash('sha256').update(String(ip)).digest('hex').slice(0, 32), max: ECHECS_MAX_IP });
   return cles;
 }
 
-async function verifierTentatives(cles: { cle: string; max: number }[]): Promise<void> {
+export async function verifierTentatives(cles: { cle: string; max: number }[]): Promise<void> {
   const limite = Date.now() - FENETRE_TENTATIVES_MS;
   const docs = await db().getAll(...cles.map((c) => db().collection(COL.tentatives).doc(c.cle)));
   docs.forEach((d, i) => {
@@ -53,7 +54,7 @@ async function verifierTentatives(cles: { cle: string; max: number }[]): Promise
   });
 }
 
-async function noterEchec(cles: { cle: string; max: number }[]): Promise<void> {
+export async function noterEchec(cles: { cle: string; max: number }[]): Promise<void> {
   const limite = Date.now() - FENETRE_TENTATIVES_MS;
   await Promise.all(cles.map((c) => db().runTransaction(async (tx) => {
     const ref = db().collection(COL.tentatives).doc(c.cle);
@@ -205,9 +206,49 @@ export async function demarrerCopie(sessionId: string, session: Donnees, copieId
 }
 
 // ── Enseignant : création et pilotage d'une session ──────────────────────────
+// Session de TD : un seul sujet importé (devoir_td), ni tirage ni code aléatoire. Les étudiants
+// entrent avec le code fixe de leur classe et chacun démarre son propre minuteur en cliquant sur
+// « Commencer » (td.ts : joinTdSpace, startTdCopy).
+const MESSAGE_LANCER_TD = 'Un TD démarre quand l\'étudiant clique sur Commencer.';
+
+async function creerSessionTd(d: Donnees): Promise<Donnees> {
+  const tdId = texte(d.td_id, 'td_id');
+  const classeId = texte(d.classe_id, 'classe_id');
+  const duree = entier(d.duree_minutes, 'duree_minutes', 30, 480, DEFAUTS.duree_td_minutes);
+  const [classe, td, corrige] = await db().getAll(
+    db().collection(COL.classes).doc(classeId), db().collection(COL.td).doc(tdId), db().collection(COL.tdCorriges).doc(tdId));
+  if (!classe.exists) throw new HttpsError('not-found', 'Classe introuvable.');
+  if (!td.exists) throw new HttpsError('not-found', 'TD introuvable.');
+  if (!corrige.exists) throw new HttpsError('failed-precondition', 'Le corrigé de ce TD est introuvable : importez-le de nouveau.');
+  const cl = classe.data() as Donnees;
+  const sujet = td.data() as Donnees;
+  const etudiants = (cl.etudiants || []).filter((s: Donnees) => s.actif !== false).map((s: Donnees) => ({ id: s.id, nom: s.nom }));
+  if (!etudiants.length) throw new HttpsError('failed-precondition', 'La classe ne contient aucun étudiant actif.');
+  const parties = Array.isArray(sujet.parties) ? sujet.parties : [];
+  if (!parties.length) throw new HttpsError('failed-precondition', 'Ce TD ne contient aucune partie.');
+  const titre = d.titre === undefined || d.titre === null || d.titre === ''
+    ? String(sujet.titre || tdId).slice(0, 120)
+    : texte(d.titre, 'titre', 120);
+
+  const ref = db().collection(COL.sessions).doc();
+  await ref.set({
+    type: 'td',
+    titre, classe_id: classeId, classe_nom: cl.nom || '', etudiants,
+    td: { id: tdId, titre: sujet.titre || '', version: sujet.version || null },
+    exercice_ids: [], exercices: [],
+    code: null, statut: 'brouillon', lancee_a: null,
+    duree_minutes: duree, exercices_par_etudiant: parties.length, quota_remplacements: 0,
+    delai_perte_focus_ms: DEFAUTS.delai_perte_focus_ms,
+    ouverte_a: null, fermee_a: null,
+    created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp()
+  });
+  return { session_id: ref.id, avertissement: null };
+}
+
 export const createSession = onCall(OPTIONS, async (req) => {
   await exigerEnseignant(req);
   const d = req.data || {};
+  if (d.type === 'td') return creerSessionTd(d);
   const titre = texte(d.titre, 'titre', 120);
   const classeId = texte(d.classe_id, 'classe_id');
   const ids: string[] = Array.isArray(d.exercice_ids) ? Array.from(new Set(d.exercice_ids.filter((x: any) => typeof x === 'string'))) : [];
@@ -262,6 +303,16 @@ export const updateSession = onCall(OPTIONS, async (req) => {
   const ref = db().collection(COL.sessions).doc(sessionId);
 
   if (action === 'ouvrir') {
+    // TD : ouvert sans code aléatoire (l'étudiant tape le code fixe de sa classe).
+    const avant = await ref.get();
+    if (avant.exists && (avant.data() as Donnees).type === 'td') {
+      await db().runTransaction(async (tx) => {
+        const s = await tx.get(ref);
+        if ((s.data() as Donnees).statut !== 'brouillon') throw new HttpsError('failed-precondition', 'Seule une session en brouillon peut être ouverte.');
+        tx.update(ref, { statut: 'ouverte', ouverte_a: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp() });
+      });
+      return { statut: 'ouverte', code: null };
+    }
     for (let essai = 0; essai < 8; essai++) {
       const code = genererCode();
       const ok = await db().runTransaction(async (tx) => {
@@ -284,6 +335,7 @@ export const updateSession = onCall(OPTIONS, async (req) => {
   const s = snap.data() as Donnees;
 
   if (action === 'lancer') {
+    if (s.type === 'td') throw new HttpsError('failed-precondition', MESSAGE_LANCER_TD);
     // Marque d'abord la session : tout étudiant qui entre ensuite démarre directement.
     // Même heure de départ, donc même heure de fin, pour tous : ceux qui attendaient comme ceux
     // qui entreront ensuite (fin_prevue).
@@ -387,7 +439,8 @@ export const listOpenClasses = onCall(OPTIONS, async (req) => {
   const classes: { id: string; nom: string }[] = [];
   snap.docs.forEach((doc) => {
     const s = doc.data();
-    if (!s.classe_id || vues[s.classe_id]) return;
+    // Un TD ouvert ne fait pas apparaître la classe ici : il a sa propre entrée (code de la classe).
+    if (s.type === 'td' || !s.classe_id || vues[s.classe_id]) return;
     vues[s.classe_id] = true;
     classes.push({ id: s.classe_id, nom: s.classe_nom || s.classe_id });
   });
@@ -429,8 +482,9 @@ export const joinSession = onCall(OPTIONS, async (req) => {
     }
   }
   // La classe choisie au premier écran doit être celle de la session : même refus qu'un mauvais code.
+  // Une session de TD ne s'ouvre jamais par cette entrée (joinTdSpace) : même refus.
   const classeDemandee = typeof d.classe_id === 'string' ? d.classe_id : null;
-  if (!sessionId || !session || session.statut !== 'ouverte' || (classeDemandee && session.classe_id !== classeDemandee)) {
+  if (!sessionId || !session || session.statut !== 'ouverte' || session.type === 'td' || (classeDemandee && session.classe_id !== classeDemandee)) {
     await noterEchec(cles);
     throw new HttpsError('not-found', MESSAGE_CODE);
   }
@@ -560,8 +614,20 @@ function appliquerBrouillon(copie: Donnees, prive: Donnees, attributionId: strin
   const att = (copie.attributions || []).find((a: Donnees) => a.id === attributionId);
   if (!att) throw new HttpsError('not-found', 'Exercice introuvable dans cette copie.');
   if (att.statut !== 'active') return;   // exercice invalidé entre-temps : la saisie tardive est ignorée
-  const blocs = validerBlocs(brut, att);
   const precedent = (copie.reponses || {})[attributionId] || { blocs: {}, version: 0 };
+  // Bloc « capture » (TD) : seul uploadCapture y écrit le chemin du fichier déposé. Une valeur
+  // envoyée par le navigateur est écartée avant validation ; la valeur enregistrée est conservée.
+  const captures: string[] = (att.blocs || []).filter((b: Donnees) => b.type === 'capture').map((b: Donnees) => b.id);
+  let entree = brut;
+  if (captures.length && brut && typeof brut === 'object' && !Array.isArray(brut)) {
+    entree = Object.assign({}, brut);
+    captures.forEach((k) => { delete entree[k]; });
+  }
+  const blocs = validerBlocs(entree, att);
+  captures.forEach((k) => {
+    const v = (precedent.blocs || {})[k];
+    if (typeof v === 'string') blocs[k] = v;
+  });
   if (memesBlocs(precedent.blocs || {}, blocs)) return;
   const quand = Timestamp.now();
   majCopie['reponses.' + attributionId] = { blocs, version: (precedent.version || 0) + 1, sauvegardee_a: quand };

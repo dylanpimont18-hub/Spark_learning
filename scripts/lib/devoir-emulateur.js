@@ -127,13 +127,21 @@ async function semer() {
   try { prof = await creerCompte(ENSEIGNANT.email, ENSEIGNANT.motDePasse); }
   catch (e) { prof = await connexion(ENSEIGNANT.email, ENSEIGNANT.motDePasse); }
   await ecrire('users/' + prof.uid, { email: ENSEIGNANT.email, displayName: 'Enseignant (démo)', role: 'admin', status: 'active', createdAt: new Date() });
-  await ecrire('devoir_classes/' + demo.CLASSE.id, { nom: demo.CLASSE.nom, annee_scolaire: demo.CLASSE.annee_scolaire, etudiants: demo.CLASSE.etudiants, created_at: new Date(), updated_at: new Date() });
+  // code_td : code fixe de la classe pour l'espace TD (l'étudiant le tape au lieu d'un code aléatoire).
+  await ecrire('devoir_classes/' + demo.CLASSE.id, { nom: demo.CLASSE.nom, annee_scolaire: demo.CLASSE.annee_scolaire, code_td: 'BTS1', etudiants: demo.CLASSE.etudiants, created_at: new Date(), updated_at: new Date() });
   for (const ex of demo.EXERCICES.concat(demo.EXERCICES_REDIGES)) {
     await ecrire('devoir_exercices/' + ex.id, Object.assign({}, Moteur.pourStockage(ex), { actif: true, created_at: new Date(), updated_at: new Date() }));
   }
+  // TD de référence (scripts/fixtures/devoir-td/lot-mini.json) : le sujet dans devoir_td, le
+  // corrigé à part dans devoir_td_corriges, comme l'import du panneau enseignant.
+  const lot = require('../fixtures/devoir-td/lot-mini.json');
+  const sujet = Object.assign({}, lot);
+  delete sujet.corrige;
+  await ecrire('devoir_td/' + lot.id, Object.assign(sujet, { created_at: new Date(), updated_at: new Date() }));
+  await ecrire('devoir_td_corriges/' + lot.id, Object.assign({}, lot.corrige, { td_id: lot.id, version: lot.version }));
   // exercices : les six exercices chiffrés (les suites historiques comptent leurs tirages) ;
-  // rediges : la question rédigée et l'exercice mixte.
-  return { prof, classe: demo.CLASSE, exercices: demo.EXERCICES, rediges: demo.EXERCICES_REDIGES };
+  // rediges : la question rédigée et l'exercice mixte ; td : le lot fixture complet.
+  return { prof, classe: demo.CLASSE, exercices: demo.EXERCICES, rediges: demo.EXERCICES_REDIGES, td: lot };
 }
 
 async function attendre(ms) { return new Promise((r) => setTimeout(r, ms)); }

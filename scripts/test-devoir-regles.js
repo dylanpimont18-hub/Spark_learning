@@ -76,6 +76,16 @@ async function lancer() {
     assert.strictEqual((await E.lire('devoir_historique/etu-01', alice.jeton)).statut, REFUS);
     assert.strictEqual((await E.lire('devoir_tentatives/uid_' + alice.uid, alice.jeton)).statut, REFUS);
   });
+  await test('ne lit ni les TD ni leurs corrigés (devoir_td, devoir_td_corriges, devoir_td_acces)', async () => {
+    assert.strictEqual((await E.lire('devoir_td/td-fixture', alice.jeton)).statut, REFUS);
+    assert.strictEqual((await E.lister('devoir_td', alice.jeton)).ok, false);
+    assert.strictEqual((await E.lire('devoir_td_corriges/td-fixture', alice.jeton)).statut, REFUS);
+    assert.strictEqual((await E.lister('devoir_td_corriges', alice.jeton)).ok, false);
+    assert.strictEqual((await E.lire('devoir_td_acces/' + alice.uid + '_td-fixture', alice.jeton)).statut, REFUS);
+    assert.strictEqual((await E.ecrire('devoir_td/td-fixture', { titre: 'x' }, alice.jeton)).statut, REFUS);
+    assert.strictEqual((await E.ecrire('devoir_td_corriges/td-fixture', { pdf: 'x' }, alice.jeton)).statut, REFUS);
+    assert.strictEqual((await E.ecrire('devoir_td_acces/' + alice.uid + '_td-fixture', { uid: alice.uid, td_id: 'td-fixture' }, alice.jeton)).statut, REFUS);
+  });
   await test('n\'écrit nulle part directement (copie, réponses, événements, corrections, session)', async () => {
     assert.strictEqual((await E.ecrire('devoir_copies/' + copieAlice, { statut: 'en_cours', uid: alice.uid, fin: new Date(Date.now() + 9e6) }, alice.jeton)).statut, REFUS);
     assert.strictEqual((await E.ecrire('devoir_copies/nouvelle', { uid: alice.uid }, alice.jeton)).statut, REFUS);
@@ -94,6 +104,7 @@ async function lancer() {
   });
   await test('un visiteur non connecté ne lit rien du module', async () => {
     for (const chemin of ['devoir_copies/' + copieAlice, 'devoir_copies_prive/' + copieAlice, 'devoir_sessions/' + sessionId,
+      'devoir_td/td-fixture', 'devoir_td_corriges/td-fixture',
       'devoir_exercices/' + exercices[0].id, 'devoir_classes/classe-demo', 'devoir_corrections/' + maCopie.attributions[0].id]) {
       assert.strictEqual((await E.lire(chemin, false)).statut, REFUS, chemin);
     }
@@ -118,6 +129,16 @@ async function lancer() {
     assert.strictEqual((await E.ecrire('devoir_copies/' + copieAlice, { statut: 'rendue' }, prof.jeton)).statut, REFUS);
     assert.strictEqual((await E.ecrire('devoir_evenements/x', { type: 'submit' }, prof.jeton)).statut, REFUS);
     assert.strictEqual((await E.ecrire('devoir_corrections/x', { note_finale: 20 }, prof.jeton)).statut, REFUS);
+  });
+  await test('lit et importe les TD et leurs corrigés ; devoir_td_acces reste fermé', async () => {
+    assert.strictEqual((await E.lire('devoir_td/td-fixture', prof.jeton)).statut, 200);
+    assert.strictEqual((await E.lire('devoir_td_corriges/td-fixture', prof.jeton)).statut, 200);
+    assert.strictEqual((await E.ecrire('devoir_td/autre', { titre: 'Autre TD' }, prof.jeton)).statut, 200);
+    assert.strictEqual((await E.ecrire('devoir_td_corriges/autre', { champs: {} }, prof.jeton)).statut, 200);
+    assert.strictEqual((await E.supprimer('devoir_td/autre', prof.jeton)).statut, 200);
+    assert.strictEqual((await E.supprimer('devoir_td_corriges/autre', prof.jeton)).statut, 200);
+    assert.strictEqual((await E.lire('devoir_td_acces/x', prof.jeton)).statut, REFUS);
+    assert.strictEqual((await E.ecrire('devoir_td_acces/x', { uid: 'x' }, prof.jeton)).statut, REFUS);
   });
   await test('garde la main sur la banque et les classes (MVP-1 inchangé)', async () => {
     assert.strictEqual((await E.ecrire('devoir_classes/autre', { nom: 'Autre', annee_scolaire: '2026-2027', etudiants: [] }, prof.jeton)).statut, 200);

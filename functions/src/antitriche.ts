@@ -82,10 +82,12 @@ export async function traiterRetour(copieId: string, uid: string,
   const priveRef = db().collection(COL.prive).doc(copieId);
   const avant = await copieRef.get();
   if (!avant.exists || (avant.data() as Donnees).uid !== uid) throw new HttpsError('permission-denied', 'Cette copie n\'est pas la vôtre.');
+  const c0 = avant.data() as Donnees;
+  // Copie de TD : aucun anti-triche (étudiants adultes, logiciel ouvert à côté) — sans effet.
+  if (c0.type === 'td') return { incident: false, ignore: true };
   const declaree = typeof o.dureeClientMs === 'number' && isFinite(o.dureeClientMs)
     ? Math.min(Math.max(0, Math.round(o.dureeClientMs)), ABSENCE_MAX_MS) : 0;
   // La banque n'est lue que si un remplacement est plausible (une absence brève est fréquente).
-  const c0 = avant.data() as Donnees;
   const p0 = ((await priveRef.get()).data() || {}) as Donnees;
   const mesure0 = p0.absence ? Date.now() - millis(p0.absence.debut) : 0;
   const cand = estActive(c0) && Math.max(mesure0, declaree) >= c0.delai_perte_focus_ms - 500 && c0.changements_utilises < c0.quota_remplacements
@@ -173,6 +175,7 @@ export const logEvent = onCall(OPTIONS, async (req) => {
       const [cs, ps] = await Promise.all([tx.get(copieRef), tx.get(priveRef)]);
       if (!cs.exists || (cs.data() as Donnees).uid !== uid) throw new HttpsError('permission-denied', 'Cette copie n\'est pas la vôtre.');
       const copie = cs.data() as Donnees;
+      if (copie.type === 'td') return { note: false, ignore: true };   // TD : pas d'anti-triche
       if (!estActive(copie)) return { note: false };
       // Un départ déjà en cours (retour jamais signalé) garde son heure d'origine.
       if (((ps.data() || {}) as Donnees).absence) return { note: true };
@@ -189,6 +192,7 @@ export const logEvent = onCall(OPTIONS, async (req) => {
       const cs = await tx.get(copieRef);
       if (!cs.exists || (cs.data() as Donnees).uid !== uid) throw new HttpsError('permission-denied', 'Cette copie n\'est pas la vôtre.');
       const copie = cs.data() as Donnees;
+      if (copie.type === 'td') return { note: false, ignore: true };   // TD : le collage est permis
       if ((copie.collages_bloques || 0) >= COLLAGES_JOURNALISES_MAX) return { note: false };
       const att = (copie.attributions || []).find((a: Donnees) => a.id === d.attribution_id);
       tx.update(copieRef, { collages_bloques: FieldValue.increment(1), updated_at: FieldValue.serverTimestamp() });
@@ -216,6 +220,8 @@ export const replaceAssignment = onCall(OPTIONS, async (req) => {
   const priveRef = db().collection(COL.prive).doc(copieId);
   const avant = await copieRef.get();
   if (!avant.exists) throw new HttpsError('not-found', 'Copie introuvable.');
+  // Copie de TD : chaque partie est fixe, il n'y a rien à tirer à la place — sans effet.
+  if ((avant.data() as Donnees).type === 'td') return { remplacement_id: null, ignore: true };
   const cand = await chargerCandidats(avant.data() as Donnees);
   return db().runTransaction(async (tx) => {
     const [cs, ps] = await Promise.all([tx.get(copieRef), tx.get(priveRef)]);

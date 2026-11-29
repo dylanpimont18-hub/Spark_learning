@@ -93,6 +93,7 @@ Registre de provenance des images de repli téléchargées par le skill `generer
 Règles de sécurité Firestore.
 - `config/{doc}` — lecture publique (invités inclus, pour lire `maintenanceMode`/annonce), écriture réservée admin
 - `devoir_classes/{id}`, `devoir_exercices/{id}` — admin seul (module devoir en classe, 2026-11-26) ; les étudiants n'y accèdent jamais
+- `devoir_td/{id}`, `devoir_td_corriges/{id}` — admin seul (sujet et corrigé des TD importés) ; `devoir_td_acces/{id}` — aucun accès client (lu par les règles Storage)
 - `devoir_sessions`, `devoir_copies_prive`, `devoir_evenements`, `devoir_corrections` — lecture admin, **aucune écriture cliente** (Cloud Functions seulement, 2026-11-27)
 - `devoir_copies/{id}` — `get` par l'étudiant dont `uid` est celui de la copie (connexion anonyme), `list` admin, aucune écriture cliente ; ne contient ni corrigé, ni barème, ni note
 - `devoir_codes`, `devoir_tentatives`, `devoir_historique` — aucune règle : accès serveur uniquement
@@ -601,7 +602,7 @@ Rapport, décisions et gestes de mise en service : `docs/evaluation/RAPPORT-MVP-
 Socle des Cloud Functions (europe-west1) : Firestore admin, constantes, journal.
 - `exigerEnseignant(req)` — refuse si `users/{uid}.role` n'est pas admin
 - `journaliser(e)` / `donneesEvenement(e)` — ajoute au journal `devoir_evenements`
-- `COL`, `DEFAUTS`, `GRACE_MS`, `estActive(copie)` — noms de collections, valeurs par défaut
+- `COL`, `DEFAUTS`, `GRACE_MS`, `estActive(copie)` — noms de collections, valeurs par défaut (`COL.td`/`tdCorriges`/`tdAcces`, `DEFAUTS.duree_td_minutes` = 180)
 
 ## functions/src/tirage.ts
 Tirage serveur avec le moteur partagé (`functions/vendor/devoirEngine.js`, copié au build par `copier-moteur.js`).
@@ -610,9 +611,11 @@ Tirage serveur avec le moteur partagé (`functions/vendor/devoirEngine.js`, copi
 
 ## functions/src/session.ts
 MVP-2 : sessions, entrée, brouillon, rendu.
-- `createSession` / `updateSession` — crée, ouvre (code), ferme, prolonge, archive
-- `listOpenClasses` — classes ayant un devoir ouvert (premier écran étudiant)
-- `joinSession` — classe, code puis nom ; copie `en_attente` tant que l'épreuve n'est pas lancée ; `reste_minutes` si déjà lancée
+- `createSession` / `updateSession` — crée, ouvre (code), ferme, prolonge, archive ; `type: 'td'` → `creerSessionTd(d)` (un TD, sans code aléatoire, `lancer` refusé)
+- `listOpenClasses` — classes ayant un devoir ouvert (premier écran étudiant), sessions TD exclues
+- `joinSession` — classe, code puis nom ; copie `en_attente` tant que l'épreuve n'est pas lancée ; `reste_minutes` si déjà lancée ; refuse une session TD
+- `normaliserCode` / `clesTentatives` / `verifierTentatives` / `noterEchec` — limiteur de codes, partagé avec `td.ts`
+- `appliquerBrouillon(...)` — brouillon d'une attribution ; ignore la valeur cliente d'un bloc `capture`
 - `finCommune(session)` / `exigerTempsRestant(session)` — heure de fin de toute la classe (`fin_prevue`) ; un retardataire compose sur le temps restant
 - `updateSession` action `lancer` / `demarrerCopie(sessionId, session, copieId…)` — tirage et départ du temps, même fin pour tous
 - `leaveWaiting` — l'étudiant rend son nom avant le lancement
@@ -622,9 +625,16 @@ MVP-2 : sessions, entrée, brouillon, rendu.
 
 ## functions/src/antitriche.ts
 MVP-3 : perte de focus, remplacement, collage, annulation.
-- `logEvent` — focus_perdu, focus_revenu, paste_blocked, drop_blocked
+- `logEvent` — focus_perdu, focus_revenu, paste_blocked, drop_blocked (sans effet sur une copie de TD)
 - `traiterRetour(copieId, uid, o)` — mesure l'absence, remplace ou verrouille
-- `replaceAssignment` / `cancelIncident` / `unlockCopy` — actions de l'enseignant
+- `replaceAssignment` / `cancelIncident` / `unlockCopy` — actions de l'enseignant (`replaceAssignment` sans effet sur un TD)
+
+## functions/src/td.ts
+Rubrique TD : entrée par code fixe de classe, minuteur propre à chaque copie, attributions = parties (`functions/vendor/devoirTd.js`).
+- `joinTdSpace` — code de classe → noms ; nom → TD ouverts et état de la copie
+- `startTdCopy` — « Commencer » : crée la copie, fin = clic + durée
+- `extendTdCopy` — enseignant : recule la fin d'une copie
+- `etatCopie(c)` / `constaterExpiration(ref)` — état affiché ; rend une copie expirée
 
 ## functions/src/ia.ts
 MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, testable seul.
@@ -694,7 +704,7 @@ Sous-onglet « Suivi », enseignant seul, lecture seule des corrections validée
 Lanceur des émulateurs (auth, firestore, functions, hosting) : essai local ou tests. Trouve Java dans `%USERPROFILE%\tools\jdk`, compile `functions/`, écrit `.secret.local` et `.env.local`.
 
 ## scripts/lib/devoir-emulateur.js
-Outils REST des tests : `ecrire`, `lire`, `chercher`, `majChamps`, `appeler(nom, donnees, jeton)`, `connexionAnonyme`, `semer()`, `toutEffacer()`.
+Outils REST des tests : `ecrire`, `lire`, `chercher`, `majChamps`, `appeler(nom, donnees, jeton)`, `connexionAnonyme`, `semer()`, `toutEffacer()`. `semer()` donne aussi `code_td: 'BTS1'` à la classe et charge le lot fixture `td-fixture` (`devoir_td` + `devoir_td_corriges`).
 
 ## scripts/lib/devoir-demo.js / scripts/devoir-demo.js
 Classe de 11 étudiants et 6 exercices génériques de démonstration ; script qui les charge pour l'essai local.
@@ -703,7 +713,7 @@ Classe de 11 étudiants et 6 exercices génériques de démonstration ; script q
 Fausse API Anthropic locale (port 5998) : aucun appel réel. Mots-clés `IA_JSON_INVALIDE_UNE_FOIS`, `IA_TOUJOURS_INVALIDE`, `IA_SOMME_FAUSSE`, `IA_CONFIANCE_BASSE`.
 
 ## scripts/test-devoir-{ia,regles,fonctions,e2e,tout}.js
-Suites de tests du module (155 tests : IA 21, règles 15, fonctions 79, bout en bout 40) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct.
+Suites de tests du module (173 tests : IA 21, règles 17, fonctions 95 dont `suiteTd` 16, bout en bout 40) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct.
 
 ## scripts/lib/devoir-td-extract.js
 Extraction d'un TD Typst (HTML web + `typst query`) en lot `spark-devoir-td/1`, sans dépendance.
