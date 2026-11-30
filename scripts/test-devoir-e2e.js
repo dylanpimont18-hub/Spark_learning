@@ -798,12 +798,13 @@ async function suiteRedige(test, ctx) {
     await prof.waitForSelector('.su-table', { timeout: ATTENTE });
     const lignes = await prof.$$eval('.su-table tbody tr', (l) => l.map((r) => Array.from(r.cells).map((c) => c.textContent.trim())));
     const entetes = await prof.$$eval('.su-table thead th', (l) => l.map((c) => c.textContent.trim()));
-    assert.deepStrictEqual(entetes, ['Étudiant', 'Moyenne des devoirs', 'TD (moy.)', '01', '02', 'Erreurs']);
+    assert.deepStrictEqual(entetes, ['Étudiant', 'Moyenne des devoirs', 'TD (moy.)', 'Auto-éval. (moy.)', '01', '02', 'Erreurs']);
     const a = lignes.find((r) => r[0] === 'Alice M.');
     assert.ok(/^18,0\s+1 devoir$/.test(a[1]), 'moyenne d\'Alice : ' + a[1]);
-    assert.ok(a[2] === '—' && a[3] === '—' && /^18,0\s+2 ex\.$/.test(a[4]), 'TD et chapitres d\'Alice : ' + a.join(' | '));
+    // Colonnes : nom, moyenne, TD, auto-évaluations, chapitres 01 et 02.
+    assert.ok(a[2] === '—' && a[3] === '—' && a[4] === '—' && /^18,0\s+2 ex\.$/.test(a[5]), 'TD, auto-évaluations et chapitres d\'Alice : ' + a.join(' | '));
     const f = lignes.find((r) => r[0] === 'Farid B.');
-    assert.ok(/^4,5\s+1 devoir$/.test(f[1]) && /3 ex\./.test(f[3]) && f[4] === '—', 'Farid (validé au MVP-4, chapitre 01) : ' + f.join(' | '));
+    assert.ok(/^4,5\s+1 devoir$/.test(f[1]) && /3 ex\./.test(f[4]) && f[5] === '—', 'Farid (validé au MVP-4, chapitre 01) : ' + f.join(' | '));
     assert.ok(/aucune copie validée/.test(lignes.find((r) => r[0] === 'Bilal K.')[1]), 'copie pré-corrigée mais non validée : absente du suivi');
     await capture(prof, 'suivi-classe');
     await cliquerTexte(prof, '.su-nom', 'Alice M.');
@@ -1678,6 +1679,132 @@ async function suiteTdEnseignant(test, ctx) {
   });
 }
 
+// ── Auto-évaluation : ouverte par l'enseignant (sous-onglet TD), passée seul par l'étudiant ──
+async function suiteAutoeval(test, ctx) {
+  console.log('Auto-évaluation (espace TD, sans anti-triche, note visible après validation)');
+  const dialogues = [];
+  let prof, sessionId, alice, copieId;
+
+  await test('autoeval : l\'enseignant ouvre une auto-évaluation depuis le sous-onglet TD', async () => {
+    prof = ctx.prof || await ouvrirPanneauDevoirs(ctx.navigateur);
+    prof.on('dialog', (d) => dialogues.push(d.message()));
+    await cliquerTexte(prof, '.dv-subtab', 'TD');
+    await prof.waitForSelector('#dv-auto-adm-nouvelle', { timeout: ATTENTE });
+    assert.ok(/Auto-évaluations/.test(await texte(prof, '#dv-auto-adm')));
+    await prof.click('#dv-auto-adm-nouvelle');
+    await prof.waitForSelector('#dv-auto-adm-chapitre', { timeout: ATTENTE });
+    await prof.select('#dv-auto-adm-classe', 'classe-demo');
+    await prof.select('#dv-auto-adm-chapitre', '01');
+    await prof.$eval('#dv-auto-adm-n', (i) => { i.value = '1'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+    assert.strictEqual(await prof.$eval('#dv-auto-adm-duree', (i) => i.value), '45', 'durée par défaut');
+    // Les six exercices de démonstration du chapitre 01 sont utilisables (aucun diagramme papier).
+    await attendreTexte(prof, '#dv-auto-adm-nb', /^6$/, 'exercices utilisables');
+    await capture(prof, 'autoeval-ouverture');
+    await cliquerEnDirect(prof, '#dv-auto-adm-ouvrir');
+    await prof.waitForSelector('.dv-auto-adm-suivi', { timeout: ATTENTE });
+    sessionId = await prof.$eval('.dv-auto-adm-suivi', (d) => d.getAttribute('data-session'));
+    const s = (await E.lire('devoir_sessions/' + sessionId)).donnees;
+    assert.deepStrictEqual([s.type, s.chapitre, s.statut, s.code, s.exercices_par_etudiant, s.duree_minutes, s.exercice_ids.length], ['autoeval', '01', 'ouverte', null, 1, 45, 6]);
+    await attendreTexte(prof, '.dv-auto-adm-suivi tr[data-etudiant="etu-01"]', /pas commencé/, 'Alice pas commencé');
+    // Absente des évaluations (premier écran « Évaluation » et sous-onglet Évaluations).
+    const classes = (await E.appeler('listOpenClasses', {}, (await E.connexionAnonyme()).jeton)).resultat.classes;
+    const autresOuvertes = (await E.chercher('devoir_sessions', 'statut', 'ouverte')).docs.filter((x) => x.classe_id === 'classe-demo' && x.type !== 'td' && x.type !== 'autoeval');
+    assert.strictEqual(classes.some((c) => c.id === 'classe-demo'), autresOuvertes.length > 0, 'la classe n\'apparaît qu\'avec une évaluation ouverte');
+  });
+
+  await test('autoeval : l\'étudiante commence depuis l\'espace TD, compose sans anti-triche et rend', async () => {
+    alice = await entrerTd(ctx.navigateur, ctx.classe.etudiants[0]);
+    const ligne = '.dv-auto-ligne[data-session="' + sessionId + '"]';
+    await alice.page.waitForSelector(ligne + ' .dv-auto-commencer', { timeout: ATTENTE });
+    assert.ok(/Essai 1 : à faire/.test(await texte(alice.page, ligne)), await texte(alice.page, ligne));
+    await alice.page.click(ligne + ' .dv-auto-commencer');
+    await alice.page.waitForSelector('#dv-auto-confirmer', { timeout: ATTENTE });
+    assert.strictEqual(await texte(alice.page, '#dv-auto-annonce'), '1 exercice · 45 min. Une fois commencé, le temps tourne même si vous fermez la page.');
+    assert.ok(/Deux essais au total : la meilleure note est retenue/.test(await texte(alice.page, '.de-carte')));
+    assert.strictEqual((await E.chercher('devoir_copies', 'session_id', sessionId)).docs.length, 0, 'rien ne démarre avant la confirmation');
+    await capture(alice.page, 'autoeval-demarrage');
+    await alice.page.click('#dv-auto-confirmer');
+    await alice.page.waitForSelector('.de-champ', { timeout: ATTENTE });
+    copieId = sessionId + '_etu-01';
+    assert.ok(/essai 1/.test(await texte(alice.page, '.de-entete-titre')), 'numéro de l\'essai dans l\'en-tête');
+    assert.ok(/^\d+:\d\d$/.test(await texte(alice.page, '#de-minuteur')), 'minuteur affiché');
+    // Pas d'anti-triche : le collage n'est pas bloqué, une sortie de page n'est pas comptée.
+    const bloque = await alice.page.$eval('.de-champ', (t) => { const ev = new Event('paste', { cancelable: true, bubbles: true }); t.dispatchEvent(ev); return ev.defaultPrevented; });
+    assert.strictEqual(bloque, false, 'collage permis');
+    await quitterPage(alice, 1500);
+    await composer(alice.page, { methode: 'R = U / I', calcul: '230 / 5', resultat: '46', unite: 'Ω' });
+    const c = (await E.lire('devoir_copies/' + copieId)).donnees;
+    assert.deepStrictEqual([c.type, c.tentative, c.changements_utilises, c.collages_bloques, c.absence_depuis, c.message], ['autoeval', 1, 0, 0, null, null]);
+    await rendre(alice.page);
+    assert.strictEqual(await texte(alice.page, '#dv-auto-fin'), 'Votre note apparaîtra dans l\'espace TD quand votre enseignant l\'aura validée.');
+    await capture(alice.page, 'autoeval-fin');
+    await alice.page.click('#dv-auto-retour-liste');
+    await alice.page.waitForSelector(ligne, { timeout: ATTENTE });
+    assert.ok(/Essai 1 : rendu, en cours de correction/.test(await texte(alice.page, ligne)), await texte(alice.page, ligne));
+    assert.strictEqual(await alice.page.$(ligne + ' .dv-auto-retenter'), null, 'pas de second essai avant la validation');
+    await attendreTexte(prof, '.dv-auto-adm-suivi tr[data-etudiant="etu-01"]', /rendu/, 'copie rendue côté enseignant');
+  });
+
+  await test('autoeval : correction sans IA et validation ; l\'étudiante voit sa note, puis « Retenter »', async () => {
+    await cliquerEnDirect(prof, '#dv-auto-adm-corriger');
+    await prof.waitForSelector('#dc-sans-ia', { timeout: ATTENTE });
+    await cliquerEnDirect(prof, '#dc-sans-ia');
+    await prof.waitForFunction(() => Array.from(document.querySelectorAll('.ds-table tbody tr')).some((r) => /pré-corrigée, à relire/.test(r.cells[2].textContent)), { timeout: ATTENTE });
+    assert.ok(/essai 1/.test(await texte(prof, '.ds-table tr[data-copie="' + copieId + '"] td')), 'numéro de l\'essai dans la liste des copies');
+    await cliquerEnDirect(prof, '.ds-table tr[data-copie="' + copieId + '"] button');
+    await prof.waitForSelector('.dc-points', { timeout: ATTENTE });
+    await prof.evaluate(() => {
+      document.querySelectorAll('.dc-points').forEach((i) => { i.value = i.getAttribute('max'); i.dispatchEvent(new Event('input', { bubbles: true })); });
+      const c = document.querySelector('.dc-commentaire');
+      c.value = 'Belle démarche, continuez ainsi.';
+      c.dispatchEvent(new Event('input', { bubbles: true }));
+      const a = document.querySelector('.dc-axes');
+      a.value = 'Unités : vérifier l\'unité du résultat';
+      a.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await cliquerEnDirect(prof, '#dc-valider');
+    await attendreToast(prof, /^Copie validée : 20 \/ 20\.$/, 'validation');
+    // L'étudiante actualise sa liste : note, « Voir ma correction », « Retenter (dernier essai) ».
+    const ligne = '.dv-auto-ligne[data-session="' + sessionId + '"]';
+    await alice.page.click('#dv-td-actualiser');
+    await alice.page.waitForSelector(ligne + ' .dv-auto-voir', { timeout: ATTENTE });
+    assert.ok(/Essai 1 : noté · 20 \/ 20/.test(await texte(alice.page, ligne)), await texte(alice.page, ligne));
+    assert.strictEqual(await texte(alice.page, ligne + ' .dv-auto-voir'), 'Voir ma correction');
+    assert.strictEqual(await texte(alice.page, ligne + ' .dv-auto-retenter'), 'Retenter (dernier essai)');
+    await alice.page.click(ligne + ' .dv-auto-voir');
+    await attendreTexte(alice.page, '#dv-auto-note', /^20 \/ 20$/, 'note de l\'auto-évaluation');
+    assert.strictEqual(await texte(alice.page, '.dv-td-retour-commentaire'), 'Belle démarche, continuez ainsi.');
+    assert.deepStrictEqual(await alice.page.$$eval('.dv-auto-axes li', (l) => l.map((x) => x.textContent.trim())), ['Unités : vérifier l\'unité du résultat']);
+    const corps = (await alice.page.content()).replace(/<head[\s\S]*<\/head>/, '');
+    assert.ok(!/Attendu|Corrigé de référence|barème|confiance|note pour l/i.test(corps), 'ni corrigé, ni barème, ni avis de l\'IA');
+    await capture(alice.page, 'autoeval-retour');
+    await alice.page.click('#dv-auto-retour-liste');
+    await alice.page.waitForSelector(ligne + ' .dv-auto-retenter', { timeout: ATTENTE });
+    await alice.page.click(ligne + ' .dv-auto-retenter');
+    await alice.page.waitForSelector('#dv-auto-confirmer', { timeout: ATTENTE });
+    assert.ok(/Dernier essai/.test(await texte(alice.page, '.dv-auto-second')));
+    await alice.page.click('#dv-auto-confirmer');
+    await alice.page.waitForSelector('.de-champ', { timeout: ATTENTE });
+    assert.ok(/essai 2 \(dernier essai\)/.test(await texte(alice.page, '.de-entete-titre')));
+    const deux = (await E.lire('devoir_copies/' + copieId + '_2')).donnees;
+    assert.deepStrictEqual([deux.tentative, deux.statut], [2, 'connecte']);
+    await attendreTexte(prof, '#dc-note-finale', /20 \/ 20/, 'copie validée côté enseignant');
+  });
+
+  await test('autoeval : le Suivi affiche la note à part, hors moyenne des devoirs', async () => {
+    await cliquerTexte(prof, '.dv-subtab', 'Suivi');
+    await prof.waitForSelector('.su-table', { timeout: ATTENTE });
+    const entetes = await prof.$$eval('.su-table thead th', (l) => l.map((x) => x.textContent.trim()));
+    assert.strictEqual(entetes[entetes.indexOf('TD (moy.)') + 1], 'Auto-éval. (moy.)', JSON.stringify(entetes));
+    assert.strictEqual(await texte(prof, '.su-ligne[data-etudiant="etu-01"] .su-moyenne-auto'), '20,0');
+    await prof.click('.su-ligne[data-etudiant="etu-01"] .su-nom');
+    await prof.waitForSelector('#su-autoeval tr[data-copie="' + copieId + '"]', { timeout: ATTENTE });
+    assert.ok(/Essai 1 note retenue/.test((await texte(prof, '#su-autoeval tr[data-copie="' + copieId + '"]')).replace(/\s+/g, ' ')));
+    await alice.contexte.close();
+    if (prof !== ctx.prof) await prof.close();
+  });
+}
+
 // Après un échec, décrit l'état des pages ouvertes : un test instable laisse ainsi une trace
 // exploitable (adresse, texte affiché) au lieu d'un simple délai dépassé.
 async function diagnostic(ctx) {
@@ -1706,15 +1833,20 @@ async function lancer() {
   const ctx = { navigateur, classe: semis.classe, exercices: semis.exercices, profCompte: semis.prof, fausseIa };
   ctxDiagnostic = ctx;
   try {
-    // DEVOIR_E2E_SEULE=td : la seule rubrique TD (mise au point rapide ; elle ne dépend pas des autres).
-    if (process.env.DEVOIR_E2E_SEULE !== 'td') {
+    // DEVOIR_E2E_SEULE=td : la seule rubrique TD ; =autoeval : la seule auto-évaluation (mise au
+    // point rapide ; elles ne dépendent pas des autres suites).
+    const seule = process.env.DEVOIR_E2E_SEULE || '';
+    if (!seule) {
       await suiteMvp2(test, ctx);
       await suiteMvp3(test, ctx);
       await suiteMvp4(test, ctx);
       await suiteRedige(test, ctx);
     }
-    await suiteTd(test, ctx);
-    await suiteTdEnseignant(test, ctx);
+    if (!seule || seule === 'td') {
+      await suiteTd(test, ctx);
+      await suiteTdEnseignant(test, ctx);
+    }
+    if (!seule || seule === 'autoeval') await suiteAutoeval(test, ctx);
   } finally {
     await navigateur.close();
     serveurIa.close();

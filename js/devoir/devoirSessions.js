@@ -59,7 +59,8 @@ var DevoirSessions = {
     if (DevoirSessions._vue === 'correction') DevoirSessions._vue = 'liste';
     zone.innerHTML = '<div class="ap-loading">Chargement...</div>';
     try {
-      DevoirSessions._sessions = (await DevoirStore.listSessions()).filter(function (s) { return s.type !== 'td'; });
+      // Séances de TD et auto-évaluations : sous-onglet TD (DevoirTdAdmin, DevoirAutoevalAdmin).
+      DevoirSessions._sessions = (await DevoirStore.listSessions()).filter(function (s) { return s.type !== 'td' && s.type !== 'autoeval'; });
     } catch (err) {
       zone.innerHTML = '<p class="dv-vide">Impossible de lire les sessions : ' + DevoirSessions._esc(err.message || err.code) + '</p>';
       return;

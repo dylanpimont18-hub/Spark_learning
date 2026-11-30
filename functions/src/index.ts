@@ -6,3 +6,4 @@ export { runPreCorrection, saveCorrection, validateCorrection } from './correcti
 export { joinTdSpace, startTdCopy, extendTdCopy, resetTdCopy, uploadCapture } from './td';
 export { publishFeedback } from './retour';
 export { deleteGrade, resetClassGrades, deleteSession } from './notes';
+export { startAutoevalCopy } from './autoeval';

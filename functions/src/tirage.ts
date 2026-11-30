@@ -32,6 +32,11 @@ export function validerExercice(ex: Donnees): string[] {
   return Moteur.valider(ex, calc()).erreurs;
 }
 
+// « 05 · Bilan thermique (S8-A, A2-3) », ou '' pour un chapitre hors périmètre.
+export function libelleChapitre(id: string): string {
+  return Moteur.chapitreDe(id) ? Moteur.libelleChapitre(id) : '';
+}
+
 export async function chargerExercices(ids: string[]): Promise<Donnees[]> {
   if (!ids.length) return [];
   const refs = ids.map((id) => db().collection(COL.exercices).doc(id));

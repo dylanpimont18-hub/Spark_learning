@@ -54,6 +54,8 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | js/devoir/devoirFirebase.js | Appel des Cloud Functions (europe-west1) et bascule sur les émulateurs en local (port 5055) |
 | js/devoir/devoirEleve.js | Vue étudiant (`devoir.html`, `/devoirs`) : code, nom, blocs de réponse, brouillon, minuteur, rendu, signalement des sorties de page et des collages ; premier écran « Évaluation » / « TD » |
 | js/devoir/devoirEleveTd.js | Écran étudiant du TD : code de classe, nom, liste des TD, démarrage du minuteur, composition dans le fil du sujet, dépôt des captures (fichier ou collage), sans anti-triche |
+| js/devoir/devoirEleveAuto.js | Auto-évaluations dans l'espace TD de l'étudiant : liste (deux essais, note retenue), confirmation, écran de fin, note et commentaires une fois validés |
+| js/devoir/devoirAutoevalAdmin.js | Section « Auto-évaluations » du sous-onglet TD : ouverture pour une classe et un chapitre, suivi des deux essais (+ 15 min, libérer le nom), fermer, rouvrir, supprimer, corriger |
 | js/devoir/devoirEditeurCapture.js | Éditeur de capture du TD avant envoi : coller (clic droit), rogner, encadrer en rouge ou bleu, annuler, valider |
 | js/devoir/devoirSessions.js | Sous-onglet « Évaluations » : création, ouverture, tableau de bord en direct, incidents anti-triche |
 | js/devoir/devoirTdAdmin.js | Sous-onglet « TD » : import d'un TD (lot + PDF du corrigé), ouverture pour une classe, suivi en direct (+ 15 min, libérer le nom, fermer) |
@@ -63,7 +65,7 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | js/devoir/devoirCorrection.js | Relecture des copies : pré-correction IA lancée à la main, modification, validation, note finale |
 | js/devoir/devoirSuivi.js | Sous-onglet « Suivi » (enseignant seul) : notes validées par étudiant et par chapitre, critères où les points se perdent, erreurs qui reviennent ; suppression d'une note et réinitialisation du suivi d'une classe |
 | devoir.html | Page d'épreuve épurée, sans navigation ni mesure d'audience |
-| functions/ | Cloud Functions (TypeScript) : sessions, anti-triche, correction IA. Seul dossier à utiliser npm avec les outils de build |
+| functions/ | Cloud Functions (TypeScript) : sessions, anti-triche, correction IA, TD, auto-évaluation (`autoeval.ts`). Seul dossier à utiliser npm avec les outils de build |
 | scripts/devoir-emulateurs.js | Essai local et tests dans la Firebase Emulator Suite |
 | scripts/test-devoir-*.js, scripts/lib/devoir-*.js | Tests (règles, fonctions, bout en bout, contrôles IA), jeu de démonstration, fausse IA |
 | scripts/build-devoir-td.js, scripts/lib/devoir-td-extract.js | Extraction d'un TD du dépôt BTS FED (Typst → HTML + `typst query`) vers un lot JSON `spark-devoir-td/1` ; fixtures dans `scripts/fixtures/devoir-td/` |

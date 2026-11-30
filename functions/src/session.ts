@@ -8,7 +8,7 @@ import {
   HttpsError, Timestamp, FieldValue, uidDe, exigerEnseignant, texte, entier, millis, estActive,
   journaliser, refNouvelEvenement, donneesEvenement
 } from './commun';
-import { chargerExercices, choisirExercices, construireAttribution, validerExercice } from './tirage';
+import { chargerExercices, choisirExercices, construireAttribution, validerExercice, libelleChapitre } from './tirage';
 import { traiterRetour } from './antitriche';
 import { refAcces } from './retour';
 
@@ -81,6 +81,20 @@ export function figer(tx: FirebaseFirestore.Transaction, ref: FirebaseFirestore.
     session_id: copie.session_id, copie_id: ref.id, etudiant_id: copie.etudiant_id, type: typeEvenement, detail
   }));
   return maj;
+}
+
+// Copie à minuteur propre (TD, auto-évaluation) dont le temps est écoulé, tolérance comprise.
+export function expiree(c: Donnees): boolean {
+  return estActive(c) && Date.now() > millis(c.fin) + GRACE_MS;
+}
+
+// Copie dont le temps est écoulé (poste éteint, onglet fermé) : rendue au moment où on la regarde.
+export async function constaterExpiration(ref: FirebaseFirestore.DocumentReference, detail: string): Promise<Donnees> {
+  return db().runTransaction(async (tx) => {
+    const frais = (await tx.get(ref)).data() as Donnees;
+    if (expiree(frais)) return Object.assign({}, frais, figer(tx, ref, frais, 'rendue_auto', 'timeout', detail));
+    return frais;
+  });
 }
 
 // Rend automatiquement les copies dont le temps est écoulé (étudiant parti sans rendre, poste
@@ -211,6 +225,10 @@ export async function demarrerCopie(sessionId: string, session: Donnees, copieId
 // entrent avec le code fixe de leur classe et chacun démarre son propre minuteur en cliquant sur
 // « Commencer » (td.ts : joinTdSpace, startTdCopy).
 const MESSAGE_LANCER_TD = 'Un TD démarre quand l\'étudiant clique sur Commencer.';
+// Session entrée par l'espace TD (code fixe de la classe), jamais par un code aléatoire.
+export function sansCode(s: Donnees): boolean {
+  return s.type === 'td' || s.type === 'autoeval';
+}
 const MESSAGE_TD_EXISTE = 'Ce TD existe déjà pour cette classe : rouvrez-le.';
 const MESSAGE_ROUVRIR = 'Seul un TD fermé peut être rouvert.';
 
@@ -258,10 +276,84 @@ async function creerSessionTd(d: Donnees): Promise<Donnees> {
   return { session_id: ref.id, avertissement: null };
 }
 
+// Auto-évaluation (docs/superpowers/specs/2026-11-30-devoir-autoevaluation-design.md) : courte
+// évaluation sur un chapitre, passée seul par l'étudiant depuis l'espace TD, quand il veut. Exercices
+// de la banque (tirage et variantes des évaluations), minuteur par copie (comme un TD), deux essais
+// au plus (autoeval.ts : startAutoevalCopy). Ni code aléatoire, ni lancement commun, ni anti-triche.
+const MESSAGE_LANCER_AUTO = 'Une auto-évaluation démarre quand l\'étudiant clique sur Commencer.';
+const MESSAGE_AUTO_EXISTE = 'Cette auto-évaluation existe déjà pour cette classe : rouvrez-la.';
+const MESSAGE_ROUVRIR_AUTO = 'Seule une auto-évaluation fermée peut être rouverte.';
+export const DEFAUTS_AUTO = { exercices_par_etudiant: 2, duree_minutes: 45 };
+
+// Exercice à faire avec un diagramme distribué sur papier (même détection que
+// DevoirSessions._surPapier) : jamais proposé à un étudiant seul, éventuellement chez lui.
+export function surPapier(ex: Donnees): boolean {
+  return /fourni sur papier/.test(String(ex.enonce_modele || ''));
+}
+
+async function creerSessionAutoeval(d: Donnees): Promise<Donnees> {
+  const classeId = texte(d.classe_id, 'classe_id');
+  const chapitre = texte(d.chapitre, 'chapitre', 10);
+  const libelle = libelleChapitre(chapitre);
+  if (!libelle) throw new HttpsError('invalid-argument', 'Chapitre inconnu.');
+  const n = entier(d.exercices_par_etudiant, 'exercices_par_etudiant', 1, 5, DEFAUTS_AUTO.exercices_par_etudiant);
+  const duree = entier(d.duree_minutes, 'duree_minutes', 10, 120, DEFAUTS_AUTO.duree_minutes);
+  const ids: string[] = Array.isArray(d.exercice_ids) ? Array.from(new Set(d.exercice_ids.filter((x: any) => typeof x === 'string'))) : [];
+
+  const classe = await db().collection(COL.classes).doc(classeId).get();
+  if (!classe.exists) throw new HttpsError('not-found', 'Classe introuvable.');
+  const cl = classe.data() as Donnees;
+  const etudiants = (cl.etudiants || []).filter((s: Donnees) => s.actif !== false).map((s: Donnees) => ({ id: s.id, nom: s.nom }));
+  if (!etudiants.length) throw new HttpsError('failed-precondition', 'La classe ne contient aucun étudiant actif.');
+
+  const exercices = await chargerExercices(ids);
+  const inactifs = exercices.filter((ex) => ex.actif === false).map((ex) => ex.id);
+  if (exercices.length !== ids.length || inactifs.length) {
+    throw new HttpsError('failed-precondition', 'Certains exercices sont introuvables ou inactifs : ' +
+      ids.filter((id) => !exercices.some((ex) => ex.id === id)).concat(inactifs).join(', '));
+  }
+  for (const ex of exercices) {
+    if (ex.chapitre !== chapitre) throw new HttpsError('failed-precondition', 'L\'exercice « ' + ex.id + ' » n\'est pas du chapitre ' + chapitre + '.');
+    if (surPapier(ex)) throw new HttpsError('failed-precondition', 'L\'exercice « ' + ex.id + ' » se fait avec un diagramme distribué sur papier : il ne peut pas servir en auto-évaluation.');
+    const erreurs = validerExercice(ex);
+    if (erreurs.length) throw new HttpsError('failed-precondition', 'L\'exercice « ' + ex.id + ' » ne passe pas la validation : ' + erreurs[0]);
+  }
+  if (exercices.length < n) {
+    throw new HttpsError('failed-precondition', 'Il faut au moins ' + n + ' exercice(s) pour en attribuer ' + n + ' à chaque étudiant.');
+  }
+
+  // Une seule auto-évaluation non archivée par classe et par chapitre : une fermée se rouvre.
+  const ref = db().collection(COL.sessions).doc();
+  const memes = db().collection(COL.sessions).where('classe_id', '==', classeId).where('chapitre', '==', chapitre);
+  await db().runTransaction(async (tx) => {
+    const existantes = await tx.get(memes);
+    if (existantes.docs.some((s) => (s.data() as Donnees).type === 'autoeval' && (s.data() as Donnees).statut !== 'archivee')) {
+      throw new HttpsError('failed-precondition', MESSAGE_AUTO_EXISTE);
+    }
+    tx.set(ref, {
+      type: 'autoeval',
+      titre: ('Auto-évaluation — Chapitre ' + libelle).slice(0, 120),
+      chapitre, classe_id: classeId, classe_nom: cl.nom || '', etudiants,
+      exercice_ids: ids,
+      exercices: exercices.map((ex) => ({ id: ex.id, titre: ex.titre, chapitre: ex.chapitre || null })),
+      code: null, statut: 'brouillon', lancee_a: null,
+      duree_minutes: duree, exercices_par_etudiant: n, quota_remplacements: 0,
+      delai_perte_focus_ms: DEFAUTS.delai_perte_focus_ms,
+      ouverte_a: null, fermee_a: null,
+      created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp()
+    });
+  });
+  const avertissement = exercices.length < 2 * n
+    ? 'Peu d\'exercices (' + exercices.length + ' pour ' + n + ' par copie) : le second essai reprendra des exercices déjà vus, avec d\'autres valeurs.'
+    : null;
+  return { session_id: ref.id, avertissement };
+}
+
 export const createSession = onCall(OPTIONS, async (req) => {
   await exigerEnseignant(req);
   const d = req.data || {};
   if (d.type === 'td') return creerSessionTd(d);
+  if (d.type === 'autoeval') return creerSessionAutoeval(d);
   const titre = texte(d.titre, 'titre', 120);
   const classeId = texte(d.classe_id, 'classe_id');
   const ids: string[] = Array.isArray(d.exercice_ids) ? Array.from(new Set(d.exercice_ids.filter((x: any) => typeof x === 'string'))) : [];
@@ -316,9 +408,9 @@ export const updateSession = onCall(OPTIONS, async (req) => {
   const ref = db().collection(COL.sessions).doc(sessionId);
 
   if (action === 'ouvrir') {
-    // TD : ouvert sans code aléatoire (l'étudiant tape le code fixe de sa classe).
+    // TD et auto-évaluation : ouverts sans code aléatoire (l'étudiant tape le code fixe de sa classe).
     const avant = await ref.get();
-    if (avant.exists && (avant.data() as Donnees).type === 'td') {
+    if (avant.exists && sansCode(avant.data() as Donnees)) {
       await db().runTransaction(async (tx) => {
         const s = await tx.get(ref);
         if ((s.data() as Donnees).statut !== 'brouillon') throw new HttpsError('failed-precondition', 'Seule une session en brouillon peut être ouverte.');
@@ -349,6 +441,7 @@ export const updateSession = onCall(OPTIONS, async (req) => {
 
   if (action === 'lancer') {
     if (s.type === 'td') throw new HttpsError('failed-precondition', MESSAGE_LANCER_TD);
+    if (s.type === 'autoeval') throw new HttpsError('failed-precondition', MESSAGE_LANCER_AUTO);
     // Marque d'abord la session : tout étudiant qui entre ensuite démarre directement.
     // Même heure de départ, donc même heure de fin, pour tous : ceux qui attendaient comme ceux
     // qui entreront ensuite (fin_prevue).
@@ -390,10 +483,12 @@ export const updateSession = onCall(OPTIONS, async (req) => {
     // TD fermé rouvert : les copies déjà rendues restent rendues (startTdCopy ne les relance pas),
     // les étudiants qui n'avaient pas commencé peuvent le faire. Pas pour une évaluation, dont le
     // code a été supprimé à la fermeture, ni pour une séance archivée.
-    if (s.type !== 'td' || s.statut !== 'terminee') throw new HttpsError('failed-precondition', MESSAGE_ROUVRIR);
+    // Auto-évaluation fermée : rouverte de même (les essais déjà faits restent faits).
+    const message = s.type === 'autoeval' ? MESSAGE_ROUVRIR_AUTO : MESSAGE_ROUVRIR;
+    if (!sansCode(s) || s.statut !== 'terminee') throw new HttpsError('failed-precondition', message);
     await db().runTransaction(async (tx) => {
       const frais = (await tx.get(ref)).data() as Donnees;
-      if (frais.statut !== 'terminee') throw new HttpsError('failed-precondition', MESSAGE_ROUVRIR);
+      if (frais.statut !== 'terminee') throw new HttpsError('failed-precondition', message);
       tx.update(ref, { statut: 'ouverte', fermee_a: null, rouverte_a: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp() });
     });
     return { statut: 'ouverte' };
@@ -402,6 +497,7 @@ export const updateSession = onCall(OPTIONS, async (req) => {
   if (action === 'prolonger') {
     // Un TD n'a pas de fin commune : chaque copie a son minuteur, prolongé une à une.
     if (s.type === 'td') throw new HttpsError('failed-precondition', 'Sur un TD, prolongez une copie (extendTdCopy).');
+    if (s.type === 'autoeval') throw new HttpsError('failed-precondition', 'Sur une auto-évaluation, prolongez une copie (extendTdCopy).');
     if (s.statut !== 'ouverte') throw new HttpsError('failed-precondition', 'La session n\'est pas ouverte.');
     const minutes = entier(d.minutes, 'minutes', 1, 120);
     const copies = await db().collection(COL.copies).where('session_id', '==', sessionId).get();
@@ -471,8 +567,9 @@ export const listOpenClasses = onCall(OPTIONS, async (req) => {
   const classes: { id: string; nom: string }[] = [];
   snap.docs.forEach((doc) => {
     const s = doc.data();
-    // Un TD ouvert ne fait pas apparaître la classe ici : il a sa propre entrée (code de la classe).
-    if (s.type === 'td' || !s.classe_id || vues[s.classe_id]) return;
+    // Un TD ou une auto-évaluation ouverts ne font pas apparaître la classe ici : ils ont leur
+    // propre entrée (code de la classe, espace TD).
+    if (sansCode(s) || !s.classe_id || vues[s.classe_id]) return;
     vues[s.classe_id] = true;
     classes.push({ id: s.classe_id, nom: s.classe_nom || s.classe_id });
   });
@@ -516,7 +613,7 @@ export const joinSession = onCall(OPTIONS, async (req) => {
   // La classe choisie au premier écran doit être celle de la session : même refus qu'un mauvais code.
   // Une session de TD ne s'ouvre jamais par cette entrée (joinTdSpace) : même refus.
   const classeDemandee = typeof d.classe_id === 'string' ? d.classe_id : null;
-  if (!sessionId || !session || session.statut !== 'ouverte' || session.type === 'td' || (classeDemandee && session.classe_id !== classeDemandee)) {
+  if (!sessionId || !session || session.statut !== 'ouverte' || sansCode(session) || (classeDemandee && session.classe_id !== classeDemandee)) {
     await noterEchec(cles);
     throw new HttpsError('not-found', MESSAGE_CODE);
   }

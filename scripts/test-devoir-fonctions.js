@@ -2241,6 +2241,260 @@ async function suiteNotes(test, prof) {
   });
 }
 
+// ── Auto-évaluation : espace TD, minuteur par copie, deux essais, note après validation ──
+const MESSAGE_AUTO_EXISTE = 'Cette auto-évaluation existe déjà pour cette classe : rouvrez-la.';
+const MESSAGE_LANCER_AUTO = 'Une auto-évaluation démarre quand l\'étudiant clique sur Commencer.';
+const MESSAGE_PAS_VALIDE = 'Votre premier essai n\'est pas encore corrigé : vous pourrez retenter quand votre enseignant aura validé votre note.';
+const MESSAGE_DEUX_ESSAIS = 'Vous avez déjà fait vos deux essais pour cette auto-évaluation.';
+const MESSAGE_AUTO_FERMEE = 'Cette auto-évaluation n\'est pas ouverte. Voyez avec votre enseignant.';
+
+// Clic sur « Commencer » / « Retenter » (ou rappel) d'une auto-évaluation.
+async function essai(sessionId, etudiantId, poste, tentative) {
+  const u = poste || await E.connexionAnonyme();
+  const donnees = { session_id: sessionId, etudiant_id: etudiantId };
+  if (tentative) donnees.tentative = tentative;
+  const r = await E.appeler('startAutoevalCopy', donnees, u.jeton);
+  assert.ok(r.ok, 'startAutoevalCopy ' + etudiantId + ' : ' + r.message);
+  return Object.assign({}, u, { copieId: r.resultat.copie_id, etudiantId, depart: r.resultat });
+}
+async function exercicesTires(copieId) {
+  const p = await prive(copieId);
+  return Object.keys(p.attributions).map((k) => p.attributions[k].exercice_id).sort();
+}
+
+async function suiteAutoeval(test, prof) {
+  console.log('Auto-évaluation — espace TD, deux essais, note visible après validation');
+  const Moteur = require('../js/devoir/devoirEngine.js');
+  const demo = require('./lib/devoir-demo.js');
+  // Exercices du chapitre 03 (aucune autre suite n'y touche) : trois utilisables, un « diagramme papier ».
+  const ecrireEx = async (ex) => E.ecrire('devoir_exercices/' + ex.id, Object.assign({}, Moteur.pourStockage(ex), { actif: true, created_at: new Date(), updated_at: new Date() }));
+  const auto = demo.EXERCICES.slice(0, 3).map((ex, i) => Object.assign({}, ex, { id: 'auto-' + (i + 1), chapitre: '03' }));
+  const papier = Object.assign({}, demo.EXERCICES[3], { id: 'auto-papier', chapitre: '03', enonce_modele: demo.EXERCICES[3].enonce_modele + '<br/><br/>Le diagramme est fourni sur papier.' });
+  for (const ex of auto.concat([papier])) await ecrireEx(ex);
+  const ids = auto.map((x) => x.id);
+  let sA, alice, aliceDeux;
+
+  async function noter(etu, part, commentaire) {
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: etu.copieId, sans_ia: true }, prof.jeton)).ok);
+    for (const f of await fiches(etu.copieId)) {
+      const criteres = f.finale.criteres.map((c) => ({ critere_id: c.critere_id, points_obtenus: Math.round(c.points_max * part) }));
+      const r = await E.appeler('saveCorrection', {
+        attribution_id: f.attribution_id, criteres, commentaire_pour_etudiant: commentaire || 'Bonne démarche.',
+        axes_progression: [{ axe: 'Unités', action_concrete: 'Écrire l\'unité à chaque ligne de calcul.' }]
+      }, prof.jeton);
+      assert.ok(r.ok, r.message);
+    }
+    const v = await E.appeler('validateCorrection', { copie_id: etu.copieId }, prof.jeton);
+    assert.ok(v.ok, v.message);
+    return v.resultat;
+  }
+  const ligne = async (u, etudiantId, sessionId) => (await espace(u, etudiantId)).autoevals.find((x) => x.session_id === sessionId);
+
+  await test('autoeval : création contrôlée, sans code, une seule par classe et par chapitre', async () => {
+    const creer = (d, jeton) => E.appeler('createSession', Object.assign({ type: 'autoeval', classe_id: 'classe-demo', chapitre: '03', exercice_ids: ids, exercices_par_etudiant: 1, duree_minutes: 30 }, d), jeton || prof.jeton);
+    assert.strictEqual((await creer({}, (await E.connexionAnonyme()).jeton)).code, 'PERMISSION_DENIED');
+    assert.strictEqual((await creer({ chapitre: '99' })).code, 'INVALID_ARGUMENT', 'chapitre inconnu');
+    let r = await creer({ exercice_ids: ids.concat(['demo-loi-ohm']) });
+    assert.deepStrictEqual([r.code, /n'est pas du chapitre 03/.test(r.message)], ['FAILED_PRECONDITION', true], r.message);
+    r = await creer({ exercice_ids: ids.concat(['auto-papier']) });
+    assert.deepStrictEqual([r.code, /diagramme distribué sur papier/.test(r.message)], ['FAILED_PRECONDITION', true], r.message);
+    assert.strictEqual((await creer({ exercices_par_etudiant: 4 })).code, 'FAILED_PRECONDITION', 'moins d\'exercices que par copie');
+    assert.strictEqual((await creer({ exercices_par_etudiant: 6 })).code, 'INVALID_ARGUMENT', '1 à 5 exercices');
+    assert.strictEqual((await creer({ duree_minutes: 5 })).code, 'INVALID_ARGUMENT', '10 à 120 minutes');
+    r = await creer({});
+    assert.ok(r.ok, r.message);
+    assert.strictEqual(r.resultat.avertissement, null, '3 exercices pour 1 par copie : assez pour deux essais');
+    sA = r.resultat.session_id;
+    let s = (await E.lire('devoir_sessions/' + sA)).donnees;
+    assert.deepStrictEqual([s.type, s.chapitre, s.code, s.statut, s.exercices_par_etudiant, s.duree_minutes, s.quota_remplacements, s.exercice_ids],
+      ['autoeval', '03', null, 'brouillon', 1, 30, 0, ids]);
+    assert.ok(/^Auto-évaluation — Chapitre 03 · Hygrothermie/.test(s.titre), s.titre);
+    const doublon = await creer({});
+    assert.deepStrictEqual([doublon.code, doublon.message], ['FAILED_PRECONDITION', MESSAGE_AUTO_EXISTE]);
+    const o = await E.appeler('updateSession', { session_id: sA, action: 'ouvrir' }, prof.jeton);
+    assert.ok(o.ok, o.message);
+    assert.ok(!o.resultat.code, 'aucun code aléatoire');
+    s = (await E.lire('devoir_sessions/' + sA)).donnees;
+    assert.deepStrictEqual([s.statut, s.code], ['ouverte', null]);
+    const l = await E.appeler('updateSession', { session_id: sA, action: 'lancer' }, prof.jeton);
+    assert.deepStrictEqual([l.code, l.message], ['FAILED_PRECONDITION', MESSAGE_LANCER_AUTO]);
+    const p = await E.appeler('updateSession', { session_id: sA, action: 'prolonger', minutes: 10 }, prof.jeton);
+    assert.deepStrictEqual([p.code, /prolongez une copie/.test(p.message)], ['FAILED_PRECONDITION', true]);
+  });
+
+  await test('autoeval : valeurs par défaut ; absente du premier écran « Évaluation » ; supprimée une fois fermée', async () => {
+    await E.ecrire('devoir_classes/classe-auto-b', {
+      nom: 'Classe auto-évaluation (démo)', annee_scolaire: '2026-2027', code_td: 'BTSAUTO',
+      etudiants: [{ id: 'etu-a1', nom: 'Anna A.', mode_dys: false, actif: true }], created_at: new Date(), updated_at: new Date()
+    });
+    const r = await E.appeler('createSession', { type: 'autoeval', classe_id: 'classe-auto-b', chapitre: '03', exercice_ids: ids }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.ok(/second essai reprendra des exercices déjà vus/.test(r.resultat.avertissement || ''), 'moins de 2 × n exercices : avertissement');
+    const id = r.resultat.session_id;
+    const s = (await E.lire('devoir_sessions/' + id)).donnees;
+    assert.deepStrictEqual([s.exercices_par_etudiant, s.duree_minutes], [2, 45]);
+    assert.ok((await E.appeler('updateSession', { session_id: id, action: 'ouvrir' }, prof.jeton)).ok);
+    const u = await E.connexionAnonyme();
+    const classes = (await E.appeler('listOpenClasses', {}, u.jeton)).resultat.classes;
+    assert.ok(!classes.some((c) => c.id === 'classe-auto-b'), 'la classe n\'apparaît pas pour une auto-évaluation : ' + JSON.stringify(classes));
+    assert.strictEqual((await E.appeler('deleteSession', { session_id: id }, prof.jeton)).code, 'FAILED_PRECONDITION', 'ouverte : refusée');
+    assert.ok((await E.appeler('updateSession', { session_id: id, action: 'fermer' }, prof.jeton)).ok);
+    const d = await E.appeler('deleteSession', { session_id: id }, prof.jeton);
+    assert.ok(d.ok, d.message);
+    assert.strictEqual((await E.lire('devoir_sessions/' + id)).ok, false);
+  });
+
+  await test('autoeval : listée dans l\'espace TD ; essai 1 au minuteur individuel, sans anti-triche', async () => {
+    const poste = await E.connexionAnonyme();
+    let l = await ligne(poste, 'etu-07', sA);
+    assert.ok(l, 'auto-évaluation listée');
+    assert.deepStrictEqual([l.action, l.essais, l.exercices_par_etudiant, l.duree_minutes, l.retenue], ['commencer', [{ tentative: 1, etat: 'a_faire' }], 1, 30, null]);
+    assert.ok(!(await espace(poste, 'etu-07')).tds.some((t) => t.session_id === sA), 'pas parmi les TD');
+    alice = await essai(sA, 'etu-07', poste);
+    assert.strictEqual(alice.copieId, sA + '_etu-07');
+    assert.strictEqual(alice.depart.tentative, 1);
+    const c = await copie(alice.copieId);
+    assert.deepStrictEqual([c.type, c.tentative, c.chapitre, c.statut, c.quota_remplacements, c.attributions.length], ['autoeval', 1, '03', 'connecte', 0, 1]);
+    assert.strictEqual(c.fin.getTime() - c.debut.getTime(), 30 * 60000, 'fin = clic + durée de la copie');
+    const p = await prive(alice.copieId);
+    assert.deepStrictEqual([p.type, p.tentative, p.session_id], ['autoeval', 1, sA]);
+    assert.ok(ids.indexOf((await exercicesTires(alice.copieId))[0]) !== -1, 'exercice de la session');
+    assert.ok((await evenements(alice.copieId)).some((e) => e.type === 'depart'), 'départ journalisé');
+    // Pas d'anti-triche : sortie de page et collage sans effet.
+    const perdu = await E.appeler('logEvent', { copie_id: alice.copieId, type: 'focus_perdu', source: 'blur' }, alice.jeton);
+    const colle = await E.appeler('logEvent', { copie_id: alice.copieId, type: 'paste_blocked', attribution_id: c.attributions[0].id }, alice.jeton);
+    const revenu = await E.appeler('logEvent', { copie_id: alice.copieId, type: 'focus_revenu', source: 'blur', duree_client_ms: 60000 }, alice.jeton);
+    assert.deepStrictEqual([perdu.resultat.ignore, colle.resultat.ignore, revenu.resultat.ignore], [true, true, true]);
+    const apres = await copie(alice.copieId);
+    assert.deepStrictEqual([apres.absence_depuis, apres.collages_bloques, apres.changements_utilises, apres.statut], [null, 0, 0, 'connecte']);
+    // Rappel sur sa copie : renvoyée telle quelle ; un autre poste est refusé.
+    const rappel = await essai(sA, 'etu-07', poste);
+    assert.deepStrictEqual([rappel.copieId, rappel.depart.fin], [alice.copieId, c.fin.getTime()]);
+    const ailleurs = await E.appeler('startAutoevalCopy', { session_id: sA, etudiant_id: 'etu-07' }, (await E.connexionAnonyme()).jeton);
+    assert.strictEqual(ailleurs.code, 'ALREADY_EXISTS');
+    l = await ligne(poste, 'etu-07', sA);
+    assert.deepStrictEqual([l.action, l.essais[0].etat, l.essais[0].sur_ce_poste, l.essais[0].fin], ['reprendre', 'en_cours', true, c.fin.getTime()]);
+  });
+
+  await test('autoeval : second essai refusé avant validation ; la validation rend la note visible', async () => {
+    await composerEtRendre(alice, [COMPLET]);
+    const r = await E.appeler('startAutoevalCopy', { session_id: sA, etudiant_id: 'etu-07' }, alice.jeton);
+    assert.deepStrictEqual([r.code, r.message], ['FAILED_PRECONDITION', MESSAGE_PAS_VALIDE]);
+    let l = await ligne(alice, 'etu-07', sA);
+    assert.deepStrictEqual([l.action, l.essais[0].etat], [null, 'rendu']);
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: alice.copieId, sans_ia: true }, prof.jeton)).ok);
+    assert.strictEqual((await copie(alice.copieId)).retour, undefined, 'rien de visible avant la validation');
+    const v = await noter(alice, 1, 'Très bonne démarche.');
+    assert.strictEqual(v.note_finale, 20);
+    const lue = await E.lire('devoir_copies/' + alice.copieId, alice.jeton);
+    assert.ok(lue.ok, 'l\'étudiante lit sa copie');
+    const ret = lue.donnees.retour;
+    assert.deepStrictEqual([ret.note, ret.note_sur, ret.exercices.length], [20, 20, 1]);
+    const x = ret.exercices[0];
+    assert.deepStrictEqual([x.rang, x.note, x.note_max, x.commentaire, x.compte], [1, 100, 100, 'Très bonne démarche.', true]);
+    assert.deepStrictEqual(x.axes, [{ axe: 'Unités', action_concrete: 'Écrire l\'unité à chaque ligne de calcul.' }]);
+    assert.ok(x.titre && ret.valide_le, 'titre et date de validation');
+    assert.deepStrictEqual(Object.keys(x).sort(), ['axes', 'commentaire', 'compte', 'note', 'note_max', 'rang', 'titre'], 'ni corrigé, ni barème, ni avis de l\'IA');
+    assert.deepStrictEqual(Object.keys(ret).sort(), ['exercices', 'note', 'note_sur', 'valide_le']);
+    l = await ligne(alice, 'etu-07', sA);
+    assert.deepStrictEqual([l.action, l.essais[0].etat, l.essais[0].note, l.retenue], ['retenter', 'corrige', 20, 1]);
+    // Depuis un autre poste : la note n'est pas donnée.
+    const autre = await ligne(await E.connexionAnonyme(), 'etu-07', sA);
+    assert.deepStrictEqual([autre.essais[0].etat, autre.essais[0].note, autre.essais[0].sur_ce_poste], ['corrige', undefined, false]);
+  });
+
+  await test('autoeval : second essai après validation, sur un autre exercice ; jamais de troisième', async () => {
+    const premier = await exercicesTires(alice.copieId);
+    aliceDeux = await essai(sA, 'etu-07', alice);
+    assert.deepStrictEqual([aliceDeux.copieId, aliceDeux.depart.tentative], [sA + '_etu-07_2', 2]);
+    const c2 = await copie(aliceDeux.copieId);
+    assert.deepStrictEqual([c2.type, c2.tentative, c2.statut], ['autoeval', 2, 'connecte']);
+    const second = await exercicesTires(aliceDeux.copieId);
+    assert.notDeepStrictEqual(second, premier, 'exercice différent du premier essai (' + premier + ')');
+    assert.strictEqual((await ligne(alice, 'etu-07', sA)).action, 'reprendre');
+    // Rendu, puis noté moins bien : la note retenue reste celle du premier essai.
+    await composerEtRendre(aliceDeux, [{ methode: 'R = U / I' }]);
+    const v = await noter(aliceDeux, 0.5);
+    assert.strictEqual(v.note_finale, 10);
+    const r = await E.appeler('startAutoevalCopy', { session_id: sA, etudiant_id: 'etu-07' }, alice.jeton);
+    assert.deepStrictEqual([r.code, r.message], ['FAILED_PRECONDITION', MESSAGE_DEUX_ESSAIS]);
+    const l = await ligne(alice, 'etu-07', sA);
+    assert.deepStrictEqual([l.action, l.retenue, l.essais.map((x) => [x.tentative, x.etat, x.note])], [null, 1, [[1, 'corrige', 20], [2, 'corrige', 10]]]);
+  });
+
+  await test('autoeval : modifier une note validée retire le retour jusqu\'à la nouvelle validation', async () => {
+    const f = (await fiches(aliceDeux.copieId))[0];
+    const r = await E.appeler('saveCorrection', { attribution_id: f.attribution_id, commentaire_pour_etudiant: 'Revoyez la formule.' }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual((await copie(aliceDeux.copieId)).retour, undefined, 'retour retiré');
+    assert.strictEqual((await prive(aliceDeux.copieId)).correction.statut, 'pre_corrigee');
+    assert.strictEqual((await ligne(alice, 'etu-07', sA)).essais[1].etat, 'rendu', 'l\'étudiante voit « en cours de correction »');
+    assert.ok((await E.appeler('validateCorrection', { copie_id: aliceDeux.copieId }, prof.jeton)).ok);
+    assert.strictEqual((await copie(aliceDeux.copieId)).retour.exercices[0].commentaire, 'Revoyez la formule.');
+  });
+
+  await test('autoeval : prolonger une copie, libérer le nom, fermer puis rouvrir', async () => {
+    const bilal = await essai(sA, 'etu-08');
+    const fin = (await copie(bilal.copieId)).fin.getTime();
+    const p = await E.appeler('extendTdCopy', { copie_id: bilal.copieId, minutes: 15 }, prof.jeton);
+    assert.ok(p.ok, p.message);
+    assert.strictEqual((await copie(bilal.copieId)).fin.getTime(), fin + 15 * 60000);
+    assert.ok((await E.appeler('releaseName', { copie_id: bilal.copieId }, prof.jeton)).ok);
+    const ailleurs = await E.connexionAnonyme();
+    const repris = await essai(sA, 'etu-08', ailleurs);
+    assert.deepStrictEqual([repris.copieId, (await copie(bilal.copieId)).uid], [bilal.copieId, ailleurs.uid], 'copie reprise sur le nouveau poste');
+    assert.ok((await E.appeler('updateSession', { session_id: sA, action: 'fermer' }, prof.jeton)).ok);
+    assert.strictEqual((await copie(bilal.copieId)).statut, 'rendue_auto', 'copie en cours rendue à la fermeture');
+    // Fermée : listée seulement pour qui a une note validée, sans action.
+    assert.strictEqual(await ligne(ailleurs, 'etu-08', sA), undefined);
+    const l = await ligne(alice, 'etu-07', sA);
+    assert.deepStrictEqual([l.statut, l.action], ['terminee', null]);
+    const ferme = await E.appeler('startAutoevalCopy', { session_id: sA, etudiant_id: 'etu-09' }, (await E.connexionAnonyme()).jeton);
+    assert.deepStrictEqual([ferme.code, ferme.message], ['FAILED_PRECONDITION', MESSAGE_AUTO_FERMEE]);
+    // « Voir ma correction » depuis un autre poste, une fois le nom libéré (auto-évaluation fermée).
+    assert.ok((await E.appeler('releaseName', { copie_id: alice.copieId }, prof.jeton)).ok);
+    const neuf = await E.connexionAnonyme();
+    const relu = await essai(sA, 'etu-07', neuf, 1);
+    assert.strictEqual(relu.copieId, alice.copieId);
+    assert.strictEqual((await E.lire('devoir_copies/' + alice.copieId, neuf.jeton)).donnees.retour.note, 20);
+    assert.strictEqual((await E.lire('devoir_copies/' + alice.copieId, alice.jeton)).ok, false, 'l\'ancien poste ne lit plus la copie');
+    alice = Object.assign({}, alice, neuf);
+    const ro = await E.appeler('updateSession', { session_id: sA, action: 'rouvrir' }, prof.jeton);
+    assert.ok(ro.ok, ro.message);
+    assert.strictEqual((await E.lire('devoir_sessions/' + sA)).donnees.statut, 'ouverte');
+    assert.strictEqual((await ligne(await E.connexionAnonyme(), 'etu-09', sA)).action, 'commencer');
+  });
+
+  await test('autoeval : supprimer la note du second essai efface sa copie ; un nouvel essai redevient possible', async () => {
+    const r = await E.appeler('deleteGrade', { copie_id: aliceDeux.copieId }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual((await E.lire('devoir_copies/' + aliceDeux.copieId)).ok, false, 'copie supprimée');
+    assert.strictEqual((await E.lire('devoir_copies_prive/' + aliceDeux.copieId)).ok, false, 'partie privée supprimée');
+    assert.deepStrictEqual(await fiches(aliceDeux.copieId), [], 'fiches supprimées');
+    assert.ok((await E.lire('devoir_copies/' + alice.copieId)).ok, 'premier essai gardé');
+    const l = await ligne(alice, 'etu-07', sA);
+    assert.deepStrictEqual([l.action, l.essais.length], ['retenter', 1]);
+  });
+
+  await test('autoeval : un exercice à diagramme papier n\'est jamais tiré', async () => {
+    const libres = demo.EXERCICES.slice(0, 2).map((ex, i) => Object.assign({}, ex, { id: 'auto4-' + (i + 1), chapitre: '04' }));
+    for (const ex of libres) await ecrireEx(ex);
+    const c = await E.appeler('createSession', { type: 'autoeval', classe_id: 'classe-demo', chapitre: '04', exercice_ids: libres.map((x) => x.id), exercices_par_etudiant: 1 }, prof.jeton);
+    assert.ok(c.ok, c.message);
+    const id = c.resultat.session_id;
+    assert.ok((await E.appeler('updateSession', { session_id: id, action: 'ouvrir' }, prof.jeton)).ok);
+    // L'énoncé d'un exercice est modifié après l'ouverture : il devient « fourni sur papier ».
+    await E.ecrire('devoir_exercices/auto4-2', Object.assign({}, Moteur.pourStockage(Object.assign({}, libres[1], { enonce_modele: libres[1].enonce_modele + ' (diagramme fourni sur papier)' })), { actif: true }));
+    for (const etu of ['etu-01', 'etu-02', 'etu-03', 'etu-04']) {
+      const u = await essai(id, etu);
+      assert.deepStrictEqual(await exercicesTires(u.copieId), ['auto4-1'], etu);
+    }
+    await E.ecrire('devoir_exercices/auto4-1', Object.assign({}, Moteur.pourStockage(Object.assign({}, libres[0], { enonce_modele: libres[0].enonce_modele + ' (diagramme fourni sur papier)' })), { actif: true }));
+    const r = await E.appeler('startAutoevalCopy', { session_id: id, etudiant_id: 'etu-05' }, (await E.connexionAnonyme()).jeton);
+    assert.deepStrictEqual([r.code, /pas assez d'exercices/.test(r.message)], ['FAILED_PRECONDITION', true], r.message);
+  });
+}
+
 async function lancer() {
   const { test, etat } = E.cadre();
   await E.toutEffacer();
@@ -2256,7 +2510,8 @@ async function lancer() {
     await suiteTdCorrection(test, prof, fausseIa);
     await suiteTdPublication(test, prof, exercices);
     await suiteAttente(test, prof, exercices);   // ses tirages s'ajoutent à l'historique des étudiants
-    await suiteNotes(test, prof);                // en dernier : efface les notes de la classe de démonstration
+    await suiteAutoeval(test, prof);             // exercices des chapitres 03 et 04, à part
+    await suiteNotes(test, prof);               // en dernier : efface les notes de la classe de démonstration
   } finally {
     serveur.close();
   }

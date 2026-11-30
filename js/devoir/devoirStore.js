@@ -141,6 +141,12 @@ var DevoirStore = {
     }, surErreur);
   },
 
+  // Copies d'une session, lues une fois (compteurs des cartes d'auto-évaluation).
+  listCopies: async function (sessionId) {
+    var snap = await this._db().collection('devoir_copies').where('session_id', '==', sessionId).get();
+    return snap.docs.map(this._avecId);
+  },
+
   // Du plus récent au plus ancien. Tri côté navigateur : pas d'index composite à déployer.
   ecouterEvenements: function (sessionId, surDonnees, surErreur) {
     var self = this;

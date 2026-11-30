@@ -1,7 +1,8 @@
 // Correction (MVP-4) : pré-correction par l'IA lancée par l'enseignant, modification manuelle
 // en conservant la proposition de l'IA, validation et note finale. Tout est écrit dans
 // devoir_corrections et devoir_copies_prive, que les règles Firestore interdisent aux
-// étudiants : la copie lisible par l'étudiant n'est jamais touchée ici (rien avant publication).
+// étudiants : la copie lisible par l'étudiant n'est jamais touchée ici (rien avant publication),
+// sauf celle d'une auto-évaluation, dont le retour suit la validation (retourAutoeval).
 import { onCall } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import {
@@ -413,6 +414,8 @@ export const runPreCorrection = onCall({ region: REGION, secrets: [CLE_IA], time
     await db().collection(COL.prive).doc(copieId).set({
       correction: { statut: 'pre_corrigee', note_finale: null, pre_corrigee_a: FieldValue.serverTimestamp() }, updated_at: FieldValue.serverTimestamp()
     }, { merge: true });
+    // Auto-évaluation repassée à l'IA après validation (forcer) : la note n'est plus validée.
+    if (copie.type === 'autoeval' && copie.retour) await copieRef.update({ retour: FieldValue.delete(), updated_at: FieldValue.serverTimestamp() });
   }
   return bilan;
 });
@@ -432,6 +435,9 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
     // publication ; la marque « retour_obsolete » le signale à l'enseignant.
     const copieLue = await tx.get(db().collection(COL.copies).doc(c.copie_id));
     const publiee = copieLue.exists && !!(copieLue.data() as Donnees).retour;
+    // Auto-évaluation : le retour suit la validation. Une modification le retire aussitôt (l'étudiant
+    // voit « en cours de correction ») ; la prochaine validation l'écrit de nouveau.
+    const autoeval = copieLue.exists && (copieLue.data() as Donnees).type === 'autoeval';
     const finale: Donnees = JSON.parse(JSON.stringify(c.finale));
     if (d.criteres !== undefined) {
       if (!Array.isArray(d.criteres)) throw new HttpsError('invalid-argument', 'criteres : liste attendue.');
@@ -470,11 +476,30 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
     });
     const correction: Donnees = {};
     if (c.statut === 'validee') Object.assign(correction, { statut: 'pre_corrigee', note_finale: null });
-    if (publiee) correction.retour_obsolete = true;
+    if (publiee && !autoeval) correction.retour_obsolete = true;
     if (Object.keys(correction).length) tx.set(db().collection(COL.prive).doc(c.copie_id), { correction }, { merge: true });
+    if (publiee && autoeval) tx.update(copieLue.ref, { retour: FieldValue.delete(), updated_at: FieldValue.serverTimestamp() });
     return { note: finale.note, note_max: finale.note_max, statut: 'brouillon' };
   });
 });
+
+// Retour d'une auto-évaluation, écrit dans la copie (lisible par l'étudiant) à la validation : la
+// note sur 20 et, pour chaque exercice compté dans la note, ses points, le commentaire et les axes
+// de progression validés par l'enseignant. Jamais le corrigé, le barème ni l'avis de l'IA.
+export function retourAutoeval(note: number, fiches: Donnees[]): Donnees {
+  return {
+    note, note_sur: NOTE_SUR, valide_le: Timestamp.now(),
+    exercices: fiches.filter((f) => f.compte_dans_note && f.finale).sort((a, b) => (a.rang || 0) - (b.rang || 0)).map((f) => ({
+      rang: f.rang || 0,
+      titre: String(f.titre || ''),
+      note: f.finale.note || 0,
+      note_max: f.finale.note_max || 0,
+      commentaire: String(f.finale.commentaire_pour_etudiant || ''),
+      axes: (f.finale.axes_progression || []).map((x: Donnees) => ({ axe: String((x && x.axe) || ''), action_concrete: String((x && x.action_concrete) || '') })),
+      compte: true
+    }))
+  };
+}
 
 export function noteSur20(points: number, max: number): number {
   if (!(max > 0)) return 0;
@@ -517,6 +542,10 @@ export const validateCorrection = onCall({ region: REGION, maxInstances: 10 }, a
     correction: { statut: 'validee', note_finale: note, note_sur: NOTE_SUR, points, points_max: max, validee_a: FieldValue.serverTimestamp(), validee_par: uid },
     updated_at: FieldValue.serverTimestamp()
   }, { merge: true });
+  // Auto-évaluation : la validation rend la note visible à l'étudiant (copie lisible par lui).
+  if (copie.type === 'autoeval') {
+    lot.update(copieRef, { retour: retourAutoeval(note, fiches.docs.map((doc) => doc.data())), updated_at: FieldValue.serverTimestamp() });
+  }
   await lot.commit();
   return { note_finale: note, note_sur: NOTE_SUR, points, points_max: max };
 });
