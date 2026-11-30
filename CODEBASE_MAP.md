@@ -676,6 +676,7 @@ Suivi : suppression définitive des notes (enseignant). Une note emporte sa copi
 - `effacerCopie(copieId, detail)` — copie, partie privée, fiches `devoir_corrections`, accès au corrigé (`refAcces`), captures `devoir_td/<copie>/` ; refuse une copie en salle d'attente ou en cours
 - `deleteGrade({copie_id})` — une note ; un TD supprimé peut être refait
 - `resetClassGrades({classe_id})` — copies à la correction validée des séances de la classe (`{supprimees, refusees}`) ; les copies non validées restent
+- `deleteSession({session_id})` — devoir entier (évaluation ou séance de TD, sauf ouverte) : toutes ses copies, son code, la séance ; événement `suppression_devoir`
 
 ## functions/src/ia.ts
 MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, testable seul.
@@ -762,6 +763,7 @@ Sous-onglet « Évaluations » : liste, création, tableau de bord en direct (le
 - `_htmlAttente()` / `_lancer()` — salle d'attente (tuiles prêt/en attente), lancement
 - `_prolonger()` / `_fermer()` / `_liberer(copieId)` — actions de session
 - `_annulerIncident(id)` / `_deverrouiller(copieId)` — anti-triche
+- `_supprimerDevoir(id)` — « Supprimer » sur un devoir fermé ou archivé : confirmation, `deleteSession`
 - `_corriger(id)` — passe la main à `DevoirCorrection`
 - `_candidats()` / `_visibles()` / `_recalculer()` — exercices du chapitre, de la difficulté et de l'origine choisis ; tous retenus d'office
 - `_estRedige(x)` / `_genre` — filtre « type de questions » (calculs, rédigées) dans les réglages avancés
@@ -783,6 +785,7 @@ Sous-onglet « TD » : import d'un lot + PDF du corrigé, TD importés, séances
 - `_importer()` — `DevoirStore.saveLotTd`, erreurs du lot affichées, remplacement de version après confirmation
 - `_preparerOuverture(tdId)` / `_ouvrirPourClasse()` — classe (avec code des TD), durée (180 min par défaut) ; `createSession({type:'td'})` + `updateSession('ouvrir')` ; séance non archivée du même TD pour la classe : brouillon ouvert, TD fermé rouvert (`_rouvrir`)
 - `_rouvrir(id)` — « Rouvrir » (liste des séances, tableau d'un TD fermé) : `updateSession('rouvrir')`
+- `_supprimerSeance(id)` — « Supprimer » sur une séance fermée ou archivée : confirmation, `deleteSession`
 - `_reinitialiser(copieId)` — « Réinitialiser la copie » (copie sans correction) : confirmation, `resetTdCopy`
 - `_ouvrirSuivi(id)` / `_htmlSuivi()` / `_lignes()` — étudiants actifs de la classe (liste relue) + copies : pas commencé / en cours (temps restant) / rendu ; rappel du code de la classe
 - `_prolonger(copieId)` / `_liberer(copieId)` / `_fermer()` — `extendTdCopy` (+ 15 min), `releaseName` (copie en cours, rendue ou publiée), `updateSession('fermer')`

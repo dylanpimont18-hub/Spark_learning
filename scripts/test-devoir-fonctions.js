@@ -2184,6 +2184,36 @@ async function suiteNotes(test, prof) {
     assert.ok((await E.lire('devoir_copies/' + u.copieId)).ok, 'copie gardée');
   });
 
+  await test('suivi : supprimer un devoir entier efface la séance, son code et toutes ses copies', async () => {
+    const TD_S = await clonerTd('td-fixture-suppr');
+    const sS = await creerTd(prof, 'classe-demo', { titre: 'TD à supprimer', td_id: TD_S });
+    const a = await commencer(sS, 'etu-05');
+    await noter(a);
+    const b = await commencer(sS, 'etu-06');
+    const attB = await composerTd(b, [{ c1: '3,6' }, null]);
+    assert.ok((await deposerCapture(b, attB[0], 'image/png', image('image/png', 3000))).ok);
+    // Ouverte : refusée.
+    let r = await E.appeler('deleteSession', { session_id: sS }, prof.jeton);
+    assert.deepStrictEqual([r.code, r.message], ['FAILED_PRECONDITION', 'Ce devoir est encore ouvert : fermez-le avant de le supprimer.']);
+    assert.strictEqual((await E.appeler('deleteSession', { session_id: sS }, a.jeton)).code, 'PERMISSION_DENIED');
+    assert.strictEqual((await E.appeler('deleteSession', { session_id: 'inconnue' }, prof.jeton)).code, 'NOT_FOUND');
+    assert.ok((await E.appeler('updateSession', { session_id: sS, action: 'fermer' }, prof.jeton)).ok);
+    r = await E.appeler('deleteSession', { session_id: sS }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual(r.resultat.copies_supprimees, 2);
+    assert.strictEqual((await E.lire('devoir_sessions/' + sS)).ok, false, 'séance supprimée');
+    for (const u of [a, b]) {
+      assert.strictEqual((await E.lire('devoir_copies/' + u.copieId)).ok, false, 'copie supprimée');
+      assert.strictEqual((await E.lire('devoir_copies_prive/' + u.copieId)).ok, false, 'partie privée supprimée');
+    }
+    assert.deepStrictEqual(await fiches(a.copieId), [], 'fiches supprimées');
+    assert.deepStrictEqual(await E.listerFichiers('devoir_td/' + b.copieId + '/'), [], 'captures supprimées');
+    assert.ok((await E.chercher('devoir_evenements', 'session_id', sS)).docs.some((e) => e.type === 'suppression_devoir'), 'suppression journalisée');
+    // Le même TD peut de nouveau être ouvert pour la classe, et refait.
+    const sS2 = await creerTd(prof, 'classe-demo', { titre: 'TD à supprimer (bis)', td_id: TD_S });
+    await commencer(sS2, 'etu-05');
+  });
+
   await test('suivi : réinitialiser une classe supprime ses seules notes validées', async () => {
     // Autre classe, avec une note validée : elle ne doit pas bouger.
     await E.ecrire('devoir_classes/classe-notes-b', { nom: 'Classe B', annee_scolaire: '2026-2027', code_td: 'BTSB', etudiants: [{ id: 'etu-b1', nom: 'Bob B.', actif: true }], created_at: new Date(), updated_at: new Date() });

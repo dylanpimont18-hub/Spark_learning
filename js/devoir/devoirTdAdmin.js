@@ -153,7 +153,8 @@ var DevoirTdAdmin = {
           ? '<button class="ap-save-btn" onclick="DevoirTdAdmin._ouvrirBrouillon(\'' + e(s.id) + '\')">Ouvrir</button>'
           : '<button class="ap-save-btn" onclick="DevoirTdAdmin._ouvrirSuivi(\'' + e(s.id) + '\')">' + (s.statut === 'ouverte' ? 'Suivi' : 'Voir les copies') + '</button>' +
             '<button class="ap-save-btn" onclick="DevoirTdAdmin._corriger(\'' + e(s.id) + '\')">Corriger</button>' +
-            (s.statut === 'terminee' ? '<button class="dv-btn-secondaire dv-td-adm-rouvrir" onclick="DevoirTdAdmin._rouvrir(\'' + e(s.id) + '\')">Rouvrir</button>' : '');
+            (s.statut === 'terminee' ? '<button class="dv-btn-secondaire dv-td-adm-rouvrir" onclick="DevoirTdAdmin._rouvrir(\'' + e(s.id) + '\')">Rouvrir</button>' : '') +
+            (s.statut !== 'ouverte' ? '<button class="ap-reject-btn dv-supprimer-devoir" onclick="DevoirTdAdmin._supprimerSeance(\'' + e(s.id) + '\')">Supprimer</button>' : '');
         return '<div class="dv-carte dv-td-adm-seance' + (s.statut === 'archivee' ? ' dv-carte--inactive' : '') + '" data-session="' + e(s.id) + '">' +
           '<div class="dv-carte-info">' +
             '<div class="dv-carte-titre">' + e(s.titre) + ' <span class="dv-etat dv-etat--' + (s.statut === 'ouverte' ? 'ok' : 'info') + '">' + e(T.LIBELLES_SEANCE[s.statut] || s.statut) + '</span></div>' +
@@ -485,6 +486,15 @@ var DevoirTdAdmin = {
     var duree = T._duree((T._session && T._session.duree_minutes) || T.DUREE_DEFAUT);
     if (!confirm('Réinitialiser la copie de ' + T._nomCopie(copieId) + ' ?\n\nLes réponses et captures de cette copie seront effacées ; l\'étudiant pourra recommencer avec ' + duree + '.')) return;
     await T._action('resetTdCopy', { copie_id: copieId }, 'Copie de ' + T._nomCopie(copieId) + ' réinitialisée.');
+  },
+
+  // Séance fermée ou archivée (essai, erreur…) : séance et copies effacées définitivement (deleteSession).
+  _supprimerSeance: async function (id) {
+    var T = DevoirTdAdmin;
+    var s = T._seances.find(function (x) { return x.id === id; }) || {};
+    if (!confirm('Supprimer définitivement la séance « ' + (s.titre || '') + ' » (' + (s.classe_nom || '') + ') ?\n\n' +
+      'Toutes ses copies, captures, corrections et notes seront effacées, et disparaîtront du Suivi. Les étudiants pourront refaire ce TD.')) return;
+    if (await T._action('deleteSession', { session_id: id }, 'Séance supprimée.')) T._retourListe();
   },
 
   // TD fermé rouvert (même séance) : les copies rendues restent rendues.

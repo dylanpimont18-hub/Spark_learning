@@ -5,4 +5,4 @@ export { logEvent, replaceAssignment, cancelIncident, unlockCopy } from './antit
 export { runPreCorrection, saveCorrection, validateCorrection } from './correction';
 export { joinTdSpace, startTdCopy, extendTdCopy, resetTdCopy, uploadCapture } from './td';
 export { publishFeedback } from './retour';
-export { deleteGrade, resetClassGrades } from './notes';
+export { deleteGrade, resetClassGrades, deleteSession } from './notes';

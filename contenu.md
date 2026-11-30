@@ -67,7 +67,7 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | scripts/test-devoir-*.js, scripts/lib/devoir-*.js | Tests (règles, fonctions, bout en bout, contrôles IA), jeu de démonstration, fausse IA |
 | scripts/build-devoir-td.js, scripts/lib/devoir-td-extract.js | Extraction d'un TD du dépôt BTS FED (Typst → HTML + `typst query`) vers un lot JSON `spark-devoir-td/1` ; fixtures dans `scripts/fixtures/devoir-td/` |
 | functions/src/td.ts, functions/src/retour.ts | Cloud Functions de la rubrique TD : entrée par code de classe, minuteur par copie, dépôt des captures ; publication du retour et accès au corrigé |
-| functions/src/notes.ts | Cloud Functions du Suivi : suppression définitive d'une note (copie, correction, captures) et réinitialisation des notes d'une classe |
+| functions/src/notes.ts | Cloud Functions de suppression : une note (copie, correction, captures), les notes d'une classe, un devoir entier |
 | storage.rules | Règles Firebase Storage : captures de TD (`devoir_td/`) et PDF corrigés (`devoir_td_corriges/`) |
 | scripts/test-devoir-td.js, scripts/test-devoir-td-extract.js | Tests du moteur TD et de l'extraction Typst |
 | docs/evaluation/RAPPORT-TD.md | Rubrique TD : état, tests, choix, gestes de mise en production |

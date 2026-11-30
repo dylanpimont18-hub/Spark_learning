@@ -108,6 +108,7 @@ var DevoirSessions = {
         actions = '<button class="ap-save-btn" onclick="DevoirSessions._ouvrirDirect(\'' + e(s.id) + '\')">' + (s.statut === 'ouverte' ? 'Tableau de bord' : 'Voir les copies') + '</button>';
         actions += '<button class="ap-save-btn" onclick="DevoirSessions._corriger(\'' + e(s.id) + '\')">Corriger</button>';
         if (s.statut === 'terminee') actions += '<button class="dv-btn-secondaire" onclick="DevoirSessions._archiver(\'' + e(s.id) + '\')">Archiver</button>';
+        if (s.statut !== 'ouverte') actions += '<button class="ap-reject-btn dv-supprimer-devoir" onclick="DevoirSessions._supprimerDevoir(\'' + e(s.id) + '\')">Supprimer</button>';
       }
       html +=
         '<div class="dv-carte' + (s.statut === 'archivee' ? ' dv-carte--inactive' : '') + '">' +
@@ -132,6 +133,15 @@ var DevoirSessions = {
   _supprimer: async function (id) {
     if (!confirm('Supprimer cette session en brouillon ?')) return;
     if (await DevoirSessions._action('updateSession', { session_id: id, action: 'supprimer' }, 'Session supprimée.')) DevoirSessions._retourListe();
+  },
+
+  // Devoir fermé ou archivé (essai, erreur…) : séance et copies effacées définitivement (deleteSession).
+  _supprimerDevoir: async function (id) {
+    var s = DevoirSessions._sessions.find(function (x) { return x.id === id; }) || {};
+    if (!confirm('Supprimer définitivement le devoir « ' + (s.titre || '') + ' » (' + (s.classe_nom || '') + ') ?\n\n' +
+      'Toutes ses copies, corrections et notes seront effacées, et disparaîtront du Suivi.')) return;
+    var r = await DevoirSessions._action('deleteSession', { session_id: id }, 'Devoir supprimé.');
+    if (r) DevoirSessions._retourListe();
   },
 
   _archiver: async function (id) {

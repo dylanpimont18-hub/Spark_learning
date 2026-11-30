@@ -826,6 +826,19 @@ async function suiteRedige(test, ctx) {
     assert.ok(/^Réinitialiser le suivi de « /.test(question) && /seront supprimées définitivement/.test(question), question);
     assert.strictEqual(await prof.$('#su-reinitialiser'), null, 'plus de bouton sans note');
   });
+  await test('évaluations : l\'enseignant supprime un devoir fermé (séance et copies)', async () => {
+    await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
+    await prof.waitForSelector('.dv-supprimer-devoir', { timeout: ATTENTE });
+    assert.ok(!(await prof.$$eval('.dv-carte', (l) => l.filter((c) => /Ouverte/.test(c.textContent) && c.querySelector('.dv-supprimer-devoir')).length)), 'pas de suppression d\'un devoir ouvert');
+    const avant = await prof.$$eval('.dv-supprimer-devoir', (l) => l.length);
+    const sessionId = await prof.$eval('.dv-supprimer-devoir', (b) => /'([^']+)'/.exec(b.getAttribute('onclick'))[1]);
+    const copies = (await E.chercher('devoir_copies', 'session_id', sessionId)).docs;
+    await prof.click('.dv-supprimer-devoir');
+    await attendreToast(prof, /^Devoir supprimé\.$/, 'suppression du devoir');
+    await prof.waitForFunction((n) => document.querySelectorAll('.dv-supprimer-devoir').length === n - 1, { timeout: ATTENTE }, avant);
+    assert.strictEqual((await E.lire('devoir_sessions/' + sessionId)).ok, false, 'séance supprimée');
+    assert.deepStrictEqual((await E.chercher('devoir_copies', 'session_id', sessionId)).docs, [], copies.length + ' copie(s) supprimée(s)');
+  });
 }
 
 // ── Rubrique TD : l'étudiant démarre seul, compose, dépose une capture, rend ──

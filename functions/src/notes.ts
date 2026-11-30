@@ -1,5 +1,5 @@
-// Notes : suppression définitive par l'enseignant (sous-onglet « Suivi », décision de Dylan du
-// 2026-11-30 : « tout effacer »). Une note supprimée emporte sa copie : copie, partie privée,
+// Notes et devoirs : suppression définitive par l'enseignant (Suivi, Évaluations, TD ; décision
+// de Dylan du 2026-11-30 : « tout effacer »). Une note supprimée emporte sa copie : copie, partie privée,
 // fiches de correction, accès au corrigé du TD et captures. Pour un TD, l'étudiant peut alors le
 // refaire (plus aucune copie de ce TD à son nom). Le journal (devoir_evenements) est gardé et
 // reçoit un événement « suppression_note ». L'historique des exercices tirés n'est pas touché.
@@ -9,7 +9,8 @@ import { db, COL, OPTIONS, Donnees, HttpsError, exigerEnseignant, texte, estActi
 import { refAcces } from './retour';
 
 const MESSAGE_ACTIVE = 'Cette copie est en cours de composition : attendez qu\'elle soit rendue.';
-const MESSAGE_ATTENTE = 'Cet étudiant est en salle d\'attente : libérez son nom plutôt que de supprimer la copie.';
+const MESSAGE_OUVERTE = 'Ce devoir est encore ouvert : fermez-le avant de le supprimer.';
+const MESSAGE_ATTENTE ='Cet étudiant est en salle d\'attente : libérez son nom plutôt que de supprimer la copie.';
 
 // Efface une copie et tout ce qui s'y rattache. Renvoie false si la copie n'existe plus.
 async function effacerCopie(copieId: string, detail: string): Promise<boolean> {
@@ -49,6 +50,37 @@ export const deleteGrade = onCall(OPTIONS, async (req) => {
     throw new HttpsError('not-found', 'Copie introuvable.');
   }
   return { ok: true };
+});
+
+// ── Enseignant : supprimer un devoir entier (essai, erreur…) ────────────────
+// Évaluation ou séance de TD fermée, archivée ou en brouillon : la séance, son code et toutes ses
+// copies (avec corrections, notes et captures). Une séance ouverte doit d'abord être fermée.
+export const deleteSession = onCall(OPTIONS, async (req) => {
+  await exigerEnseignant(req);
+  const sessionId = texte((req.data || {}).session_id, 'session_id');
+  const ref = db().collection(COL.sessions).doc(sessionId);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpsError('not-found', 'Devoir introuvable.');
+  const s = snap.data() as Donnees;
+  if (s.statut === 'ouverte') throw new HttpsError('failed-precondition', MESSAGE_OUVERTE);
+  const [copies, prives] = await Promise.all([
+    db().collection(COL.copies).where('session_id', '==', sessionId).get(),
+    db().collection(COL.prive).where('session_id', '==', sessionId).get()
+  ]);
+  const ids = new Set(copies.docs.map((c) => c.id).concat(prives.docs.map((p) => p.id)));
+  let supprimees = 0;
+  for (const id of ids) {
+    if (await effacerCopie(id, 'devoir « ' + (s.titre || '') + ' » supprimé par l\'enseignant')) supprimees++;
+  }
+  const lot = db().batch();
+  if (s.code) lot.delete(db().collection(COL.codes).doc(s.code));
+  lot.delete(ref);
+  lot.set(refNouvelEvenement(), donneesEvenement({
+    session_id: sessionId, copie_id: '', etudiant_id: '', type: 'suppression_devoir',
+    detail: 'devoir « ' + (s.titre || '') + ' » supprimé (' + supprimees + ' copie' + (supprimees > 1 ? 's' : '') + ')'
+  }));
+  await lot.commit();
+  return { ok: true, copies_supprimees: supprimees };
 });
 
 // ── Enseignant : réinitialiser le suivi d'une classe ─────────────────────────
