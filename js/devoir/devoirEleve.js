@@ -739,15 +739,33 @@ var DevoirEleve = {
     D._memoire(D.CLE_BROUILLON + D._copieId, null);
     if (D._estTd(copie)) return DevoirEleveTd.ecranFin(copie);
     var verrouillee = copie.statut === 'verrouillee';
+    // Copie rendue : elle n'est plus gardée sur le poste (un rafraîchissement ramène au premier
+    // écran, plus à cet écran de fin). Copie verrouillée : l'enseignant peut la rouvrir, la page
+    // reste donc à l'écoute, sans bouton de sortie.
+    if (!verrouillee) D._memoire(D.CLE, null);
     D._racine.innerHTML =
       '<main class="de-centre"><div class="de-carte">' +
         '<h1 class="de-titre">' + (verrouillee ? 'Copie en attente' : 'Copie rendue') + '</h1>' +
         '<p class="de-info">' + (verrouillee
           ? D._esc((copie.message && copie.message.texte) || 'Votre copie est en attente. Levez la main : votre enseignant va venir vous voir.')
-          : (copie.statut === 'rendue_auto' ? 'Le temps est écoulé : votre copie a été rendue automatiquement, avec tout ce que vous aviez saisi.' : 'Votre copie a bien été rendue.') +
-            ' Vous pouvez fermer cette page.') + '</p>' +
+          : (copie.statut === 'rendue_auto' ? 'Le temps est écoulé : votre copie a été rendue automatiquement, avec tout ce que vous aviez saisi.' : 'Votre copie a bien été rendue.')) + '</p>' +
         '<p class="de-nom-final">' + D._esc(copie.nom) + '</p>' +
+        (verrouillee ? '' : '<div class="de-actions"><button class="de-btn de-btn--secondaire" id="de-fin-accueil">Retour au premier écran</button></div>') +
       '</div></main>';
+    var sortie = document.getElementById('de-fin-accueil');
+    if (sortie) sortie.addEventListener('click', D._quitterCopie);
+  },
+
+  // Sortie de l'écran de fin : la copie n'est plus suivie, retour au choix Évaluation / TD.
+  _quitterCopie: function () {
+    var D = DevoirEleve;
+    D._arreter();
+    D._memoire(D.CLE, null);
+    if (D._copieId) D._memoire(D.CLE_VIE + D._copieId, null);
+    D._copie = null;
+    D._copieId = null;
+    D._courant = null;
+    D._ecranAccueil();
   }
 };
 

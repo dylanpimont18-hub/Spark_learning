@@ -740,8 +740,8 @@ var DevoirEleveTd = {
     if (D._copieId) D._memoire(D.CLE_VIE + D._copieId, null);
   },
 
-  // « Retour à la liste » : écran du code de la classe, sans nom choisi (l'étudiant suivant choisit
-  // le sien, il ne voit pas la liste du précédent).
+  // « Retour à la liste » : la liste des TD du même étudiant (code et nom gardés, demande de
+  // Dylan du 2026-11-30 : chacun a son poste). « Ce n'est pas mon nom » reste sur la liste.
   _retourListe: function () {
     var D = DevoirEleve;
     var T = DevoirEleveTd;
@@ -749,9 +749,8 @@ var DevoirEleveTd = {
     D._arreter();
     D._copie = null;
     D._copieId = null;
-    T._etudiant = null;
-    T._etudiants = [];
-    T.ecranCode();
+    D._courant = null;
+    T._chargerListe();
   },
 
   // 14.5 → « 14,5 » (virgule française).

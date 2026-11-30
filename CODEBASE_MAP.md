@@ -718,6 +718,7 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - `_envoyer(attId, force)` / `_toutEnvoyer()` — brouillon automatique, reprise hors ligne
 - `_battement()` / `_rendre(auto, apresAttente)` — minuteur, rendu anticipé ou automatique ; TD : attend au plus 10 s une capture en route
 - `_surFocus()` / `_collageBloque(type, champ)` — signale sorties de page et collages (jamais en TD)
+- `_ecranFin(copie)` / `_quitterCopie()` — copie rendue : oubliée du poste, bouton « Retour au premier écran » (copie verrouillée : reste à l'écoute, sans sortie)
 
 ## js/devoir/devoirEditeurCapture.js
 Éditeur plein écran d'une capture de TD avant envoi (page étudiant) : rogner, cadres rouge/bleu, annuler (Ctrl+Z), tout recommencer, valider ; global `DevoirEditeurCapture` + `module.exports` (fonctions pures). Chargé par devoir.html avant devoirEleveTd.js.
@@ -742,7 +743,7 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - _majCapture(attId, blocId) — « Capture déposée », aperçu local ou Storage ; « Modifier » seulement si l'image validée est sur ce poste
 - ecranFin(copie) — « TD rendu », aucune note ; retour publié → `ecranRetour` ; efface la mémoire locale de la copie (poste partagé)
 - ecranRetour(copie) / _lienCorrige(tdId) — note /20, parties, erreurs relevées, lien du corrigé PDF ; efface la mémoire locale (un retour se reconsulte par code + nom → « Voir la correction »)
-- _retourListe() — « Retour à la liste » : écran du code de la classe, sans nom choisi (poste partagé)
+- _retourListe() — « Retour à la liste » : liste des TD du même étudiant (code et nom gardés)
 - envoisEnCours() / attendreEnvois(ms) / _majRendre() — capture en route : « Rendre le TD » désactivé
 - _surGlisserGlobal(ev) — fichier lâché hors zone de capture : sans effet
 
