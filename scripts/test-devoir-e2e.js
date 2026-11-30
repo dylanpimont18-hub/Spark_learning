@@ -804,6 +804,28 @@ async function suiteRedige(test, ctx) {
     assert.deepStrictEqual(etapes, ['Choisir la méthode 100 %', 'Calculer 100 %', 'Contrôler 0 %', 'Conclure 100 %'], 'démarche dans le suivi : ' + etapes.join(' | '));
     await capture(prof, 'suivi-etudiant');
   });
+  await test('suivi : l\'enseignant supprime une note, puis réinitialise le suivi de la classe', async () => {
+    // Une note : « Supprimer » dans le détail de Farid (confirm accepté).
+    await cliquerTexte(prof, '.su-nom', 'Farid B.');
+    await prof.waitForSelector('.su-etudiant[data-etudiant="etu-06"] .su-supprimer', { timeout: ATTENTE });
+    const copieFarid = await prof.$eval('.su-etudiant .su-supprimer', (b) => b.closest('tr').getAttribute('data-copie'));
+    await prof.click('.su-etudiant .su-supprimer');
+    await prof.waitForFunction(() => Array.from(document.querySelectorAll('.su-table tbody tr')).some((r) => r.cells[0].textContent.trim() === 'Farid B.' && /aucune copie validée/.test(r.textContent)), { timeout: ATTENTE });
+    assert.strictEqual((await E.lire('devoir_copies/' + copieFarid)).ok, false, 'copie de Farid supprimée');
+    assert.strictEqual((await E.lire('devoir_copies_prive/' + copieFarid)).ok, false, 'note de Farid supprimée');
+    // Toute la classe : il faut taper le nom exact. Un nom faux ne supprime rien.
+    const nomClasse = await prof.evaluate(() => DevoirAdmin._classes.find((c) => c.id === DevoirSuivi._classeId).nom);
+    await prof.evaluate(() => { window.prompt = () => 'pas la classe'; });
+    await prof.click('#su-reinitialiser');
+    await attendreToast(prof, /^Nom de la classe différent : rien n'a été supprimé\.$/, 'nom faux');
+    assert.ok(await prof.$('.su-table'), 'suivi intact');
+    await prof.evaluate((nom) => { window.__question = ''; window.prompt = (q) => { window.__question = q; return nom; }; }, nomClasse);
+    await prof.click('#su-reinitialiser');
+    await prof.waitForSelector('#su-vide', { timeout: ATTENTE });
+    const question = await prof.evaluate(() => window.__question);
+    assert.ok(/^Réinitialiser le suivi de « /.test(question) && /seront supprimées définitivement/.test(question), question);
+    assert.strictEqual(await prof.$('#su-reinitialiser'), null, 'plus de bouton sans note');
+  });
 }
 
 // ── Rubrique TD : l'étudiant démarre seul, compose, dépose une capture, rend ──

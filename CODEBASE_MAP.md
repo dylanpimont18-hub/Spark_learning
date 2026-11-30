@@ -671,6 +671,12 @@ Publication du retour d'un TD (enseignant), réservée aux sessions `type: 'td'`
 - `refAcces(uid, tdId)` — document `devoir_td_acces/<uid>_<td>` lu par `storage.rules`
 - `accesPermis(tx, uid, tdId, copieId)` / `poserAcces(tx, uid, tdId, copieId, permis)` — invariant : accès seulement si le poste ne tient aucune copie non publiée de ce TD (sinon l'accès est retiré, même à la publication ; récupération : « Libérer le nom »)
 
+## functions/src/notes.ts
+Suivi : suppression définitive des notes (enseignant). Une note emporte sa copie ; le journal est gardé (événement `suppression_note`), l'historique des exercices tirés non.
+- `effacerCopie(copieId, detail)` — copie, partie privée, fiches `devoir_corrections`, accès au corrigé (`refAcces`), captures `devoir_td/<copie>/` ; refuse une copie en salle d'attente ou en cours
+- `deleteGrade({copie_id})` — une note ; un TD supprimé peut être refait
+- `resetClassGrades({classe_id})` — copies à la correction validée des séances de la classe (`{supprimees, refusees}`) ; les copies non validées restent
+
 ## functions/src/ia.ts
 MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, testable seul.
 - `construireMessage(d)` — données et réponse, sous code interne ; critères `bloc` ou `element` (avec `attendu`)
@@ -796,10 +802,13 @@ Relecture d'une copie de TD (appelée par DevoirCorrection).
 - Styles : `.dv-td-adm-*`, `.dv-td-corr-*` en fin de `css/styles.css`
 
 ## js/devoir/devoirSuivi.js
-Sous-onglet « Suivi », enseignant seul, lecture seule des corrections validées. Aucun appel à l'IA.
-- `agreger(fiches, copies, sessions, exercices)` — pure : par étudiant, devoirs, chapitres, critères, démarche (étapes de l’IA), erreurs ; `td:[{td_id,titre,note,date}]` + `moyenneTd` (copies TD validées, note via `DevoirTd.noteTd`, hors chapitres et moyennes)
+Sous-onglet « Suivi », enseignant seul : corrections validées, suppression d'une note ou de toutes celles d'une classe (Cloud Functions `notes.ts`). Aucun appel à l'IA.
+- `agreger(fiches, copies, sessions, exercices)` — pure : par étudiant, devoirs, chapitres, critères, démarche (étapes de l’IA), erreurs ; `td:[{td_id,copie_id,titre,note,date}]` + `moyenneTd` (copies TD validées, note via `DevoirTd.noteTd`, hors chapitres et moyennes)
 - `cleErreur(etiquette)` / `frequentes(donnees, ids)` — étiquette comparable ; erreurs partagées dans la classe
 - `render(zone)` / `_ouvrir(id)` / `_htmlEtudiant(id)` — tableau étudiants × chapitres (colonne « TD (moy.) »), détail d'un étudiant (bloc TD)
+- `_nbNotes(etudiants)` / `_celluleSupprimer(copieId)` — nombre de notes affichées ; bouton « Supprimer » par note (devoirs et TD, `data-copie`)
+- `_supprimerNote(copieId)` — confirmation, `deleteGrade`, relecture
+- `_reinitialiserClasse()` — « Réinitialiser le suivi de la classe » : nom de la classe à retaper (`prompt`), `resetClassGrades`, relecture
 - Tests : `node scripts/test-devoir-suivi.js`
 
 ## scripts/devoir-emulateurs.js

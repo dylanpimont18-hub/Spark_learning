@@ -133,6 +133,7 @@ test('suivi : deux TD validés apparaissent dans la série de l\'étudiant, hors
   ], [copieTd('k1', 'eva', 't1', 'validee', 12, 9500), copieTd('k2', 'eva', 't2', 'validee', 14, 9100)], sessionsTd, [], (t) => t || 0).etudiants.eva;
   assert.deepStrictEqual(d.td.map((x) => [x.td_id, x.titre, x.note]), [['td-b', 'TD 2 — DJU', 14], ['td-a', 'TD 1 — Bilan', 12]]);
   assert.deepStrictEqual(d.td.map((x) => x.date), [9100, 9500], 'triés par date de validation');
+  assert.deepStrictEqual(d.td.map((x) => x.copie_id), ['k2', 'k1'], 'chaque note de TD connaît sa copie (bouton « Supprimer »)');
   assert.deepStrictEqual(Object.keys(d.chapitres), ['05'], 'aucun chapitre issu des TD');
   assert.strictEqual(d.max, 100);
 });

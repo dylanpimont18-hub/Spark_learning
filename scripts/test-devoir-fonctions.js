@@ -2135,6 +2135,82 @@ async function suiteTdPublication(test, prof, exercices) {
   });
 }
 
+// ── Suivi : suppression d'une note, réinitialisation du suivi d'une classe ──────
+// En dernier : la réinitialisation efface toutes les notes de la classe de démonstration.
+async function suiteNotes(test, prof) {
+  console.log('Suivi — supprimer une note, réinitialiser le suivi d\'une classe');
+  async function noter(etu) {
+    await composerTd(etu, [{ c1: '3,6', c2: 'nord', j3: 'Vue en plan.' }, { c4: '63,47' }]);
+    await rendreTd(etu);
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: etu.copieId, sans_ia: true }, prof.jeton)).ok);
+    for (const f of await fiches(etu.copieId)) {
+      const criteres = f.finale.criteres.map((c) => ({ critere_id: c.critere_id, points_obtenus: c.points_max }));
+      assert.ok((await E.appeler('saveCorrection', { attribution_id: f.attribution_id, criteres }, prof.jeton)).ok);
+    }
+    const v = await E.appeler('validateCorrection', { copie_id: etu.copieId }, prof.jeton);
+    assert.ok(v.ok, v.message);
+  }
+  const TD_N = await clonerTd('td-fixture-notes');
+  const sN = await creerTd(prof, 'classe-demo', { titre: 'TD notes', td_id: TD_N });
+
+  await test('suivi : supprimer une note efface copie, correction, captures et accès ; le TD peut être refait', async () => {
+    const u = await commencer(sN, 'etu-01');
+    const att = await composerTd(u, [{ c1: '3,6' }, null]);
+    assert.ok((await deposerCapture(u, att[0], 'image/png', image('image/png', 3000))).ok);
+    await noter(u);
+    await E.ecrire('devoir_td_acces/' + u.uid + '_' + TD_N, { uid: u.uid, td_id: TD_N, copie_id: u.copieId });
+    assert.strictEqual((await prive(u.copieId)).correction.statut, 'validee', 'contrôle : note validée');
+    assert.ok((await fiches(u.copieId)).length > 0, 'contrôle : fiches présentes');
+    assert.strictEqual((await E.appeler('deleteGrade', { copie_id: u.copieId }, u.jeton)).code, 'PERMISSION_DENIED');
+    assert.strictEqual((await E.appeler('deleteGrade', { copie_id: 'inconnue' }, prof.jeton)).code, 'NOT_FOUND');
+    const r = await E.appeler('deleteGrade', { copie_id: u.copieId }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual((await E.lire('devoir_copies/' + u.copieId)).ok, false, 'copie supprimée');
+    assert.strictEqual((await E.lire('devoir_copies_prive/' + u.copieId)).ok, false, 'partie privée (note) supprimée');
+    assert.deepStrictEqual(await fiches(u.copieId), [], 'fiches de correction supprimées');
+    assert.strictEqual((await E.lire('devoir_td_acces/' + u.uid + '_' + TD_N)).ok, false, 'accès au corrigé supprimé');
+    assert.deepStrictEqual(await E.listerFichiers('devoir_td/' + u.copieId + '/'), [], 'captures supprimées');
+    const ev = (await evenements(u.copieId)).filter((e) => e.type === 'suppression_note');
+    assert.deepStrictEqual([ev.length, ev[0] && ev[0].etudiant_id], [1, 'etu-01'], 'suppression journalisée');
+    assert.strictEqual((await espace(u, 'etu-01')).tds.find((t) => t.session_id === sN).etat, 'a_faire', 'TD de nouveau à faire');
+    const deux = await commencer(sN, 'etu-01', u);
+    assert.deepStrictEqual((await copie(deux.copieId)).reponses, {}, 'copie neuve');
+  });
+
+  await test('suivi : une copie en cours ne se supprime pas', async () => {
+    const u = await commencer(sN, 'etu-02');
+    const r = await E.appeler('deleteGrade', { copie_id: u.copieId }, prof.jeton);
+    assert.deepStrictEqual([r.code, r.message], ['FAILED_PRECONDITION', 'Cette copie est en cours de composition : attendez qu\'elle soit rendue.']);
+    assert.ok((await E.lire('devoir_copies/' + u.copieId)).ok, 'copie gardée');
+  });
+
+  await test('suivi : réinitialiser une classe supprime ses seules notes validées', async () => {
+    // Autre classe, avec une note validée : elle ne doit pas bouger.
+    await E.ecrire('devoir_classes/classe-notes-b', { nom: 'Classe B', annee_scolaire: '2026-2027', code_td: 'BTSB', etudiants: [{ id: 'etu-b1', nom: 'Bob B.', actif: true }], created_at: new Date(), updated_at: new Date() });
+    const sB = await creerTd(prof, 'classe-notes-b', { titre: 'TD notes B', td_id: TD_N });
+    const bob = await commencer(sB, 'etu-b1');
+    await noter(bob);
+    // Classe de démonstration : une note validée de plus, et une copie rendue non corrigée.
+    const v = await commencer(sN, 'etu-03');
+    await noter(v);
+    const nonCorrigee = await commencer(sN, 'etu-04');
+    await rendreTd(nonCorrigee);
+    const sessionsDemo = new Set((await E.chercher('devoir_sessions', 'classe_id', 'classe-demo')).docs.map((s) => s._id));
+    const valideesDemo = async () => (await E.chercher('devoir_copies_prive', 'correction.statut', 'validee')).docs.filter((p) => sessionsDemo.has(p.session_id));
+    const avant = (await valideesDemo()).length;
+    assert.ok(avant >= 2, 'contrôle : notes validées dans la classe (' + avant + ')');
+    assert.strictEqual((await E.appeler('resetClassGrades', { classe_id: 'classe-demo' }, bob.jeton)).code, 'PERMISSION_DENIED');
+    assert.strictEqual((await E.appeler('resetClassGrades', { classe_id: 'inconnue' }, prof.jeton)).code, 'NOT_FOUND');
+    const r = await E.appeler('resetClassGrades', { classe_id: 'classe-demo' }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.deepStrictEqual([r.resultat.supprimees, r.resultat.refusees], [avant, 0]);
+    assert.deepStrictEqual(await valideesDemo(), [], 'plus aucune note dans la classe');
+    assert.strictEqual((await E.lire('devoir_copies/' + v.copieId)).ok, false, 'copie notée supprimée');
+    assert.strictEqual((await prive(bob.copieId)).correction.statut, 'validee', 'note de l\'autre classe gardée');
+    assert.strictEqual((await copie(nonCorrigee.copieId)).statut, 'rendue', 'copie non corrigée gardée');
+  });
+}
+
 async function lancer() {
   const { test, etat } = E.cadre();
   await E.toutEffacer();
@@ -2149,7 +2225,8 @@ async function lancer() {
     await suiteTd(test, prof, exercices, td);
     await suiteTdCorrection(test, prof, fausseIa);
     await suiteTdPublication(test, prof, exercices);
-    await suiteAttente(test, prof, exercices);   // en dernier : ses tirages s'ajoutent à l'historique des étudiants
+    await suiteAttente(test, prof, exercices);   // ses tirages s'ajoutent à l'historique des étudiants
+    await suiteNotes(test, prof);                // en dernier : efface les notes de la classe de démonstration
   } finally {
     serveur.close();
   }
