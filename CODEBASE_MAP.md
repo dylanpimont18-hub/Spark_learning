@@ -778,6 +778,14 @@ Relecture des copies : liste triée (confiance basse en tête), copie par copie,
 - `_htmlCopie()` / `_htmlFiche(a, fiche, pa)` — réponse à gauche, correction à droite ; élément attendu, passage cité, doute de l'IA
 - `_surligner(texte, extraits)` / `_ecartCitation(t)` — passages cités surlignés dans la copie ; écart de citation ou de points
 - `_enregistrer(ficheId, avecRetour)` / `_valider()` — saveCorrection, validateCorrection
+- `_rapport()` — « Télécharger le rapport (PDF) » (actif dès une copie validée) : `DevoirRapport.ouvrir`
+
+## js/devoir/devoirRapport.js
+Rapport détaillé d'un devoir (évaluation, TD, auto-évaluation) à enregistrer en PDF par l'enseignant, à la charte des cours BTS FED (`fiche-template.typ`) ; logos dans `images/devoir/`. Copies validées seules détaillées.
+- `construire(donnees)` — pur : page HTML complète (synthèse, réussite par exercice, détail par étudiant), pied de page en boîtes de marge `@page`
+- `ouvrir(donnees)` — nouvelle fenêtre, impression lancée après chargement des images
+- `surtitre(session)` / `parExercice(copies, fiches, prives)` — bandeau « BTS FED · … · Chapitre NN » ; taux de réussite par rang
+- Tests : `node scripts/test-devoir-rapport.js`
 
 ## js/devoir/devoirTdAdmin.js
 Sous-onglet « TD » : import d'un lot + PDF du corrigé, TD importés, séances, ouverture pour une classe, suivi en direct.

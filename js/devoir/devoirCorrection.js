@@ -189,12 +189,20 @@ var DevoirCorrection = {
         '<button class="dv-btn-secondaire" id="dc-sans-ia" onclick="DevoirCorrection._lancer(true)"' + (aFaire.length && !C._enCours ? '' : ' disabled') + '>Corriger sans l\'IA</button>' +
         (C._estTd() ? '<button class="dv-btn-secondaire" id="dc-valider-sans-doute" onclick="DevoirCorrection._validerSansDoute()"' + (sansDoute.length && !C._enCours ? '' : ' disabled') +
           ' title="Copies dont aucune partie n\'a de réponse à voir, d\'erreur IA ni de doute signalé">Valider les copies sans point à voir (' + sansDoute.length + ')</button>' : '') +
+        '<button class="dv-btn-secondaire" id="dc-rapport" onclick="DevoirCorrection._rapport()"' + (validees.length ? '' : ' disabled') +
+          ' title="Notes et commentaires des copies validées, à enregistrer en PDF">Télécharger le rapport (PDF)</button>' +
         '<span class="dv-aide" id="dc-avancement" aria-live="polite">' + e(C._avancement) + '</span>' +
       '</div>' +
       (copies.length
         ? '<table class="dv-table ds-table"><thead><tr><th>Étudiant</th><th>Copie</th><th>Correction</th><th>À regarder</th><th>Note finale</th><th></th></tr></thead><tbody>' + lignes + '</tbody></table>'
         : '<p class="dv-vide">Aucune copie dans cette session.</p>') +
     '</div>';
+  },
+
+  // Rapport du devoir (DevoirRapport) : copies validées seulement, page imprimable en PDF.
+  _rapport: function () {
+    var C = DevoirCorrection;
+    DevoirRapport.ouvrir({ session: C._session, copies: C._copies, prives: C._prives, fiches: C._fiches });
   },
 
   // Lancement manuel, copie par copie (une Cloud Function par copie, un appel au modèle par

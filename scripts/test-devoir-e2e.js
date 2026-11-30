@@ -627,6 +627,18 @@ async function suiteMvp4(test, ctx) {
     const derniere = await prof.$eval('.ds-table tbody tr:last-child', (r) => r.cells[0].textContent.trim());
     assert.strictEqual(derniere, 'Farid B.', 'une copie validée passe en fin de liste');
   });
+  await test('rapport PDF : la page imprimable reprend la copie validée, sans les copies non validées', async () => {
+    const nouvelle = new Promise((ok) => prof.browserContext().once('targetcreated', (t) => ok(t.page())));
+    await prof.click('#dc-rapport:not([disabled])');
+    const rapport = await nouvelle;
+    await rapport.waitForFunction(() => document.title.startsWith('Rapport - ') && document.querySelector('.r-etudiant'), { timeout: ATTENTE });
+    const corps = await rapport.evaluate(() => document.body.innerText);
+    assert.ok(/Synthèse de la classe/.test(corps), 'synthèse');
+    const etudiants = await rapport.$$eval('.r-etudiant .r-h2', (l) => l.map((h) => h.textContent));
+    assert.deepStrictEqual(etudiants, ['Farid B.4,5 / 20'], 'seule la copie validée est détaillée');
+    assert.ok(/10 copie\(s\) non validée\(s\)/.test(corps), corps.slice(0, 400));
+    await rapport.close();
+  });
 }
 
 // ── Questions rédigées, retardataire et suivi ────────────────────────────────

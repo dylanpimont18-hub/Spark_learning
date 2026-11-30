@@ -59,6 +59,7 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | js/devoir/devoirTdAdmin.js | Sous-onglet « TD » : import d'un TD (lot + PDF du corrigé), ouverture pour une classe, suivi en direct (+ 15 min, libérer le nom, fermer) |
 | js/devoir/devoirTd.js | Moteur pur des TD (sans DOM, copié dans `functions/vendor/`) : attributions par parties, comparaison prudente des réponses, dédoublonnage des erreurs, note du TD |
 | js/devoir/devoirCorrectionTd.js | Correction d'une copie de TD : réponses à leur place dans l'énoncé, verdicts, captures, pénalité unique d'une erreur répétée |
+| js/devoir/devoirRapport.js | Rapport d'un devoir à enregistrer en PDF (notes et commentaires validés), à la charte des cours BTS FED |
 | js/devoir/devoirCorrection.js | Relecture des copies : pré-correction IA lancée à la main, modification, validation, note finale |
 | js/devoir/devoirSuivi.js | Sous-onglet « Suivi » (enseignant seul) : notes validées par étudiant et par chapitre, critères où les points se perdent, erreurs qui reviennent ; suppression d'une note et réinitialisation du suivi d'une classe |
 | devoir.html | Page d'épreuve épurée, sans navigation ni mesure d'audience |
