@@ -860,6 +860,11 @@ async function valeurEquation(page, bloc) {
   return page.$eval('math-field[data-bloc-eq="' + bloc + '"]', (m) => m.getValue('latex-without-placeholders'));
 }
 
+// Comme l'étudiant, qui attend de voir le curseur dans l'équation avant de taper.
+async function attendreFocusEquation(page, bloc) {
+  await page.waitForFunction((b) => { const a = document.activeElement; return a && a.getAttribute('data-bloc-eq') === b; }, { timeout: ATTENTE }, bloc);
+}
+
 async function suiteEquation(test, ctx) {
   console.log('Mode équation dans le navigateur (saisie à la souris, repli, correction)');
   if (!ctx.prof) ctx.prof = await ouvrirPanneauDevoirs(ctx.navigateur);
@@ -926,6 +931,62 @@ async function suiteEquation(test, ctx) {
     const v = c.reponses[attId].blocs.calcul.split('\n');
     assert.ok(RE_EQUATION_ALICE.test(v[0]) && v[1] === 'donc environ 1,2 W' && v.length === 2, JSON.stringify(v));
   });
+  await test('équation : la palette de symboles écrit dans l\'équation active, pas dans un autre champ', async () => {
+    await alice.page.click('math-field[data-bloc-eq="calcul"]');
+    await attendreFocusEquation(alice.page, 'calcul');
+    await alice.page.keyboard.press('End');
+    await alice.page.click('.de-symbole[data-symbole="Δ"]');
+    assert.ok(/\\Delta|Δ/.test(await valeurEquation(alice.page, 'calcul')), 'Δ dans l\'équation : ' + await valeurEquation(alice.page, 'calcul'));
+    assert.strictEqual(await alice.page.$eval('.de-champ[data-bloc="methode"]', (t) => t.value), '', 'aucun autre champ touché');
+    await alice.page.keyboard.press('Backspace');
+    await alice.page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await attendreEnregistre(alice.page);
+  });
+  await test('équation : un message de l\'enseignant pendant la frappe ne fait pas perdre l\'équation en cours', async () => {
+    // Champ de texte vide puis « + Équation » : la ligne vide n'est pas enregistrée, la pile
+    // reconstruite n'a plus que l'équation.
+    await alice.page.click('.de-eq-ajout[data-type="equation"][data-pile="methode"]');
+    await attendreFocusEquation(alice.page, 'methode');
+    await alice.page.keyboard.type('a');
+    const c = await copieDe(alice.id, sessionId);
+    await E.majChamps('devoir_copies/' + c._id, { message: { texte: 'Il reste 10 minutes.', a: new Date() } });
+    await alice.page.waitForSelector('.de-message', { timeout: ATTENTE });
+    await attendreFocusEquation(alice.page, 'methode');   // focus rendu à l'équation après la reconstruction
+    await alice.page.keyboard.type('b');
+    assert.strictEqual(await valeurEquation(alice.page, 'methode'), 'ab', 'la frappe continue au même endroit');
+  });
+  await test('équation : une réponse ne dépasse jamais la longueur que le serveur accepte', async () => {
+    await alice.page.click('.de-eq-ajout[data-type="texte"][data-pile="methode"]');
+    await alice.page.evaluate(() => {
+      const t = document.activeElement;
+      t.value = 'x'.repeat(1985);
+      t.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await alice.page.keyboard.type('yyyyyyyyyyyyyyyyyyyy');
+    await alice.page.click('math-field[data-bloc-eq="methode"]');
+    await attendreFocusEquation(alice.page, 'methode');
+    await alice.page.keyboard.press('End');
+    await alice.page.keyboard.type('cdefghijklmnopqrstuvwxyz');
+    await attendreTexte(alice.page, '#de-bandeau', /longueur maximale/, 'message de longueur');
+    await alice.page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await attendreEnregistre(alice.page);
+    const v = (await copieDe(alice.id, sessionId)).reponses[attId].blocs.methode;
+    assert.ok(v.length <= 2000 && v.length > 1990, 'longueur enregistrée : ' + v.length);
+  });
+  await test('équation : MathLive arrivé en retard (réseau lent), l\'éditeur s\'active quand même', async () => {
+    const carla = await nouvelEtudiant(ctx.navigateur);
+    Object.assign(carla, ctx.classe.etudiants[5]);
+    await carla.page.setRequestInterception(true);
+    carla.page.on('request', (r) => (/mathlive\.min\.js/.test(r.url()) ? setTimeout(() => r.continue(), 9500) : r.continue()));
+    await saisirCode(carla.page, code);
+    await carla.page.click('.de-nom[data-id="' + carla.id + '"]');
+    await carla.page.waitForSelector('#de-confirmer', { timeout: ATTENTE });
+    await carla.page.click('#de-confirmer');
+    await carla.page.waitForSelector('.de-eq-ajout[data-type="equation"][data-pile="calcul"]:not([hidden])', { timeout: 30000 });
+    assert.strictEqual(await carla.page.$$eval('.de-eq-indispo:not([hidden])', (l) => l.length), 0, 'message d\'indisponibilité retiré');
+    await rendre(carla.page);
+    await carla.contexte.close();
+  });
   await test('équation : éditeur indisponible (MathLive bloqué), la copie reste composable sans LaTeX visible', async () => {
     const bilal = await nouvelEtudiant(ctx.navigateur);
     Object.assign(bilal, ctx.classe.etudiants[4]);
@@ -967,7 +1028,7 @@ async function suiteEquation(test, ctx) {
       const carte = Array.from(document.querySelectorAll('#dv-sessions .dv-carte')).find((c) => c.querySelector('.dv-carte-titre').textContent.indexOf('Devoir équations') === 0);
       Array.from(carte.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Corriger').click();
     });
-    await prof.waitForFunction(() => document.querySelectorAll('.ds-table tbody tr').length === 2, { timeout: ATTENTE });
+    await prof.waitForFunction(() => document.querySelectorAll('.ds-table tbody tr').length === 3, { timeout: ATTENTE });   // Dimitri, Emma, Farid
     await prof.evaluate((nom) => {
       const r = Array.from(document.querySelectorAll('.ds-table tbody tr')).find((x) => x.cells[0].textContent.trim() === nom);
       r.querySelector('button').click();
@@ -1200,8 +1261,10 @@ async function suiteTd(test, ctx) {
     // Mode équation dans une justification : « + Équation », puis une puissance au clavier.
     await page.waitForSelector('.de-eq-ajout[data-type="equation"][data-pile="j3"]:not([hidden])', { timeout: ATTENTE });
     await page.click('.de-eq-ajout[data-type="equation"][data-pile="j3"]');
-    await page.waitForSelector('math-field[data-bloc-eq="j3"]', { timeout: ATTENTE });
+    await attendreFocusEquation(page, 'j3');
     await page.keyboard.type('x^2');
+    assert.ok(/^x\^\{?2\}?$/.test(await valeurEquation(page, 'j3')), 'équation saisie : ' + await valeurEquation(page, 'j3'));
+    assert.ok(/\$\$x\^\{?2\}?\$\$$/.test(await page.evaluate((att) => (DevoirEleve._brouillons[att] || {}).j3 || '', attA)), 'brouillon de la justification : ' + await page.evaluate((att) => JSON.stringify(DevoirEleve._brouillons[att]), attA));
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
     await attendreEnregistre(page);
     await attendreTexte(page, '.dv-td-capture[data-bloc="k1"] .dv-td-capture-etat', /^Capture déposée/, 'capture retrouvée après rafraîchissement');

@@ -433,6 +433,7 @@ var DevoirEleveTd = {
     DevoirEditeurEquation.brancher(pile, {
       surChange: function (blocId, valeur) { D._majBloc(att.id, bloc.id, valeur); T._majSommaire(); },
       surSortie: function () { D._envoyer(att.id); },
+      surLimite: D._signalerLimite,
       brancherTexte: function (t) {
         t.setAttribute('aria-label', bloc.label || 'Réponse');
         t.addEventListener('focus', function () { D._champActif = t; });

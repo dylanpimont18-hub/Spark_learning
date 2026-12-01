@@ -495,7 +495,8 @@ var DevoirEleve = {
     });
     if (window.DevoirEditeurEquation) {
       DevoirEditeurEquation.brancher(D._racine, {
-        surChange: function (blocId, valeur, pile) { D._majBloc(D._courant, blocId, valeur); D._verifierLongueur(valeur, pile); },
+        surChange: function (blocId, valeur) { D._majBloc(D._courant, blocId, valeur); },
+        surLimite: D._signalerLimite,
         surSortie: function () { D._envoyer(D._courant); },
         brancherTexte: D._brancherTexte,
         collage: function (type, blocId) { D._collageBloque(type, blocId); }
@@ -529,10 +530,10 @@ var DevoirEleve = {
     });
   },
 
-  // Une pile (texte + équations) se mesure entière, LaTeX compris : le serveur refuse au-delà.
-  _verifierLongueur: function (valeur, pile) {
-    var max = Number(pile && pile.getAttribute('data-max')) || 0;
-    if (max && valeur.length > max) DevoirEleve._bandeau('Cette réponse est trop longue : raccourcissez-la pour qu\'elle soit enregistrée en entier.');
+  // Une pile (texte + équations) se mesure entière, LaTeX compris : l'éditeur s'arrête à la
+  // longueur que le serveur accepte, et le dit.
+  _signalerLimite: function () {
+    DevoirEleve._bandeau('Cette réponse a atteint sa longueur maximale : raccourcissez-la pour écrire davantage.');
   },
 
   _htmlMedias: function (att) {
@@ -563,6 +564,8 @@ var DevoirEleve = {
   },
 
   _insererSymbole: function (symbole) {
+    // Une équation a le focus : le symbole y va (jamais dans un autre champ touché plus tôt).
+    if (window.DevoirEditeurEquation && DevoirEditeurEquation.inserer(symbole)) return;
     var t = DevoirEleve._champActif;
     if (!t || !document.body.contains(t)) return;
     t.focus();

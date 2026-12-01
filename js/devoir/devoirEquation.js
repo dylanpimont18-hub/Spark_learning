@@ -144,7 +144,11 @@ var DevoirEquation = (function () {
   // ── Rendu HTML (correction) ─────────────────────────────────────────────────
   function htmlEquation(latex, enLigne) {
     if (typeof katex !== 'undefined' && katex && typeof katex.renderToString === 'function') {
-      try { return katex.renderToString(String(latex), { displayMode: !enLigne, throwOnError: false, strict: 'ignore' }); } catch (e) { /* repli ci-dessous */ }
+      try {
+        var h = katex.renderToString(String(latex), { displayMode: !enLigne, throwOnError: false, strict: 'ignore' });
+        // LaTeX refusé (ligne « $$…$$ » tapée à la main) : KaTeX montrerait le source en rouge.
+        if (h.indexOf('katex-error') === -1) return h;
+      } catch (e) { /* repli ci-dessous */ }
     }
     return '<span class="dv-eq-repli">' + esc(latexEnTexte(latex)) + '</span>';
   }
@@ -174,11 +178,14 @@ var DevoirEquation = (function () {
   // Passage cité par l'IA : jamais de LaTeX brut sous les yeux de l'enseignant.
   function htmlCitation(extrait, chaine) {
     var s = String(extrait === undefined || extrait === null ? '' : extrait);
-    if (s.indexOf('\\') === -1 && s.indexOf('$$') === -1) return esc(s);
     var equations = decouper(chaine).filter(function (x) { return x.type === 'equation'; });
+    // Signes de LaTeX : antislash, « $$ », virgule {,}, exposant ou indice entre accolades ; ou
+    // passage pris tel quel dans une équation de la copie (« U=0{,}35 »).
+    var dansEquation = compact(s).length >= 4 && equations.some(function (x) { return compact(x.latex).indexOf(compact(s)) !== -1; });
+    if (!dansEquation && !/\\|\$\$|\{,\}|[\^_]\{/.test(s)) return esc(s);
     return s.split(/\$\$(.+?)\$\$/).map(function (morceau, i) {
       if (i % 2 === 1) return htmlEquation(morceau.trim(), true);
-      if (morceau.indexOf('\\') === -1) return esc(morceau);
+      if (!/\\|\{,\}|[\^_]\{/.test(morceau) && !dansEquation) return esc(morceau);
       var c = compact(morceau);
       var trouvees = c.length >= 4 ? equations.filter(function (x) { return compact(x.latex).indexOf(c) !== -1; }) : [];
       if (trouvees.length) return trouvees.map(function (x) { return htmlEquation(x.latex, true); }).join(' ');

@@ -136,4 +136,21 @@ test('htmlCitation : jamais de LaTeX brut (ligne entière, fragment, inconnu)', 
   assert.ok(E.htmlCitation('\\frac{0{,}35}{0{,}29}', copie).includes('(0,35)/(0,29)'));
 });
 
+test('htmlCitation : équation citée sans antislash (U=0{,}35) rendue, pas recopiée brute', () => {
+  const copie = 'On a :\n$$U=0{,}35\\,\\mathrm{W}$$';
+  const h = E.htmlCitation('U=0{,}35', copie);
+  assert.ok(!/\{,\}|\\mathrm/.test(h), h);
+  assert.ok(h.includes('U=0,35'), h);
+  assert.ok(!/\{,\}/.test(E.htmlCitation('x^{2}', 'rien')), 'fragment LaTeX hors copie : repli lisible');
+});
+
+test('htmlEquation : LaTeX que KaTeX refuse → repli lisible, jamais le source en rouge', () => {
+  global.katex = { renderToString: () => '<span class="katex-error" title="ParseError">\\frac{1}{</span>' };
+  try {
+    const h = E.htmlEquation('\\frac{1}{');
+    assert.ok(!/katex-error|\\frac/.test(h), h);
+    assert.ok(h.includes('dv-eq-repli'));
+  } finally { delete global.katex; }
+});
+
 console.log(ok + ' test(s) réussi(s)');

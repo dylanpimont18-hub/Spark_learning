@@ -720,12 +720,15 @@ Mode équation, module pur (sans DOM) ; global `DevoirEquation` + `module.export
 
 ## js/devoir/devoirEditeurEquation.js
 Éditeur d'équations de la page étudiant ; global `DevoirEditeurEquation`. MathLive 0.111.4 (jsDelivr) injecté par `charger()`, configuré avant le 1er champ (polices, virgule, sans sons) ; ni menu, ni clavier virtuel, ni raccourcis, ni calcul.
-- charger() / disponible() — chargement non bloquant (8 s max), repli sinon
+- charger() / disponible() — chargement non bloquant (repli après 8 s ; un MathLive arrivé plus tard active quand même l'éditeur)
+- changer(pile, source) / majBudget(pile) — longueur du bloc jamais dépassée (équation ramenée à sa dernière valeur admise, `maxLength` dynamique des textes, `surLimite`)
+- inserer(symbole) — palette générale de la page : dans l'équation active s'il y en a une
+- focaliser(mf, position) — focus à l'image suivante (un focus immédiat sur un champ neuf est perdu)
 - htmlPile(blocId, valeur, opts) — pile : textareas `data-bloc`, lignes `.de-eq-ligne` (KaTeX fixe avant montage), « + Texte » / « + Équation », message d'indisponibilité
-- brancher(conteneur, {surChange, surSortie, brancherTexte, collage}) — câble une pile ou toutes celles d'un conteneur ; collage bloqué en capture sur `<math-field>` si `collage`
+- brancher(conteneur, {surChange, surSortie, surLimite, brancherTexte, collage}) — câble une pile ou toutes celles d'un conteneur ; collage bloqué en capture sur `<math-field>` si `collage`
 - valeur(pile) — chaîne du bloc (lignes de texte vides omises)
 - BOUTONS / commande(cmd) — barre unique (`.de-eq-barre`, `data-cmd`) déplacée sous la pile active ; « unité » = `\,` + mode texte
-- figer(conteneur, bool) — lecture seule au rendu ; foyer() / restaurer(conteneur, f) — focus après reconstruction
+- figer(conteneur, bool) — lecture seule au rendu ; foyer() / restaurer(conteneur, f) — focus et curseur après reconstruction (rang compté parmi les lignes non vides, qui seules sont enregistrées)
 
 ## js/devoir/devoirFirebase.js
 Appel des Cloud Functions et bascule sur les émulateurs (uniquement sur `localhost:5055`).
@@ -743,7 +746,7 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - `CONSIGNE` — consigne générale « expliquez tout, formule en lettres avec les unités » (attente et copie)
 - `_surCopie(copie)` / `_ecranCopie()` — état serveur en direct, écran d'épreuve
 - `_majBloc(attId, blocId, valeur)` — saisie d'un bloc : brouillon, copie locale, envoi programmé (évaluation et TD)
-- `_ecranCopie()` — blocs libres (`DevoirEquation.estBlocEquation`) en pile d'équations (`DevoirEditeurEquation.htmlPile`, `<div class="de-bloc">`), les autres en textarea ; `_brancherTexte(t)` (focus, collage bloqué), `_verifierLongueur(valeur, pile)` ; `_collageBloque(type, champ|blocId)`
+- `_ecranCopie()` — blocs libres (`DevoirEquation.estBlocEquation`) en pile d'équations (`DevoirEditeurEquation.htmlPile`, `<div class="de-bloc">`), les autres en textarea ; `_brancherTexte(t)` (focus, collage bloqué), `_signalerLimite()` (bandeau de longueur maximale) ; `_insererSymbole` passe d'abord par `DevoirEditeurEquation.inserer` ; `_collageBloque(type, champ|blocId)`
 - `_envoyer(attId, force)` / `_toutEnvoyer()` — brouillon automatique, reprise hors ligne
 - `_battement()` / `_rendre(auto, apresAttente)` — minuteur, rendu anticipé ou automatique ; TD : attend au plus 10 s une capture en route
 - `_surFocus()` / `_collageBloque(type, champ)` — signale sorties de page et collages (jamais en TD)

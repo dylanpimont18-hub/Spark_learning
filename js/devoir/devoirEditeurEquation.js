@@ -68,7 +68,9 @@ var DevoirEditeurEquation = (function () {
     chargement = new Promise(function (resolve) {
       var fini = false;
       function finir(ok) {
-        if (fini) return;
+        // Seul retour admis après la décision : MathLive arrivé après le délai (réseau de salle
+        // chargé) ; l'éditeur s'active alors au lieu de rester indisponible toute l'épreuve.
+        if (fini && !(ok && etat === 'indispo')) return;
         fini = true;
         if (ok) { try { configurer(); } catch (e) { ok = false; } }
         etat = ok ? 'pret' : 'indispo';
@@ -161,14 +163,53 @@ var DevoirEditeurEquation = (function () {
     if (etat === 'attente') charger();
   }
 
-  function changer(pile) {
-    if (pile._eq && pile._eq.surChange) pile._eq.surChange(pile.getAttribute('data-pile'), valeur(pile), pile);
+  // mf : équation qui vient de changer. Une pile ne dépasse jamais la longueur que le serveur
+  // accepte pour le bloc (texte et LaTeX compris) : l'équation revient à sa dernière valeur
+  // admise, et chaque champ de texte ne peut plus grandir que de ce qui reste.
+  function changer(pile, source) {
+    var max = Number(pile.getAttribute('data-max')) || 0;
+    var v = valeur(pile);
+    var bloque = false;
+    var mf = source && source.tagName !== 'TEXTAREA' ? source : null;
+    if (max && v.length > max && source) {
+      if (mf) mf.value = mf._admis || '';
+      else source.value = source.value.slice(0, Math.max(0, source.value.length - (v.length - max)));
+      v = valeur(pile);
+      bloque = true;
+    }
+    if (mf) mf._admis = mf.value;
+    if (max) {
+      var reste = Math.max(0, max - v.length);
+      Array.prototype.forEach.call(pile.querySelectorAll('textarea.de-eq-texte'), function (t) { t.maxLength = t.value.length + reste; });
+      if (reste === 0) bloque = true;
+    }
+    if (bloque && pile._eq && pile._eq.surLimite) pile._eq.surLimite(pile.getAttribute('data-pile'));
+    if (pile._eq && pile._eq.surChange) pile._eq.surChange(pile.getAttribute('data-pile'), v, pile);
+  }
+
+  // Symbole de la palette générale de la page : va dans l'équation active s'il y en a une.
+  // Budget des champs de texte d'une pile (sans signaler de changement) : posé au montage.
+  function majBudget(pile) {
+    var max = Number(pile.getAttribute('data-max')) || 0;
+    if (!max) return;
+    var reste = Math.max(0, max - valeur(pile).length);
+    Array.prototype.forEach.call(pile.querySelectorAll('textarea.de-eq-texte'), function (t) { t.maxLength = t.value.length + reste; });
+  }
+
+  function inserer(symbole) {
+    var mf = equationActive();
+    if (!mf) return false;
+    mf.executeCommand(['typedText', symbole]);
+    mf.focus();
+    var pile = mf.closest('.de-eq-pile');
+    if (pile) changer(pile, mf);
+    return true;
   }
 
   function brancherTexte(pile, t) {
     if (t._eqBranche) return;
     t._eqBranche = true;
-    t.addEventListener('input', function () { changer(pile); });
+    t.addEventListener('input', function () { changer(pile, t); });
     t.addEventListener('focus', function () { pile._dernier = t; cacherBarre(); });
     t.addEventListener('keydown', function (ev) {
       // Retour arrière dans une ligne de texte vide : elle disparaît (sauf s'il ne reste qu'elle).
@@ -186,6 +227,7 @@ var DevoirEditeurEquation = (function () {
     var indispo = pile.querySelector('.de-eq-indispo');
     if (ajout) ajout.hidden = !disponible();
     if (indispo) indispo.hidden = etat !== 'indispo';
+    majBudget(pile);
     if (!disponible()) return;
     Array.prototype.forEach.call(pile.querySelectorAll('.de-eq-ligne--fixe'), function (ligne) {
       var latex = ligne.getAttribute('data-latex') || '';
@@ -216,9 +258,12 @@ var DevoirEditeurEquation = (function () {
     mf.inlineShortcuts = {};
     mf.mathModeSpace = '\\,';
     mf.value = latex || '';
+    mf._admis = mf.value;
     if (pile._fige) mf.readOnly = true;
-    mf.addEventListener('input', function () { changer(pile); });
-    mf.addEventListener('focus', function () { pile._dernier = ligne; actif = mf; montrerBarre(pile, mf); });
+    mf.addEventListener('input', function () { changer(pile, mf); });
+    var surFocus = function () { pile._dernier = ligne; actif = mf; montrerBarre(pile, mf); };
+    mf.addEventListener('focus', surFocus);
+    mf.addEventListener('focusin', surFocus);
     mf.addEventListener('blur', function () { if (actif === mf) { actif = null; setTimeout(function () { if (!actif) cacherBarre(); }, 0); } });
     mf.addEventListener('mode-change', majUnite);
     mf.addEventListener('keydown', function (ev) {
@@ -253,7 +298,7 @@ var DevoirEditeurEquation = (function () {
       placer(segments, el, apres);
       var mf = monterChamp(pile, el, '');
       pile._dernier = el;
-      mf.focus();
+      focaliser(mf);
     } else {
       var gabarit = document.createElement('div');
       gabarit.innerHTML = htmlTexte(pile.getAttribute('data-pile'), '', { classes: pile.getAttribute('data-classes'), maxLength: Number(pile.getAttribute('data-max')) }, false);
@@ -263,6 +308,24 @@ var DevoirEditeurEquation = (function () {
       el.focus();
     }
     changer(pile);
+  }
+
+  // Un <math-field> qui vient d'être monté n'accepte le focus qu'à l'image suivante (vérifié :
+  // un focus immédiat est perdu et la frappe de l'étudiant avec).
+  function focaliser(mf, position) {
+    actif = mf;
+    requestAnimationFrame(function () {
+      if (!document.body.contains(mf)) return;
+      mf.focus();
+      if (typeof position === 'number') { try { mf.position = position; } catch (e) { /* hors formule */ } }
+    });
+  }
+
+  // Équation qui a le focus : celle que suivent les événements, sinon l'élément actif du document.
+  function equationActive() {
+    if (actif && document.body.contains(actif)) return actif;
+    var el = document.activeElement;
+    return el && el.tagName === 'MATH-FIELD' && el.closest('.de-eq-pile') ? el : null;
   }
 
   function placer(parent, el, apres) {
@@ -325,8 +388,8 @@ var DevoirEditeurEquation = (function () {
   }
 
   function commande(cmd) {
-    var mf = actif;
-    if (!mf || !document.body.contains(mf)) return;
+    var mf = equationActive();
+    if (!mf) return;
     var b = BOUTONS.find(function (x) { return x.cmd === cmd; });
     if (!b) return;
     if (cmd === 'unite') {
@@ -342,7 +405,7 @@ var DevoirEditeurEquation = (function () {
     mf.focus();
     majUnite();
     var pile = mf.closest('.de-eq-pile');
-    if (pile) changer(pile);
+    if (pile) changer(pile, mf);
   }
 
   // ── Fin de copie, reprise ──────────────────────────────────────────────────
@@ -358,28 +421,49 @@ var DevoirEditeurEquation = (function () {
 
   // Élément de saisie actif (texte ou équation) : { bloc, rang, debut, fin }, pour le remettre
   // après une reconstruction de l'écran.
+  // La pile reconstruite vient de la valeur enregistrée : lignes de texte vides et équations vides
+  // n'y sont plus. Le rang se compte donc parmi les lignes qui survivent.
+  function survit(el) {
+    if (el.tagName === 'TEXTAREA') return !!el.value.trim();
+    var mf = el.querySelector('math-field');
+    return !!String(mf ? mf.value : el.getAttribute('data-latex') || '').trim();
+  }
+
   function foyer() {
     var el = actif && document.body.contains(actif) ? actif : document.activeElement;
     var pile = el && el.closest ? el.closest('.de-eq-pile') : null;
     if (!pile) return null;
     var segment = el.tagName === 'TEXTAREA' ? el : el.closest('.de-eq-ligne');
-    var rang = Array.prototype.indexOf.call(pile.querySelector('.de-eq-segments').children, segment);
-    return { bloc: pile.getAttribute('data-pile'), rang: rang, debut: el.selectionStart, fin: el.selectionEnd };
+    var rang = 0;
+    Array.prototype.some.call(pile.querySelector('.de-eq-segments').children, function (x) {
+      if (x === segment) return true;
+      if (survit(x)) rang++;
+      return false;
+    });
+    var f = { bloc: pile.getAttribute('data-pile'), rang: rang, type: el.tagName === 'TEXTAREA' ? 'texte' : 'equation' };
+    if (f.type === 'texte') { f.debut = el.selectionStart; f.fin = el.selectionEnd; } else f.position = el.position;
+    return f;
   }
 
   function restaurer(conteneur, f) {
     if (!f) return false;
     var pile = conteneur.querySelector('.de-eq-pile[data-pile="' + f.bloc + '"]');
-    var segment = pile ? pile.querySelector('.de-eq-segments').children[f.rang] : null;
+    if (!pile) return false;
+    var enfants = pile.querySelector('.de-eq-segments').children;
+    var estDuType = function (x) { return (x.tagName === 'TEXTAREA') === (f.type === 'texte'); };
+    var segment = enfants[f.rang] && estDuType(enfants[f.rang]) ? enfants[f.rang] : null;
+    for (var i = enfants.length - 1; !segment && i >= 0; i--) if (estDuType(enfants[i])) segment = enfants[i];
+    segment = segment || enfants[enfants.length - 1];
     if (!segment) return false;
     if (segment.tagName === 'TEXTAREA') {
       segment.focus();
-      if (typeof f.debut === 'number') segment.setSelectionRange(f.debut, f.fin);
+      if (typeof f.debut === 'number') segment.setSelectionRange(Math.min(f.debut, segment.value.length), Math.min(f.fin, segment.value.length));
       return true;
     }
     var mf = segment.querySelector('math-field');
-    if (mf) { mf.focus(); return true; }
-    return false;
+    if (!mf) return false;
+    focaliser(mf, f.position);
+    return true;
   }
 
   return {
@@ -391,6 +475,7 @@ var DevoirEditeurEquation = (function () {
     figer: figer,
     foyer: foyer,
     restaurer: restaurer,
+    inserer: inserer,
     BOUTONS: BOUTONS
   };
 })();
