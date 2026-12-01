@@ -398,6 +398,7 @@ var DevoirEleveTd = {
   _brancherChamp: function (el, att, bloc) {
     var D = DevoirEleve;
     var T = DevoirEleveTd;
+    if (window.DevoirEditeurEquation && DevoirEquation.estBlocEquation(bloc) && el.tagName === 'TEXTAREA') return T._brancherPile(el, att, bloc);
     el.classList.add('dv-td-champ');
     el.value = (D._brouillons[att.id] || {})[bloc.id] || '';
     el.maxLength = bloc.long ? 6000 : 2000;
@@ -411,6 +412,33 @@ var DevoirEleveTd = {
     el.addEventListener('input', function () { D._majBloc(att.id, bloc.id, el.value); T._majSommaire(); });
     el.addEventListener('blur', function () { D._envoyer(att.id); });
     el.addEventListener('focus', function () { D._champActif = el; });
+  },
+
+  // Justification ou réponse longue : la zone du sujet devient une pile de lignes de texte et
+  // d'équations (js/devoir/devoirEditeurEquation.js). Pas d'anti-triche en TD : collage permis.
+  _brancherPile: function (el, att, bloc) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var justif = el.classList.contains('sl-justif');
+    if (justif) el.insertAdjacentHTML('beforebegin', '<span class="dv-td-justif-label" aria-hidden="true">Justification</span>');
+    var gabarit = document.createElement('div');
+    gabarit.innerHTML = DevoirEditeurEquation.htmlPile(bloc.id, (D._brouillons[att.id] || {})[bloc.id] || '', {
+      classes: (el.getAttribute('class') || '') + ' dv-td-champ',
+      rows: Number(el.getAttribute('rows')) || 3,
+      maxLength: bloc.long || bloc.type === 'long' ? 6000 : 2000,
+      placeholder: justif ? 'Où avez-vous trouvé ces valeurs, et comment les avez-vous obtenues ?' : ''
+    });
+    var pile = gabarit.firstChild;
+    el.parentNode.replaceChild(pile, el);
+    DevoirEditeurEquation.brancher(pile, {
+      surChange: function (blocId, valeur) { D._majBloc(att.id, bloc.id, valeur); T._majSommaire(); },
+      surSortie: function () { D._envoyer(att.id); },
+      brancherTexte: function (t) {
+        t.setAttribute('aria-label', bloc.label || 'Réponse');
+        t.addEventListener('focus', function () { D._champActif = t; });
+      },
+      collage: null
+    });
   },
 
   // Zone de capture : la consigne reste affichée ; dépôt par collage (clic droit > Coller, ou
@@ -478,7 +506,7 @@ var DevoirEleveTd = {
     var T = DevoirEleveTd;
     var cible = ev.target;
     if (typeof DevoirEditeurCapture !== 'undefined' && DevoirEditeurCapture.ouvert()) return;
-    if (cible && cible.closest && (cible.closest('.dv-td-capture') || /^(INPUT|TEXTAREA)$/.test(cible.tagName))) return;
+    if (cible && cible.closest && (cible.closest('.dv-td-capture') || cible.closest('math-field') || /^(INPUT|TEXTAREA)$/.test(cible.tagName))) return;
     var section = document.querySelector('.dv-td-enonce[data-att="' + D._courant + '"]');
     if (!section) return;
     var zones = section.querySelectorAll('.dv-td-capture[data-bloc]');
@@ -706,6 +734,7 @@ var DevoirEleveTd = {
   // Rendu refusé (horloge du poste en avance) : la composition reprend, sans être reconstruite.
   reactiver: function () {
     Array.prototype.forEach.call(DevoirEleve._racine.querySelectorAll('.dv-td-champ, .de-btn'), function (x) { x.disabled = false; });
+    if (window.DevoirEditeurEquation) DevoirEditeurEquation.figer(DevoirEleve._racine, false);
     DevoirEleveTd._majRendre();
     DevoirEleve._bandeau('');
   },

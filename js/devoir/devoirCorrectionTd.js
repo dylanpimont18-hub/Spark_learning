@@ -82,7 +82,9 @@ var DevoirCorrectionTd = {
         : '<span class="dv-td-corr-texte dv-td-corr-texte--vide">aucune capture déposée</span>';
     } else {
       var t = typeof valeur === 'string' ? valeur : '';
-      contenu = '<span class="dv-td-corr-texte' + (t.trim() ? '' : ' dv-td-corr-texte--vide') + '">' + (t.trim() ? e(t) : 'vide') + '</span>';
+      // Justification ou réponse longue : lignes d'équation rendues par KaTeX (jamais de LaTeX brut).
+      var html = t.trim() && nature !== 'champ' && typeof DevoirEquation !== 'undefined' ? DevoirEquation.htmlReponse(t, {}) : e(t);
+      contenu = '<span class="dv-td-corr-texte' + (t.trim() ? '' : ' dv-td-corr-texte--vide') + '">' + (t.trim() ? html : 'vide') + '</span>';
     }
     var points = fiche
       ? '<span class="dc-critere-points dv-td-corr-points"><input class="dv-input dc-points" type="number" min="0" max="' + e(c.points_max) + '" step="0.5" value="' + e(c.points_obtenus) +

@@ -853,6 +853,134 @@ async function suiteRedige(test, ctx) {
   });
 }
 
+// ── Mode équation : éditeur visuel (MathLive), sauvegarde, repli, correction ──
+const RE_EQUATION_ALICE = /^\$\$\\frac\{0\{,\}35\}\{0\{,\}29\}\\,\\mathrm\{W\}\$\$$/;
+
+async function valeurEquation(page, bloc) {
+  return page.$eval('math-field[data-bloc-eq="' + bloc + '"]', (m) => m.getValue('latex-without-placeholders'));
+}
+
+async function suiteEquation(test, ctx) {
+  console.log('Mode équation dans le navigateur (saisie à la souris, repli, correction)');
+  if (!ctx.prof) ctx.prof = await ouvrirPanneauDevoirs(ctx.navigateur);
+  const prof = ctx.prof;
+  let alice, sessionId, attId, code;
+  await test('équation : fraction et unité posées à la souris, enregistrées en LaTeX', async () => {
+    if (await prof.$('#dv-sessions .dv-toolbar') === null) {
+      await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
+      await prof.waitForSelector('#dv-sessions .dv-toolbar', { timeout: ATTENTE });
+    }
+    code = await creerEtOuvrirSession(prof, 'Devoir équations', false, { chapitre: '01', n: 1 });
+    sessionId = (await E.lister('devoir_sessions')).docs.find((s) => s.titre === 'Devoir équations')._id;
+    alice = await entrer(ctx.navigateur, code, ctx.classe.etudiants[3], true);
+    await lancerEpreuve(prof);
+    await alice.page.waitForSelector('.de-champ[data-bloc="calcul"]', { timeout: ATTENTE });
+    // Copie neuve : chaque bloc libre garde son champ de texte ; résultat et unité restent simples.
+    assert.deepStrictEqual(await alice.page.$$eval('.de-eq-pile', (l) => l.map((p) => p.getAttribute('data-pile'))), ['methode', 'calcul']);
+    await alice.page.waitForSelector('.de-eq-ajout[data-type="equation"][data-pile="calcul"]:not([hidden])', { timeout: ATTENTE });
+    await alice.page.click('.de-eq-ajout[data-type="equation"][data-pile="calcul"]');
+    await alice.page.waitForSelector('math-field[data-bloc-eq="calcul"]', { timeout: ATTENTE });
+    await alice.page.waitForSelector('.de-eq-barre:not([hidden])', { timeout: ATTENTE });
+    await alice.page.click('.de-eq-barre [data-cmd="fraction"]');
+    await alice.page.keyboard.type('0,35');
+    await alice.page.keyboard.press('ArrowDown');
+    await alice.page.keyboard.type('0,29');
+    await alice.page.keyboard.press('ArrowRight');
+    await alice.page.click('.de-eq-barre [data-cmd="unite"]');
+    await alice.page.keyboard.type('W');
+    await capture(alice.page, 'equation-saisie');
+    await alice.page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await attendreEnregistre(alice.page);
+    const c = await copieDe(alice.id, sessionId);
+    attId = c.attributions[0].id;
+    assert.ok(RE_EQUATION_ALICE.test(c.reponses[attId].blocs.calcul), 'bloc calcul enregistré : ' + JSON.stringify(c.reponses[attId].blocs.calcul));
+    // Ce n'est pas une calculatrice : ni menu, ni clavier virtuel, aucun résultat proposé.
+    assert.deepStrictEqual(await alice.page.$eval('math-field[data-bloc-eq="calcul"]', (m) => [m.menuItems.length, m.mathVirtualKeyboardPolicy]), [0, 'manual']);
+  });
+  await test('équation : le collage y est bloqué et signalé, comme dans les champs de texte', async () => {
+    await alice.page.$eval('math-field[data-bloc-eq="calcul"]', (m) => {
+      m.focus();
+      const dt = new DataTransfer();
+      dt.setData('text/plain', '\\frac{9}{9}');
+      m.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true, composed: true }));
+    });
+    await attendreTexte(alice.page, '#de-bandeau', /^Le collage est désactivé/, 'bandeau de collage');
+    assert.ok(!/\{9\}/.test(await valeurEquation(alice.page, 'calcul')), 'rien de collé');
+    for (let i = 0; i < 40; i++) {
+      const ev = (await E.chercher('devoir_evenements', 'copie_id', (await copieDe(alice.id, sessionId))._id)).docs;
+      if (ev.some((e) => e.type === 'paste_blocked')) return;
+      await E.attendre(250);
+    }
+    throw new Error('collage dans une équation non signalé');
+  });
+  await test('équation : rechargement, l\'équation revient dans l\'éditeur', async () => {
+    await alice.page.reload({ waitUntil: 'networkidle2' });
+    await alice.page.waitForSelector('math-field[data-bloc-eq="calcul"]', { timeout: ATTENTE });
+    assert.ok(/^\\frac\{0\{,\}35\}\{0\{,\}29\}\\,\\mathrm\{W\}$/.test(await valeurEquation(alice.page, 'calcul')), await valeurEquation(alice.page, 'calcul'));
+    // Texte avant l'équation : un champ de texte reste disponible au-dessus, et « + Texte » en dessous.
+    await alice.page.click('.de-eq-ajout[data-type="texte"][data-pile="calcul"]');
+    await alice.page.keyboard.type('donc environ 1,2 W');
+    await alice.page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await attendreEnregistre(alice.page);
+    const c = await copieDe(alice.id, sessionId);
+    const v = c.reponses[attId].blocs.calcul.split('\n');
+    assert.ok(RE_EQUATION_ALICE.test(v[0]) && v[1] === 'donc environ 1,2 W' && v.length === 2, JSON.stringify(v));
+  });
+  await test('équation : éditeur indisponible (MathLive bloqué), la copie reste composable sans LaTeX visible', async () => {
+    const bilal = await nouvelEtudiant(ctx.navigateur);
+    Object.assign(bilal, ctx.classe.etudiants[4]);
+    await bilal.page.setRequestInterception(true);
+    bilal.page.on('request', (r) => (/mathlive/.test(r.url()) ? r.abort() : r.continue()));
+    await saisirCode(bilal.page, code);
+    await bilal.page.click('.de-nom[data-id="' + bilal.id + '"]');
+    await bilal.page.waitForSelector('#de-confirmer', { timeout: ATTENTE });
+    await bilal.page.click('#de-confirmer');
+    await bilal.page.waitForSelector('.de-champ[data-bloc="calcul"]', { timeout: ATTENTE });
+    const c = await copieDe(bilal.id, sessionId);
+    const att = c.attributions[0].id;
+    const reponses = c.reponses || {};
+    reponses[att] = Object.assign({}, reponses[att], { blocs: Object.assign({}, (reponses[att] || {}).blocs, { calcul: 'Je pose :\n$$\\frac{1}{2}$$' }) });
+    await E.majChamps('devoir_copies/' + c._id, { reponses });
+    await bilal.page.reload({ waitUntil: 'networkidle2' });
+    await bilal.page.waitForSelector('.de-champ[data-bloc="calcul"]', { timeout: ATTENTE });
+    await attendreTexte(bilal.page, '.de-eq-indispo', /Éditeur d'équations indisponible/, 'message de repli');
+    assert.strictEqual(await bilal.page.$$eval('.de-eq-ajout[data-type="equation"]:not([hidden])', (l) => l.length), 0, 'pas de « + Équation »');
+    assert.ok(await bilal.page.$('.de-eq-pile[data-pile="calcul"] .de-eq-ligne .katex'), 'équation existante rendue par KaTeX');
+    // innerText : le texte affiché (l'annotation LaTeX cachée du rendu KaTeX n'en fait pas partie).
+    const visible = await bilal.page.$eval('.de-copie', (x) => x.innerText);
+    assert.ok(!/\\frac|\$\$/.test(visible), 'aucun LaTeX visible : ' + visible.slice(0, 300));
+    await remplir(bilal.page, 'methode', 'P = U × I');
+    await bilal.page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await attendreEnregistre(bilal.page);
+    const apres = await copieDe(bilal.id, sessionId);
+    assert.strictEqual(apres.reponses[att].blocs.calcul, 'Je pose :\n$$\\frac{1}{2}$$', 'équation non modifiable conservée telle quelle');
+    await rendre(bilal.page);
+    await bilal.contexte.close();
+  });
+  await test('équation : à la correction, la formule est rendue (jamais de LaTeX brut)', async () => {
+    await rendre(alice.page);
+    await cliquerTexte(prof, '#dv-sessions button', 'Fermer la session');
+    await prof.waitForFunction(() => !document.getElementById('ds-code'), { timeout: ATTENTE });
+    await cliquerTexte(prof, '#dv-sessions button', '← Évaluations');
+    await prof.waitForSelector('#dv-sessions .dv-carte', { timeout: ATTENTE });
+    await prof.evaluate(() => {
+      const carte = Array.from(document.querySelectorAll('#dv-sessions .dv-carte')).find((c) => c.querySelector('.dv-carte-titre').textContent.indexOf('Devoir équations') === 0);
+      Array.from(carte.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Corriger').click();
+    });
+    await prof.waitForFunction(() => document.querySelectorAll('.ds-table tbody tr').length === 2, { timeout: ATTENTE });
+    await prof.evaluate((nom) => {
+      const r = Array.from(document.querySelectorAll('.ds-table tbody tr')).find((x) => x.cells[0].textContent.trim() === nom);
+      r.querySelector('button').click();
+    }, alice.nom);
+    await prof.waitForSelector('.dc-exercice', { timeout: ATTENTE });
+    assert.ok(await prof.$('.dc-bloc-texte .dv-eq-ligne .katex'), 'équation rendue par KaTeX');
+    const t = await prof.$$eval('.dc-bloc-texte', (l) => l.map((x) => x.innerText).join(' | '));
+    assert.ok(!/\\frac|\\mathrm|\$\$/.test(t), 'aucun LaTeX brut : ' + t);
+    assert.ok(/donc environ 1,2 W/.test(t), t);
+    await capture(prof, 'equation-correction');
+  });
+}
+
 // ── Rubrique TD : l'étudiant démarre seul, compose, dépose une capture, rend ──
 // PNG valide de largeur × hauteur pixels (RVB, compressé par zlib), généré sans dépendance.
 function pngTest(largeur, hauteur) {
@@ -1069,6 +1197,13 @@ async function suiteTd(test, ctx) {
     await page.waitForSelector('.dv-td-enonce [data-bloc="c1"]', { timeout: ATTENTE });
     assert.deepStrictEqual(await page.$eval('.dv-td-enonce', (s) => ['c1', 'c2', 'j3'].map((b) => s.querySelector('[data-bloc="' + b + '"]').value)),
       ['3,6', 'arrière', 'Lu dans le panneau Propriétés du niveau R+1.']);
+    // Mode équation dans une justification : « + Équation », puis une puissance au clavier.
+    await page.waitForSelector('.de-eq-ajout[data-type="equation"][data-pile="j3"]:not([hidden])', { timeout: ATTENTE });
+    await page.click('.de-eq-ajout[data-type="equation"][data-pile="j3"]');
+    await page.waitForSelector('math-field[data-bloc-eq="j3"]', { timeout: ATTENTE });
+    await page.keyboard.type('x^2');
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await attendreEnregistre(page);
     await attendreTexte(page, '.dv-td-capture[data-bloc="k1"] .dv-td-capture-etat', /^Capture déposée/, 'capture retrouvée après rafraîchissement');
     try {
       await page.waitForFunction(() => { const i = document.querySelector('.dv-td-capture[data-bloc="k1"] .dv-td-capture-apercu'); return i && !i.hidden && i.complete && i.naturalWidth > 0; }, { timeout: ATTENTE });
@@ -1089,7 +1224,7 @@ async function suiteTd(test, ctx) {
     assert.strictEqual(c.statut, 'rendue');
     assert.strictEqual(c.reponses[attA].blocs.c1, '3,6', 'valeur du trou dans la copie');
     assert.strictEqual(c.reponses[attA].blocs.c2, 'arrière');
-    assert.strictEqual(c.reponses[attA].blocs.j3, 'Lu dans le panneau Propriétés du niveau R+1.', 'justification dans la copie');
+    assert.ok(/^Lu dans le panneau Propriétés du niveau R\+1\.\n\$\$x\^\{?2\}?\$\$$/.test(c.reponses[attA].blocs.j3), 'justification (texte + équation) dans la copie : ' + JSON.stringify(c.reponses[attA].blocs.j3));
     assert.strictEqual(c.reponses[attA].blocs.k1, chemin, 'chemin de la capture dans la copie');
     // Poste partagé : la mémoire locale de la copie s'efface dès l'écran de fin.
     assert.strictEqual(await page.evaluate(() => localStorage.getItem('spark_devoir_eleve')), null, 'mémoire locale effacée à l\'écran de fin');
@@ -1707,14 +1842,19 @@ async function lancer() {
   ctxDiagnostic = ctx;
   try {
     // DEVOIR_E2E_SEULE=td : la seule rubrique TD (mise au point rapide ; elle ne dépend pas des autres).
-    if (process.env.DEVOIR_E2E_SEULE !== 'td') {
+    // DEVOIR_E2E_SEULE=equation : le seul mode équation des évaluations.
+    const seule = process.env.DEVOIR_E2E_SEULE;
+    if (!seule) {
       await suiteMvp2(test, ctx);
       await suiteMvp3(test, ctx);
       await suiteMvp4(test, ctx);
       await suiteRedige(test, ctx);
     }
-    await suiteTd(test, ctx);
-    await suiteTdEnseignant(test, ctx);
+    if (!seule || seule === 'equation') await suiteEquation(test, ctx);
+    if (!seule || seule === 'td') {
+      await suiteTd(test, ctx);
+      await suiteTdEnseignant(test, ctx);
+    }
   } finally {
     await navigateur.close();
     serveurIa.close();

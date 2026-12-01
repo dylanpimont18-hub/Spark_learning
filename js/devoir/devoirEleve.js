@@ -77,6 +77,8 @@ var DevoirEleve = {
     var D = DevoirEleve;
     D._racine = document.getElementById('devoir');
     D._ecranMessage('Chargement…');
+    // Éditeur d'équations : chargé en arrière-plan dès l'ouverture, sans jamais retenir la page.
+    if (window.DevoirEditeurEquation) DevoirEditeurEquation.charger();
     DevoirFirebase.preparer();
     // Application nommée : l'identité anonyme de l'épreuve est séparée de la session du site.
     D._app = firebase.initializeApp(FIREBASE_CONFIG, 'devoir');
@@ -432,7 +434,8 @@ var DevoirEleve = {
     // Si l'écran est reconstruit pendant la frappe (message du serveur, prolongation…), le
     // curseur est remis où il était.
     var actif = document.activeElement;
-    var foyer = actif && actif.classList && actif.classList.contains('de-champ')
+    var foyerEq = window.DevoirEditeurEquation ? DevoirEditeurEquation.foyer() : null;
+    var foyer = !foyerEq && actif && actif.classList && actif.classList.contains('de-champ')
       ? { bloc: actif.getAttribute('data-bloc'), debut: actif.selectionStart, fin: actif.selectionEnd } : null;
     var onglets = visibles.map(function (a, i) {
       var rempli = Object.keys(D._brouillons[a.id] || {}).some(function (k) { return (D._brouillons[a.id][k] || '').trim(); });
@@ -449,6 +452,14 @@ var DevoirEleve = {
         '</section>' +
         '<section class="de-reponse" aria-label="Votre réponse">' +
           att.blocs.map(function (b) {
+            var aide = b.long ? '<span class="de-bloc-aide">Rédigez des phrases complètes : chaque idée juste compte, même formulée simplement.</span>' : '';
+            // Bloc libre : lignes de texte et lignes d'équation (éditeur visuel). Un <div>, pas un
+            // <label> : un clic sur une équation ne doit pas renvoyer le focus au premier champ.
+            if (window.DevoirEditeurEquation && DevoirEquation.estBlocEquation(b)) {
+              return '<div class="de-bloc' + (b.long ? ' de-bloc--long' : '') + '" role="group" aria-label="' + e(b.label) + '"><span class="de-bloc-label">' + e(b.label) + '</span>' + aide +
+                DevoirEditeurEquation.htmlPile(b.id, valeurs[b.id] || '', { classes: 'de-champ' + (b.long ? ' de-champ--long' : ''), rows: b.long ? 8 : 3, maxLength: b.long ? 6000 : 2000 }) +
+              '</div>';
+            }
             // Bloc long : question à rédiger (ou conclusion d'un calcul). Zone plus haute, limite relevée.
             return '<label class="de-bloc' + (b.long ? ' de-bloc--long' : '') + '"><span class="de-bloc-label">' + e(b.label) + '</span>' +
               (b.long ? '<span class="de-bloc-aide">Rédigez des phrases complètes : chaque idée juste compte, même formulée simplement.</span>' : '') +
@@ -476,30 +487,52 @@ var DevoirEleve = {
       b.addEventListener('click', function () { D._changerExercice(b.getAttribute('data-att')); });
     });
     Array.prototype.forEach.call(D._racine.querySelectorAll('.de-champ'), function (t) {
+      if (t.closest('.de-eq-pile')) return;   // branché par l'éditeur d'équations, ci-dessous
       t.addEventListener('input', function () { D._surSaisie(t); });
       // « À chaque changement de bloc » (§5) : on enregistre en quittant un champ.
       t.addEventListener('blur', function () { D._envoyer(D._courant); });
-      t.addEventListener('focus', function () { D._champActif = t; });
-      // Collage et glisser-déposer refusés dans les réponses (§5), et signalés.
-      t.addEventListener('paste', function (ev) { ev.preventDefault(); D._collageBloque('paste_blocked', t); });
-      t.addEventListener('drop', function (ev) { ev.preventDefault(); D._collageBloque('drop_blocked', t); });
-      t.addEventListener('beforeinput', function (ev) {
-        if (/^insertFrom(Paste|PasteAsQuotation|Drop|Yank)$/.test(ev.inputType || '')) {
-          ev.preventDefault();
-          D._collageBloque(ev.inputType === 'insertFromDrop' ? 'drop_blocked' : 'paste_blocked', t);
-        }
-      });
+      D._brancherTexte(t);
     });
+    if (window.DevoirEditeurEquation) {
+      DevoirEditeurEquation.brancher(D._racine, {
+        surChange: function (blocId, valeur, pile) { D._majBloc(D._courant, blocId, valeur); D._verifierLongueur(valeur, pile); },
+        surSortie: function () { D._envoyer(D._courant); },
+        brancherTexte: D._brancherTexte,
+        collage: function (type, blocId) { D._collageBloque(type, blocId); }
+      });
+    }
     Array.prototype.forEach.call(D._racine.querySelectorAll('.de-symbole'), function (b) {
       b.addEventListener('mousedown', function (ev) { ev.preventDefault(); });   // garde le curseur dans le champ
       b.addEventListener('click', function () { D._insererSymbole(b.getAttribute('data-symbole')); });
     });
     document.getElementById('de-rendre').addEventListener('click', D._demanderRendu);
-    if (foyer) {
+    if (foyerEq) DevoirEditeurEquation.restaurer(D._racine, foyerEq);
+    else if (foyer) {
       var champ = D._racine.querySelector('.de-champ[data-bloc="' + foyer.bloc + '"]');
       if (champ) { champ.focus(); champ.setSelectionRange(foyer.debut, foyer.fin); }
     }
     D._majEtat();
+  },
+
+  // Champ de texte d'une réponse (seul, ou ligne de texte d'une pile d'équations) : symboles,
+  // collage et glisser-déposer refusés (§5) et signalés.
+  _brancherTexte: function (t) {
+    var D = DevoirEleve;
+    t.addEventListener('focus', function () { D._champActif = t; });
+    t.addEventListener('paste', function (ev) { ev.preventDefault(); D._collageBloque('paste_blocked', t); });
+    t.addEventListener('drop', function (ev) { ev.preventDefault(); D._collageBloque('drop_blocked', t); });
+    t.addEventListener('beforeinput', function (ev) {
+      if (/^insertFrom(Paste|PasteAsQuotation|Drop|Yank)$/.test(ev.inputType || '')) {
+        ev.preventDefault();
+        D._collageBloque(ev.inputType === 'insertFromDrop' ? 'drop_blocked' : 'paste_blocked', t);
+      }
+    });
+  },
+
+  // Une pile (texte + équations) se mesure entière, LaTeX compris : le serveur refuse au-delà.
+  _verifierLongueur: function (valeur, pile) {
+    var max = Number(pile && pile.getAttribute('data-max')) || 0;
+    if (max && valeur.length > max) DevoirEleve._bandeau('Cette réponse est trop longue : raccourcissez-la pour qu\'elle soit enregistrée en entier.');
   },
 
   _htmlMedias: function (att) {
@@ -513,7 +546,8 @@ var DevoirEleve = {
   },
 
   _surSaisie: function (champ) {
-    DevoirEleve._majBloc(DevoirEleve._courant, champ.getAttribute('data-bloc'), champ.value);
+    var pile = champ.closest ? champ.closest('.de-eq-pile') : null;
+    DevoirEleve._majBloc(DevoirEleve._courant, champ.getAttribute('data-bloc'), pile ? DevoirEditeurEquation.valeur(pile) : champ.value);
   },
 
   // Saisie d'un bloc (évaluation ou TD) : brouillon à l'écran, copie locale, et envoi programmé
@@ -586,7 +620,7 @@ var DevoirEleve = {
       var b = document.getElementById('de-bandeau');
       if (b && /^Le collage/.test(b.textContent)) D._bandeau('');
     }, 5000);
-    D._signaler(type, { attribution_id: D._courant, bloc: champ.getAttribute('data-bloc') });
+    D._signaler(type, { attribution_id: D._courant, bloc: typeof champ === 'string' ? champ : champ.getAttribute('data-bloc') });
   },
 
   // ── Brouillon automatique ───────────────────────────────────────────────────
@@ -704,6 +738,7 @@ var DevoirEleve = {
     }
     D._renduEnCours = true;
     Array.prototype.forEach.call(D._racine.querySelectorAll('.de-champ, .de-btn, .de-onglet, .dv-td-champ'), function (x) { x.disabled = true; });
+    if (window.DevoirEditeurEquation) DevoirEditeurEquation.figer(D._racine, true);
     D._bandeau(auto ? 'Temps écoulé : envoi de votre copie…' : 'Envoi de votre copie…');
     var brouillons = {};
     Object.keys(D._sales).forEach(function (attId) { brouillons[attId] = D._brouillons[attId] || {}; });

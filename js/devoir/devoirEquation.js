@@ -94,6 +94,8 @@ var DevoirEquation = (function () {
     s = remplacerCommande(s, 'text', 1, function (args) {
       return '\\mathrm{' + String(args[0] || '').replace(/ /g, '\\ ') + '}';
     });
+    // « ² », « ³ », « ° » tapés dans une unité : de vrais exposants, lisibles par KaTeX et par l'IA.
+    s = s.replace(/²/g, '^{2}').replace(/³/g, '^{3}').replace(/°/g, '^{\\circ}');
     return s.trim();
   }
 

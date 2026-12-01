@@ -65,6 +65,12 @@ test('normaliserLatex : unité saisie en mode texte → \\mathrm (KaTeX refuse �
   assert.strictEqual(E.normaliserLatex('\\text{a{b}c}'), '\\mathrm{a{b}c}');
 });
 
+test('normaliserLatex : ², ³ et ° tapés dans une unité deviennent des exposants', () => {
+  assert.strictEqual(E.normaliserLatex('\\text{m²·K}'), '\\mathrm{m^{2}·K}');
+  assert.strictEqual(E.normaliserLatex('\\text{m³/h}'), '\\mathrm{m^{3}/h}');
+  assert.strictEqual(E.normaliserLatex('20\\,\\text{°C}'), '20\\,\\mathrm{^{\\circ}C}');
+});
+
 test('normaliserLatex : étoile → ×, une ligne, sans $ ni espace réservé', () => {
   assert.strictEqual(E.normaliserLatex('2*3'), '2\\times 3');
   assert.strictEqual(E.normaliserLatex('a\n  b'), 'a b');

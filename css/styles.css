@@ -5257,3 +5257,36 @@ textarea.dv-td-champ { display: block; width: 100%; min-height: 5.5rem; resize: 
   .dv-td-corr-fiche { position: static; }
   .dv-td-adm-import { padding: var(--space-md); }
 }
+
+/* ── Mode équation (devoirEditeurEquation.js, devoirEquation.js) ─────────── */
+.de-eq-pile { display: flex; flex-direction: column; gap: 0.4rem; }
+.de-eq-segments { display: flex; flex-direction: column; gap: 0.4rem; }
+.de-eq-ligne { display: flex; align-items: center; gap: 0.4rem; }
+.de-eq-ligne--fixe { padding: 0.3rem 0.75rem; border: 1px dashed var(--border); border-radius: 10px; background: var(--bg); overflow-x: auto; }
+.de-eq-ligne--fixe .katex-display { margin: 0.2rem 0; }
+.de-eq-ligne--fixe .katex-display > .katex, .dv-eq-ligne .katex-display > .katex { text-align: left; }
+.de-eq-math { flex: 1; min-height: 2.9rem; box-sizing: border-box; padding: 0.45rem 0.75rem; font-size: 1.25rem; background: var(--bg-card); color: var(--text); border: var(--border-width-lg) solid var(--border); border-radius: 10px; --caret-color: var(--primary); --selection-background-color: color-mix(in srgb, var(--primary) 25%, transparent); --contains-highlight-background-color: color-mix(in srgb, var(--primary) 10%, transparent); --placeholder-color: var(--text-muted); }
+.de-eq-math:focus-within { outline: 3px solid color-mix(in srgb, var(--primary) 45%, transparent); outline-offset: 1px; border-color: var(--primary); }
+.de-eq-math::part(virtual-keyboard-toggle), .de-eq-math::part(menu-toggle) { display: none; }
+.de-eq-suppr { flex: none; width: 32px; height: 32px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); color: var(--text-muted); font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.de-eq-suppr:hover { color: var(--error); border-color: var(--error); }
+.de-eq-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.de-eq-ajout { border: 1px dashed var(--border); border-radius: 8px; background: transparent; color: var(--primary); font: inherit; font-size: 0.88rem; font-weight: 600; padding: 0.3rem 0.7rem; cursor: pointer; }
+.de-eq-ajout:hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, transparent); }
+.de-eq-ajout:disabled, .de-eq-suppr:disabled { opacity: 0.5; cursor: default; }
+.de-eq-indispo { font-size: 0.85rem; font-style: italic; color: var(--text-muted); }
+.de-eq-barre { display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0.4rem; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.de-eq-barre[hidden] { display: none; }
+.de-eq-btn { min-width: 38px; height: 38px; padding: 0 0.45rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); color: var(--text); font-size: 1rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.de-eq-btn:hover { border-color: var(--primary); }
+.de-eq-btn sup, .de-eq-btn sub { font-size: 0.7em; }
+.de-eq-btn[data-cmd="puissance"], .de-eq-btn[data-cmd="indice"], .de-eq-btn[data-cmd="racine"] { font-style: italic; font-family: 'Times New Roman', serif; font-size: 1.1rem; }
+.de-eq-btn--unite { font-size: 0.85rem; font-weight: 600; }
+.de-eq-btn.actif { background: var(--primary); border-color: var(--primary); color: var(--bg-card); }
+.de-eq-icone-frac { display: inline-flex; flex-direction: column; align-items: center; line-height: 0.85; font-size: 0.8rem; }
+.de-eq-icone-frac span:first-child { border-bottom: 1.5px solid currentColor; padding: 0 0.1rem; }
+/* Correction : équations rendues par KaTeX dans la réponse, passage cité surligné. */
+.dv-eq-ligne { margin: 0.2rem 0; overflow-x: auto; }
+.dv-eq-ligne .katex-display { margin: 0.15rem 0; text-align: left; }
+.dv-eq-ligne--cite { background: color-mix(in srgb, var(--fed) 28%, transparent); border-radius: 4px; }
+.dv-eq-repli { font-family: inherit; }

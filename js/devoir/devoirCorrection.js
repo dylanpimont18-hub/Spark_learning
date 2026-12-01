@@ -106,6 +106,24 @@ var DevoirCorrection = {
     return html + e(texte.slice(fin));
   },
 
+  // Réponse d'un bloc : lignes de texte échappées (surlignées dans un bloc long), lignes
+  // d'équation rendues par KaTeX (js/devoir/devoirEquation.js) ; jamais de LaTeX brut.
+  _htmlReponse: function (b, texte, extraits) {
+    var C = DevoirCorrection;
+    if (typeof DevoirEquation === 'undefined') return b.long ? C._surligner(texte, extraits) : C._esc(texte);
+    return DevoirEquation.htmlReponse(texte, { extraits: extraits, surligner: b.long ? C._surligner : null });
+  },
+
+  _texteCopie: function (reponses) {
+    return Object.keys(reponses || {}).map(function (k) { return typeof reponses[k] === 'string' ? reponses[k] : ''; }).join('\n');
+  },
+
+  // Passage cité par l'IA : une équation citée est rendue, comme dans la copie.
+  _htmlCitation: function (extrait, texteCopie) {
+    if (typeof DevoirEquation === 'undefined') return DevoirCorrection._esc(extrait);
+    return DevoirEquation.htmlCitation(extrait, texteCopie || '');
+  },
+
   // ── État d'une copie ───────────────────────────────────────────────────────
   _estRendue: function (c) { return c.statut === 'rendue' || c.statut === 'rendue_auto' || c.statut === 'verrouillee'; },
   _fichesDe: function (copieId) {
@@ -323,7 +341,7 @@ var DevoirCorrection = {
           var texte = reponses[b.id] || '';
           return '<div class="dc-bloc' + (b.long ? ' dc-bloc--long' : '') + '"><div class="dc-bloc-label">' + e(b.label) + '</div>' +
             '<div class="dc-bloc-texte' + (texte.trim() ? '' : ' dc-bloc-texte--vide') + '">' +
-              (texte.trim() ? (b.long ? C._surligner(texte, extraits) : e(texte)) : 'bloc laissé vide') + '</div></div>';
+              (texte.trim() ? C._htmlReponse(b, texte, extraits) : 'bloc laissé vide') + '</div></div>';
         }).join('') +
         (extraits.some(function (x) { return x; }) && (a.blocs || []).some(function (b) { return b.long; })
           ? '<p class="dv-aide dc-legende"><mark class="dc-cite">Surligné</mark> : passages que l\'IA cite pour justifier sa notation.</p>' : '') +
@@ -340,11 +358,11 @@ var DevoirCorrection = {
     return '<article class="dc-exercice' + (marque ? ' dc-exercice--ecarte' : '') + '" data-att="' + e(a.id) + '">' +
       '<div class="dc-exercice-titre">Exercice ' + e(a.rang) + ' — ' + e(a.titre) +
         (marque ? ' <span class="dv-etat dv-etat--avert">' + e(marque) + (a.motif ? ' : ' + e(a.motif) : '') + '</span>' : '') + '</div>' +
-      '<div class="dc-grille">' + gauche + '<div class="dc-colonne">' + C._htmlFiche(a, fiche, pa) + '</div></div>' +
+      '<div class="dc-grille">' + gauche + '<div class="dc-colonne">' + C._htmlFiche(a, fiche, pa, C._texteCopie(reponses)) + '</div></div>' +
     '</article>';
   },
 
-  _htmlFiche: function (a, fiche, pa) {
+  _htmlFiche: function (a, fiche, pa, texteCopie) {
     var C = DevoirCorrection;
     var e = C._esc;
     if (!fiche) return '<div class="dc-colonne-titre">Correction</div><p class="dv-vide">Pas encore de fiche pour cet exercice.</p>';
@@ -380,7 +398,7 @@ var DevoirCorrection = {
         (attendus[c.critere_id] ? '<span class="dc-critere-attendu">Attendu : ' + attendus[c.critere_id] + '</span>' : '') +
         (p ? '<span class="dc-critere-ia">IA : ' + e(C._fr(p.points_obtenus)) + ' (' + e(p.statut) + ')' +
           (p.incertain ? ' <span class="dv-etat dv-etat--avert dc-incertain">pas sûre</span>' : '') + ' — ' + e(p.justification) +
-          (p.extrait_reponse ? '<span class="dc-citation">Passage cité : « ' + e(p.extrait_reponse) + ' »</span>'
+          (p.extrait_reponse ? '<span class="dc-citation">Passage cité : « ' + C._htmlCitation(p.extrait_reponse, texteCopie) + ' »</span>'
             : (element ? '<span class="dc-citation dc-citation--vide">Aucun passage de la copie cité pour cet élément.</span>' : '')) +
           '</span>' : '') +
       '</div>';
@@ -390,7 +408,7 @@ var DevoirCorrection = {
       return '<li data-etape="' + e(x.libelle) + '"><span class="dv-etat dv-etat--' + (x.statut === 'validee' ? 'ok' : x.statut === 'erreur' ? 'ko' : 'avert') + '">' + e(lib) + '</span> <strong>' + e(x.libelle) + '</strong>' + (x.commentaire ? ' — ' + e(x.commentaire) : '') + '</li>';
     }).join('') + '</ul>' : '';
     var erreurs = ia && (ia.erreurs || []).length ? '<div class="dc-sous-titre">Erreurs relevées par l\'IA</div><ul class="dc-liste">' + ia.erreurs.map(function (x) {
-      return '<li><strong>' + e(x.etiquette) + '</strong> (' + e(x.gravite) + (x.propagee ? ', propagée' : '') + ') — ' + e(x.description) + (x.extrait_reponse ? ' <span class="dv-carte-meta">« ' + e(x.extrait_reponse) + ' »</span>' : '') + '</li>';
+      return '<li><strong>' + e(x.etiquette) + '</strong> (' + e(x.gravite) + (x.propagee ? ', propagée' : '') + ') — ' + e(x.description) + (x.extrait_reponse ? ' <span class="dv-carte-meta">« ' + C._htmlCitation(x.extrait_reponse, texteCopie) + ' »</span>' : '') + '</li>';
     }).join('') + '</ul>' : '';
     var axes = (fiche.finale.axes_progression || []).map(function (x) { return x.axe + ' : ' + x.action_concrete; }).join('\n');
     return '<div class="dc-colonne-titre">Correction' + ((fiche.modifications || []).length ? ' <span class="dv-etat dv-etat--info">modifiée par vous</span>' : '') +
