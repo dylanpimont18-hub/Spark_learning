@@ -94,11 +94,19 @@ var DevoirEditeurEquation = (function () {
   function disponible() { return etat === 'pret'; }
 
   // ── HTML d'une pile ────────────────────────────────────────────────────────
-  // o : { classes (champs de texte), rows (premier champ), maxLength (longueur du bloc), placeholder }
+  // o : { classes (champs de texte), rows (premier champ), maxLength (longueur du bloc), placeholder,
+  //       etiquette (libellé du bloc, lu par les lecteurs d'écran) }
+  // Seul le premier champ a la hauteur du bloc ; les suivants sont des lignes de suite, basses.
   function htmlTexte(blocId, texte, o, premier) {
-    return '<textarea class="' + esc(o.classes || 'de-champ') + ' de-eq-texte" data-bloc="' + esc(blocId) + '" rows="' + (premier ? (o.rows || 3) : 2) +
+    return '<textarea class="' + esc(o.classes || 'de-champ') + ' de-eq-texte' + (premier ? '' : ' de-eq-texte--suite') + '" data-bloc="' + esc(blocId) + '" rows="' + (premier ? (o.rows || 3) : 2) +
       '" maxlength="' + (o.maxLength || 2000) + '" spellcheck="false" autocomplete="off"' +
+      (o.etiquette ? ' aria-label="' + esc(o.etiquette) + '"' : '') +
       (o.placeholder && premier ? ' placeholder="' + esc(o.placeholder) + '"' : '') + '>' + esc(texte) + '</textarea>';
+  }
+
+  // Réglages d'un champ de texte ajouté après coup, relus sur la pile.
+  function optionsPile(pile) {
+    return { classes: pile.getAttribute('data-classes'), maxLength: Number(pile.getAttribute('data-max')), etiquette: pile.getAttribute('data-etiquette') || '' };
   }
 
   function htmlLigneFixe(latex) {
@@ -115,7 +123,8 @@ var DevoirEditeurEquation = (function () {
       premier = false;
       return h;
     }).join('');
-    return '<div class="de-eq-pile" data-pile="' + esc(blocId) + '" data-max="' + (o.maxLength || 2000) + '" data-classes="' + esc(o.classes || 'de-champ') + '">' +
+    return '<div class="de-eq-pile" data-pile="' + esc(blocId) + '" data-max="' + (o.maxLength || 2000) + '" data-classes="' + esc(o.classes || 'de-champ') + '"' +
+      (o.etiquette ? ' data-etiquette="' + esc(o.etiquette) + '"' : '') + '>' +
       '<div class="de-eq-segments">' + corps + '</div>' +
       '<div class="de-eq-actions">' +
         '<button type="button" class="de-eq-ajout" data-type="texte" data-pile="' + esc(blocId) + '">+ Texte</button>' +
@@ -241,7 +250,7 @@ var DevoirEditeurEquation = (function () {
     var mf = new window.MathfieldElement();
     mf.className = 'de-eq-math';
     mf.setAttribute('data-bloc-eq', pile.getAttribute('data-pile'));
-    mf.setAttribute('aria-label', 'Équation');
+    mf.setAttribute('aria-label', pile.getAttribute('data-etiquette') ? 'Équation : ' + pile.getAttribute('data-etiquette') : 'Équation');
     ligne.appendChild(mf);
     var suppr = document.createElement('button');
     suppr.type = 'button';
@@ -301,7 +310,7 @@ var DevoirEditeurEquation = (function () {
       focaliser(mf);
     } else {
       var gabarit = document.createElement('div');
-      gabarit.innerHTML = htmlTexte(pile.getAttribute('data-pile'), '', { classes: pile.getAttribute('data-classes'), maxLength: Number(pile.getAttribute('data-max')) }, false);
+      gabarit.innerHTML = htmlTexte(pile.getAttribute('data-pile'), '', optionsPile(pile), false);
       el = gabarit.firstChild;
       placer(segments, el, apres);
       brancherTexte(pile, el);
@@ -339,7 +348,7 @@ var DevoirEditeurEquation = (function () {
     el.parentNode.removeChild(el);
     if (!pile.querySelector('.de-eq-segments').children.length) {
       var g = document.createElement('div');
-      g.innerHTML = htmlTexte(pile.getAttribute('data-pile'), '', { classes: pile.getAttribute('data-classes'), maxLength: Number(pile.getAttribute('data-max')) }, true);
+      g.innerHTML = htmlTexte(pile.getAttribute('data-pile'), '', optionsPile(pile), true);
       pile.querySelector('.de-eq-segments').appendChild(g.firstChild);
       brancherTexte(pile, pile.querySelector('textarea.de-eq-texte'));
       precedent = pile.querySelector('textarea.de-eq-texte');

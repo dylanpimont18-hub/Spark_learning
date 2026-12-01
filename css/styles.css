@@ -5261,6 +5261,8 @@ textarea.dv-td-champ { display: block; width: 100%; min-height: 5.5rem; resize: 
 /* ── Mode équation (devoirEditeurEquation.js, devoirEquation.js) ─────────── */
 .de-eq-pile { display: flex; flex-direction: column; gap: 0.4rem; }
 .de-eq-segments { display: flex; flex-direction: column; gap: 0.4rem; }
+/* Ligne de texte ajoutée après une équation : basse, même dans un bloc rédigé ou un TD. */
+.de-eq-texte.de-eq-texte--suite { min-height: 2.9rem; }
 .de-eq-ligne { display: flex; align-items: center; gap: 0.4rem; }
 .de-eq-ligne--fixe { padding: 0.3rem 0.75rem; border: 1px dashed var(--border); border-radius: 10px; background: var(--bg); overflow-x: auto; }
 .de-eq-ligne--fixe .katex-display { margin: 0.2rem 0; }

@@ -649,8 +649,9 @@ async function allerExerciceRedige(page, redige) {
   const n = await page.$$eval('.de-onglet', (l) => l.length);
   for (let i = 1; i <= n; i++) {
     await allerExercice(page, i);
-    const champs = await page.$$eval('.de-champ', (l) => l.length);
-    if ((champs === 1) === redige) return i;
+    // Blocs, pas champs : un bloc rédigé peut contenir plusieurs lignes de texte.
+    const blocs = await page.$$eval('.de-champ', (l) => new Set(l.map((t) => t.getAttribute('data-bloc'))).size);
+    if ((blocs === 1) === redige) return i;
   }
   throw new Error('exercice ' + (redige ? 'rédigé' : 'mixte') + ' introuvable dans la copie');
 }
@@ -685,12 +686,18 @@ async function suiteRedige(test, ctx) {
     const html = await alice.page.content();
     assert.ok(!/corrig|barème|bareme|points|attendu|résistance thermique entre/i.test(html), 'ni corrigé, ni barème, ni élément attendu dans la page');
     await composer(alice.page, { redaction: REDACTION_ALICE });
+    // Ligne de texte ajoutée : basse (pas une seconde grande zone), libellée pour les lecteurs d'écran.
+    await alice.page.click('.de-eq-ajout[data-type="texte"][data-pile="redaction"]');
+    const suite = await alice.page.$eval('.de-eq-texte--suite', (t) => ({ hauteur: t.getBoundingClientRect().height, etiquette: t.getAttribute('aria-label') }));
+    assert.ok(suite.hauteur < 90 && /réponse rédigée/i.test(suite.etiquette || ''), JSON.stringify(suite));
     await capture(alice.page, 'redige-saisie-etudiant');
   });
   await test('exercice mixte : quatre blocs de calcul et un bloc de conclusion rédigée', async () => {
     await allerExerciceRedige(alice.page, false);
     assert.deepStrictEqual(await alice.page.$$eval('.de-champ', (l) => l.map((t) => [t.getAttribute('data-bloc'), t.classList.contains('de-champ--long')])),
       [['methode', false], ['calcul', false], ['resultat', false], ['unite', false], ['redaction', true]]);
+    const sansLibelle = await alice.page.$$eval('textarea.de-champ', (l) => l.filter((t) => !t.getAttribute('aria-label') && !t.closest('label')).map((t) => t.getAttribute('data-bloc')));
+    assert.deepStrictEqual(sansLibelle, [], 'chaque champ de texte a un libellé lisible par un lecteur d\'écran');
     await composer(alice.page, { methode: 'I = P / U', calcul: '1500 / 230', resultat: '6,5', unite: 'A', redaction: 'IA_INCERTAIN Le courant reste sous le calibre : le disjoncteur convient.' });
     await capture(alice.page, 'mixte-saisie-etudiant');
   });

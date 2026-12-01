@@ -724,7 +724,7 @@ Mode équation, module pur (sans DOM) ; global `DevoirEquation` + `module.export
 - changer(pile, source) / majBudget(pile) — longueur du bloc jamais dépassée (équation ramenée à sa dernière valeur admise, `maxLength` dynamique des textes, `surLimite`)
 - inserer(symbole) — palette générale de la page : dans l'équation active s'il y en a une
 - focaliser(mf, position) — focus à l'image suivante (un focus immédiat sur un champ neuf est perdu)
-- htmlPile(blocId, valeur, opts) — pile : textareas `data-bloc`, lignes `.de-eq-ligne` (KaTeX fixe avant montage), « + Texte » / « + Équation », message d'indisponibilité
+- htmlPile(blocId, valeur, opts) — pile : textareas `data-bloc` (`opts.etiquette` → `aria-label`, lignes de suite `.de-eq-texte--suite` basses), lignes `.de-eq-ligne` (KaTeX fixe avant montage), « + Texte » / « + Équation », message d'indisponibilité
 - brancher(conteneur, {surChange, surSortie, surLimite, brancherTexte, collage}) — câble une pile ou toutes celles d'un conteneur ; collage bloqué en capture sur `<math-field>` si `collage`
 - valeur(pile) — chaîne du bloc (lignes de texte vides omises)
 - BOUTONS / commande(cmd) — barre unique (`.de-eq-barre`, `data-cmd`) déplacée sous la pile active ; « unité » = `\,` + mode texte
@@ -803,7 +803,7 @@ Relecture des copies : liste triée (confiance basse en tête), copie par copie,
 - `_lancer(sansIa)` — pré-correction copie par copie, avec avancement
 - `_htmlCopie()` / `_htmlFiche(a, fiche, pa)` — réponse à gauche, correction à droite ; élément attendu, passage cité, doute de l'IA
 - `_surligner(texte, extraits)` / `_ecartCitation(t)` — passages cités surlignés dans la copie ; écart de citation ou de points
-- `_htmlReponse(b, texte, extraits)` / `_htmlCitation(extrait, texteCopie)` / `_texteCopie(reponses)` — équations rendues par KaTeX via `DevoirEquation`, jamais de LaTeX brut
+- `_htmlReponse(b, texte, extraits)` / `_htmlCitation(extrait, texteCopie)` / `_texteCopie(reponses)` — équations rendues par KaTeX via `DevoirEquation`, jamais de LaTeX brut ; passages cités (texte et équations) surlignés dans un bloc long seulement
 - `_enregistrer(ficheId, avecRetour)` / `_valider()` — saveCorrection, validateCorrection
 - `_rapport()` — « Télécharger le rapport (PDF) » (actif dès une copie validée) : `DevoirRapport.ouvrir`
 

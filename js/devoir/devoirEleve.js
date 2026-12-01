@@ -457,7 +457,7 @@ var DevoirEleve = {
             // <label> : un clic sur une équation ne doit pas renvoyer le focus au premier champ.
             if (window.DevoirEditeurEquation && DevoirEquation.estBlocEquation(b)) {
               return '<div class="de-bloc' + (b.long ? ' de-bloc--long' : '') + '" role="group" aria-label="' + e(b.label) + '"><span class="de-bloc-label">' + e(b.label) + '</span>' + aide +
-                DevoirEditeurEquation.htmlPile(b.id, valeurs[b.id] || '', { classes: 'de-champ' + (b.long ? ' de-champ--long' : ''), rows: b.long ? 8 : 3, maxLength: b.long ? 6000 : 2000 }) +
+                DevoirEditeurEquation.htmlPile(b.id, valeurs[b.id] || '', { classes: 'de-champ' + (b.long ? ' de-champ--long' : ''), rows: b.long ? 8 : 3, maxLength: b.long ? 6000 : 2000, etiquette: b.label }) +
               '</div>';
             }
             // Bloc long : question à rédiger (ou conclusion d'un calcul). Zone plus haute, limite relevée.

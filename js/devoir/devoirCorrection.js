@@ -106,12 +106,13 @@ var DevoirCorrection = {
     return html + e(texte.slice(fin));
   },
 
-  // Réponse d'un bloc : lignes de texte échappées (surlignées dans un bloc long), lignes
-  // d'équation rendues par KaTeX (js/devoir/devoirEquation.js) ; jamais de LaTeX brut.
+  // Réponse d'un bloc : lignes de texte échappées, lignes d'équation rendues par KaTeX
+  // (js/devoir/devoirEquation.js) ; jamais de LaTeX brut. Seul un bloc rédigé (long) montre les
+  // passages cités, texte et équations ensemble.
   _htmlReponse: function (b, texte, extraits) {
     var C = DevoirCorrection;
     if (typeof DevoirEquation === 'undefined') return b.long ? C._surligner(texte, extraits) : C._esc(texte);
-    return DevoirEquation.htmlReponse(texte, { extraits: extraits, surligner: b.long ? C._surligner : null });
+    return DevoirEquation.htmlReponse(texte, { extraits: b.long ? extraits : [], surligner: b.long ? C._surligner : null });
   },
 
   _texteCopie: function (reponses) {

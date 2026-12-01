@@ -153,4 +153,34 @@ test('htmlEquation : LaTeX que KaTeX refuse → repli lisible, jamais le source 
   } finally { delete global.katex; }
 });
 
+// ── Éditeur (HTML d'une pile) et correction : chargés comme dans le navigateur ──
+const fs = require('fs');
+const vm = require('vm');
+global.DevoirEquation = E;
+global.DevoirAdmin = { _esc: (s) => String(s === undefined || s === null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') };
+['devoirEditeurEquation.js', 'devoirCorrection.js'].forEach((f) => vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'devoir', f), 'utf8'), { filename: f }));
+
+test('htmlPile : chaque champ de texte porte le libellé du bloc (lecteurs d\'écran)', () => {
+  const h = DevoirEditeurEquation.htmlPile('calcul', 'a\n$$x$$\nb', { etiquette: 'Calcul "posé"' });
+  const champs = h.match(/<textarea[^>]*>/g);
+  assert.strictEqual(champs.length, 2);
+  champs.forEach((t) => assert.ok(/aria-label="Calcul &quot;posé&quot;"/.test(t), t));
+  assert.ok(/data-etiquette="Calcul &quot;posé&quot;"/.test(h), 'libellé gardé sur la pile pour les lignes ajoutées');
+});
+
+test('htmlPile : seul le premier champ a la hauteur du bloc, les suivants sont des lignes de suite', () => {
+  const champs = DevoirEditeurEquation.htmlPile('redaction', 'a\n$$x$$\nb', { classes: 'de-champ de-champ--long', rows: 8 }).match(/<textarea[^>]*>/g);
+  assert.ok(!/de-eq-texte--suite/.test(champs[0]) && /rows="8"/.test(champs[0]), champs[0]);
+  assert.ok(/de-eq-texte--suite/.test(champs[1]) && /rows="2"/.test(champs[1]), champs[1]);
+});
+
+test('correction : l\'équation citée n\'est marquée que dans un bloc rédigé, comme le texte', () => {
+  const copie = 'On pose\n$$U=\\frac{1}{2}$$';
+  const extraits = ['U=\\frac{1}{2}', 'On pose'];
+  const court = DevoirCorrection._htmlReponse({ id: 'calcul' }, copie, extraits);
+  assert.ok(!/dv-eq-ligne--cite|dc-cite/.test(court), court);
+  const long = DevoirCorrection._htmlReponse({ id: 'redaction', long: true }, copie, extraits);
+  assert.ok(/dv-eq-ligne--cite/.test(long) && /dc-cite/.test(long), long);
+});
+
 console.log(ok + ' test(s) réussi(s)');

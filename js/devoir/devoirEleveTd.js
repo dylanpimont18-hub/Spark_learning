@@ -426,7 +426,8 @@ var DevoirEleveTd = {
       classes: (el.getAttribute('class') || '') + ' dv-td-champ',
       rows: Number(el.getAttribute('rows')) || 3,
       maxLength: bloc.long || bloc.type === 'long' ? 6000 : 2000,
-      placeholder: justif ? 'Où avez-vous trouvé ces valeurs, et comment les avez-vous obtenues ?' : ''
+      placeholder: justif ? 'Où avez-vous trouvé ces valeurs, et comment les avez-vous obtenues ?' : '',
+      etiquette: bloc.label || 'Réponse'
     });
     var pile = gabarit.firstChild;
     el.parentNode.replaceChild(pile, el);
@@ -435,7 +436,6 @@ var DevoirEleveTd = {
       surSortie: function () { D._envoyer(att.id); },
       surLimite: D._signalerLimite,
       brancherTexte: function (t) {
-        t.setAttribute('aria-label', bloc.label || 'Réponse');
         t.addEventListener('focus', function () { D._champActif = t; });
       },
       collage: null
