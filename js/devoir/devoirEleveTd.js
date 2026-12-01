@@ -20,8 +20,6 @@ var DevoirEleveTd = {
   _classeNom: '',
   _etudiants: [],        // liste de la classe (écran des noms)
   _etudiant: null,       // { id, nom } : nom choisi
-  _tds: [],              // dernière liste de TD affichée
-  _autoevals: [],        // auto-évaluations de la classe (joinTdSpace), affichées par DevoirEleveAuto
   _apercus: {},          // 'attribution/bloc' → adresse locale de la dernière image déposée d'ici
   _envoisCapture: {},    // 'attribution/bloc' → dépôt en cours
   _edites: {},           // 'attribution/bloc' → dernière image validée dans l'éditeur (« Modifier »)
@@ -118,7 +116,6 @@ var DevoirEleveTd = {
       D._caler(r.maintenant);
       T._classeNom = r.classe_nom || T._classeNom;
       if (r.etudiant) T._etudiant = r.etudiant;
-      T._autoevals = r.autoevals || [];
       T.ecranListe(r.tds || []);
     }).catch(function (err) { T.ecranCode(D._messageErreur(err)); });
   },
@@ -141,8 +138,6 @@ var DevoirEleveTd = {
     var D = DevoirEleve;
     var T = DevoirEleveTd;
     var e = D._esc;
-    var auto = window.DevoirEleveAuto ? T._autoevals : [];
-    T._tds = tds;
     var lignes = tds.map(function (td) {
       var action = '';
       if (td.etat === 'a_faire') action = '<button class="de-btn dv-td-commencer" data-session="' + e(td.session_id) + '">Commencer</button>';
@@ -162,7 +157,6 @@ var DevoirEleveTd = {
         (tds.length
           ? '<ul class="dv-td-liste">' + lignes + '</ul>'
           : '<p class="de-info dv-td-liste">Aucun TD n\'est ouvert pour le moment. Attendez le signal de votre enseignant.</p>') +
-        (auto.length ? DevoirEleveAuto.htmlListe(auto) : '') +
         '<div class="de-actions"><button class="de-btn de-btn--secondaire" id="dv-td-actualiser">Actualiser</button></div>' +
         '<button class="de-lien" id="dv-td-pas-moi">Ce n\'est pas mon nom</button>' +
       '</div></main>';
@@ -182,7 +176,6 @@ var DevoirEleveTd = {
         else T.ecranDemarrage(td);
       });
     });
-    if (auto.length) DevoirEleveAuto.brancher(auto);
   },
 
   // Copie dont le nom a été libéré : startTdCopy la rattache à ce poste (sans toucher au minuteur ;

@@ -9,11 +9,8 @@ import {
   texte, entier, millis, estActive, refNouvelEvenement, donneesEvenement
 } from './commun';
 import { getStorage } from 'firebase-admin/storage';
-import {
-  idCopie, figer, normaliserCode, clesTentatives, verifierTentatives, noterEchec, lireCopieDe, enregistrerVersion, expiree, constaterExpiration
-} from './session';
+import { idCopie, figer, normaliserCode, clesTentatives, verifierTentatives, noterEchec, lireCopieDe, enregistrerVersion } from './session';
 import { accesPermis, poserAcces, refAcces } from './retour';
-import { lignesAutoeval } from './autoeval';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const DevoirTd: any = require('../vendor/devoirTd.js');
@@ -39,6 +36,18 @@ function etatCopie(c: Donnees | null): EtatTd {
   return estActive(c) ? 'en_cours' : 'rendu';
 }
 
+function expiree(c: Donnees): boolean {
+  return estActive(c) && Date.now() > millis(c.fin) + GRACE_MS;
+}
+
+// Copie dont le temps est écoulé (poste éteint, onglet fermé) : rendue au moment où on la regarde.
+async function constaterExpiration(ref: FirebaseFirestore.DocumentReference, detail: string): Promise<Donnees> {
+  return db().runTransaction(async (tx) => {
+    const frais = (await tx.get(ref)).data() as Donnees;
+    if (expiree(frais)) return Object.assign({}, frais, figer(tx, ref, frais, 'rendue_auto', 'timeout', detail));
+    return frais;
+  });
+}
 
 // ── Étudiant : entrée dans l'espace TD de sa classe ──────────────────────────
 // Sans etudiant_id : liste des noms de la classe. Avec : TD ouverts de la classe et état de la
@@ -76,8 +85,6 @@ export const joinTdSpace = onCall(OPTIONS, async (req) => {
   const [ouvertes, fermees] = await Promise.all(['ouverte', 'terminee'].map((statut) =>
     db().collection(COL.sessions).where('classe_id', '==', classeDoc.id).where('statut', '==', statut).get()));
   const sessions = ouvertes.docs.concat(fermees.docs).filter((doc) => doc.data().type === 'td');
-  // Auto-évaluations de la classe (autoeval.ts), sous la liste des TD.
-  const autoevals = await lignesAutoeval(ouvertes.docs.concat(fermees.docs).filter((doc) => doc.data().type === 'autoeval'), etudiantId, uid);
   const copies = sessions.length ? await db().getAll(...sessions.map((s) => db().collection(COL.copies).doc(idCopie(s.id, etudiantId)))) : [];
   const tds: Donnees[] = [];
   for (let i = 0; i < sessions.length; i++) {
@@ -94,7 +101,7 @@ export const joinTdSpace = onCall(OPTIONS, async (req) => {
     tds.push(ligne);
   }
   tds.sort((a, b) => String(a.titre).localeCompare(String(b.titre), 'fr', { numeric: true }));
-  return { etape: 'tds', classe_nom: classe.nom || '', etudiant: { id: etudiant.id, nom: etudiant.nom }, tds, autoevals, maintenant: Date.now() };
+  return { etape: 'tds', classe_nom: classe.nom || '', etudiant: { id: etudiant.id, nom: etudiant.nom }, tds, maintenant: Date.now() };
 });
 
 // ── Étudiant : clic sur « Commencer » ────────────────────────────────────────
@@ -251,8 +258,7 @@ export const extendTdCopy = onCall(OPTIONS, async (req) => {
     const cs = await tx.get(ref);
     if (!cs.exists) throw new HttpsError('not-found', 'Copie introuvable.');
     const c = cs.data() as Donnees;
-    // TD et auto-évaluation : chaque copie a son propre minuteur.
-    if (c.type !== 'td' && c.type !== 'autoeval') throw new HttpsError('failed-precondition', 'Cette copie n\'est pas celle d\'un TD : prolongez la session.');
+    if (c.type !== 'td') throw new HttpsError('failed-precondition', 'Cette copie n\'est pas celle d\'un TD : prolongez la session.');
     if (!estActive(c)) throw new HttpsError('failed-precondition', 'La copie n\'est plus en cours.');
     // Au-delà de la tolérance, la copie est due : on ne la rouvre pas. En deçà (fin tout juste
     // passée), les minutes accordées comptent à partir de maintenant.

@@ -1,4 +1,4 @@
-// Rapport détaillé d'un devoir (évaluation, séance de TD ou auto-évaluation), à télécharger en PDF
+// Rapport détaillé d'un devoir (évaluation ou séance de TD), à télécharger en PDF
 // par l'enseignant pour l'archiver chez lui (demande de Dylan du 2026-11-30 : « je le télécharge
 // moi-même », pas d'e-mail). Ouvert depuis la liste des copies (DevoirCorrection) : une page
 // imprimable s'ouvre, le navigateur l'enregistre en PDF (« Enregistrer au format PDF »).
@@ -17,7 +17,7 @@ var DevoirRapport = (function () {
     '--r-bord:#D1D5DB;--r-ok:#16A34A;--r-ko:#DC2626;--r-avert:#B45309;--r-fond:#FFFFFF}';
 
   var STATUTS = { rendue: 'rendue', rendue_auto: 'rendue (temps écoulé)', verrouillee: 'verrouillée', en_cours: 'en cours', connecte: 'en cours', en_attente: 'salle d\'attente' };
-  var TYPES = { td: 'Séance de TD', autoeval: 'Auto-évaluation' };
+  var TYPES = { td: 'Séance de TD' };
 
   function esc(s) {
     return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -142,7 +142,7 @@ var DevoirRapport = (function () {
     var infos = [
       ['Classe', session.classe_nom || ''],
       ['Date', dateFr(date)],
-      ['Durée', session.duree_minutes ? session.duree_minutes + ' min' + (estTd || session.type === 'autoeval' ? ' par copie' : '') : ''],
+      ['Durée', session.duree_minutes ? session.duree_minutes + ' min' + (estTd ? ' par copie' : '') : ''],
       ['Copies', copies.length + ' (' + validees.length + ' validée' + (validees.length > 1 ? 's' : '') + ')'],
       ['Moyenne', stats ? fr(stats.moyenne) + ' / 20' : '—'],
       ['Notes', stats ? 'de ' + fr(stats.min) + ' à ' + fr(stats.max) : '—']

@@ -5257,31 +5257,3 @@ textarea.dv-td-champ { display: block; width: 100%; min-height: 5.5rem; resize: 
   .dv-td-corr-fiche { position: static; }
   .dv-td-adm-import { padding: var(--space-md); }
 }
-
-/* ── Auto-évaluations (devoirEleveAuto.js, devoirAutoevalAdmin.js, devoirSuivi.js) ── */
-.dv-auto { margin-top: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm); text-align: left; }
-.dv-auto-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-sm); }
-.dv-auto-ligne { display: flex; align-items: flex-start; gap: var(--space-md); flex-wrap: wrap; border: 1px solid var(--border); border-left: 4px solid var(--primary); border-radius: 10px; padding: 0.75rem 0.9rem; background: var(--bg); }
-.dv-auto-ligne-texte { display: flex; flex-direction: column; gap: 0.15rem; margin-right: auto; min-width: 0; }
-.dv-auto-ligne-titre { font-weight: 700; overflow-wrap: anywhere; }
-.dv-auto-ligne-meta { font-size: 0.85rem; color: var(--text-muted); }
-.dv-auto-etat--en_cours { color: var(--fed); font-weight: 600; }
-.dv-auto-etat--rendu, .dv-auto-etat--corrige { color: var(--success); font-weight: 600; }
-.dv-auto-ailleurs { font-size: 0.85rem; color: var(--text-muted); font-style: italic; max-width: 20rem; }
-.dv-auto-essais { list-style: none; margin: 0.35rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
-.dv-auto-essai { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem var(--space-sm); font-size: 0.9rem; }
-.dv-auto-essai-texte { color: var(--text); }
-.dv-auto-essai .de-btn { min-height: 36px; padding: 0.3rem 0.75rem; font-size: 0.85rem; }
-.dv-auto-retenue { display: inline-block; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; border: 1px solid var(--success); color: var(--success); border-radius: 999px; padding: 0.05rem 0.45rem; vertical-align: middle; }
-.dv-auto-retenue-ligne { margin: 0; text-align: center; color: var(--text-muted); }
-.dv-auto-second { border-left: 4px solid var(--primary); padding-left: var(--space-sm); }
-.dv-auto-axes-titre { margin: 0; font-weight: 700; font-size: 0.9rem; }
-.dv-auto-axes { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.25rem; line-height: 1.5; }
-.dv-auto-adm { margin-top: var(--space-lg); padding-top: var(--space-md); border-top: 1px solid var(--border); }
-.dv-auto-adm-carte { border-left: 4px solid var(--primary); }
-.dv-auto-adm-essai .dv-carte-actions { margin-top: 0.3rem; }
-.dv-auto-adm-essai .ds-temps { font-variant-numeric: tabular-nums; margin-left: 0.3rem; }
-.su-auto-retenue td { font-weight: 600; }
-@media (max-width: 600px) {
-  .dv-auto-ligne > .de-btn { width: 100%; }
-}

@@ -206,23 +206,4 @@ test('éditeur : un cadre coupé par un rognage ne garde que sa partie visible ;
   eq(Ed.calculer(ops, 1000, 1000).cadres, [{ x: 0, y: 50, l: 150, h: 100, couleur: 'bleu' }]);
 });
 
-// Auto-évaluation : libellés et bouton de la liste de l'espace TD (js/devoir/devoirEleveAuto.js).
-const Auto = require('../js/devoir/devoirEleveAuto.js');
-test('auto-évaluation : état d\'un essai tel que l\'étudiant le lit', () => {
-  const duree = (m) => m + ' min';
-  eq(Auto.libelleEssai({ etat: 'a_faire' }, 0, duree), 'à faire');
-  eq(Auto.libelleEssai({ etat: 'en_cours', fin: 600000 }, 0, duree), 'en cours · il reste environ 10 min');
-  eq(Auto.libelleEssai({ etat: 'rendu' }, 0, duree), 'rendu, en cours de correction');
-  eq(Auto.libelleEssai({ etat: 'corrige', note: 14.5 }, 0, duree), 'noté · 14,5 / 20');
-  eq(Auto.libelleEssai({ etat: 'corrige' }, 0, duree), 'noté', 'note d\'un autre poste : non affichée');
-});
-test('auto-évaluation : bouton selon l\'état (commencer, reprendre ici seulement, retenter)', () => {
-  eq(Auto.action({ action: 'commencer', essais: [] }).texte, 'Commencer');
-  eq(Auto.action({ action: 'retenter', essais: [] }).texte, 'Retenter (dernier essai)');
-  eq(Auto.action({ action: 'reprendre', essais: [{ etat: 'en_cours', sur_ce_poste: true }] }).texte, 'Reprendre');
-  eq(Auto.action({ action: 'reprendre', essais: [{ etat: 'en_cours', libre: true }] }).texte, 'Reprendre');
-  eq(Auto.action({ action: 'reprendre', essais: [{ etat: 'en_cours', sur_ce_poste: false }] }), null, 'en cours sur un autre poste');
-  eq(Auto.action({ action: null, essais: [] }), null);
-});
-
 console.log('\n' + passes + ' tests passés');

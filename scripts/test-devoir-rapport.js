@@ -65,7 +65,6 @@ test('réussite par exercice : exercice non compté écarté', () => {
 test('surtitre comme les cours', () => {
   assert.strictEqual(R.surtitre({ exercices: [{ chapitre: '05' }, { chapitre: '05' }] }), 'BTS FED · Devoir · Chapitre 05');
   assert.strictEqual(R.surtitre({ type: 'td' }), 'BTS FED · Séance de TD');
-  assert.strictEqual(R.surtitre({ type: 'autoeval', chapitre: '03' }), 'BTS FED · Auto-évaluation · Chapitre 03');
 });
 
 test('pied de page : titre neutralisé dans la feuille de style', () => {

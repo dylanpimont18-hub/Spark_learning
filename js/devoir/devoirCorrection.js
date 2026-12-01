@@ -79,11 +79,6 @@ var DevoirCorrection = {
   },
 
   _estTd: function () { return !!(DevoirCorrection._session && DevoirCorrection._session.type === 'td'); },
-  _estAuto: function () { return !!(DevoirCorrection._session && DevoirCorrection._session.type === 'autoeval'); },
-  // Auto-évaluation : numéro de l'essai à côté du nom (deux copies possibles par étudiant).
-  _essai: function (c) {
-    return c.type === 'autoeval' ? ' <span class="dv-carte-meta">· essai ' + DevoirCorrection._esc(c.tentative || 1) + '</span>' : '';
-  },
 
   // Écart relevé par le serveur sur une citation (passage introuvable, points sans citation),
   // par opposition à un écart de points (note recalculée).
@@ -175,7 +170,7 @@ var DevoirCorrection = {
     var lignes = copies.map(function (c) {
       var etat = C._etat(c);
       return '<tr class="ds-ligne" data-copie="' + e(c.id) + '">' +
-        '<td>' + e(c.nom) + C._essai(c) + '</td>' +
+        '<td>' + e(c.nom) + '</td>' +
         '<td>' + e(C.LIBELLES_COPIE[c.statut] || c.statut) + (c.changements_utilises ? ' <span class="dv-carte-meta">· ' + c.changements_utilises + ' sortie(s) de page</span>' : '') + '</td>' +
         '<td><span class="dv-etat dv-etat--' + etat.classe + '">' + e(etat.libelle) + '</span></td>' +
         '<td>' + (etat.signalements.length ? etat.signalements.map(function (s) { return '<span class="dv-etat dv-etat--avert">' + e(s) + '</span>'; }).join(' ') : '—') + '</td>' +
@@ -187,9 +182,7 @@ var DevoirCorrection = {
       '<div class="ds-entete"><div>' +
         '<button class="dv-btn-lien ds-retour" onclick="' + e(C._retour) + '">' + e(C._libelleRetour) + '</button>' +
         '<h3 class="dv-h3">Correction — ' + e(C._session.titre) + '</h3>' +
-        '<p class="dv-aide">' + copies.length + ' copie(s) · ' + validees.length + ' validée(s). La pré-correction par l\'IA est une proposition : vous relisez, modifiez et validez chaque copie. ' +
-          (C._estAuto() ? 'Auto-évaluation : dès que vous validez une copie, l\'étudiant voit sa note, vos commentaires et les axes de progression (jamais le corrigé).'
-            : 'Les étudiants ne voient ni note ni correction.') + '</p>' +
+        '<p class="dv-aide">' + copies.length + ' copie(s) · ' + validees.length + ' validée(s). La pré-correction par l\'IA est une proposition : vous relisez, modifiez et validez chaque copie. Les étudiants ne voient ni note ni correction.</p>' +
       '</div></div>' +
       '<div class="dv-boutons">' +
         '<button class="ap-save-btn" id="dc-lancer" onclick="DevoirCorrection._lancer(false)"' + (aFaire.length && !C._enCours ? '' : ' disabled') + '>Lancer la pré-correction IA (' + aFaire.length + ' copie' + (aFaire.length > 1 ? 's' : '') + ')</button>' +
@@ -283,8 +276,7 @@ var DevoirCorrection = {
     var pied;
     if (etat.code === 'validee') {
       pied = '<div class="dc-validee" id="dc-note-finale">Copie validée — note finale : <strong>' + e(C._fr(etat.note)) + ' / 20</strong>' +
-        '<span class="dv-aide">Modifier une fiche annule la validation : il faudra valider de nouveau.' +
-          (copie.type === 'autoeval' ? ' D\'ici là, l\'étudiant ne voit plus sa note.' : '') + '</span></div>';
+        '<span class="dv-aide">Modifier une fiche annule la validation : il faudra valider de nouveau.</span></div>';
     } else if (etat.code === 'a_faire') {
       pied = '<p class="dv-vide">Cette copie n\'a pas encore de fiche de correction : revenez à la liste pour lancer la pré-correction (avec ou sans IA).</p>';
     } else {
@@ -304,7 +296,7 @@ var DevoirCorrection = {
           '<button class="dv-btn-secondaire" id="dc-suivante"' + (suivante ? ' onclick="DevoirCorrection._relire(\'' + e(suivante.id) + '\')"' : ' disabled') + '>Suivante →</button>' +
         '</span>' +
       '</div>' +
-      '<h3 class="dv-h3">' + e(copie.nom) + C._essai(copie) + ' <span class="dv-etat dv-etat--' + etat.classe + '">' + e(etat.libelle) + '</span></h3>' +
+      '<h3 class="dv-h3">' + e(copie.nom) + ' <span class="dv-etat dv-etat--' + etat.classe + '">' + e(etat.libelle) + '</span></h3>' +
       '<p class="dv-aide">Copie ' + e(C.LIBELLES_COPIE[copie.statut] || copie.statut) +
         (copie.changements_utilises ? ' · ' + copie.changements_utilises + ' sortie(s) de page comptée(s)' : '') +
         (copie.collages_bloques ? ' · ' + copie.collages_bloques + ' collage(s) bloqué(s)' : '') + '</p>' +

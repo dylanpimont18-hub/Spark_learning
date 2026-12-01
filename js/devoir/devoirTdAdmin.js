@@ -6,10 +6,9 @@
 // Lecture : DevoirStore ; actions sur les séances : Cloud Functions.
 var DevoirTdAdmin = {
   _zone: null,
-  _vue: 'liste',           // 'liste' | 'ouvrir' | 'suivi' | 'correction' (DevoirCorrection) | 'auto' (DevoirAutoevalAdmin)
+  _vue: 'liste',           // 'liste' | 'ouvrir' | 'suivi' | 'correction' (DevoirCorrection)
   _tds: [],
   _seances: [],            // sessions de type « td »
-  _autoevals: [],          // sessions de type « autoeval » (DevoirAutoevalAdmin)
   _classes: [],
   _td: null,               // TD à ouvrir pour une classe
   _session: null,          // séance affichée dans le tableau de suivi
@@ -62,14 +61,12 @@ var DevoirTdAdmin = {
     var T = DevoirTdAdmin;
     T._zone = zone;
     if (T._vue === 'suivi' && T._session) return T._ouvrirSuivi(T._session.id);
-    if (T._vue === 'auto' && DevoirAutoevalAdmin._vue === 'suivi' && DevoirAutoevalAdmin._session) return DevoirAutoevalAdmin._ouvrirSuivi(DevoirAutoevalAdmin._session.id);
     if (T._vue !== 'liste') T._vue = 'liste';
     zone.innerHTML = '<div class="ap-loading">Chargement...</div>';
     try {
       var r = await Promise.all([DevoirStore.listTd(), DevoirStore.listSessions(), DevoirStore.listClasses()]);
       T._tds = r[0];
       T._seances = r[1].filter(function (s) { return s.type === 'td'; });
-      T._autoevals = r[1].filter(function (s) { return s.type === 'autoeval'; });
       T._classes = r[2];
       DevoirAdmin._classes = r[2];
     } catch (err) {
@@ -85,17 +82,15 @@ var DevoirTdAdmin = {
     T._ecoutes = [];
     if (T._tic) { clearInterval(T._tic); T._tic = null; }
     DevoirCorrection.quitter();
-    DevoirAutoevalAdmin.quitter();
   },
 
   _afficher: function () {
     var T = DevoirTdAdmin;
     if (!T._zone || !document.body.contains(T._zone)) { T.quitter(); return; }
     if (T._vue === 'correction') return;      // écran tenu par DevoirCorrection
-    if (T._vue === 'auto') return DevoirAutoevalAdmin._afficher();   // auto-évaluation : ouverture, suivi
     if (T._vue === 'ouvrir') T._zone.innerHTML = T._htmlOuvrir();
     else if (T._vue === 'suivi') { T._zone.innerHTML = T._htmlSuivi(); T._majTemps(); }
-    else { T._zone.innerHTML = T._htmlListe(); DevoirAutoevalAdmin.chargerCompteurs(); }
+    else T._zone.innerHTML = T._htmlListe();
   },
 
   _retourListe: function () {
@@ -103,7 +98,6 @@ var DevoirTdAdmin = {
     T.quitter();
     T._vue = 'liste';
     T._session = null;
-    DevoirAutoevalAdmin._session = null;
     T.render(T._zone);
   },
 
@@ -170,8 +164,6 @@ var DevoirTdAdmin = {
         '</div>';
       }).join('') + '</div>';
     }
-    // Auto-évaluations (DevoirAutoevalAdmin) : même entrée étudiante, sous les séances de TD.
-    html += DevoirAutoevalAdmin.htmlSection();
     return html;
   },
 

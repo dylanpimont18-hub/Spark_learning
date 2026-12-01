@@ -7,7 +7,7 @@ SPA Vanilla JS sans bundler. Chargement des scripts via `index.html` (ordre crit
 ## index.html
 Point d'entrée unique. Déclare l'ordre de chargement de tous les scripts.
 - Chargement : `<script defer src="...">` dans l'ordre exact requis (Firebase → authService → views (authView, adminPanel) → data → engines → components → app) ; `defer` sur toutes les balises locales/externes pour ne plus bloquer le parsing HTML — l'ordre relatif d'exécution est préservé par la spec `defer`
-- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirTd.js`, `devoirTdAdmin.js`, `devoirAutoevalAdmin.js`, `devoirCorrectionTd.js` avant `devoirAdmin.js` (cache-busting `?v=97` au 2026-11-30)
+- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirTd.js`, `devoirTdAdmin.js`, `devoirCorrectionTd.js` avant `devoirAdmin.js`
 - `preconnect` posés pour les 4 origines externes utilisées (`fonts.googleapis.com`/`fonts.gstatic.com`, `www.gstatic.com` Firebase, `cdn.jsdelivr.net` KaTeX)
 - Aucun bouton de connexion dans l'interface (retiré le 2026-11-22) : les comptes existants se connectent via l'adresse non listée `/connexion` (vue `connexion` → `AuthView.render(true)`, noindex, absente du sitemap)
 - Barre du haut (2026-11-23) : `#nav-parcours` renommé « Modules pré-bac » (bouton, vers `/subjects`) et `#nav-btsfed` « BTS FED » (vrai lien `<a href="/bts-fed">`, crawlable, navigation SPA au clic) ; sous 600 px, libellés courts en texte (`.nav-short-text`) : « Pré-bac » / « BTS FED », tient à 360 px
@@ -74,7 +74,6 @@ Pré-rend en HTML statique chaque URL de `sitemap.xml` via Puppeteer headless, p
 Système de design complet : variables CSS (`--primary`, `--secondary`, `--accent`, `--error`, `--space-*`), thèmes, composants UI.
 - (2026-10-13, mobile) `.contact-btn` passe en bas à **droite** sous 1024 px et `.scroll-top-btn` s'empile au-dessus : à gauche, la bulle recouvrait la réponse D des quiz, « Valider » des évaluations et les liens du footer ; `.footer` reçoit un `padding-bottom` à ≤ 600 px pour que les deux boutons flottent sur du vide en fin de page
 - `.dv-td-*` (fin de fichier) — écran étudiant du TD : premier écran à deux entrées, liste, sommaire collant, énoncé à trous, zones de capture, annexes repliables
-- `.dv-auto-*`, `.dv-auto-adm-*`, `.su-auto-retenue` (tout en fin de fichier) — auto-évaluations : liste étudiante (essais, « note retenue »), retour par exercice, section enseignante
 - `.scroll-fade[data-fade=left|right|both]` — fondu de bord (`mask-image`) d'un conteneur qui défile horizontalement (`.tab-bar`, `.level-switch-tabs`, `.theme-switch-tabs`) ; l'attribut est posé par `initScrollFades()` (`js/utils/ui-helpers.js`), jamais à la main
 - Cibles tactiles ≥ 24 px (WCAG 2.2) sans changer le visuel : `.breadcrumb-link`, `.footer-legal-link`, `.promo-link` (padding + marges négatives), `.promo-dot` (pseudo-élément `::before` de 32 × 24 px), `.promo-pause` et `.contact-panel-close` (`min-width/height: 32px`)
 - `.hero-title { text-wrap: balance }` + espace insécable avant le « : » dans `js/views/home.js` : sur mobile, le deux-points se retrouvait seul sur sa ligne
@@ -623,7 +622,6 @@ Socle des Cloud Functions (europe-west1) : Firestore admin, constantes, journal.
 Tirage serveur avec le moteur partagé (`functions/vendor/devoirEngine.js`, copié au build par `copier-moteur.js`).
 - `choisirExercices(candidats, dejaFaits, exclus, n)` — priorité aux exercices jamais faits
 - `construireAttribution(ex, rang, remplace)` — partie publique + partie privée (corrigé, barème)
-- `libelleChapitre(id)` — « 05 · Bilan thermique (…) », '' hors périmètre (titre d'une auto-évaluation)
 
 ## functions/src/session.ts
 MVP-2 : sessions, entrée, brouillon, rendu.
@@ -642,22 +640,16 @@ MVP-2 : sessions, entrée, brouillon, rendu.
 - `saveDraft` / `submitCopy` — brouillon versionné, rendu ; temps vérifié côté serveur
 - `releaseName` / `syncSession` — libère un nom (TD : supprime l'accès au corrigé de l'ancien poste) ; rend les copies expirées
 - `figer(tx, ref, copie, statut…)` / `finaliserExpirees(sessionId…)` — fige une copie
-- `expiree(c)` / `constaterExpiration(ref, detail)` — copie à minuteur propre (TD, auto-évaluation) au temps écoulé ; la rend (déplacées depuis `td.ts`, partagées avec `autoeval.ts`)
-- `sansCode(s)` — session `td` ou `autoeval` : ouverte sans code aléatoire, absente de `listOpenClasses`, refusée par `joinSession`
-- `createSession({type:'autoeval', classe_id, chapitre, exercice_ids, exercices_par_etudiant, duree_minutes})` → `creerSessionAutoeval(d)` — exercices existants, actifs, valides, du chapitre, sans diagramme papier, au moins n (1 à 5, défaut 2) ; durée 10 à 120 (défaut 45) ; titre « Auto-évaluation — Chapitre <libellé> », `code:null`, `quota_remplacements:0` ; une seule non archivée par classe et chapitre (« Cette auto-évaluation existe déjà pour cette classe : rouvrez-la. ») ; avertissement sous 2n exercices
-- `updateSession` sur une auto-évaluation : `ouvrir` sans code, `rouvrir` accepté (« Seule une auto-évaluation fermée peut être rouverte. »), `lancer` et `prolonger` refusés
-- `surPapier(ex)` / `DEFAUTS_AUTO` — énoncé « fourni sur papier » (même détection que `DevoirSessions._surPapier`) ; valeurs par défaut d'une auto-évaluation
 
 ## functions/src/antitriche.ts
 MVP-3 : perte de focus, remplacement, collage, annulation.
-- `sansAntitriche(c)` — copie `td` ou `autoeval` : aucun anti-triche
-- `logEvent` — focus_perdu, focus_revenu, paste_blocked, drop_blocked (sans effet sur une copie de TD ou d'auto-évaluation)
+- `logEvent` — focus_perdu, focus_revenu, paste_blocked, drop_blocked (sans effet sur une copie de TD)
 - `traiterRetour(copieId, uid, o)` — mesure l'absence, remplace ou verrouille
-- `replaceAssignment` / `cancelIncident` / `unlockCopy` — actions de l'enseignant (`replaceAssignment` sans effet sur un TD ni une auto-évaluation)
+- `replaceAssignment` / `cancelIncident` / `unlockCopy` — actions de l'enseignant (`replaceAssignment` sans effet sur un TD)
 
 ## functions/src/td.ts
 Rubrique TD : entrée par code fixe de classe, minuteur propre à chaque copie, attributions = parties (`functions/vendor/devoirTd.js`).
-- `joinTdSpace` — code de classe → noms ; nom → TD ouverts (et TD fermés dont la copie a un `retour` publié) et état de la copie ; en plus `autoevals` (`autoeval.ts : lignesAutoeval`)
+- `joinTdSpace` — code de classe → noms ; nom → TD ouverts (et TD fermés dont la copie a un `retour` publié) et état de la copie
 - `startTdCopy` — « Commencer » : crée la copie, fin = clic + durée ; rappel sur sa copie : la renvoie telle quelle avec `maintenant` (recalage d'horloge au rechargement) ; reprise après nom libéré : accès au corrigé ouvert seulement pour une copie publiée (`accesPermis`), retiré pour une copie en cours ou non publiée ; nouvelle copie : retire l'accès du poste à ce TD ; ligne `libre` (nom libéré) dans `joinTdSpace`
 - `reprendreCopiePubliee(...)` — TD fermé (`terminee` seulement, pas `archivee`) : reprise d'une copie publiée au nom libéré, minuteur inchangé
 - **Invariant d'accès au corrigé** : un poste (uid) n'a `devoir_td_acces/<uid>_<td>` que s'il ne tient aucune copie de ce TD sans retour publié. Tout rattachement d'un uid à une copie non publiée retire l'accès. Effet de bord assumé : sur un poste partagé, l'accès d'une autre copie déjà publiée peut être retiré ; on le récupère par « Libérer le nom » puis reprise depuis un poste.
@@ -665,19 +657,12 @@ Rubrique TD : entrée par code fixe de classe, minuteur propre à chaque copie, 
 - `resetTdCopy({copie_id})` — enseignant : remet une copie à zéro tant qu'aucune fiche de correction n'existe (copie, partie privée, accès au corrigé de son uid, captures `devoir_td/<copie>/`) ; événement `reinitialisation`
 - `startTdCopy`, création d'une copie — refusée si l'étudiant a déjà une copie du même `td_id` dans une autre séance (une seule tentative par TD)
 - `startTdCopy` sur une copie au temps écoulé — la rend (`rendue_auto`) au lieu de la rouvrir
-- `extendTdCopy` — refuse au-delà de fin + `GRACE_MS` ; sinon fin = max(fin, maintenant) + minutes ; accepte aussi une copie `autoeval`
-- `etatCopie(c)` — état affiché (`expiree` / `constaterExpiration` sont désormais dans `session.ts`)
+- `extendTdCopy` — refuse au-delà de fin + `GRACE_MS` ; sinon fin = max(fin, maintenant) + minutes
+- `etatCopie(c)` / `expiree(c)` / `constaterExpiration(ref, detail)` — état affiché ; rend une copie expirée
 - `uploadCapture` — dépose une capture (JPEG/PNG/WebP, 4 Mo) dans Storage, chemin dans `reponses`
 - `decoderCapture(type, base64)` / `signatureConforme(b, type)` — type, taille, octets magiques vérifiés
 - `verifierBlocCapture(copie, att, bloc)` — partie active, bloc de type `capture`
 - `seau()` — seau Storage par défaut (FIREBASE_CONFIG, émulateur compris)
-
-## functions/src/autoeval.ts
-Auto-évaluation en autonomie (spec `docs/superpowers/specs/2026-11-30-devoir-autoevaluation-design.md`) : entrée par l'espace TD, tirage et correction des évaluations, minuteur par copie, deux essais au plus, sans anti-triche.
-- `idEssai(sessionId, etudiantId, tentative)` — essai 1 : `idCopie(...)` ; essai 2 : même id suffixé `_2`
-- `lignesAutoeval(sessions, etudiantId, uid)` — lignes de `joinTdSpace.autoevals` : ouvertes, et fermées avec une note validée ; `essais` (`a_faire`/`en_cours`/`rendu`/`corrige`, `sur_ce_poste`, `libre`, `fin`, `note` seulement pour une copie de ce poste), `retenue` (meilleur essai), `action` (`commencer`/`reprendre`/`retenter`/null) ; constate les copies expirées
-- `startAutoevalCopy({session_id, etudiant_id, tentative?})` — sans `tentative` : essai en cours renvoyé (autre poste refusé, nom libéré repris), sinon essai suivant (essai 2 seulement si l'essai 1 a un `retour` et la session est ouverte ; jamais si un essai 2 existe) ; tirage `choisirExercices` (actifs, hors diagramme papier, exercices de l'essai 1 écartés tant qu'il en reste assez), `construireAttribution` ; copie `type:'autoeval'`, `tentative`, `chapitre`, fin = clic + durée ; partie privée avec `type`, `tentative` ; historique ; événement `depart`. Avec `tentative` : rattache la copie de cet essai à ce poste (relire sa correction, session fermée comprise si notée)
-- `reprendre(ref, uid, …)` — copie existante : telle quelle, reprise après nom libéré, rendue au temps écoulé
 
 ## functions/src/retour.ts
 Publication du retour d'un TD (enseignant), réservée aux sessions `type: 'td'`.
@@ -715,13 +700,11 @@ MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.corre
 - `finaleTd(auto, proposition, bareme)` — fusion auto + IA, ordre du barème
 - `dedoublonnerCopie(copieId, copie)` — une erreur technique répétée, une pénalité ; jamais de remboursement d'une réponse vide ou jugée « absente » ; `fiche.dedoublonnage[]`
 - `reponseTdVide(copieId, nature, valeur)` — réponse vide (capture : aucun fichier déposé)
-- `saveCorrection` — modification manuelle, proposition IA conservée ; copie de TD déjà publiée : `prive.correction.retour_obsolete = true` ; copie d'auto-évaluation : `retour` retiré de la copie
-- `validateCorrection` / `noteSur20(points, max)` — note sur 20 au demi-point ; TD : `DevoirTd.noteTd` (bonus ajoutés aux points hors maximum, plafond 20) ; auto-évaluation : écrit `devoir_copies.retour` (`retourAutoeval`)
-- `retourAutoeval(note, fiches)` — `{ note, note_sur, valide_le, exercices:[{ rang, titre, note, note_max, commentaire, axes, compte }] }`, fiches comptées dans la note seulement ; ni corrigé, ni barème, ni avis de l'IA
-- `runPreCorrection` relancé (forcer) sur une auto-évaluation validée : `retour` retiré
+- `saveCorrection` — modification manuelle, proposition IA conservée ; copie déjà publiée : `prive.correction.retour_obsolete = true`
+- `validateCorrection` / `noteSur20(points, max)` — note sur 20 au demi-point ; TD : `DevoirTd.noteTd` (bonus ajoutés aux points hors maximum, plafond 20)
 
 ## devoir.html
-Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEleve.js`, `devoirEditeurCapture.js`, `devoirEleveTd.js`, `devoirEleveAuto.js` (`?v=97`).
+Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEleve.js`, `devoirEleveTd.js`.
 
 ## js/devoir/devoirFirebase.js
 Appel des Cloud Functions et bascule sur les émulateurs (uniquement sur `localhost:5055`).
@@ -741,8 +724,7 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - `_majBloc(attId, blocId, valeur)` — saisie d'un bloc : brouillon, copie locale, envoi programmé (évaluation et TD)
 - `_envoyer(attId, force)` / `_toutEnvoyer()` — brouillon automatique, reprise hors ligne
 - `_battement()` / `_rendre(auto, apresAttente)` — minuteur, rendu anticipé ou automatique ; TD : attend au plus 10 s une capture en route
-- `_surFocus()` / `_collageBloque(type, champ)` — signale sorties de page et collages (jamais en TD ni en auto-évaluation)
-- `_estAuto(copie)` / `_sansAntitriche(copie)` — copie `autoeval` ; TD ou auto-évaluation (ni sorties signalées, ni collage bloqué) ; une copie d'auto-évaluation se compose dans `_ecranCopie` (essai indiqué dans l'en-tête), son écran de fin est `DevoirEleveAuto.ecranFin` ; reprise : `startAutoevalCopy` recale l'horloge
+- `_surFocus()` / `_collageBloque(type, champ)` — signale sorties de page et collages (jamais en TD)
 - `_ecranFin(copie)` / `_quitterCopie()` — copie rendue : oubliée du poste, bouton « Retour au premier écran » (copie verrouillée : reste à l'écoute, sans sortie)
 
 ## js/devoir/devoirEditeurCapture.js
@@ -757,7 +739,7 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 ## js/devoir/devoirEleveTd.js
 Écran étudiant de la rubrique TD : code de classe, nom, liste, démarrage, composition dans le fil du sujet, captures ; global `DevoirEleveTd` + `module.exports` (fonction pure).
 - reduireImage(largeur, hauteur, max) — largeur ramenée à 1600 px, hauteur proportionnelle
-- ecranCode() / ecranNoms() / ecranListe(tds) — entrée par joinTdSpace, un TD par ligne ; « Voir la correction » (TD corrigé, sur ce poste ou nom libéré) ; `_reprendreIci(td)` : startTdCopy puis ouverture (nom libéré) ; sous les TD, la section des auto-évaluations (`_autoevals`, `DevoirEleveAuto.htmlListe` / `brancher`) ; `_tds` : dernière liste affichée
+- ecranCode() / ecranNoms() / ecranListe(tds) — entrée par joinTdSpace, un TD par ligne ; « Voir la correction » (TD corrigé, sur ce poste ou nom libéré) ; `_reprendreIci(td)` : startTdCopy puis ouverture (nom libéré)
 - ecranDemarrage(td) / _commencer(td) — annonce 3 h, confirmation, startTdCopy
 - surCopie(copie) / ecranComposition(copie, zone) — énoncé construit une seule fois
 - majCopie(copie) / afficherPartie(attId) — sommaire, captures, message ; changement de partie
@@ -772,19 +754,9 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - envoisEnCours() / attendreEnvois(ms) / _majRendre() — capture en route : « Rendre le TD » désactivé
 - _surGlisserGlobal(ev) — fichier lâché hors zone de capture : sans effet
 
-## js/devoir/devoirEleveAuto.js
-Auto-évaluations de l'étudiant, dans l'espace TD (sous la liste des TD) ; global `DevoirEleveAuto` + `module.exports` (fonctions pures).
-- libelleEssai(essai, maintenant, duree) / action(ligne) / fr(n) — pures : « à faire », « en cours · il reste… », « rendu, en cours de correction », « noté · 14,5 / 20 » ; bouton Commencer / Reprendre (ce poste ou nom libéré) / Retenter (dernier essai)
-- htmlListe(autoevals) / brancher(autoevals) — une ligne par auto-évaluation : essais, « note retenue », « Voir ma correction » (ce poste ou nom libéré)
-- ecranDemarrage(ligne) / _demarrer(ligne, bouton) — confirmation (durée, nombre d'exercices, le temps tourne, deux essais), startAutoevalCopy
-- _voir(ligne, tentative) / _ouvrir(copieId, ligne) — ouverture de la copie (rattachée d'abord si nom libéré), mémoire `{type:'autoeval', code_td, etudiant_id, nom, copie_id}`
-- ecranFin(copie) — « Copie rendue » + « Votre note apparaîtra dans l'espace TD… » ; `retour` présent → ecranRetour ; efface la mémoire locale
-- ecranRetour(copie) — note /20, « note retenue », par exercice : points, commentaire, axes « Pour progresser »
-- Tests : `node scripts/test-devoir-td.js`
-
 ## js/devoir/devoirSessions.js
-Sous-onglet « Évaluations » : liste, création, tableau de bord en direct (les séances de TD et les auto-évaluations n'y figurent pas).
-- `render(zone)` / `quitter()` — entrée (sessions `type: 'td'` et `'autoeval'` écartées), arrêt des écoutes
+Sous-onglet « Évaluations » : liste, création, tableau de bord en direct (les séances de TD n'y figurent pas).
+- `render(zone)` / `quitter()` — entrée (sessions `type: 'td'` écartées), arrêt des écoutes
 - `_htmlCreation()` / `_htmlResume()` — parcours court « Nouveau devoir » : chapitre, difficulté (`NIVEAUX`), nombre d'exercices, temps imparti ; réglages avancés repliés
 - `_creer()` — crée la session, l'ouvre aussitôt et affiche le tableau de bord avec le code ; `_ouvrir(id)` pour un brouillon
 - `_ouvrirDirect(id)` / `_htmlDirect()` — tableau de bord temps réel, incidents
@@ -807,10 +779,9 @@ Relecture des copies : liste triée (confiance basse en tête), copie par copie,
 - `_surligner(texte, extraits)` / `_ecartCitation(t)` — passages cités surlignés dans la copie ; écart de citation ou de points
 - `_enregistrer(ficheId, avecRetour)` / `_valider()` — saveCorrection, validateCorrection
 - `_rapport()` — « Télécharger le rapport (PDF) » (actif dès une copie validée) : `DevoirRapport.ouvrir`
-- `_estAuto()` / `_essai(c)` — auto-évaluation : « essai N » à côté du nom ; texte d'aide (la validation rend la note visible à l'étudiant)
 
 ## js/devoir/devoirRapport.js
-Rapport détaillé d'un devoir (évaluation, TD, auto-évaluation) à enregistrer en PDF par l'enseignant, à la charte des cours BTS FED (`fiche-template.typ`) ; logos dans `images/devoir/`. Copies validées seules détaillées.
+Rapport détaillé d'un devoir (évaluation ou TD) à enregistrer en PDF par l'enseignant, à la charte des cours BTS FED (`fiche-template.typ`) ; logos dans `images/devoir/`. Copies validées seules détaillées.
 - `construire(donnees)` — pur : page HTML complète (synthèse, réussite par exercice, détail par étudiant), pied de page en boîtes de marge `@page`
 - `ouvrir(donnees)` — nouvelle fenêtre, impression lancée après chargement des images
 - `surtitre(session)` / `parExercice(copies, fiches, prives)` — bandeau « BTS FED · … · Chapitre NN » ; taux de réussite par rang
@@ -818,8 +789,7 @@ Rapport détaillé d'un devoir (évaluation, TD, auto-évaluation) à enregistre
 
 ## js/devoir/devoirTdAdmin.js
 Sous-onglet « TD » : import d'un lot + PDF du corrigé, TD importés, séances, ouverture pour une classe, suivi en direct.
-- `render(zone)` / `quitter()` — entrée (séances `td` dans `_seances`, `autoeval` dans `_autoevals`), arrêt des écoutes (y compris celles de DevoirAutoevalAdmin)
-- `_vue === 'auto'` — écran tenu par DevoirAutoevalAdmin (ouverture, suivi) ; la liste se termine par `DevoirAutoevalAdmin.htmlSection()` puis `chargerCompteurs()`
+- `render(zone)` / `quitter()` — entrée, arrêt des écoutes
 - `_importer()` — `DevoirStore.saveLotTd`, erreurs du lot affichées, remplacement de version après confirmation
 - `_preparerOuverture(tdId)` / `_ouvrirPourClasse()` — classe (avec code des TD), durée (180 min par défaut) ; `createSession({type:'td'})` + `updateSession('ouvrir')` ; séance non archivée du même TD pour la classe : brouillon ouvert, TD fermé rouvert (`_rouvrir`)
 - `_rouvrir(id)` — « Rouvrir » (liste des séances, tableau d'un TD fermé) : `updateSession('rouvrir')`
@@ -831,14 +801,6 @@ Sous-onglet « TD » : import d'un lot + PDF du corrigé, TD importés, séances
 - `_voirCorrige(tdId)` — PDF du corrigé (Storage)
 - `_chargerPrives(id)` / `_etatRetour(c)` / `_htmlRetour(c)` — colonne « Retour » : à publier, publiée, « Modifiée depuis la publication »
 - `_publier()` — « Publier les copies validées (N) » : confirmation, `publishFeedback`
-
-## js/devoir/devoirAutoevalAdmin.js
-Section « Auto-évaluations » du sous-onglet TD (sous les séances de TD) ; écran dans la zone de DevoirTdAdmin (`DevoirTdAdmin._vue === 'auto'`).
-- htmlSection() / chargerCompteurs() — bouton « Ouvrir une auto-évaluation », une carte par auto-évaluation (titre, classe, statut, copies, à corriger) ; actions Suivi, Corriger, Fermer, Rouvrir, Supprimer (fermée)
-- _preparer() / _htmlOuvrir() / _lireForm() / _majResume() — classe (avec code des TD), chapitre (`DevoirEngine.CHAPITRES`), exercices par copie (1 à 5, défaut 2), durée (10 à 120, défaut 45) ; nombre d'exercices utilisables (`_utilisables` : actifs, du chapitre, hors `DevoirSessions._surPapier`), au moins n, avertissement sous 2n
-- _ouvrir() — existante non archivée : suivi / ouverture / réouverture ; sinon `createSession({type:'autoeval'})` + `updateSession('ouvrir')`
-- _ouvrirSuivi(id) / _htmlSuivi() / _lignes() / _htmlEssai(c) — une ligne par étudiant actif : essai 1, essai 2 (pas commencé, en cours + temps restant, rendu, noté), note retenue ; `+ 15 min` (`extendTdCopy`), « Libérer le nom » (`releaseName`)
-- _fermer(id) / _rouvrir(id) / _supprimer(id) / _corriger(id) — `updateSession`, `deleteSession`, DevoirCorrection (retour « ← TD »)
 
 ## js/devoir/devoirCorrectionTd.js
 Relecture d'une copie de TD (appelée par DevoirCorrection).
@@ -852,10 +814,10 @@ Relecture d'une copie de TD (appelée par DevoirCorrection).
 
 ## js/devoir/devoirSuivi.js
 Sous-onglet « Suivi », enseignant seul : corrections validées, suppression d'une note ou de toutes celles d'une classe (Cloud Functions `notes.ts`). Aucun appel à l'IA.
-- `agreger(fiches, copies, sessions, exercices)` — pure : par étudiant, devoirs, chapitres, critères, démarche (étapes de l’IA), erreurs ; `td:[{td_id,copie_id,titre,note,date}]` + `moyenneTd` (copies TD validées, note via `DevoirTd.noteTd`, hors chapitres et moyennes) ; `autoeval:[{session_id,copie_id,titre,chapitre,tentative,note,date,retenue}]` + `moyenneAuto` (par séance, meilleure note des essais ; hors devoirs, moyenne, chapitres, critères, erreurs)
+- `agreger(fiches, copies, sessions, exercices)` — pure : par étudiant, devoirs, chapitres, critères, démarche (étapes de l’IA), erreurs ; `td:[{td_id,copie_id,titre,note,date}]` + `moyenneTd` (copies TD validées, note via `DevoirTd.noteTd`, hors chapitres et moyennes)
 - `cleErreur(etiquette)` / `frequentes(donnees, ids)` — étiquette comparable ; erreurs partagées dans la classe
-- `render(zone)` / `_ouvrir(id)` / `_htmlEtudiant(id)` — tableau étudiants × chapitres (colonnes « TD (moy.) », « Auto-éval. (moy.) »), détail d'un étudiant (blocs TD et Auto-évaluations, note retenue marquée)
-- `_nbNotes(etudiants)` / `_celluleSupprimer(copieId)` — nombre de notes affichées ; bouton « Supprimer » par note (devoirs, TD, essais d'auto-évaluation, `data-copie`)
+- `render(zone)` / `_ouvrir(id)` / `_htmlEtudiant(id)` — tableau étudiants × chapitres (colonne « TD (moy.) »), détail d'un étudiant (bloc TD)
+- `_nbNotes(etudiants)` / `_celluleSupprimer(copieId)` — nombre de notes affichées ; bouton « Supprimer » par note (devoirs et TD, `data-copie`)
 - `_supprimerNote(copieId)` — confirmation, `deleteGrade`, relecture
 - `_reinitialiserClasse()` — « Réinitialiser le suivi de la classe » : nom de la classe à retaper (`prompt`), `resetClassGrades`, relecture
 - Tests : `node scripts/test-devoir-suivi.js`
@@ -873,10 +835,10 @@ Classe de 11 étudiants et 6 exercices génériques de démonstration ; script q
 Fausse API Anthropic locale (port 5998) : aucun appel réel. Mots-clés `IA_JSON_INVALIDE_UNE_FOIS`, `IA_TOUJOURS_INVALIDE`, `IA_SOMME_FAUSSE`, `IA_CONFIANCE_BASSE`, `IA_ERREUR_UNITE` (TD). Contenu texte ou liste de blocs (images comptées dans `journal[].images`) ; mode TD : `critere_ids` dans les erreurs.
 
 ## scripts/test-devoir-{ia,regles,fonctions,e2e,tout}.js
-Suites de tests du module (IA 29, règles 21 dont Storage 4, fonctions 143 dont `suiteTd`, `suiteTdCorrection`, `suiteTdPublication` (chaque suite TD sur son clone du TD de référence, `clonerTd(id)`) et `suiteAutoeval` 9 (exercices des chapitres 03 et 04 écrits par la suite ; `essai(sessionId, etudiantId, poste, tentative)`), bout en bout 59 dont `suiteTd` 6 (poste partagé), `suiteTdEnseignant` 6 et `suiteAutoeval` 4) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct. `DEVOIR_E2E_SEULE=td` : la seule rubrique TD du bout en bout ; `DEVOIR_E2E_SEULE=autoeval` : la seule auto-évaluation ; `pngTest(l, h)` : PNG de test sans dépendance.
+Suites de tests du module (232 tests : IA 29, règles 21 dont Storage 4, fonctions 130 dont `suiteTd`, `suiteTdCorrection` et `suiteTdPublication` (chaque suite TD sur son clone du TD de référence, `clonerTd(id)`), bout en bout 52 dont `suiteTd` 6 (poste partagé) et `suiteTdEnseignant` 6) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct. `DEVOIR_E2E_SEULE=td` : la seule rubrique TD du bout en bout ; `pngTest(l, h)` : PNG de test sans dépendance.
 
 ## scripts/test-devoir-td.js
-Tests Node du moteur TD (`js/devoir/devoirTd.js`), de `DevoirEleveTd.reduireImage` et des fonctions pures de `DevoirEleveAuto` : `node scripts/test-devoir-td.js`.
+Tests Node du moteur TD (`js/devoir/devoirTd.js`) et de `DevoirEleveTd.reduireImage` : `node scripts/test-devoir-td.js`.
 
 ## scripts/lib/devoir-td-extract.js
 Extraction d'un TD Typst (HTML web + `typst query`) en lot `spark-devoir-td/1`, sans dépendance.

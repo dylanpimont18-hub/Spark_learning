@@ -152,43 +152,6 @@ test('suivi : les moyennes d\'évaluation ne changent pas quand des fiches et co
   assert.strictEqual(apres.td.length, 1);
   assert.deepStrictEqual(Object.keys(seul.etudiants.alice.chapitres), Object.keys(avant.chapitres));
 });
-// ── Auto-évaluations (séances de type « autoeval », deux essais au plus) ──────────
-const sessionsAuto = sessions.concat([
-  { id: 'a1', type: 'autoeval', titre: 'Auto-évaluation — Chapitre 05 · Bilan thermique', chapitre: '05', classe_id: 'c1', ouverte_a: 6000 },
-  { id: 'a2', type: 'autoeval', titre: 'Auto-évaluation — Chapitre 06 · DJU', chapitre: '06', classe_id: 'c1', ouverte_a: 7000 }
-]);
-const copieAuto = (id, etu, session, tentative, statut, note, quand) => ({ id, etudiant_id: etu, session_id: session, type: 'autoeval', tentative, correction: { statut, note_finale: note, note_sur: 20, validee_a: quand } });
-// Fiches d'auto-évaluation : comme celles d'une évaluation (type « chiffre »), repérées par leur séance.
-const ficheAuto = (etu, session, copie) => fiche(etu, session, '05', calcul(0, 0, 0, 0), [unite], { copie_id: copie });
-test('suivi : auto-évaluations à part, meilleure note des deux essais retenue par séance', () => {
-  const d = S.agreger(
-    fiches.concat([ficheAuto('alice', 'a1', 'a1_alice'), ficheAuto('alice', 'a1', 'a1_alice_2'), ficheAuto('alice', 'a2', 'a2_alice')]),
-    copies.concat([
-      copieAuto('a1_alice', 'alice', 'a1', 1, 'validee', 8, 8000),
-      copieAuto('a1_alice_2', 'alice', 'a1', 2, 'validee', 13, 9000),
-      copieAuto('a2_alice', 'alice', 'a2', 1, 'validee', 16, 9500),
-      copieAuto('a2_bilal', 'bilal', 'a2', 1, 'pre_corrigee', null, null)
-    ]), sessionsAuto, [{ id: 'ex-ancien', chapitre: '06' }], (t) => t || 0);
-  const a = d.etudiants.alice;
-  assert.deepStrictEqual(a.autoeval.map((x) => [x.session_id, x.tentative, x.note, x.retenue, x.chapitre]),
-    [['a1', 1, 8, false, '05'], ['a1', 2, 13, true, '05'], ['a2', 1, 16, true, '06']]);
-  assert.deepStrictEqual(a.autoeval.map((x) => x.copie_id), ['a1_alice', 'a1_alice_2', 'a2_alice'], 'chaque note connaît sa copie (bouton « Supprimer »)');
-  assert.strictEqual(a.moyenneAuto, 14.5, '(13 + 16) / 2 : meilleure note de chaque auto-évaluation');
-  // Rien ne change pour les devoirs : moyenne, chapitres, critères, erreurs.
-  assert.deepStrictEqual([a.devoirs.length, a.moyenne], [D.etudiants.alice.devoirs.length, D.etudiants.alice.moyenne]);
-  assert.deepStrictEqual([a.points, a.max, a.chapitres['05'].n], [D.etudiants.alice.points, D.etudiants.alice.max, D.etudiants.alice.chapitres['05'].n]);
-  assert.strictEqual(a.erreurs[S.cleErreur('Unité oubliée')].n, D.etudiants.alice.erreurs[S.cleErreur('Unité oubliée')].n, 'erreurs des auto-évaluations non comptées');
-  assert.deepStrictEqual(d.etudiants.bilal.autoeval, [], 'copie non validée ignorée');
-  assert.strictEqual(d.etudiants.bilal.moyenneAuto, null);
-});
-test('suivi : à égalité, la note retenue est celle du premier essai ; sans auto-évaluation, moyenne nulle', () => {
-  const d = S.agreger([], [copieAuto('x1', 'chloe', 'a1', 1, 'validee', 12, 1), copieAuto('x2', 'chloe', 'a1', 2, 'validee', 12, 2)], sessionsAuto, [], (t) => t || 0);
-  assert.deepStrictEqual(d.etudiants.chloe.autoeval.map((x) => [x.tentative, x.retenue]), [[1, true], [2, false]]);
-  assert.strictEqual(d.etudiants.chloe.moyenneAuto, 12);
-  assert.strictEqual(D.etudiants.alice.moyenneAuto, null);
-  assert.deepStrictEqual(D.etudiants.alice.autoeval, []);
-});
-
 test('aucune donnée : structure vide, sans erreur', () => {
   assert.deepStrictEqual(S.agreger([], [], [], []), { etudiants: {}, chapitres: [] });
 });

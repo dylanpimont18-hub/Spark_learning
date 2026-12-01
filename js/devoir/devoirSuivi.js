@@ -36,10 +36,6 @@ var DevoirSuivi = {
   // ([{ td_id, copie_id, titre, note, date }], par date). La note est DevoirTd.noteTd des fiches validées de la
   // copie (repli : note_finale de la copie). Moteur pris dans le global (navigateur) ou via require
   // (Node). Les TD n'entrent ni dans `devoirs`/`moyenne` ni dans les statistiques par chapitre.
-  // Auto-évaluation : une copie validée d'une séance de type « autoeval » donne une entrée de
-  // `etudiant.autoeval` ([{ session_id, copie_id, titre, chapitre, tentative, note, date, retenue }]) ;
-  // `moyenneAuto` = moyenne, par auto-évaluation, de la meilleure note des deux essais. Hors
-  // `devoirs`/`moyenne`, chapitres, critères et erreurs (petit coefficient appliqué hors du site).
   agreger: function (fiches, copies, sessions, exercices, dateDe) {
     var S = DevoirSuivi;
     var moteurTd = typeof DevoirTd !== 'undefined' ? DevoirTd : (typeof require === 'function' ? require('./devoirTd.js') : null);
@@ -51,12 +47,9 @@ var DevoirSuivi = {
     var etudiants = {};
     var chapitresVus = {};
     function etu(id) {
-      if (!etudiants[id]) etudiants[id] = { id: id, devoirs: [], td: [], autoeval: [], chapitres: {}, criteres: {}, demarche: {}, erreurs: {}, manquants: [], points: 0, max: 0 };
+      if (!etudiants[id]) etudiants[id] = { id: id, devoirs: [], td: [], chapitres: {}, criteres: {}, demarche: {}, erreurs: {}, manquants: [], points: 0, max: 0 };
       return etudiants[id];
     }
-    function estAuto(session, c) { return (session && session.type === 'autoeval') || (c && c.type === 'autoeval'); }
-    var copiesAuto = {};
-    (copies || []).forEach(function (c) { if (estAuto(parSession[c.session_id], c)) copiesAuto[c.id] = true; });
     function dateSession(id) {
       var s = parSession[id] || {};
       return ms(s.lancee_a) || ms(s.ouverte_a) || ms(s.created_at) || 0;
@@ -74,14 +67,6 @@ var DevoirSuivi = {
       var corr = c.correction;
       if (!corr || corr.statut !== 'validee' || typeof corr.note_finale !== 'number') return;
       var s = parSession[c.session_id] || {};
-      if (estAuto(s, c)) {
-        etu(c.etudiant_id).autoeval.push({
-          session_id: c.session_id, copie_id: c.id, titre: s.titre || 'Auto-évaluation', chapitre: s.chapitre || c.chapitre || null,
-          tentative: c.tentative || 1, note: corr.note_finale,
-          date: ms(corr.validee_a) || ms(c.created_at) || dateSession(c.session_id) || 0
-        });
-        return;
-      }
       if (estTd(s, c)) {
         var fs = fichesTdParCopie[c.id];
         var note = fs && fs.length && moteurTd ? moteurTd.noteTd(fs).note : corr.note_finale;
@@ -101,7 +86,6 @@ var DevoirSuivi = {
     // Détail par exercice : fiches validées et comptées dans la note.
     (fiches || []).forEach(function (f) {
       if (f.type === 'td' || estTd(parSession[f.session_id])) return;
-      if (copiesAuto[f.copie_id] || estAuto(parSession[f.session_id])) return;
       if (f.statut !== 'validee' || !f.compte_dans_note || !f.finale) return;
       var e = etu(f.etudiant_id);
       var chapitre = f.chapitre || chapitreExo[f.exercice_id] || '?';
@@ -149,16 +133,6 @@ var DevoirSuivi = {
       e.moyenne = e.devoirs.length ? e.devoirs.reduce(function (s, d) { return s + d.note; }, 0) / e.devoirs.length : null;
       e.td.sort(function (a, b) { return a.date - b.date; });
       e.moyenneTd = e.td.length ? e.td.reduce(function (t, x) { return t + x.note; }, 0) / e.td.length : null;
-      // Auto-évaluations : par séance, la meilleure note est retenue (à égalité, le premier essai).
-      e.autoeval.sort(function (a, b) { return a.date - b.date || a.tentative - b.tentative; });
-      var meilleures = {};
-      e.autoeval.forEach(function (x) {
-        var m = meilleures[x.session_id];
-        if (!m || x.note > m.note || (x.note === m.note && x.tentative < m.tentative)) meilleures[x.session_id] = x;
-      });
-      e.autoeval.forEach(function (x) { x.retenue = meilleures[x.session_id] === x; });
-      var retenues = Object.keys(meilleures).map(function (k) { return meilleures[k].note; });
-      e.moyenneAuto = retenues.length ? retenues.reduce(function (t, n) { return t + n; }, 0) / retenues.length : null;
       e.manquants.sort(function (a, b) { return b.date_ms - a.date_ms; });
       var liste = Object.keys(e.erreurs).map(function (k) {
         var r = e.erreurs[k];
@@ -252,7 +226,7 @@ var DevoirSuivi = {
     }
     var lignes = etudiants.map(function (x) {
       var d = D.etudiants[x.id];
-      if (!d) return '<tr class="ds-ligne ds-ligne--absent"><td>' + e(x.nom) + '</td><td colspan="' + (chapitres.length + 4) + '"><span class="dv-carte-meta">aucune copie validée</span></td></tr>';
+      if (!d) return '<tr class="ds-ligne ds-ligne--absent"><td>' + e(x.nom) + '</td><td colspan="' + (chapitres.length + 3) + '"><span class="dv-carte-meta">aucune copie validée</span></td></tr>';
       var cases = chapitres.map(function (ch) {
         var c = d.chapitres[ch];
         if (!c) return '<td class="su-case">—</td>';
@@ -264,7 +238,6 @@ var DevoirSuivi = {
         '<td><button class="dv-btn-lien su-nom" onclick="DevoirSuivi._ouvrir(\'' + e(x.id) + '\')">' + e(x.nom) + '</button></td>' +
         '<td class="su-case su-moyenne">' + (d.moyenne === null ? '—' : '<strong>' + e(S._fr(d.moyenne)) + '</strong> <span class="dv-carte-meta">' + d.devoirs.length + ' devoir' + (d.devoirs.length > 1 ? 's' : '') + '</span>') + '</td>' +
         '<td class="su-case su-moyenne-td">' + (d.moyenneTd === null ? '—' : '<span class="dv-etat dv-etat--' + S._niveau(d.moyenneTd) + '">' + e(S._fr(d.moyenneTd)) + '</span>') + '</td>' +
-        '<td class="su-case su-moyenne-auto">' + (d.moyenneAuto === null ? '—' : '<span class="dv-etat dv-etat--' + S._niveau(d.moyenneAuto) + '">' + e(S._fr(d.moyenneAuto)) + '</span>') + '</td>' +
         cases +
         '<td>' + (rec ? '<span class="dv-etat dv-etat--avert">' + rec + ' erreur' + (rec > 1 ? 's' : '') + ' qui revien' + (rec > 1 ? 'nent' : 't') + '</span>' : '<span class="dv-carte-meta">—</span>') + '</td>' +
       '</tr>';
@@ -275,7 +248,7 @@ var DevoirSuivi = {
     }).join('');
     var frequentes = S.frequentes(D, avecDonnees.map(function (x) { return x.id; })).filter(function (g) { return g.etudiants >= 2; }).slice(0, 8);
     S._zone.innerHTML = entete +
-      '<div class="su-defilement"><table class="dv-table ds-table su-table"><thead><tr><th>Étudiant</th><th>Moyenne des devoirs</th><th>TD (moy.)</th><th title="Moyenne des auto-évaluations : pour chacune, la meilleure note des deux essais">Auto-éval. (moy.)</th>' + titres + '<th>Erreurs</th></tr></thead><tbody>' + lignes + '</tbody></table></div>' +
+      '<div class="su-defilement"><table class="dv-table ds-table su-table"><thead><tr><th>Étudiant</th><th>Moyenne des devoirs</th><th>TD (moy.)</th>' + titres + '<th>Erreurs</th></tr></thead><tbody>' + lignes + '</tbody></table></div>' +
       (frequentes.length ? '<section class="su-bloc" id="su-classe-erreurs"><h4 class="dv-h4">Erreurs partagées par plusieurs étudiants</h4><ul class="dc-liste">' + frequentes.map(function (g) {
         return '<li><strong>' + e(g.etiquette) + '</strong> — ' + g.etudiants + ' étudiants, ' + g.occurrences + ' fois</li>';
       }).join('') + '</ul><p class="dv-aide">Utile pour préparer une correction collective.</p></section>' : '') +
@@ -330,11 +303,6 @@ var DevoirSuivi = {
     var tds = d.td.map(function (x) {
       return '<tr data-copie="' + e(x.copie_id) + '"><td>' + e(S._dateCourte(x.date)) + '</td><td>' + e(x.titre) + '</td><td class="dc-note"><span class="dv-etat dv-etat--' + S._niveau(x.note) + '">' + e(S._fr(x.note)) + ' / 20</span></td>' + S._celluleSupprimer(x.copie_id) + '</tr>';
     }).join('');
-    var autoevals = d.autoeval.map(function (x) {
-      return '<tr data-copie="' + e(x.copie_id) + '"' + (x.retenue ? ' class="su-auto-retenue"' : '') + '><td>' + e(S._dateCourte(x.date)) + '</td><td>' + e(x.titre) + '</td>' +
-        '<td>Essai ' + e(x.tentative) + (x.retenue ? ' <span class="dv-etat dv-etat--ok">note retenue</span>' : '') + '</td>' +
-        '<td class="dc-note"><span class="dv-etat dv-etat--' + S._niveau(x.note) + '">' + e(S._fr(x.note)) + ' / 20</span></td>' + S._celluleSupprimer(x.copie_id) + '</tr>';
-    }).join('');
     function ligneErreur(r) {
       return '<li><strong>' + e(r.etiquette) + '</strong> — ' + r.n + ' fois, sur ' + r.devoirs + ' devoir' + (r.devoirs > 1 ? 's' : '') +
         ' <span class="dv-carte-meta">(chapitre' + (Object.keys(r.chapitres).length > 1 ? 's' : '') + ' ' + e(Object.keys(r.chapitres).sort().join(', ')) +
@@ -351,10 +319,6 @@ var DevoirSuivi = {
           (devoirs ? '<table class="dv-table"><thead><tr><th>Date</th><th>Devoir</th><th>Note</th><th></th></tr></thead><tbody>' + devoirs + '</tbody></table>' : '<p class="dv-vide">Aucun.</p>') + '</div>' +
         '<div class="su-bloc" id="su-td"><div class="dc-colonne-titre">TD</div>' +
           (tds ? '<table class="dv-table"><thead><tr><th>Date</th><th>TD</th><th>Note</th><th></th></tr></thead><tbody>' + tds + '</tbody></table>' : '<p class="dv-vide">Aucun TD corrigé pour l\'instant.</p>') + '</div>' +
-        '<div class="su-bloc" id="su-autoeval"><div class="dc-colonne-titre">Auto-évaluations</div>' +
-          (autoevals ? '<table class="dv-table"><thead><tr><th>Date</th><th>Auto-évaluation</th><th>Essai</th><th>Note</th><th></th></tr></thead><tbody>' + autoevals + '</tbody></table>' +
-            '<p class="dv-aide">Pour chaque auto-évaluation, la meilleure des deux notes est retenue. Hors moyenne des devoirs.</p>'
-            : '<p class="dv-vide">Aucune auto-évaluation validée pour l\'instant.</p>') + '</div>' +
         '<div class="su-bloc"><div class="dc-colonne-titre">Par chapitre</div>' +
           '<table class="dv-table"><thead><tr><th>Chapitre</th><th>Exercices</th><th>Devoirs</th><th>Résultat</th></tr></thead><tbody>' + chapitres + '</tbody></table></div>' +
         '<div class="su-bloc"><div class="dc-colonne-titre">Où les points se perdent</div>' + criteres +
@@ -372,7 +336,7 @@ var DevoirSuivi = {
   // ── Suppression des notes (définitive : copie, correction, captures) ─────────
   _nbNotes: function (etudiants) {
     var D = DevoirSuivi._donnees;
-    return etudiants.reduce(function (n, x) { var d = D.etudiants[x.id]; return n + (d ? d.devoirs.length + d.td.length + d.autoeval.length : 0); }, 0);
+    return etudiants.reduce(function (n, x) { var d = D.etudiants[x.id]; return n + (d ? d.devoirs.length + d.td.length : 0); }, 0);
   },
 
   _celluleSupprimer: function (copieId) {
@@ -394,11 +358,11 @@ var DevoirSuivi = {
 
   _supprimerNote: async function (copieId) {
     var S = DevoirSuivi;
-    var d = S._donnees.etudiants[S._etudiantId] || { devoirs: [], td: [], autoeval: [] };
-    var note = d.devoirs.concat(d.td, d.autoeval || []).find(function (x) { return x.copie_id === copieId; });
+    var d = S._donnees.etudiants[S._etudiantId] || { devoirs: [], td: [] };
+    var note = d.devoirs.concat(d.td).find(function (x) { return x.copie_id === copieId; });
     var nom = (S._etudiantsDeLaClasse().find(function (x) { return x.id === S._etudiantId; }) || {}).nom || '';
     if (!confirm('Supprimer la note de ' + nom + (note ? ' (' + note.titre + ' : ' + S._fr(note.note) + ' / 20)' : '') + ' ?\n\n' +
-      'La copie, sa correction et ses captures seront effacées définitivement. Pour un TD, l\'étudiant pourra le refaire ; pour le second essai d\'une auto-évaluation, il pourra retenter.')) return;
+      'La copie, sa correction et ses captures seront effacées définitivement. Pour un TD, l\'étudiant pourra le refaire.')) return;
     if (await S._appeler('deleteGrade', { copie_id: copieId }, function () { return 'Note supprimée.'; })) S.render(S._zone);
   },
 

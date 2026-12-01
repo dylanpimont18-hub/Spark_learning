@@ -10,9 +10,6 @@
 // Premier écran : « Évaluation » (ce parcours) ou « TD » (js/devoir/devoirEleveTd.js, code fixe de
 // la classe). Une copie de TD (copie.type === 'td') reprend le brouillon, le minuteur et le rendu
 // de ce fichier, sans aucun anti-triche : ni signalement des sorties, ni collage bloqué.
-// Une copie d'auto-évaluation (copie.type === 'autoeval', entrée par l'espace TD :
-// js/devoir/devoirEleveAuto.js) se compose dans l'écran de copie de ce fichier, elle aussi sans
-// anti-triche ; son écran de fin et sa note validée sont affichés par DevoirEleveAuto.
 var DevoirEleve = {
   CLE: 'spark_devoir_eleve',                 // { code, copie_id } : reprise après rafraîchissement
   CLE_BROUILLON: 'spark_devoir_brouillon_',  // + copie_id : saisie conservée hors ligne
@@ -113,18 +110,16 @@ var DevoirEleve = {
     var D = DevoirEleve;
     var m = D._memoire(D.CLE);
     if (!m || !m.copie_id) return D._ecranAccueil();
-    // TD et auto-évaluation : code de la classe et nom mémorisés (retour à la liste de l'espace TD).
-    if ((m.type === 'td' || m.type === 'autoeval') && window.DevoirEleveTd) DevoirEleveTd.restaurer(m);
+    if (m.type === 'td' && window.DevoirEleveTd) DevoirEleveTd.restaurer(m);
     D._code = m.code || '';
     D._app.firestore().collection('devoir_copies').doc(m.copie_id).get().then(function (doc) {
       if (!doc.exists) throw new Error('copie absente');
       var lue = doc.data();
       D._ouvrirCopie(m.copie_id);
-      // TD, auto-évaluation : startTdCopy / startAutoevalCopy rappelé sur sa propre copie la renvoie
-      // telle quelle (le minuteur n'est jamais relancé, un temps écoulé la rend) avec l'heure du
-      // serveur : l'horloge est recalée.
-      if (D._active(lue) && D._sansAntitriche(lue) && m.etudiant_id) {
-        DevoirFirebase.appeler(D._estTd(lue) ? 'startTdCopy' : 'startAutoevalCopy', { session_id: lue.session_id, etudiant_id: m.etudiant_id }).then(function (r) { D._caler(r.maintenant); }).catch(function () {});
+      // TD : startTdCopy rappelé sur sa propre copie la renvoie telle quelle (le minuteur n'est
+      // jamais relancé, un temps écoulé la rend) avec l'heure du serveur : l'horloge est recalée.
+      if (D._active(lue) && D._estTd(lue) && m.etudiant_id) {
+        DevoirFirebase.appeler('startTdCopy', { session_id: lue.session_id, etudiant_id: m.etudiant_id }).then(function (r) { D._caler(r.maintenant); }).catch(function () {});
       } else if (D._active(lue) && D._code) {
         // Fait constater la reconnexion au serveur (journal, temps écoulé) et recale l'horloge.
         // Temps écoulé depuis le dernier signe de vie de la page : consigné pour l'enseignant.
@@ -397,9 +392,6 @@ var DevoirEleve = {
   },
 
   _estTd: function (copie) { return !!copie && copie.type === 'td'; },
-  _estAuto: function (copie) { return !!copie && copie.type === 'autoeval'; },
-  // TD et auto-évaluation (travail en autonomie) : ni sorties de page signalées, ni collage bloqué.
-  _sansAntitriche: function (copie) { return DevoirEleve._estTd(copie) || DevoirEleve._estAuto(copie); },
 
   _initialiserBrouillons: function (copie) {
     var D = DevoirEleve;
@@ -468,8 +460,7 @@ var DevoirEleve = {
     }
     D._racine.innerHTML =
       '<header class="de-entete">' +
-        '<div class="de-entete-titre"><strong>' + e(copie.titre || 'Devoir') + '</strong><span>' + e(copie.nom) +
-          (D._estAuto(copie) ? ' · essai ' + e(copie.tentative || 1) + (copie.tentative > 1 ? ' (dernier essai)' : '') : '') + '</span></div>' +
+        '<div class="de-entete-titre"><strong>' + e(copie.titre || 'Devoir') + '</strong><span>' + e(copie.nom) + '</span></div>' +
         '<div class="de-etat" id="de-etat" aria-live="polite"></div>' +
         '<div class="de-minuteur" id="de-minuteur" role="timer" aria-label="Temps restant"></div>' +
         '<button class="de-btn" id="de-rendre">Rendre ma copie</button>' +
@@ -484,14 +475,11 @@ var DevoirEleve = {
     Array.prototype.forEach.call(D._racine.querySelectorAll('.de-onglet'), function (b) {
       b.addEventListener('click', function () { D._changerExercice(b.getAttribute('data-att')); });
     });
-    var libre = D._sansAntitriche(copie);
     Array.prototype.forEach.call(D._racine.querySelectorAll('.de-champ'), function (t) {
       t.addEventListener('input', function () { D._surSaisie(t); });
       // « À chaque changement de bloc » (§5) : on enregistre en quittant un champ.
       t.addEventListener('blur', function () { D._envoyer(D._courant); });
       t.addEventListener('focus', function () { D._champActif = t; });
-      // Auto-évaluation : le collage reste permis (aucun anti-triche).
-      if (libre) return;
       // Collage et glisser-déposer refusés dans les réponses (§5), et signalés.
       t.addEventListener('paste', function (ev) { ev.preventDefault(); D._collageBloque('paste_blocked', t); });
       t.addEventListener('drop', function (ev) { ev.preventDefault(); D._collageBloque('drop_blocked', t); });
@@ -573,8 +561,8 @@ var DevoirEleve = {
   // Page masquée (autre onglet, fenêtre réduite) ou fenêtre inactive (autre application).
   _surFocus: function () {
     var D = DevoirEleve;
-    // TD, auto-évaluation : pas d'anti-triche, les sorties de page ne sont ni signalées ni comptées.
-    if (!D._active(D._copie) || D._renduEnCours || D._sansAntitriche(D._copie)) { D._absence = null; return; }
+    // TD : pas d'anti-triche, les sorties de page ne sont ni signalées ni comptées.
+    if (!D._active(D._copie) || D._renduEnCours || D._estTd(D._copie)) { D._absence = null; return; }
     var absent = document.hidden || !document.hasFocus();
     if (absent && !D._absence) {
       // Un rafraîchissement ou une fermeture masque aussi la page : ce n'est pas une sortie.
@@ -750,7 +738,6 @@ var DevoirEleve = {
     if (D._tic) { clearInterval(D._tic); D._tic = null; }
     D._memoire(D.CLE_BROUILLON + D._copieId, null);
     if (D._estTd(copie)) return DevoirEleveTd.ecranFin(copie);
-    if (D._estAuto(copie) && window.DevoirEleveAuto) return DevoirEleveAuto.ecranFin(copie);
     var verrouillee = copie.statut === 'verrouillee';
     // Copie rendue : elle n'est plus gardée sur le poste (un rafraîchissement ramène au premier
     // écran, plus à cet écran de fin). Copie verrouillée : l'enseignant peut la rouvrir, la page
