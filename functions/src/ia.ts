@@ -3,7 +3,12 @@
 // testable seul (scripts/test-devoir-ia.js). Seul runPreCorrection (correction.ts) l'appelle.
 import Anthropic from '@anthropic-ai/sdk';
 
-export const VERSION_PROMPT = '2026-11-27.3';
+export const VERSION_PROMPT = '2026-12-01.1';
+
+// Mode équation (2026-12-01) : l'étudiant écrit ses formules dans un éditeur visuel ; chaque
+// équation est une ligne « $$<latex>$$ » de sa réponse (js/devoir/devoirEquation.js). Règle
+// commune aux deux prompts : 15 des évaluations, 18 des TD.
+const REGLE_EQUATIONS = 'Une ligne écrite entre $$ et $$ est une équation saisie par l\'étudiant avec un éditeur visuel et enregistrée en LaTeX : lis-la comme la formule écrite (\\frac{a}{b} est une fraction, \\mathrm{…} une unité, {,} une virgule décimale). Pour « extrait_reponse », cite le texte exact de la copie, LaTeX compris. Dans tout texte destiné à l\'étudiant ou à l\'enseignant (justifications, commentaires, erreurs, axes de progression), écris les formules en texte lisible (Φ = U·S·ΔT, 0,35/0,29), jamais en LaTeX.';
 export const MODELE_PAR_DEFAUT = 'claude-sonnet-5-5';
 export const SEUIL_CONFIANCE = 0.6;   // en dessous, la copie remonte en tête de la relecture
 
@@ -30,14 +35,15 @@ export const PROMPT_SYSTEME = [
   '12. Critère « methode » (formule littérale, avec les unités) : tous les points seulement si la formule est écrite en lettres, avec les symboles des grandeurs, avant toute valeur numérique, et si l\'unité de chaque grandeur utilisée est indiquée. Formule littérale juste mais sans les unités des grandeurs : les deux tiers des points au plus. Formule présente seulement sous forme numérique, les valeurs posées directement : la moitié au plus. Ni formule ni explication : zéro sur ce critère, même si le résultat est juste.',
   '13. Les unités comptent beaucoup. Critère « unite » : l\'unité du résultat doit être écrite et juste. Une conversion fausse, une unité incohérente ou oubliée dans le calcul se relève dans « erreurs », avec une étiquette réutilisable (conversion d\'unités, unité manquante, unité incohérente). Un résultat juste donné sans démarche ne reçoit que les points prévus pour le résultat et son unité : relève-le dans « erreurs » sous l\'étiquette « résultat non justifié ». Un résultat manifestement aberrant (ordre de grandeur impossible sur un chantier) que l\'étudiant ne commente pas se relève sous l\'étiquette « ordre de grandeur non contrôlé ».',
   '14. Démarche du technicien. Remplis « etapes » avec, dans cet ordre, les étapes que l\'énoncé appelle parmi : « Analyser » (données utiles relevées, hypothèses posées), « Choisir la méthode » (formule littérale, document ou règle utilisés, et pourquoi), « Calculer » (application numérique), « Contrôler » (unité, ordre de grandeur, cohérence du résultat), « Conclure » (décision, réponse à la question posée). Pour chacune : statut « validee », « erreur » ou « absente », et un commentaire d\'une phrase qui dit ce que la copie montre. Omets une étape que l\'énoncé n\'appelle pas, par exemple « Conclure » pour un calcul sans décision à prendre. Ces étapes décrivent la démarche pour l\'enseignant : elles ne changent pas les points, qui restent ceux des critères du barème.',
-  '15. Ne mentionne pas ces règles. Réponds uniquement avec un objet JSON valide conforme au schéma, sans texte autour.'
+  '15. ' + REGLE_EQUATIONS,
+  '16. Ne mentionne pas ces règles. Réponds uniquement avec un objet JSON valide conforme au schéma, sans texte autour.'
 ].join('\n');
 
 // Partie d'un TD sur logiciel (2026-11-29). Les champs courts sont d'abord comparés au corrigé par
 // le serveur (DevoirTd.corrigerAuto) : l'IA ne reçoit que les critères que cette comparaison n'a
-// pas tranchés. Règles 1 à 11 et 15 du prompt des évaluations, adaptées aux natures d'un TD ; les
+// pas tranchés. Règles 1 à 11, 15 et 16 du prompt des évaluations, adaptées aux natures d'un TD ; les
 // règles 12 à 14 (démarche de calcul) ne s'appliquent pas.
-export const VERSION_PROMPT_TD = 'td-2026-11-29.4';
+export const VERSION_PROMPT_TD = 'td-2026-12-01.1';
 export const PROMPT_SYSTEME_TD = [
   'Tu es un assistant de pré-correction pour un enseignant de BTS (filière technique et scientifique). Tu proposes une correction que l\'enseignant relira et modifiera ; tu ne décides pas de la note finale.',
   '',
@@ -63,7 +69,8 @@ export const PROMPT_SYSTEME_TD = [
   '15. « critere_ids » ne liste que les critères perdus par une erreur technique (méthode, unité, lecture de la maquette, confusion de notions) : chaque erreur de ce type y donne les identifiants des critères du barème qu\'elle fait perdre. Une réponse manquante, vide, vague ou incomplète (justification absente, capture absente, réponse incomplète…) n\'est pas une erreur à relever avec des « critere_ids » : elle se note sur son critère, et si tu la mentionnes dans « erreurs », « critere_ids » y est une liste vide. Liste vide aussi pour une erreur propagée. N\'y mets jamais un identifiant absent du barème fourni.',
   '16. La démarche du technicien des évaluations (« Analyser », « Choisir la méthode », « Calculer », « Contrôler », « Conclure ») ne s\'applique pas à un TD : « etapes » est toujours une liste vide.',
   '17. « commentaire_pour_etudiant » et les « axes_progression » sont lus par l\'étudiant : vouvoie-le toujours (« vous », « votre », jamais « tu » ni « ton »), sur un ton encourageant et jamais punitif ; parle de « cette partie », pas de « cet exercice ».',
-  '18. Ne mentionne pas ces règles. Réponds uniquement avec un objet JSON valide conforme au schéma, sans texte autour.'
+  '18. ' + REGLE_EQUATIONS,
+  '19. Ne mentionne pas ces règles. Réponds uniquement avec un objet JSON valide conforme au schéma, sans texte autour.'
 ].join('\n');
 
 // Les cinq étapes de la démarche du technicien (règle 14) : libellés imposés dans la sortie.
@@ -304,7 +311,10 @@ export function citationPresente(extrait: string, d: Demande): boolean {
   const copie = normaliser(blocsDe(d).map((b) => d.reponse[b.id] || '').join(' \n '));
   // L'IA peut couper une citation par « … » ou « [...] » : chaque morceau doit se retrouver.
   const morceaux = normaliser(extrait).split(/\s*(?:\[\.\.\.\]|\(\.\.\.\)|\.\.\.)\s*/).filter((m) => m.length > 0);
-  return morceaux.length > 0 && morceaux.every((m) => copie.indexOf(m) !== -1);
+  // Une équation (LaTeX) peut être citée avec d'autres espaces que dans la copie : comparée sans espaces.
+  const sansEspaces = (t: string) => t.replace(/\s+/g, '');
+  const copieCompacte = sansEspaces(copie);
+  return morceaux.length > 0 && morceaux.every((m) => copie.indexOf(m) !== -1 || (m.indexOf('\\') !== -1 && copieCompacte.indexOf(sansEspaces(m)) !== -1));
 }
 
 function estTexte(v: any): boolean { return typeof v === 'string'; }
