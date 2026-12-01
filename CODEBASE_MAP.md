@@ -682,7 +682,8 @@ Suivi : suppression définitive des notes (enseignant). Une note emporte sa copi
 MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, testable seul.
 - `construireMessage(d)` — données et réponse, sous code interne ; critères `bloc` ou `element` (avec `attendu`)
 - `ETAPES_DEMARCHE` — cinq étapes imposées dans `etapes` (Analyser, Choisir la méthode, Calculer, Contrôler, Conclure) ; règles 12 à 14 du prompt
-- `citationPresente(extrait, d)` — le passage cité par l'IA figure-t-il dans la copie
+- `citationPresente(extrait, d)` — le passage cité par l'IA figure-t-il dans la copie (morceau LaTeX : comparé aussi sans espaces)
+- `REGLE_EQUATIONS` — règle 15 (évaluations, `VERSION_PROMPT` 2026-12-01.1) et 18 (TD, `td-2026-12-01.1`) : lignes `$$…$$` lues comme des formules, commentaires sans LaTeX
 - `validerSortie(brut, d)` / `controler(o, d)` — schéma, points bornés, note recalculée
 - `preCorriger(d, appel)` — un nouvel essai au plus, puis erreur IA
 - `appelerModele(reglages, d)` — `messages.create` avec sortie structurée ; TD (`d.mode === 'td'`) : `PROMPT_SYSTEME_TD`, `SCHEMA_SORTIE_TD`
@@ -704,7 +705,27 @@ MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.corre
 - `validateCorrection` / `noteSur20(points, max)` — note sur 20 au demi-point ; TD : `DevoirTd.noteTd` (bonus ajoutés aux points hors maximum, plafond 20)
 
 ## devoir.html
-Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEleve.js`, `devoirEleveTd.js`.
+Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirEleve.js`, `devoirEleveTd.js`.
+
+## js/devoir/devoirEquation.js
+Mode équation, module pur (sans DOM) ; global `DevoirEquation` + `module.exports`, chargé par `devoir.html` et `index.html`. Une réponse reste une chaîne ; une ligne entière `$$<latex>$$` est une équation.
+- decouper(chaine) / assembler(segments) — chaîne ↔ segments texte/équation
+- normaliserLatex(latex) — une ligne, `{,}`, `*`→×, `\text{}`→`\mathrm{}`, ²³°→exposants
+- estBlocEquation(bloc) — blocs libres oui ; resultat, unite, court, capture non
+- latexEnTexte(latex) — repli lisible sans KaTeX
+- htmlEquation(latex, enLigne) — KaTeX, sinon repli échappé
+- htmlReponse(chaine, {extraits, surligner}) — réponse de correction, équation citée surlignée
+- htmlCitation(extrait, chaine) — passage cité, jamais de LaTeX brut
+- Tests : `node scripts/test-devoir-equation.js`
+
+## js/devoir/devoirEditeurEquation.js
+Éditeur d'équations de la page étudiant ; global `DevoirEditeurEquation`. MathLive 0.111.4 (jsDelivr) injecté par `charger()`, configuré avant le 1er champ (polices, virgule, sans sons) ; ni menu, ni clavier virtuel, ni raccourcis, ni calcul.
+- charger() / disponible() — chargement non bloquant (8 s max), repli sinon
+- htmlPile(blocId, valeur, opts) — pile : textareas `data-bloc`, lignes `.de-eq-ligne` (KaTeX fixe avant montage), « + Texte » / « + Équation », message d'indisponibilité
+- brancher(conteneur, {surChange, surSortie, brancherTexte, collage}) — câble une pile ou toutes celles d'un conteneur ; collage bloqué en capture sur `<math-field>` si `collage`
+- valeur(pile) — chaîne du bloc (lignes de texte vides omises)
+- BOUTONS / commande(cmd) — barre unique (`.de-eq-barre`, `data-cmd`) déplacée sous la pile active ; « unité » = `\,` + mode texte
+- figer(conteneur, bool) — lecture seule au rendu ; foyer() / restaurer(conteneur, f) — focus après reconstruction
 
 ## js/devoir/devoirFirebase.js
 Appel des Cloud Functions et bascule sur les émulateurs (uniquement sur `localhost:5055`).
@@ -722,6 +743,7 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - `CONSIGNE` — consigne générale « expliquez tout, formule en lettres avec les unités » (attente et copie)
 - `_surCopie(copie)` / `_ecranCopie()` — état serveur en direct, écran d'épreuve
 - `_majBloc(attId, blocId, valeur)` — saisie d'un bloc : brouillon, copie locale, envoi programmé (évaluation et TD)
+- `_ecranCopie()` — blocs libres (`DevoirEquation.estBlocEquation`) en pile d'équations (`DevoirEditeurEquation.htmlPile`, `<div class="de-bloc">`), les autres en textarea ; `_brancherTexte(t)` (focus, collage bloqué), `_verifierLongueur(valeur, pile)` ; `_collageBloque(type, champ|blocId)`
 - `_envoyer(attId, force)` / `_toutEnvoyer()` — brouillon automatique, reprise hors ligne
 - `_battement()` / `_rendre(auto, apresAttente)` — minuteur, rendu anticipé ou automatique ; TD : attend au plus 10 s une capture en route
 - `_surFocus()` / `_collageBloque(type, champ)` — signale sorties de page et collages (jamais en TD)
@@ -743,6 +765,7 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - ecranDemarrage(td) / _commencer(td) — annonce 3 h, confirmation, startTdCopy
 - surCopie(copie) / ecranComposition(copie, zone) — énoncé construit une seule fois
 - majCopie(copie) / afficherPartie(attId) — sommaire, captures, message ; changement de partie
+- _brancherPile(el, att, bloc) — justification ou réponse longue : la textarea du sujet devient une pile d'équations (collage permis) ; `_surCollageGlobal` ignore `math-field`
 - _brancherCapture(el, att, bloc) — zone de capture : couche `contenteditable` transparente (clic droit > Coller natif ; frappe bloquée), bouton « Coller la capture », fichier, glisser-déposer, « Modifier »
 - _collerPressePapiers(attId, blocId) — navigator.clipboard.read ; repli : indique le clic droit
 - _deposer(attId, blocId, fichier) — ouvre DevoirEditeurCapture ; l'image validée (gardée dans `_edites` pour « Modifier ») part par `_envoyerCapture`
@@ -777,6 +800,7 @@ Relecture des copies : liste triée (confiance basse en tête), copie par copie,
 - `_lancer(sansIa)` — pré-correction copie par copie, avec avancement
 - `_htmlCopie()` / `_htmlFiche(a, fiche, pa)` — réponse à gauche, correction à droite ; élément attendu, passage cité, doute de l'IA
 - `_surligner(texte, extraits)` / `_ecartCitation(t)` — passages cités surlignés dans la copie ; écart de citation ou de points
+- `_htmlReponse(b, texte, extraits)` / `_htmlCitation(extrait, texteCopie)` / `_texteCopie(reponses)` — équations rendues par KaTeX via `DevoirEquation`, jamais de LaTeX brut
 - `_enregistrer(ficheId, avecRetour)` / `_valider()` — saveCorrection, validateCorrection
 - `_rapport()` — « Télécharger le rapport (PDF) » (actif dès une copie validée) : `DevoirRapport.ouvrir`
 
@@ -804,7 +828,7 @@ Sous-onglet « TD » : import d'un lot + PDF du corrigé, TD importés, séances
 
 ## js/devoir/devoirCorrectionTd.js
 Relecture d'une copie de TD (appelée par DevoirCorrection).
-- `htmlPartie(copie, attribution, privee, fiche)` — énoncé de la partie, chaque `[data-bloc]` remplacé par la réponse échappée, badge, points, attendu, avis de l'IA
+- `htmlPartie(copie, attribution, privee, fiche)` — énoncé de la partie, chaque `[data-bloc]` remplacé par la réponse échappée (justification et réponse longue : équations rendues, `DevoirEquation.htmlReponse`), badge, points, attendu, avis de l'IA
 - `htmlFiche(...)` / `htmlCarte(...)` — colonne de correction : origine, note de la partie, erreurs (« sera publiée » / « ne sera pas publiée », `DevoirTd.erreurPubliee`), « pénalisée une seule fois (déjà comptée en partie X) »
 - `verdict(c, p, fiche)` / `_initiaux(fiche)` / `aDesPointsAVoir(fiche)` — verdict par critère : « noté par vous » seulement si ses points diffèrent de l'instantané `modifications[0].avant` ; auto juste, auto faux, IA, à voir ; une partie non comptée n'a rien à voir
 - `aReprendreParIa(fiche)` / `relancerIa(copieId)` — « Relancer l'IA sur ce qui reste » (copie corrigée sans IA ; parties modifiées non touchées)
@@ -835,7 +859,7 @@ Classe de 11 étudiants et 6 exercices génériques de démonstration ; script q
 Fausse API Anthropic locale (port 5998) : aucun appel réel. Mots-clés `IA_JSON_INVALIDE_UNE_FOIS`, `IA_TOUJOURS_INVALIDE`, `IA_SOMME_FAUSSE`, `IA_CONFIANCE_BASSE`, `IA_ERREUR_UNITE` (TD). Contenu texte ou liste de blocs (images comptées dans `journal[].images`) ; mode TD : `critere_ids` dans les erreurs.
 
 ## scripts/test-devoir-{ia,regles,fonctions,e2e,tout}.js
-Suites de tests du module (232 tests : IA 29, règles 21 dont Storage 4, fonctions 130 dont `suiteTd`, `suiteTdCorrection` et `suiteTdPublication` (chaque suite TD sur son clone du TD de référence, `clonerTd(id)`), bout en bout 52 dont `suiteTd` 6 (poste partagé) et `suiteTdEnseignant` 6) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct. `DEVOIR_E2E_SEULE=td` : la seule rubrique TD du bout en bout ; `pngTest(l, h)` : PNG de test sans dépendance.
+Suites de tests du module (`DEVOIR_E2E_SEULE=equation` : la seule `suiteEquation` ; 232 tests au 2026-11-29 : IA 29, règles 21 dont Storage 4, fonctions 130 dont `suiteTd`, `suiteTdCorrection` et `suiteTdPublication` (chaque suite TD sur son clone du TD de référence, `clonerTd(id)`), bout en bout 52 dont `suiteTd` 6 (poste partagé) et `suiteTdEnseignant` 6) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct. `DEVOIR_E2E_SEULE=td` : la seule rubrique TD du bout en bout ; `pngTest(l, h)` : PNG de test sans dépendance.
 
 ## scripts/test-devoir-td.js
 Tests Node du moteur TD (`js/devoir/devoirTd.js`) et de `DevoirEleveTd.reduireImage` : `node scripts/test-devoir-td.js`.

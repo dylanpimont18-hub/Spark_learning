@@ -54,6 +54,8 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | js/devoir/devoirFirebase.js | Appel des Cloud Functions (europe-west1) et bascule sur les émulateurs en local (port 5055) |
 | js/devoir/devoirEleve.js | Vue étudiant (`devoir.html`, `/devoirs`) : code, nom, blocs de réponse, brouillon, minuteur, rendu, signalement des sorties de page et des collages ; premier écran « Évaluation » / « TD » |
 | js/devoir/devoirEleveTd.js | Écran étudiant du TD : code de classe, nom, liste des TD, démarrage du minuteur, composition dans le fil du sujet, dépôt des captures (fichier ou collage), sans anti-triche |
+| js/devoir/devoirEquation.js | Mode équation, module pur (sans DOM) : une réponse reste une chaîne, une ligne `$$<latex>$$` est une équation ; découpage, assemblage, normalisation (`{,}`, unités `\mathrm`), rendu KaTeX de correction (repli lisible), citations sans LaTeX brut ; chargé par `devoir.html` et `index.html` |
+| js/devoir/devoirEditeurEquation.js | Éditeur d'équations de la page étudiant (MathLive 0.111.4 chargé à la demande depuis jsDelivr) : lignes de texte et d'équation, barre de boutons cliquable (fraction, puissance, indice, racine, unité, symboles), aucun calcul ; repli KaTeX en lecture seule si MathLive manque |
 | js/devoir/devoirEditeurCapture.js | Éditeur de capture du TD avant envoi : coller (clic droit), rogner, encadrer en rouge ou bleu, annuler, valider |
 | js/devoir/devoirSessions.js | Sous-onglet « Évaluations » : création, ouverture, tableau de bord en direct, incidents anti-triche |
 | js/devoir/devoirTdAdmin.js | Sous-onglet « TD » : import d'un TD (lot + PDF du corrigé), ouverture pour une classe, suivi en direct (+ 15 min, libérer le nom, fermer) |
