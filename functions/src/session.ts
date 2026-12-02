@@ -18,8 +18,10 @@ const ALPHABET_CODE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const LONGUEUR_CODE = 6;
 const FENETRE_TENTATIVES_MS = 10 * 60 * 1000;
 const ECHECS_MAX_UID = 5;
-// Toute la classe sort par la même adresse IP du lycée : seuil large, sur les seuls échecs.
-const ECHECS_MAX_IP = 30;
+// Toute la classe, voire tout le lycée, sort par la même adresse IP : seuil large, sur les seuls
+// échecs, pour qu'une classe qui se trompe en tapant le code ne soit jamais bloquée (deviner un
+// code de 6 caractères parmi ~887 millions reste hors de portée).
+const ECHECS_MAX_IP = 300;
 
 function genererCode(): string {
   let c = '';
@@ -44,24 +46,33 @@ export function clesTentatives(req: CallableRequest<any>, uid: string): { cle: s
   return cles;
 }
 
+// Échecs encore dans la fenêtre de 10 min, plus le nouveau. On en garde jusqu'au seuil (et non
+// moins : un plafond plus bas que le seuil empêcherait tout blocage).
+export function echecsApres(echecs: number[], maintenant: number, max: number): number[] {
+  return echecs.filter((t) => t > maintenant - FENETRE_TENTATIVES_MS).concat([maintenant]).slice(-max);
+}
+
+export function estBloque(echecs: number[], maintenant: number, max: number): boolean {
+  return echecs.filter((t) => t > maintenant - FENETRE_TENTATIVES_MS).length >= max;
+}
+
 export async function verifierTentatives(cles: { cle: string; max: number }[]): Promise<void> {
-  const limite = Date.now() - FENETRE_TENTATIVES_MS;
+  const maintenant = Date.now();
   const docs = await db().getAll(...cles.map((c) => db().collection(COL.tentatives).doc(c.cle)));
   docs.forEach((d, i) => {
     const echecs: number[] = d.exists ? ((d.data() as Donnees).echecs || []) : [];
-    if (echecs.filter((t) => t > limite).length >= cles[i].max) {
+    if (estBloque(echecs, maintenant, cles[i].max)) {
       throw new HttpsError('resource-exhausted', 'Trop de tentatives. Patientez quelques minutes ou appelez votre enseignant.');
     }
   });
 }
 
 export async function noterEchec(cles: { cle: string; max: number }[]): Promise<void> {
-  const limite = Date.now() - FENETRE_TENTATIVES_MS;
   await Promise.all(cles.map((c) => db().runTransaction(async (tx) => {
     const ref = db().collection(COL.tentatives).doc(c.cle);
     const d = await tx.get(ref);
     const echecs: number[] = d.exists ? ((d.data() as Donnees).echecs || []) : [];
-    tx.set(ref, { echecs: echecs.filter((t) => t > limite).concat([Date.now()]).slice(-50), updated_at: FieldValue.serverTimestamp() });
+    tx.set(ref, { echecs: echecsApres(echecs, Date.now(), c.max), updated_at: FieldValue.serverTimestamp() });
   })));
 }
 

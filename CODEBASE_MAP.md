@@ -631,7 +631,8 @@ MVP-2 : sessions, entrée, brouillon, rendu.
 - `updateSession` action `rouvrir` — TD `terminee` → `ouverte` (même séance ; copies rendues inchangées) ; refusée pour une évaluation ou une séance archivée
 - `listOpenClasses` — classes ayant un devoir ouvert (premier écran étudiant), sessions TD exclues
 - `joinSession` — classe, code puis nom ; copie `en_attente` tant que l'épreuve n'est pas lancée ; `reste_minutes` si déjà lancée ; refuse une session TD
-- `normaliserCode` / `clesTentatives` / `verifierTentatives` / `noterEchec` — limiteur de codes, partagé avec `td.ts`
+- `normaliserCode` / `clesTentatives` / `verifierTentatives` / `noterEchec` — limiteur de codes, partagé avec `td.ts` (5 échecs par poste, 300 par adresse IP, sur 10 min)
+- `echecsApres(echecs, maintenant, max)` / `estBloque(...)` — calcul pur du blocage (testé par `scripts/test-devoir-tentatives.js`)
 - `appliquerBrouillon(...)` — brouillon d'une attribution ; ignore la valeur cliente d'un bloc `capture`
 - `enregistrerVersion(copie, prive, att, blocs…)` — version + 1, historique privé (partagé avec `uploadCapture`)
 - `lireCopieDe(tx, copieId, uid)` — copie de l'appelant ou `permission-denied` (exporté pour `td.ts`)
