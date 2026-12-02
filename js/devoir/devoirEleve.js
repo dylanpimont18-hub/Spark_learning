@@ -83,6 +83,8 @@ var DevoirEleve = {
     // Application nommée : l'identité anonyme de l'épreuve est séparée de la session du site.
     D._app = firebase.initializeApp(FIREBASE_CONFIG, 'devoir');
     DevoirFirebase.brancher(D._app);
+    // En parallèle de la connexion anonyme : les fonctions démarrent pendant que l'étudiant lit.
+    DevoirFirebase.reveiller(DevoirFirebase.FONCTIONS_ETUDIANT);
     var pret = false;
     D._app.auth().onAuthStateChanged(function (user) {
       if (!user) {

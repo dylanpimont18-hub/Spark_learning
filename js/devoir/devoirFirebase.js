@@ -91,6 +91,17 @@ var DevoirFirebase = {
     return DevoirFirebase._sdkPromise;
   },
 
+  // Réveil anticipé : une fonction inutilisée depuis un moment met ~7 s à démarrer. La page
+  // étudiant réveille en arrière-plan, dès son ouverture, toutes celles dont l'étudiant aura
+  // besoin ; le serveur répond aussitôt à { ping: true } (functions/src/commun.ts, estReveil).
+  FONCTIONS_ETUDIANT: ['listOpenClasses', 'joinSession', 'saveDraft', 'submitCopy', 'logEvent', 'joinTdSpace', 'startTdCopy', 'uploadCapture'],
+
+  reveiller: function (noms) {
+    noms.forEach(function (nom) {
+      DevoirFirebase.appeler(nom, { ping: true }).catch(function () {});   // sans effet sur la page
+    });
+  },
+
   // Appelle une Cloud Function et renvoie son résultat. En cas de refus, l'erreur porte
   // err.code (« functions/not-found »…) et err.message (texte en français écrit par le serveur).
   appeler: function (nom, donnees) {

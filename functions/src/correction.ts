@@ -5,14 +5,13 @@
 import { onCall } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import {
-  db, COL, REGION, Donnees, HttpsError, Timestamp, FieldValue, exigerEnseignant, texte, estActive
+  db, COL, REGION, Donnees, HttpsError, Timestamp, FieldValue, exigerEnseignant, texte, estActive, stockage
 } from './commun';
 import { finaliserExpirees } from './session';
 import {
   Demande, Critere, ImageCapture, VERSION_PROMPT, VERSION_PROMPT_TD, MODELE_PAR_DEFAUT, preCorriger, appelerModele, reponseVide, correctionReponseVide,
   capturePourIa, texteEnonce
 } from './ia';
-import { getStorage } from 'firebase-admin/storage';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const DevoirTd: any = require('../vendor/devoirTd.js');
@@ -107,7 +106,7 @@ async function lireCapture(copieId: string, valeur: any): Promise<{ type_mime: I
   const chemin = cheminCapture(copieId, valeur);
   if (!chemin) return null;
   try {
-    const [contenu] = await getStorage().bucket().file(chemin).download();
+    const [contenu] = await stockage().bucket().file(chemin).download();
     return contenu.length ? { type_mime: TYPES_IMAGE[(chemin.split('.').pop() || '').toLowerCase()], contenu } : 'illisible';
   } catch (e) {
     console.warn('Capture illisible (' + chemin + ') : ' + (e as Error).message);

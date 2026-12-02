@@ -872,6 +872,30 @@ async function attendreFocusEquation(page, bloc) {
   await page.waitForFunction((b) => { const a = document.activeElement; return a && a.getAttribute('data-bloc-eq') === b; }, { timeout: ATTENTE }, bloc);
 }
 
+// Réveil anticipé : une fonction inutilisée met ~7 s à démarrer. La page étudiant les réveille
+// toutes en arrière-plan dès son ouverture, pendant que l'étudiant lit le premier écran.
+async function suiteReveil(test, ctx) {
+  console.log('Réveil anticipé des fonctions de l\'étudiant');
+  await test('réveil : l\'ouverture de /devoirs réveille les fonctions de l\'étudiant, sans gêner l\'accueil', async () => {
+    const contexte = await ctx.navigateur.createBrowserContext();
+    const page = await contexte.newPage();
+    const reveillees = [];
+    page.on('request', (r) => {
+      const m = /\/europe-west1\/([A-Za-z]+)$/.exec(r.url());
+      if (m && r.method() === 'POST' && /"ping":true/.test(r.postData() || '')) reveillees.push(m[1]);
+    });
+    await page.goto(E.URL_SITE + '/devoirs', { waitUntil: 'networkidle2' });
+    await page.waitForSelector('#de-entree-evaluation', { timeout: ATTENTE });
+    assert.deepStrictEqual(reveillees.slice().sort(),
+      ['joinSession', 'joinTdSpace', 'listOpenClasses', 'logEvent', 'saveDraft', 'startTdCopy', 'submitCopy', 'uploadCapture']);
+    // L'accueil reste utilisable : l'écran des classes s'affiche normalement, sans erreur.
+    await page.click('#de-entree-evaluation');
+    await page.waitForSelector('#de-retour-accueil', { timeout: ATTENTE });
+    assert.strictEqual(await page.$eval('.de-erreur', (p) => p.textContent), '');
+    await contexte.close();
+  });
+}
+
 async function suiteEquation(test, ctx) {
   console.log('Mode équation dans le navigateur (saisie à la souris, repli, correction)');
   if (!ctx.prof) ctx.prof = await ouvrirPanneauDevoirs(ctx.navigateur);
@@ -1913,7 +1937,9 @@ async function lancer() {
   try {
     // DEVOIR_E2E_SEULE=td : la seule rubrique TD (mise au point rapide ; elle ne dépend pas des autres).
     // DEVOIR_E2E_SEULE=equation : le seul mode équation des évaluations.
+    // DEVOIR_E2E_SEULE=reveil : le seul réveil anticipé des fonctions de l'étudiant.
     const seule = process.env.DEVOIR_E2E_SEULE;
+    if (!seule || seule === 'reveil') await suiteReveil(test, ctx);
     if (!seule) {
       await suiteMvp2(test, ctx);
       await suiteMvp3(test, ctx);

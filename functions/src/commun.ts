@@ -3,8 +3,26 @@
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore, Firestore, Timestamp, FieldValue } from 'firebase-admin/firestore';
 import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import type { Storage } from 'firebase-admin/storage';
 
 if (!getApps().length) initializeApp();
+
+// Démarrage à froid : chaque fonction est un service qui charge tout lib/index.js à son réveil.
+// Les bibliothèques lourdes ne sont donc chargées qu'au premier usage, par les seules fonctions
+// qui s'en servent : Storage ici, mathjs dans tirage.ts, le SDK Anthropic dans ia.ts
+// (scripts/test-devoir-demarrage.js le vérifie).
+export function stockage(): Storage {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  return require('firebase-admin/storage').getStorage();
+}
+
+// Réveil anticipé : la page étudiant appelle ses fonctions avec { ping: true } dès son ouverture
+// (js/devoir/devoirEleve.js), pour que le clic de l'étudiant ne paie pas leur démarrage à froid.
+// Testé en tout premier dans la fonction : ni compte exigé, ni lecture, ni écriture, ni tentative.
+export function estReveil(req: CallableRequest): boolean {
+  return !!req.data && req.data.ping === true;
+}
+export const REVEIL = { pong: true };
 
 let _db: Firestore | null = null;
 export function db(): Firestore {

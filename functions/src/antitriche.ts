@@ -5,7 +5,7 @@
 import { onCall } from 'firebase-functions/v2/https';
 import {
   db, COL, OPTIONS, Donnees, HttpsError, Timestamp, FieldValue, uidDe, exigerEnseignant, texte,
-  millis, estActive, refNouvelEvenement, donneesEvenement
+  millis, estActive, refNouvelEvenement, donneesEvenement, estReveil, REVEIL
 } from './commun';
 import { chargerExercices, choisirExercices, construireAttribution, melanger } from './tirage';
 
@@ -159,6 +159,7 @@ export async function traiterRetour(copieId: string, uid: string,
 
 // ── Étudiant : signalement d'un événement ────────────────────────────────────
 export const logEvent = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;
   const uid = uidDe(req);
   const d = req.data || {};
   const copieId = texte(d.copie_id, 'copie_id');

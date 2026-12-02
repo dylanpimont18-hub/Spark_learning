@@ -617,6 +617,8 @@ Socle des Cloud Functions (europe-west1) : Firestore admin, constantes, journal.
 - `exigerEnseignant(req)` — refuse si `users/{uid}.role` n'est pas admin
 - `journaliser(e)` / `donneesEvenement(e)` — ajoute au journal `devoir_evenements`
 - `COL`, `DEFAUTS`, `GRACE_MS`, `estActive(copie)` — noms de collections, valeurs par défaut (`COL.td`/`tdCorriges`/`tdAcces`, `DEFAUTS.duree_td_minutes` = 180)
+- `stockage()` — Storage admin chargé à la demande (démarrage à froid plus court ; mathjs et SDK Anthropic aussi différés dans `tirage.ts`/`ia.ts`)
+- `estReveil(req)` / `REVEIL` — `{ ping: true }` : réponse immédiate `{ pong: true }`, en tête des 8 fonctions de l'étudiant (réveil anticipé)
 
 ## functions/src/tirage.ts
 Tirage serveur avec le moteur partagé (`functions/vendor/devoirEngine.js`, copié au build par `copier-moteur.js`).
@@ -735,10 +737,11 @@ Appel des Cloud Functions et bascule sur les émulateurs (uniquement sur `localh
 - `preparer()` / `brancher(app)` — avant et après `initializeApp` (appelés par `AuthService.init`) ; en émulateur : seau `demo-spark-devoir.appspot.com` et Storage sur le port 9199 (si le SDK Storage est chargé)
 - `stockage()` — promesse de l'instance Storage ; SDK `firebase-storage-compat` injecté une seule fois à la demande (panneau enseignant), émulateur branché après chargement
 - `appeler(nom, donnees)` — charge le SDK Functions à la demande, appelle
+- `FONCTIONS_ETUDIANT` / `reveiller(noms)` — réveil anticipé : `{ ping: true }` en arrière-plan, erreurs ignorées
 
 ## js/devoir/devoirEleve.js
 Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée `devoir` (identité anonyme séparée du site). Copie de TD (`type: 'td'`) déléguée à `DevoirEleveTd` pour l'affichage, sans anti-triche.
-- `init()` / `_reprendre()` — connexion anonyme, reprise de la copie mémorisée (évaluation ou TD) ; recalage de l'horloge par `joinSession` (évaluation) ou `startTdCopy` (TD)
+- `init()` / `_reprendre()` — connexion anonyme (et réveil des 8 fonctions de l'étudiant en parallèle), reprise de la copie mémorisée (évaluation ou TD) ; recalage de l'horloge par `joinSession` (évaluation) ou `startTdCopy` (TD)
 - `_ecranAccueil()` — premier écran : « Évaluation » ou « TD »
 - `_ecranClasse()` / `_ecranCode()` — choix de la classe, puis code
 - `_entrer(etudiantId)` — joinSession, liste des noms puis copie
@@ -863,6 +866,9 @@ Fausse API Anthropic locale (port 5998) : aucun appel réel. Mots-clés `IA_JSON
 
 ## scripts/test-devoir-{ia,regles,fonctions,e2e,tout}.js
 Suites de tests du module (`DEVOIR_E2E_SEULE=equation` : la seule `suiteEquation` ; 232 tests au 2026-11-29 : IA 29, règles 21 dont Storage 4, fonctions 130 dont `suiteTd`, `suiteTdCorrection` et `suiteTdPublication` (chaque suite TD sur son clone du TD de référence, `clonerTd(id)`), bout en bout 52 dont `suiteTd` 6 (poste partagé) et `suiteTdEnseignant` 6) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct. `DEVOIR_E2E_SEULE=td` : la seule rubrique TD du bout en bout ; `pngTest(l, h)` : PNG de test sans dépendance.
+
+## scripts/test-devoir-demarrage.js
+Démarrage à froid : `lib/index.js` ne charge ni mathjs, ni SDK Anthropic, ni Storage (`node scripts/test-devoir-demarrage.js`, après `npm run build`). Réveil anticipé : test « réveil anticipé » (fonctions) et `suiteReveil` (e2e, `DEVOIR_E2E_SEULE=reveil`).
 
 ## scripts/test-devoir-td.js
 Tests Node du moteur TD (`js/devoir/devoirTd.js`) et de `DevoirEleveTd.reduireImage` : `node scripts/test-devoir-td.js`.

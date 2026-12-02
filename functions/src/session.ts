@@ -6,7 +6,7 @@ import { onCall, CallableRequest } from 'firebase-functions/v2/https';
 import {
   db, COL, DEFAUTS, GRACE_MS, LONGUEUR_MAX_BLOC, LONGUEUR_MAX_BLOC_LONG, VERSIONS_BROUILLON, OPTIONS, Donnees,
   HttpsError, Timestamp, FieldValue, uidDe, exigerEnseignant, texte, entier, millis, estActive,
-  journaliser, refNouvelEvenement, donneesEvenement
+  journaliser, refNouvelEvenement, donneesEvenement, estReveil, REVEIL
 } from './commun';
 import { chargerExercices, choisirExercices, construireAttribution, validerExercice } from './tirage';
 import { traiterRetour } from './antitriche';
@@ -465,6 +465,7 @@ export const releaseName = onCall(OPTIONS, async (req) => {
 // Classes qui ont un devoir ouvert en ce moment : premier écran de l'étudiant. Ne renvoie que
 // des noms de classe ; la liste des étudiants reste protégée par le code de la session.
 export const listOpenClasses = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;
   uidDe(req);
   const snap = await db().collection(COL.sessions).where('statut', '==', 'ouverte').get();
   const vues: Record<string, boolean> = {};
@@ -497,6 +498,7 @@ export const leaveWaiting = onCall(OPTIONS, async (req) => {
 });
 
 export const joinSession = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;
   const uid = uidDe(req);
   const d = req.data || {};
   const code = normaliserCode(d.code);
@@ -688,6 +690,7 @@ export async function lireCopieDe(tx: FirebaseFirestore.Transaction, copieId: st
 }
 
 export const saveDraft = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;
   const uid = uidDe(req);
   const d = req.data || {};
   const copieId = texte(d.copie_id, 'copie_id');
@@ -715,6 +718,7 @@ export const saveDraft = onCall(OPTIONS, async (req) => {
 });
 
 export const submitCopy = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;
   const uid = uidDe(req);
   const d = req.data || {};
   const copieId = texte(d.copie_id, 'copie_id');

@@ -1,7 +1,16 @@
 // Pré-correction par l'IA (MVP-4) : prompt, schéma de sortie, appel à l'API Anthropic et
 // contrôles de la réponse (cahier des charges §6). Module sans accès à Firestore, pour être
 // testable seul (scripts/test-devoir-ia.js). Seul runPreCorrection (correction.ts) l'appelle.
-import Anthropic from '@anthropic-ai/sdk';
+import type AnthropicSdk from '@anthropic-ai/sdk';
+
+// Le SDK n'est chargé qu'au premier appel : les autres fonctions, qui chargent aussi ce module
+// au démarrage (lib/index.js), ne paient pas son chargement (voir stockage() dans commun.ts).
+let _sdk: typeof AnthropicSdk | null = null;
+function sdk(): typeof AnthropicSdk {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  if (!_sdk) _sdk = require('@anthropic-ai/sdk').default as typeof AnthropicSdk;
+  return _sdk;
+}
 
 export const VERSION_PROMPT = '2026-12-01.1';
 
@@ -284,11 +293,11 @@ function dejaNotees(d: Demande): string[] {
 
 // Contenu du message : le texte seul, ou, avec des captures, le texte puis chaque image précédée
 // de son libellé (le modèle sait ainsi à quel bloc et à quelle consigne elle répond).
-export function construireContenu(d: Demande): string | Anthropic.ContentBlockParam[] {
+export function construireContenu(d: Demande): string | AnthropicSdk.ContentBlockParam[] {
   const texte = construireMessage(d);
   const images = d.images || [];
   if (!images.length) return texte;
-  const blocs: Anthropic.ContentBlockParam[] = [{ type: 'text', text: texte }];
+  const blocs: AnthropicSdk.ContentBlockParam[] = [{ type: 'text', text: texte }];
   images.forEach((im) => {
     blocs.push({ type: 'text', text: 'Capture ' + im.bloc_id + ' — consigne : ' + im.consigne });
     blocs.push({ type: 'image', source: { type: 'base64', media_type: im.type_mime, data: im.base64 } });
@@ -451,6 +460,7 @@ export interface Reglages { cle: string; modele: string; baseURL?: string }
 
 // Un appel au modèle. Les erreurs réseau et de quota sont déjà réessayées par le SDK.
 export async function appelerModele(r: Reglages, d: Demande): Promise<string> {
+  const Anthropic = sdk();
   const client = new Anthropic({ apiKey: r.cle, baseURL: r.baseURL, maxRetries: 2, timeout: 120000 });
   const reponse = await client.messages.create({
     model: r.modele,
@@ -469,6 +479,7 @@ export async function appelerModele(r: Reglages, d: Demande): Promise<string> {
 }
 
 export function messageErreurApi(e: unknown): string {
+  const Anthropic = sdk();
   if (e instanceof Anthropic.AuthenticationError) return 'Clé d\'API Anthropic refusée (secret ANTHROPIC_API_KEY).';
   if (e instanceof Anthropic.PermissionDeniedError) return 'La clé d\'API n\'a pas accès à ce modèle.';
   if (e instanceof Anthropic.NotFoundError) return 'Modèle introuvable : vérifiez le paramètre DEVOIR_MODELE_IA.';

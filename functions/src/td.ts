@@ -6,9 +6,8 @@
 import { onCall } from 'firebase-functions/v2/https';
 import {
   db, COL, DEFAUTS, GRACE_MS, OPTIONS, Donnees, HttpsError, Timestamp, FieldValue, uidDe, exigerEnseignant,
-  texte, entier, millis, estActive, refNouvelEvenement, donneesEvenement
+  texte, entier, millis, estActive, refNouvelEvenement, donneesEvenement, stockage, estReveil, REVEIL
 } from './commun';
-import { getStorage } from 'firebase-admin/storage';
 import { idCopie, figer, normaliserCode, clesTentatives, verifierTentatives, noterEchec, lireCopieDe, enregistrerVersion } from './session';
 import { accesPermis, poserAcces, refAcces } from './retour';
 
@@ -53,6 +52,7 @@ async function constaterExpiration(ref: FirebaseFirestore.DocumentReference, det
 // Sans etudiant_id : liste des noms de la classe. Avec : TD ouverts de la classe et état de la
 // copie de cet étudiant. Rien d'autre ne sort : ni réponse, ni note, ni copie d'un autre.
 export const joinTdSpace = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;
   const uid = uidDe(req);
   const d = req.data || {};
   const code = normaliserCode(d.code);
@@ -110,6 +110,7 @@ export const joinTdSpace = onCall(OPTIONS, async (req) => {
 // existante est renvoyée telle quelle, sans redémarrer le minuteur. TD fermé : seule la reprise
 // d'une copie au retour publié dont le nom a été libéré est acceptée (reprendreCopiePubliee).
 export const startTdCopy = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;
   const uid = uidDe(req);
   const d = req.data || {};
   const sessionId = texte(d.session_id, 'session_id');
@@ -354,13 +355,14 @@ function verifierBlocCapture(copie: Donnees, attributionId: string, blocId: stri
 // « <projet>.appspot.com » et où FIREBASE_STORAGE_EMULATOR_HOST redirige le SDK admin).
 function seau() {
   try {
-    return getStorage().bucket();
+    return stockage().bucket();
   } catch (e) {
     throw new HttpsError('failed-precondition', 'Le dépôt des captures n\'est pas configuré : prévenez votre enseignant.');
   }
 }
 
 export const uploadCapture = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;
   const uid = uidDe(req);
   const d = req.data || {};
   const copieId = texte(d.copie_id, 'copie_id');

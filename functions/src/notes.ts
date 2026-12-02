@@ -4,8 +4,7 @@
 // refaire (plus aucune copie de ce TD à son nom). Le journal (devoir_evenements) est gardé et
 // reçoit un événement « suppression_note ». L'historique des exercices tirés n'est pas touché.
 import { onCall } from 'firebase-functions/v2/https';
-import { getStorage } from 'firebase-admin/storage';
-import { db, COL, OPTIONS, Donnees, HttpsError, exigerEnseignant, texte, estActive, refNouvelEvenement, donneesEvenement } from './commun';
+import { db, COL, OPTIONS, Donnees, HttpsError, exigerEnseignant, texte, estActive, refNouvelEvenement, donneesEvenement, stockage } from './commun';
 import { refAcces } from './retour';
 
 const MESSAGE_ACTIVE = 'Cette copie est en cours de composition : attendez qu\'elle soit rendue.';
@@ -35,7 +34,7 @@ async function effacerCopie(copieId: string, detail: string): Promise<boolean> {
   if (!existait) return false;
   // Captures d'un TD (rien pour une évaluation) : après la transaction, sans bloquer la suppression.
   try {
-    await getStorage().bucket().deleteFiles({ prefix: 'devoir_td/' + copieId + '/' });
+    await stockage().bucket().deleteFiles({ prefix: 'devoir_td/' + copieId + '/' });
   } catch (e) {
     console.warn('Captures de ' + copieId + ' non supprimées : ' + (e as Error).message);
   }

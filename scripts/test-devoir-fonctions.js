@@ -445,6 +445,24 @@ async function suiteMvp2(test, prof, exercices, classe) {
     assert.ok((await E.appeler('joinSession', { code: s4.code }, autre.jeton)).ok, 'les autres postes ne sont pas bloqués');
     await E.appeler('updateSession', { session_id: s4.sessionId, action: 'fermer' }, prof.jeton);
   });
+  // Réveil anticipé (js/devoir/devoirEleve.js) : la page étudiant appelle ces fonctions avec
+  // { ping: true } dès son ouverture, pour que le clic de l'étudiant ne paie pas leur démarrage.
+  await test('réveil anticipé : { ping: true } répond aussitôt, sans compte, sans rien écrire ni compter', async () => {
+    const REVEILLEES = ['listOpenClasses', 'joinSession', 'saveDraft', 'submitCopy', 'logEvent', 'joinTdSpace', 'startTdCopy', 'uploadCapture'];
+    for (const nom of REVEILLEES) {
+      const r = await E.appeler(nom, { ping: true });
+      assert.ok(r.ok, nom + ' : ' + r.message);
+      assert.deepStrictEqual(r.resultat, { pong: true }, nom);
+    }
+    // 6 réveils sur joinSession depuis un même poste : ce ne sont pas des codes faux.
+    const s5 = await ouvrirSession(prof, exercices);
+    const u = await E.connexionAnonyme();
+    for (let i = 0; i < 6; i++) assert.ok((await E.appeler('joinSession', { ping: true }, u.jeton)).ok);
+    assert.ok((await E.appeler('joinSession', { code: s5.code }, u.jeton)).ok, 'le poste n\'est pas bloqué');
+    // Seul ping === true réveille : toute autre valeur suit le chemin normal.
+    assert.strictEqual((await E.appeler('listOpenClasses', { ping: 'oui' })).code, 'UNAUTHENTICATED');
+    await E.appeler('updateSession', { session_id: s5.sessionId, action: 'fermer' }, prof.jeton);
+  });
 }
 
 // ── MVP-3 : anti-triche ──────────────────────────────────────────────────────

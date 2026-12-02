@@ -2,15 +2,17 @@
 // Le calcul est fait par le moteur partagé avec le navigateur (js/devoir/devoirEngine.js, copié
 // dans functions/vendor/ au build). Le corrigé et le barème ne quittent jamais la partie privée.
 import { randomInt } from 'crypto';
-import * as math from 'mathjs';
 import { db, COL, Donnees } from './commun';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const Moteur: any = require('../vendor/devoirEngine.js');
 
+// mathjs (la plus lourde des dépendances) n'est chargé qu'au premier calcul : les fonctions qui
+// ne tirent ni ne valident d'exercice démarrent sans lui (voir stockage() dans commun.ts).
 let _calc: any = null;
 function calc(): any {
-  if (!_calc) _calc = Moteur.creerCalculateur(math);
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  if (!_calc) _calc = Moteur.creerCalculateur(require('mathjs'));
   return _calc;
 }
 
