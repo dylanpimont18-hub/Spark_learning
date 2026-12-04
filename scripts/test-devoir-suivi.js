@@ -161,4 +161,31 @@ test('cleErreur : apostrophes typographiques et ponctuation finale', () => {
   assert.strictEqual(S.cleErreur("  conversion   d'unités."), S.cleErreur('Conversion d’unités'));
 });
 
+// ── Export vers Pronote ──────────────────────────────────────────────────────
+console.log('Suivi — export Pronote');
+const sessionsExport = sessionsTd.concat([{ id: 'x9', titre: 'Autre classe', classe_id: 'c2', lancee_a: 100 }]);
+const DX = S.agreger(fiches.concat([ficheTd('bilal', 't1', 'k5', 15, 20)]),
+  copies.concat([copieTd('k5', 'bilal', 't1', 'validee', 13.5), { id: 'x9_z', session_id: 'x9', etudiant_id: 'zoe', correction: { statut: 'validee', note_finale: 9, note_sur: 20 } }]),
+  sessionsExport, [], (t) => t || 0);
+const classe = [{ id: 'alice', nom: 'ALBERT Alice' }, { id: 'absent', nom: 'BERNARD Basile' }, { id: 'bilal', nom: 'CHERIF Bilal' }];
+test('devoirs de la classe : ceux qui ont une note validée, du plus ancien au plus récent', () => {
+  const d = S.devoirsDeLaClasse(DX, sessionsExport, 'c1', (t) => t || 0);
+  assert.deepStrictEqual(d.map((x) => [x.session_id, x.type, x.n]), [['s1', 'evaluation', 2], ['s2', 'evaluation', 1], ['s3', 'evaluation', 1], ['t1', 'td', 1]]);
+  assert.strictEqual(d[3].titre, 'TD 1 — Bilan', 'un TD porte le titre de son sujet');
+  assert.ok(!d.some((x) => x.session_id === 'x9'), 'une autre classe n\'apparaît pas');
+});
+test('notes d\'un devoir : une ligne par étudiant, vide sans note validée, ordre conservé', () => {
+  assert.deepStrictEqual(S.notesDuDevoir(DX, classe, 's1').map((l) => l.note), [12, null, 20]);
+  assert.deepStrictEqual(S.notesDuDevoir(DX, classe, 's2').map((l) => l.note), [14, null, null], 'copie seulement pré-corrigée : vide');
+  assert.deepStrictEqual(S.notesDuDevoir(DX, classe, 't1').map((l) => l.note), [null, null, 15], 'TD : même note que le Suivi (fiches validées)');
+});
+test('format Pronote : virgule française, sans zéro inutile, vide sans note', () => {
+  assert.deepStrictEqual([12, 12.5, 13.25, 0, null, NaN].map(S.notePronote), ['12', '12,5', '13,25', '0', '', '']);
+  assert.strictEqual(S.textePronote(S.notesDuDevoir(DX, classe, 's1')), '12\r\n\r\n20', 'la ligne vide garde l\'alignement');
+});
+test('CSV : BOM, point-virgule, noms échappés', () => {
+  const csv = S.csvPronote([{ nom: 'DUPONT; Jean', note: 10.5 }, { nom: 'MARTIN "Max"', note: null }], 'Devoir — DJU');
+  assert.strictEqual(csv, '﻿Nom;Devoir — DJU\r\n"DUPONT; Jean";10,5\r\n"MARTIN ""Max""";\r\n');
+});
+
 console.log('\n' + passes + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ÉCHOUENT' : ''));

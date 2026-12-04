@@ -851,6 +851,8 @@ Sous-onglet « Suivi », enseignant seul : corrections validées, suppression d'
 - `_nbNotes(etudiants)` / `_celluleSupprimer(copieId)` — nombre de notes affichées ; bouton « Supprimer » par note (devoirs et TD, `data-copie`)
 - `_supprimerNote(copieId)` — confirmation, `deleteGrade`, relecture
 - `_reinitialiserClasse()` — « Réinitialiser le suivi de la classe » : nom de la classe à retaper (`prompt`), `resetClassGrades`, relecture
+- Export Pronote (pures) : `devoirsDeLaClasse(donnees, sessions, classeId)` — devoirs/TD de la classe avec au moins une note validée ; `notesDuDevoir(donnees, etudiants, sessionId)` — une ligne par étudiant (ordre de la classe), note `null` si aucune ; `notePronote(n)` — `12,5`, vide sans note ; `textePronote(lignes)` — colonne à coller ; `csvPronote(lignes, titre)` — CSV `;` + BOM
+- `_htmlPronote(n)` / `_copierPronote(id)` / `_csvPronote(id)` — bloc « Exporter vers Pronote » sous le tableau : presse-papiers (repli `execCommand`), téléchargement CSV
 - Tests : `node scripts/test-devoir-suivi.js`
 
 ## scripts/devoir-emulateurs.js
