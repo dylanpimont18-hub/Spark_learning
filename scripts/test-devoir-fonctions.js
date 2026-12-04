@@ -2259,6 +2259,91 @@ async function suiteNotes(test, prof) {
   });
 }
 
+// Règles anti-triche par évaluation (js/devoir/devoirAntitriche.js) : sorties notées ou libres,
+// collage permis, changement des règles pendant l'épreuve.
+async function suiteRegles(test, prof, exercices) {
+  console.log('Règles par devoir — sorties notées, libres, collage permis, changement en direct');
+  const notees = await ouvrirSession(prof, exercices, { regles: { sorties: 'notees', delai_perte_focus_ms: 500, collage: 'permis', copie_enonce: 'bloquee' } });
+  const ana = await entrer(notees.code, 'etu-01');
+
+  await test('les règles sont posées sur la session, la copie et le résumé d\'entrée', async () => {
+    const s = (await E.lire('devoir_sessions/' + notees.sessionId)).donnees;
+    assert.deepStrictEqual(s.regles, { sorties: 'notees', delai_perte_focus_ms: 500, quota_remplacements: 2, collage: 'permis', copie_enonce: 'bloquee' });
+    assert.deepStrictEqual((await copie(ana.copieId)).regles, s.regles);
+    const u = await E.connexionAnonyme();
+    const r = await E.appeler('joinSession', { code: notees.code }, u.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual(r.resultat.session.regles.sorties, 'notees');
+  });
+
+  await test('sorties notées : absence journalisée, ni remplacement, ni verrou, ni message', async () => {
+    const r1 = await sortir(ana, 700);
+    assert.strictEqual(r1.tolere, true);
+    await sortir(ana, 700);
+    await sortir(ana, 700);
+    const c = await copie(ana.copieId);
+    assert.strictEqual(c.statut === 'connecte' || c.statut === 'en_cours', true, 'copie toujours active : ' + c.statut);
+    assert.strictEqual(c.changements_utilises || 0, 0);
+    assert.strictEqual(actives(c).length, 3);
+    assert.strictEqual(c.message, null);
+    const tol = (await evenements(ana.copieId)).filter((e) => e.effet === 'tolere');
+    assert.strictEqual(tol.length, 3);
+    assert.ok(tol.every((e) => e.incident === false && e.duree_absence_ms >= 600));
+  });
+
+  await test('collage permis : rien n\'est compté', async () => {
+    const r = await E.appeler('logEvent', { copie_id: ana.copieId, type: 'paste_blocked' }, ana.jeton);
+    assert.strictEqual(r.resultat.ignore, true);
+    assert.strictEqual((await copie(ana.copieId)).collages_bloques, 0);
+  });
+
+  const strict = await ouvrirSession(prof, exercices, { regles: { sorties: 'interdites', delai_perte_focus_ms: 500 } });
+  const ben = await entrer(strict.code, 'etu-02');
+  const cleo = await entrer(strict.code, 'etu-03');
+
+  await test('passage en sorties libres pendant une absence : soldée sans incident, toutes les copies suivent', async () => {
+    const att = (await copie(ben.copieId)).exercice_courant;
+    assert.ok((await E.appeler('logEvent', { copie_id: ben.copieId, type: 'focus_perdu', source: 'blur', attribution_id: att }, ben.jeton)).ok);
+    const m = await E.appeler('updateSession', { session_id: strict.sessionId, action: 'regles', regles: { sorties: 'libres', collage: 'permis' } }, prof.jeton);
+    assert.ok(m.ok, m.message);
+    assert.strictEqual(m.resultat.copies, 2);
+    await E.attendre(700);
+    const retour = await E.appeler('logEvent', { copie_id: ben.copieId, type: 'focus_revenu', source: 'blur', attribution_id: att, duree_client_ms: 700 }, ben.jeton);
+    assert.strictEqual(retour.resultat.ignore, true);
+    const c = await copie(ben.copieId);
+    assert.deepStrictEqual([c.changements_utilises || 0, c.absence_depuis, c.regles.sorties], [0, null, 'libres']);
+    assert.strictEqual((await copie(cleo.copieId)).regles.collage, 'permis');
+    assert.strictEqual((await E.lire('devoir_sessions/' + strict.sessionId)).donnees.regles.sorties, 'libres');
+    const depart = await E.appeler('logEvent', { copie_id: cleo.copieId, type: 'focus_perdu', source: 'blur' }, cleo.jeton);
+    assert.strictEqual(depart.resultat.ignore, true);
+    assert.strictEqual((await copie(cleo.copieId)).absence_depuis, null);
+  });
+
+  await test('retour aux sorties interdites : la sanction reprend', async () => {
+    assert.ok((await E.appeler('updateSession', { session_id: strict.sessionId, action: 'regles', regles: { sorties: 'interdites', delai_perte_focus_ms: 500, quota_remplacements: 1 } }, prof.jeton)).ok);
+    const r = await sortir(cleo, 700);
+    assert.deepStrictEqual([r.incident, r.effet], [true, 'remplacement']);
+  });
+
+  await test('règles : enseignant seul, devoir ouvert seulement, valeurs ramenées', async () => {
+    assert.strictEqual((await E.appeler('updateSession', { session_id: strict.sessionId, action: 'regles', regles: {} }, ben.jeton)).code, 'PERMISSION_DENIED');
+    const r = await E.appeler('updateSession', { session_id: strict.sessionId, action: 'regles', regles: { sorties: 'nimporte', delai_perte_focus_ms: 1 } }, prof.jeton);
+    assert.deepStrictEqual([r.resultat.regles.sorties, r.resultat.regles.delai_perte_focus_ms], ['interdites', 500]);
+    assert.ok((await E.appeler('updateSession', { session_id: strict.sessionId, action: 'fermer' }, prof.jeton)).ok);
+    assert.strictEqual((await E.appeler('updateSession', { session_id: strict.sessionId, action: 'regles', regles: {} }, prof.jeton)).code, 'FAILED_PRECONDITION');
+  });
+
+  await test('ancien appel sans « regles » : délai et quota repris, sorties interdites', async () => {
+    const c = await E.appeler('createSession', { titre: 'Ancien', classe_id: 'classe-demo', exercice_ids: exercices.map((x) => x.id), delai_perte_focus_ms: 800, quota_remplacements: 1 }, prof.jeton);
+    const s = (await E.lire('devoir_sessions/' + c.resultat.session_id)).donnees;
+    assert.deepStrictEqual(s.regles, { sorties: 'interdites', delai_perte_focus_ms: 800, quota_remplacements: 1, collage: 'bloque', copie_enonce: 'permise' });
+    assert.deepStrictEqual([s.delai_perte_focus_ms, s.quota_remplacements], [800, 1]);
+    assert.ok((await E.appeler('updateSession', { session_id: c.resultat.session_id, action: 'supprimer' }, prof.jeton)).ok);
+  });
+
+  for (const id of [notees.sessionId]) await E.appeler('updateSession', { session_id: id, action: 'fermer' }, prof.jeton);
+}
+
 async function lancer() {
   const { test, etat } = E.cadre();
   await E.toutEffacer();
@@ -2268,6 +2353,7 @@ async function lancer() {
   try {
     await suiteMvp2(test, prof, exercices, classe);
     await suiteMvp3(test, prof, exercices);
+    await suiteRegles(test, prof, exercices);
     await suiteMvp4(test, prof, exercices, fausseIa);
     await suiteRedige(test, prof, rediges, fausseIa);
     await suiteTd(test, prof, exercices, td);

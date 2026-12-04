@@ -180,5 +180,41 @@ var DevoirStore = {
   lirePrive: async function (copieId) {
     var d = await this._db().collection('devoir_copies_prive').doc(copieId).get();
     return d.exists ? this._avecId(d) : null;
+  },
+
+  // ── Copies à corriger (bandeau de l'onglet Devoirs), toutes séances non archivées ──
+  // Pure : une copie rendue sans correction est « à pré-corriger » ; pré-corrigée mais pas
+  // validée, « à valider ». Séance la plus récente d'abord, puis ordre alphabétique.
+  trierACorriger: function (sessions, copies, prives) {
+    var ms = function (ts) { return ts && ts.toMillis ? ts.toMillis() : (typeof ts === 'number' ? ts : 0); };
+    var parSession = {};
+    (sessions || []).forEach(function (s) { if (s.statut !== 'archivee') parSession[s.id] = s; });
+    var correction = {};
+    (prives || []).forEach(function (p) { correction[p.id] = p.correction || null; });
+    var rendues = (copies || []).filter(function (c) {
+      return parSession[c.session_id] && (c.statut === 'rendue' || c.statut === 'rendue_auto');
+    }).sort(function (a, b) {
+      return ms(parSession[b.session_id].created_at) - ms(parSession[a.session_id].created_at) || (a.nom || '').localeCompare(b.nom || '', 'fr');
+    });
+    var aPreCorriger = [];
+    var aValider = [];
+    rendues.forEach(function (c) {
+      var corr = correction[c.id];
+      if (!corr) aPreCorriger.push({ id: c.id, nom: c.nom || '', session_id: c.session_id, titre: parSession[c.session_id].titre || '' });
+      else if (corr.statut !== 'validee') aValider.push(c.id);
+    });
+    return { aPreCorriger: aPreCorriger, aValider: aValider };
+  },
+
+  listACorriger: async function () {
+    var self = this;
+    var sessions = (await this.listSessions()).filter(function (s) { return s.statut !== 'archivee' && s.statut !== 'brouillon'; });
+    var snap = await this._db().collection('devoir_copies').where('statut', 'in', ['rendue', 'rendue_auto']).get();
+    var copies = snap.docs.map(this._avecId);
+    var avecCopies = sessions.filter(function (s) { return copies.some(function (c) { return c.session_id === s.id; }); });
+    var prives = [].concat.apply([], await Promise.all(avecCopies.map(function (s) { return self.listPrives(s.id); })));
+    return this.trierACorriger(sessions, copies, prives);
   }
 };
+
+if (typeof module !== 'undefined' && module.exports) module.exports = DevoirStore;

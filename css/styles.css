@@ -4926,6 +4926,22 @@ main { flex: 1; }
 .ds-avance { margin-top: var(--space-md); border-top: 1px solid var(--border); padding-top: var(--space-sm); }
 .ds-avance > summary { cursor: pointer; font-size: 0.88rem; color: var(--text-muted); padding: 0.3rem 0; }
 .ds-avance[open] > summary { margin-bottom: var(--space-sm); }
+/* Règles anti-triche d'une évaluation (création et tableau de bord) */
+.ds-regles { margin: var(--space-md) 0 0; padding: 0.7rem 0.9rem; border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; gap: 0.45rem; font-size: 0.9rem; }
+.ds-regles > legend { font-weight: 600; padding: 0 0.3rem; }
+.ds-modeles { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.ds-modele { border: 1px solid var(--border); background: var(--bg-card); color: var(--text); border-radius: 999px; padding: 0.3rem 0.8rem; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.ds-modele:hover { border-color: var(--accent); }
+.ds-modele.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.ds-regles-ligne { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 1rem; }
+.ds-regles-ligne--detail { padding-left: 1rem; align-items: flex-end; }
+.ds-regles-titre { font-weight: 600; }
+.ds-regles-choix { display: inline-flex; align-items: baseline; gap: 0.35rem; cursor: pointer; }
+.ds-regles-nombre { max-width: 13rem; }
+.ds-regles-eleve { margin: 0; font-style: italic; }
+/* Compteur « à corriger » en tête de l'onglet Devoirs */
+.dv-a-corriger { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); margin: var(--space-sm) 0; padding: 0.5rem 0.8rem; border: 1px solid var(--border); border-radius: 10px; font-size: 0.9rem; }
+.dv-a-corriger-avancement { color: var(--text-muted); }
 .ds-direct { display: flex; flex-direction: column; gap: var(--space-md); }
 .ds-entete { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-lg); flex-wrap: wrap; }
 .ds-retour { color: var(--primary); padding: 0; margin-bottom: 0.3rem; }
@@ -5099,6 +5115,11 @@ main { flex: 1; }
 /* ══ Module devoir — consigne générale de l'épreuve (démarche du technicien) ══ */
 .de-consigne { margin: 0; padding: 0.55rem var(--space-lg); font-size: 0.9rem; line-height: 1.5; color: var(--text); background: color-mix(in srgb, var(--primary) 6%, var(--bg-card)); border-bottom: 1px solid var(--border); }
 .de-consigne--attente { max-width: 40rem; margin: var(--space-md) auto; border: 1px solid var(--border); border-radius: 10px; text-align: left; }
+/* Règles du devoir (sorties, collage, énoncé) : une ligne sous la consigne, mise à jour en direct */
+.de-regles { margin: 0; padding: 0.4rem var(--space-lg); font-size: 0.85rem; line-height: 1.45; color: var(--text-muted); border-bottom: 1px solid var(--border); }
+.de-regles--attente { max-width: 40rem; margin: 0 auto var(--space-md); border: 0; text-align: left; padding: 0 0.2rem; }
+.de-confirmation .de-regles { padding: 0; border: 0; margin-top: 0.4rem; }
+.de-enonce-protege .de-enonce { -webkit-user-select: none; user-select: none; }
 .dc-demarche li { line-height: 1.5; }
 /* ══ Module devoir — rubrique TD, écran étudiant (js/devoir/devoirEleveTd.js) ══ */
 .dv-td-entrees { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-md); }

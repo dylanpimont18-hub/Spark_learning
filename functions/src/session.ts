@@ -11,6 +11,8 @@ import {
 import { chargerExercices, choisirExercices, construireAttribution, validerExercice } from './tirage';
 import { traiterRetour } from './antitriche';
 import { refAcces } from './retour';
+// Règles anti-triche d'une évaluation (moteur pur js/devoir/devoirAntitriche.js, copié dans functions/vendor/).
+const Antitriche: any = require('../vendor/devoirAntitriche.js');
 
 const MESSAGE_CODE = 'Code invalide ou session fermée.';
 // Sans I, L, O, 0 ni 1 : un code se lit au tableau et se tape sans ambiguïté.
@@ -278,8 +280,13 @@ export const createSession = onCall(OPTIONS, async (req) => {
   const ids: string[] = Array.isArray(d.exercice_ids) ? Array.from(new Set(d.exercice_ids.filter((x: any) => typeof x === 'string'))) : [];
   const duree = entier(d.duree_minutes, 'duree_minutes', 1, 480, DEFAUTS.duree_minutes);
   const n = entier(d.exercices_par_etudiant, 'exercices_par_etudiant', 1, 10, DEFAUTS.exercices_par_etudiant);
-  const quota = entier(d.quota_remplacements, 'quota_remplacements', 0, 5, DEFAUTS.quota_remplacements);
-  const delai = entier(d.delai_perte_focus_ms, 'delai_perte_focus_ms', 500, 60000, DEFAUTS.delai_perte_focus_ms);
+  // Règles de l'épreuve : l'objet « regles » prime ; un appel ancien n'envoie que délai et quota.
+  const regles = Antitriche.normaliser(Object.assign({
+    quota_remplacements: entier(d.quota_remplacements, 'quota_remplacements', 0, 5, DEFAUTS.quota_remplacements),
+    delai_perte_focus_ms: entier(d.delai_perte_focus_ms, 'delai_perte_focus_ms', 500, 60000, DEFAUTS.delai_perte_focus_ms)
+  }, d.regles && typeof d.regles === 'object' ? d.regles : {}));
+  const quota: number = regles.quota_remplacements;
+  const delai: number = regles.delai_perte_focus_ms;
 
   const classe = await db().collection(COL.classes).doc(classeId).get();
   if (!classe.exists) throw new HttpsError('not-found', 'Classe introuvable.');
@@ -307,12 +314,12 @@ export const createSession = onCall(OPTIONS, async (req) => {
     exercice_ids: ids,
     exercices: exercices.map((ex) => ({ id: ex.id, titre: ex.titre, chapitre: ex.chapitre || null })),
     code: null, statut: 'brouillon', lancee_a: null,
-    duree_minutes: duree, exercices_par_etudiant: n, quota_remplacements: quota, delai_perte_focus_ms: delai,
+    duree_minutes: duree, exercices_par_etudiant: n, quota_remplacements: quota, delai_perte_focus_ms: delai, regles,
     ouverte_a: null, fermee_a: null,
     created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp()
   });
   // §12 : avertir si la banque sélectionnée ne couvre pas les remplacements possibles.
-  const avertissement = exercices.length < n + quota
+  const avertissement = regles.sorties === 'interdites' && exercices.length < n + quota
     ? 'La sélection contient ' + exercices.length + ' exercice(s) pour ' + n + ' par étudiant et ' + quota +
       ' remplacement(s) possible(s) : un remplacement pourra manquer d\'exercice inédit.'
     : null;
@@ -432,6 +439,27 @@ export const updateSession = onCall(OPTIONS, async (req) => {
     return { statut: 'ouverte', copies_prolongees: n, duree_minutes: s.duree_minutes + minutes };
   }
 
+  if (action === 'regles') {
+    // Règles changées avant ou pendant l'épreuve : la session et toutes ses copies, d'un coup.
+    // L'étudiant n'écoute que sa copie, il voit le changement en direct ; le serveur applique
+    // désormais la nouvelle règle à chaque événement.
+    if (s.type === 'td') throw new HttpsError('failed-precondition', 'Un TD n\'a pas de règles anti-triche.');
+    if (s.statut !== 'brouillon' && s.statut !== 'ouverte') throw new HttpsError('failed-precondition', 'Ce devoir est fermé : ses règles ne changent plus.');
+    const regles = Antitriche.normaliser(d.regles);
+    const champs = { regles, quota_remplacements: regles.quota_remplacements, delai_perte_focus_ms: regles.delai_perte_focus_ms };
+    const copies = await db().collection(COL.copies).where('session_id', '==', sessionId).get();
+    const docs = copies.docs;
+    for (let i = 0; i < docs.length; i += 400) {
+      const lot = db().batch();
+      if (i === 0) lot.update(ref, Object.assign({ updated_at: FieldValue.serverTimestamp() }, champs));
+      docs.slice(i, i + 400).forEach((doc) => lot.update(doc.ref, Object.assign({ updated_at: FieldValue.serverTimestamp() }, champs)));
+      await lot.commit();
+    }
+    if (!docs.length) await ref.update(Object.assign({ updated_at: FieldValue.serverTimestamp() }, champs));
+    await journaliser({ session_id: sessionId, copie_id: '', etudiant_id: '', type: 'regles', detail: Antitriche.resume(regles) });
+    return { regles, copies: docs.length };
+  }
+
   if (action === 'archiver') {
     if (s.statut !== 'terminee') throw new HttpsError('failed-precondition', 'Seule une session terminée peut être archivée.');
     await ref.update({ statut: 'archivee', updated_at: FieldValue.serverTimestamp() });
@@ -539,7 +567,7 @@ export const joinSession = onCall(OPTIONS, async (req) => {
   const resume: Donnees = {
     titre: session.titre, classe_nom: session.classe_nom,
     duree_minutes: session.duree_minutes, exercices_par_etudiant: session.exercices_par_etudiant,
-    lancee
+    lancee, regles: Antitriche.deCopie(session)
   };
   // Épreuve déjà lancée : temps qui reste à un étudiant qui entrerait maintenant (affichage).
   if (lancee) resume.reste_minutes = Math.max(0, Math.floor((finCommune(session) - Date.now()) / 60000));
@@ -621,6 +649,7 @@ export const joinSession = onCall(OPTIONS, async (req) => {
       collages_bloques: 0,
       quota_remplacements: session!.quota_remplacements,
       delai_perte_focus_ms: session!.delai_perte_focus_ms,
+      regles: Antitriche.deCopie(session),
       message: null,
       absence_depuis: null,
       created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp()

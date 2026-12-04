@@ -6,7 +6,9 @@
 // reçoit jamais ni corrigé, ni barème, ni note (voir firestore.rules).
 // Anti-triche (MVP-3) : la page signale au serveur ses sorties (onglet masqué, fenêtre inactive)
 // et les collages qu'elle bloque ; c'est le serveur qui mesure l'absence et applique la règle
-// (functions/src/antitriche.ts). Le blocage est dissuasif, pas absolu.
+// (functions/src/antitriche.ts). Le blocage est dissuasif, pas absolu. Chaque évaluation porte
+// ses règles (copie.regles, js/devoir/devoirAntitriche.js) : sorties interdites, notées ou libres,
+// collage bloqué ou permis, énoncé protégé ou non ; l'enseignant peut les changer en direct.
 // Premier écran : « Évaluation » (ce parcours) ou « TD » (js/devoir/devoirEleveTd.js, code fixe de
 // la classe). Une copie de TD (copie.type === 'td') reprend le brouillon, le minuteur et le rendu
 // de ce fichier, sans aucun anti-triche : ni signalement des sorties, ni collage bloqué.
@@ -103,6 +105,7 @@ var DevoirEleve = {
     document.addEventListener('visibilitychange', D._surFocus);
     window.addEventListener('blur', D._surFocus);
     window.addEventListener('focus', D._surFocus);
+    ['copy', 'cut', 'contextmenu', 'dragstart'].forEach(function (type) { document.addEventListener(type, D._surCopieEnonce, true); });
     window.addEventListener('beforeunload', function (e) {
       D._dechargement = Date.now();
       if (D._active(D._copie) && Object.keys(D._sales).length) { e.preventDefault(); e.returnValue = ''; }
@@ -306,8 +309,8 @@ var DevoirEleve = {
         '<p class="de-info">' + ((D._session || {}).lancee
           ? D._texteRetard(D._session)
           : 'Votre nom s\'affichera en grand, puis l\'épreuve commencera quand votre enseignant la lancera.') +
-          ' Pendant l\'épreuve, vos réponses sont enregistrées automatiquement ; ' +
-          'les sorties de la page et les tentatives de collage sont consignées pour votre enseignant.</p>' +
+          ' Pendant l\'épreuve, vos réponses sont enregistrées automatiquement.</p>' +
+        D._htmlRegles() +
         '<div class="de-actions"><button class="de-btn" id="de-confirmer">Oui, c\'est moi</button>' +
         '<button class="de-btn de-btn--secondaire" id="de-annuler-nom">Non, revenir à la liste</button></div>' +
       '</div>';
@@ -346,7 +349,8 @@ var DevoirEleve = {
         '<p class="de-attente-nom" id="de-attente-nom">' + e(copie.nom) + '</p>' +
         '<p class="de-attente-etat" role="status">Prêt. L\'épreuve commencera quand votre enseignant la lancera.</p>' +
         '<p class="de-consigne de-consigne--attente" id="de-consigne">' + D.CONSIGNE + '</p>' +
-        '<p class="de-info">Restez sur cette page. Ne la fermez pas.</p>' +
+        D._htmlRegles('de-regles--attente') +
+        '<p class="de-info">Ne fermez pas cette page.</p>' +
         '<button class="de-lien de-attente-lien" id="de-pas-moi">Ce n\'est pas mon nom</button>' +
       '</div></main>';
     document.getElementById('de-pas-moi').addEventListener('click', function () {
@@ -378,6 +382,7 @@ var DevoirEleve = {
     var avant = D._copie ? D._signature(D._copie) : '';
     var td = D._estTd(copie);
     D._copie = copie;
+    D._appliquerRegles();
     if (copie.statut === 'en_attente') { if (premiere) D._ecranAttente(copie); return; }
     if (premiere || avant.indexOf('en_attente') === 0) D._initialiserBrouillons(copie);
     if (!D._active(copie)) { D._ecranFin(copie); return; }
@@ -481,6 +486,7 @@ var DevoirEleve = {
       '<div class="de-bandeau" id="de-bandeau" role="status"></div>' +
       (copie.message && copie.message.texte ? '<div class="de-message" role="alert">' + e(copie.message.texte) + '</div>' : '') +
       '<p class="de-consigne" id="de-consigne">' + D.CONSIGNE + '</p>' +
+      D._htmlRegles() +
       '<nav class="de-onglets" role="tablist">' + onglets + '</nav>' +
       '<main class="de-copie">' + corps + '</main>' +
       '<div id="de-modale"></div>';
@@ -501,7 +507,8 @@ var DevoirEleve = {
         surLimite: D._signalerLimite,
         surSortie: function () { D._envoyer(D._courant); },
         brancherTexte: D._brancherTexte,
-        collage: function (type, blocId) { D._collageBloque(type, blocId); }
+        // false : collage permis par les règles du devoir, l'éditeur le laisse passer.
+        collage: function (type, blocId) { if (D._collagePermis()) return false; D._collageBloque(type, blocId); }
       });
     }
     Array.prototype.forEach.call(D._racine.querySelectorAll('.de-symbole'), function (b) {
@@ -522,9 +529,11 @@ var DevoirEleve = {
   _brancherTexte: function (t) {
     var D = DevoirEleve;
     t.addEventListener('focus', function () { D._champActif = t; });
-    t.addEventListener('paste', function (ev) { ev.preventDefault(); D._collageBloque('paste_blocked', t); });
-    t.addEventListener('drop', function (ev) { ev.preventDefault(); D._collageBloque('drop_blocked', t); });
+    // Règle lue à chaque geste : un changement en direct par l'enseignant s'applique aussitôt.
+    t.addEventListener('paste', function (ev) { if (D._collagePermis()) return; ev.preventDefault(); D._collageBloque('paste_blocked', t); });
+    t.addEventListener('drop', function (ev) { if (D._collagePermis()) return; ev.preventDefault(); D._collageBloque('drop_blocked', t); });
     t.addEventListener('beforeinput', function (ev) {
+      if (D._collagePermis()) return;
       if (/^insertFrom(Paste|PasteAsQuotation|Drop|Yank)$/.test(ev.inputType || '')) {
         ev.preventDefault();
         D._collageBloque(ev.inputType === 'insertFromDrop' ? 'drop_blocked' : 'paste_blocked', t);
@@ -585,6 +594,53 @@ var DevoirEleve = {
     D._envoyer(quitte, true);
   },
 
+  // ── Anti-triche : règles du devoir ───────────────────────────────────────────
+  // Règles de la copie (celles de la session tant que la copie n'est pas ouverte). Une copie de TD
+  // n'en a aucune : tout y est permis.
+  _regles: function () {
+    var D = DevoirEleve;
+    if (D._estTd(D._copie)) return DevoirAntitriche.MODELES.entrainement.regles;
+    return D._copie ? DevoirAntitriche.deCopie(D._copie) : DevoirAntitriche.normaliser((D._session || {}).regles);
+  },
+
+  _collagePermis: function () { return DevoirEleve._regles().collage === 'permis'; },
+
+  _texteRegles: function () { return DevoirAntitriche.phrasesEtudiant(DevoirEleve._regles()).join(' '); },
+
+  _htmlRegles: function (classe) {
+    return '<p class="de-regles' + (classe ? ' ' + classe : '') + '" id="de-regles">' + DevoirEleve._esc(DevoirEleve._texteRegles()) + '</p>';
+  },
+
+  // Après chaque état reçu : ligne des règles et protection de l'énoncé, sans reconstruire l'écran
+  // (une règle changée en direct ne doit pas interrompre la frappe).
+  _appliquerRegles: function () {
+    var D = DevoirEleve;
+    if (!D._racine || D._estTd(D._copie)) return;
+    var r = D._regles();
+    var ligne = document.getElementById('de-regles');
+    if (ligne && ligne.textContent !== D._texteRegles()) ligne.textContent = D._texteRegles();
+    D._racine.classList.toggle('de-enonce-protege', r.copie_enonce === 'bloquee');
+    if (r.sorties === 'libres') D._absence = null;
+  },
+
+  // Énoncé protégé : copie, coupe, menu contextuel et glisser refusés sur l'énoncé (un frein, pas
+  // un verrou). La sélection y est déjà désactivée par la classe « de-enonce-protege ».
+  _surCopieEnonce: function (ev) {
+    var D = DevoirEleve;
+    if (!D._active(D._copie) || D._estTd(D._copie) || D._regles().copie_enonce !== 'bloquee') return;
+    var enonce = D._racine && D._racine.querySelector('.de-enonce');
+    if (!enonce) return;
+    var cible = ev.target && ev.target.nodeType === 1 ? ev.target : (ev.target && ev.target.parentElement);
+    var dedans = !!(cible && enonce.contains(cible));
+    if (!dedans && (ev.type === 'copy' || ev.type === 'cut')) {
+      var sel = window.getSelection ? window.getSelection() : null;
+      dedans = !!(sel && sel.rangeCount && !sel.isCollapsed && sel.containsNode(enonce, true));
+    }
+    if (!dedans) return;
+    ev.preventDefault();
+    if (ev.type !== 'contextmenu') D._bandeau('L\'énoncé ne peut pas être copié pendant l\'épreuve.');
+  },
+
   // ── Anti-triche : sorties de page et collages ─────────────────────────────────
   _signaler: function (type, donnees, essai) {
     var D = DevoirEleve;
@@ -602,6 +658,8 @@ var DevoirEleve = {
     var D = DevoirEleve;
     // TD : pas d'anti-triche, les sorties de page ne sont ni signalées ni comptées.
     if (!D._active(D._copie) || D._renduEnCours || D._estTd(D._copie)) { D._absence = null; return; }
+    // Sorties libres (règle du devoir) : rien n'est signalé.
+    if (D._regles().sorties === 'libres') { D._absence = null; return; }
     var absent = document.hidden || !document.hasFocus();
     if (absent && !D._absence) {
       // Un rafraîchissement ou une fermeture masque aussi la page : ce n'est pas une sortie.

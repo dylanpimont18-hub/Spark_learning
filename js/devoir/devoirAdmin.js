@@ -61,6 +61,64 @@ var DevoirAdmin = {
     DevoirAdmin._renderVue();
   },
 
+  // ── Bandeau « à corriger » : copies rendues, toutes séances non archivées (évaluations et TD) ──
+  _aCorriger: null,           // { aPreCorriger: [{id, nom, session_id, titre}], aValider: [id] }
+  _preCorrection: null,       // texte d'avancement pendant « Tout pré-corriger », null sinon
+
+  _majACorriger: async function () {
+    try { DevoirAdmin._aCorriger = await DevoirStore.listACorriger(); }
+    catch (err) { console.error('[DevoirAdmin] copies à corriger :', err); return; }
+    DevoirAdmin._afficherACorriger();
+  },
+
+  _afficherACorriger: function () {
+    var A = DevoirAdmin;
+    var zone = document.getElementById('dv-a-corriger');
+    if (!zone || !A._aCorriger) return;
+    var n = A._aCorriger.aPreCorriger.length;
+    var m = A._aCorriger.aValider.length;
+    if (!n && !m && !A._preCorrection) { zone.hidden = true; return; }
+    zone.hidden = false;
+    zone.innerHTML =
+      '<span><strong>' + n + '</strong> copie' + (n > 1 ? 's' : '') + ' à pré-corriger · <strong>' + m + '</strong> à valider</span>' +
+      (n && !A._preCorrection ? '<button class="ap-save-btn" onclick="DevoirAdmin._toutPreCorriger()">Tout pré-corriger (' + n + ')</button>' : '') +
+      (A._preCorrection ? '<span class="dv-a-corriger-avancement" role="status">' + A._esc(A._preCorrection) + '</span>' : '');
+  },
+
+  // Pré-correction de toutes les copies rendues non pré-corrigées, toutes séances confondues,
+  // seulement après confirmation. Une copie en échec n'arrête pas les autres, sauf refus général
+  // (quota, droits) : inutile d'insister.
+  _toutPreCorriger: async function () {
+    var A = DevoirAdmin;
+    if (A._preCorrection || !A._aCorriger) return;
+    var cibles = A._aCorriger.aPreCorriger.slice();
+    if (!cibles.length) return;
+    var seances = cibles.map(function (c) { return c.session_id; }).filter(function (x, i, t) { return t.indexOf(x) === i; }).length;
+    if (!confirm('Lancer la pré-correction par l\'IA pour ' + cibles.length + ' copie(s) rendue(s), sur ' + seances + ' séance(s) ?\n\n' +
+      'Les réponses sont envoyées à l\'API Anthropic sous un code interne, sans le nom des étudiants. Cela peut prendre quelques minutes : gardez cet onglet ouvert.')) return;
+    var bilan = { faites: 0, erreurs: 0, echecs: 0 };
+    for (var i = 0; i < cibles.length; i++) {
+      A._preCorrection = 'Pré-correction : copie ' + (i + 1) + ' / ' + cibles.length + ' (' + cibles[i].titre + ', ' + cibles[i].nom + ')…';
+      A._afficherACorriger();
+      try {
+        var r = await DevoirFirebase.appeler('runPreCorrection', { copie_id: cibles[i].id, sans_ia: false });
+        bilan.faites++;
+        bilan.erreurs += r.erreurs || 0;
+      } catch (err) {
+        console.error('[DevoirAdmin] runPreCorrection :', err);
+        bilan.echecs++;
+        if (/resource-exhausted|failed-precondition|unauthenticated|permission-denied/.test(err.code || '')) {
+          A._toast('Pré-correction arrêtée : ' + (err.message || err.code) + '.', 'error');
+          break;
+        }
+      }
+    }
+    A._preCorrection = null;
+    A._toast(bilan.faites + ' copie(s) pré-corrigée(s)' + (bilan.erreurs ? ', ' + bilan.erreurs + ' exercice(s) en erreur IA (à corriger à la main)' : '') +
+      (bilan.echecs ? ', ' + bilan.echecs + ' copie(s) en échec' : '') + '. Il reste à les relire et les valider.', bilan.erreurs || bilan.echecs ? 'error' : 'success');
+    await A._majACorriger();
+  },
+
   _setVue: function (vue) {
     DevoirSessions.quitter();          // arrête les écoutes en direct du tableau de bord
     DevoirTdAdmin.quitter();
@@ -91,7 +149,8 @@ var DevoirAdmin = {
     else if (v === 'suivi') corps = '<div id="dv-suivi"></div>';
     else if (v === 'classes') corps = DevoirAdmin._htmlListeClasses();
     else corps = DevoirAdmin._htmlListeExercices();
-    c.innerHTML = '<div class="dv-root">' + nav + corps + '</div>';
+    c.innerHTML = '<div class="dv-root">' + nav + '<div id="dv-a-corriger" class="dv-a-corriger" hidden></div>' + corps + '</div>';
+    DevoirAdmin._majACorriger();
     if (DevoirAdmin._edition && DevoirAdmin._edition.type === 'exercice') DevoirAdmin._previsualiser();
     else if (v === 'sessions' && !DevoirAdmin._edition) DevoirSessions.render(document.getElementById('dv-sessions'));
     else if (v === 'td' && !DevoirAdmin._edition) DevoirTdAdmin.render(document.getElementById('dv-td-adm'));

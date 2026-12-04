@@ -8,6 +8,10 @@ import {
   millis, estActive, refNouvelEvenement, donneesEvenement, estReveil, REVEIL
 } from './commun';
 import { chargerExercices, choisirExercices, construireAttribution, melanger } from './tirage';
+// Règles de l'épreuve portées par chaque copie (moteur pur js/devoir/devoirAntitriche.js) :
+// sorties interdites (remplacement puis verrouillage), notées (journalisées sans sanction) ou
+// libres (ignorées) ; collage bloqué ou permis. Une copie sans « regles » : sorties interdites.
+const Antitriche: any = require('../vendor/devoirAntitriche.js');
 
 const ABSENCE_MAX_MS = 4 * 60 * 60 * 1000;
 const COLLAGES_JOURNALISES_MAX = 300;   // au-delà, un script qui spamme n'écrit plus rien
@@ -90,7 +94,8 @@ export async function traiterRetour(copieId: string, uid: string,
   // La banque n'est lue que si un remplacement est plausible (une absence brève est fréquente).
   const p0 = ((await priveRef.get()).data() || {}) as Donnees;
   const mesure0 = p0.absence ? Date.now() - millis(p0.absence.debut) : 0;
-  const cand = estActive(c0) && Math.max(mesure0, declaree) >= c0.delai_perte_focus_ms - 500 && c0.changements_utilises < c0.quota_remplacements
+  const r0 = Antitriche.deCopie(c0);
+  const cand = r0.sorties === 'interdites' && estActive(c0) && Math.max(mesure0, declaree) >= r0.delai_perte_focus_ms - 500 && c0.changements_utilises < r0.quota_remplacements
     ? await chargerCandidats(c0) : null;
 
   return db().runTransaction(async (tx) => {
@@ -98,7 +103,16 @@ export async function traiterRetour(copieId: string, uid: string,
     const copie = cs.data() as Donnees;
     const prive = (ps.data() || {}) as Donnees;
     if (copie.uid !== uid) throw new HttpsError('permission-denied', 'Cette copie n\'est pas la vôtre.');
+    const regles = Antitriche.deCopie(copie);
     const absence = prive.absence || null;
+    // Sorties libres (règle posée avant ou pendant l'absence) : rien n'est compté ni journalisé.
+    if (regles.sorties === 'libres') {
+      if (absence || copie.absence_depuis) {
+        tx.update(copieRef, { absence_depuis: null, updated_at: FieldValue.serverTimestamp() });
+        if (ps.exists) tx.update(priveRef, { absence: null, updated_at: FieldValue.serverTimestamp() });
+      }
+      return { incident: false, ignore: true };
+    }
     if (!absence && !declaree) return { incident: false };
     // Durée retenue : celle que le serveur a mesurée entre le départ et le retour. La durée
     // déclarée par le navigateur ne sert que si le signal de départ n'est jamais arrivé.
@@ -119,11 +133,19 @@ export async function traiterRetour(copieId: string, uid: string,
 
     if (!estActive(copie) || !cible) {
       // Copie déjà rendue ou en attente : l'événement est consigné, sans conséquence.
-      tx.set(evRef, donneesEvenement(Object.assign(base, { bref: duree < copie.delai_perte_focus_ms, incident: false })));
+      tx.set(evRef, donneesEvenement(Object.assign(base, { bref: duree < regles.delai_perte_focus_ms, incident: false })));
       tx.update(copieRef, majCopie); tx.update(priveRef, majPrive);
       return { incident: false };
     }
-    if (duree < copie.delai_perte_focus_ms) {
+    if (regles.sorties === 'notees') {
+      // Sorties tolérées : l'absence est journalisée pour l'enseignant, sans remplacement, sans
+      // verrouillage et sans message à l'étudiant (une absence sous le délai reste « brève »).
+      const breve = duree < regles.delai_perte_focus_ms;
+      tx.set(evRef, donneesEvenement(Object.assign(base, breve ? { bref: true, incident: false } : { bref: false, incident: false, effet: 'tolere' })));
+      tx.update(copieRef, majCopie); tx.update(priveRef, majPrive);
+      return breve ? { incident: false, bref: true } : { incident: false, tolere: true };
+    }
+    if (duree < regles.delai_perte_focus_ms) {
       // Retour avant la fin du délai : aucun incident, mais l'absence brève est journalisée.
       tx.set(evRef, donneesEvenement(Object.assign(base, { bref: true, incident: false })));
       tx.update(copieRef, majCopie); tx.update(priveRef, majPrive);
@@ -132,10 +154,10 @@ export async function traiterRetour(copieId: string, uid: string,
 
     const numero = (copie.changements_utilises || 0) + 1;
     majCopie.changements_utilises = numero;
-    if (numero <= copie.quota_remplacements && cand) {
+    if (numero <= regles.quota_remplacements && cand) {
       const r = remplacerDans(copie, prive, cible.id, 'sortie de la page (' + secondes(duree) + ')', cand, majCopie, majPrive);
       if (r.remplacementId) {
-        majCopie.message = { type: 'remplacement', texte: messageRemplacement(copie.delai_perte_focus_ms, copie.quota_remplacements - numero), a: Timestamp.now() };
+        majCopie.message = { type: 'remplacement', texte: messageRemplacement(regles.delai_perte_focus_ms, regles.quota_remplacements - numero), a: Timestamp.now() };
         tx.set(db().collection(COL.historique).doc(copie.etudiant_id), { exercice_ids: FieldValue.arrayUnion(r.exerciceId), updated_at: FieldValue.serverTimestamp() }, { merge: true });
         tx.set(evRef, donneesEvenement(Object.assign(base, { bref: false, incident: true, numero, effet: 'remplacement', remplacement_id: r.remplacementId, annule: false })));
         tx.update(copieRef, majCopie); tx.update(priveRef, majPrive);
@@ -177,6 +199,7 @@ export const logEvent = onCall(OPTIONS, async (req) => {
       if (!cs.exists || (cs.data() as Donnees).uid !== uid) throw new HttpsError('permission-denied', 'Cette copie n\'est pas la vôtre.');
       const copie = cs.data() as Donnees;
       if (copie.type === 'td') return { note: false, ignore: true };   // TD : pas d'anti-triche
+      if (Antitriche.deCopie(copie).sorties === 'libres') return { note: false, ignore: true };
       if (!estActive(copie)) return { note: false };
       // Un départ déjà en cours (retour jamais signalé) garde son heure d'origine.
       if (((ps.data() || {}) as Donnees).absence) return { note: true };
@@ -194,6 +217,7 @@ export const logEvent = onCall(OPTIONS, async (req) => {
       if (!cs.exists || (cs.data() as Donnees).uid !== uid) throw new HttpsError('permission-denied', 'Cette copie n\'est pas la vôtre.');
       const copie = cs.data() as Donnees;
       if (copie.type === 'td') return { note: false, ignore: true };   // TD : le collage est permis
+      if (Antitriche.deCopie(copie).collage === 'permis') return { note: false, ignore: true };
       if ((copie.collages_bloques || 0) >= COLLAGES_JOURNALISES_MAX) return { note: false };
       const att = (copie.attributions || []).find((a: Donnees) => a.id === d.attribution_id);
       tx.update(copieRef, { collages_bloques: FieldValue.increment(1), updated_at: FieldValue.serverTimestamp() });

@@ -150,7 +150,8 @@ var DevoirEditeurEquation = (function () {
   // opts : {
   //   surChange(blocId, valeur, pile), surSortie(blocId) — à chaque modification, en quittant la pile
   //   brancherTexte(textarea) — l'hôte pose ses écouteurs (focus, collage…) sur un champ de texte
-  //   collage(type, blocId) | null — collage ou dépôt bloqué dans une équation (contrôles seulement)
+  //   collage(type, blocId) | null — collage ou dépôt dans une équation (contrôles seulement) :
+  //     appelé avant blocage ; renvoie false pour laisser passer (collage permis par le devoir)
   // }
   // conteneur : une pile, ou un élément qui en contient (chacune n'est branchée qu'une fois).
   function brancher(conteneur, opts) {
@@ -283,9 +284,10 @@ var DevoirEditeurEquation = (function () {
       var bloquer = function (type) {
         return function (ev) {
           if (type === 'beforeinput' && !/^insertFrom(Paste|PasteAsQuotation|Drop|Yank)$/.test(ev.inputType || '')) return;
+          // L'hôte décide à chaque geste : false = collage permis (règle du devoir), on laisse passer.
+          if (pile._eq.collage(type === 'drop' || ev.inputType === 'insertFromDrop' ? 'drop_blocked' : 'paste_blocked', pile.getAttribute('data-pile')) === false) return;
           ev.preventDefault();
           ev.stopImmediatePropagation();
-          pile._eq.collage(type === 'drop' || ev.inputType === 'insertFromDrop' ? 'drop_blocked' : 'paste_blocked', pile.getAttribute('data-pile'));
         };
       };
       mf.addEventListener('paste', bloquer('paste'), true);

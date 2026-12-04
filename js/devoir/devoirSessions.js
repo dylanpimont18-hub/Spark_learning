@@ -20,6 +20,8 @@ var DevoirSessions = {
   _genre: '',     // '' = calculs et questions rédigées, 'calcul', 'redige'
   _papier: false, // inclure les exercices à diagramme papier
   _titreAuto: true,
+  _reglesCreation: null,   // règles anti-triche du formulaire de création (DevoirAntitriche.normaliser)
+  _prefill: null,          // devoir dupliqué : { titre, classe_id, n, duree }
 
   LIBELLES_STATUT: { brouillon: 'brouillon', ouverte: 'ouverte', terminee: 'terminée', archivee: 'archivée' },
   LIBELLES_COPIE: { en_attente: 'prêt', connecte: 'connecté', en_cours: 'en cours', rendue: 'rendu', rendue_auto: 'rendu (temps écoulé)', verrouillee: 'verrouillé' },
@@ -79,7 +81,16 @@ var DevoirSessions = {
     if (!S._zone || !document.body.contains(S._zone)) { S.quitter(); return; }
     if (S._vue === 'correction') return;      // écran tenu par DevoirCorrection
     if (S._vue === 'creation') S._zone.innerHTML = S._htmlCreation();
-    else if (S._vue === 'direct') { S._zone.innerHTML = S._htmlDirect(); S._majTemps(); }
+    else if (S._vue === 'direct') {
+      // Le tableau se reconstruit à chaque brouillon reçu : une saisie en cours dans le bloc des
+      // règles (délai, remplacements) garde sa valeur et le focus.
+      var actif = document.activeElement;
+      var garde = actif && actif.id && actif.closest && actif.closest('.ds-regles') ? { id: actif.id, valeur: actif.value } : null;
+      S._zone.innerHTML = S._htmlDirect();
+      S._majTemps();
+      var champ = garde && document.getElementById(garde.id);
+      if (champ) { if (champ.type === 'number') champ.value = garde.valeur; champ.focus(); }
+    }
     else S._zone.innerHTML = S._htmlListe();
   },
 
@@ -110,13 +121,15 @@ var DevoirSessions = {
         if (s.statut === 'terminee') actions += '<button class="dv-btn-secondaire" onclick="DevoirSessions._archiver(\'' + e(s.id) + '\')">Archiver</button>';
         if (s.statut !== 'ouverte') actions += '<button class="ap-reject-btn dv-supprimer-devoir" onclick="DevoirSessions._supprimerDevoir(\'' + e(s.id) + '\')">Supprimer</button>';
       }
+      actions += '<button class="dv-btn-secondaire" onclick="DevoirSessions._dupliquer(\'' + e(s.id) + '\')" title="Nouveau devoir avec les mêmes exercices et les mêmes règles">Dupliquer</button>';
       html +=
         '<div class="dv-carte' + (s.statut === 'archivee' ? ' dv-carte--inactive' : '') + '">' +
           '<div class="dv-carte-info">' +
             '<div class="dv-carte-titre">' + e(s.titre) + ' <span class="dv-etat dv-etat--' + (s.statut === 'ouverte' ? 'ok' : 'info') + '">' + e(S.LIBELLES_STATUT[s.statut] || s.statut) + '</span>' +
               (s.statut === 'ouverte' && s.code ? ' <span class="dv-code-mini">' + e(s.code) + '</span>' : '') + '</div>' +
             '<div class="dv-carte-meta">' + e(s.classe_nom) + ' · ' + (s.etudiants || []).length + ' étudiants · ' + e(s.exercices_par_etudiant) + ' exercice(s) parmi ' + (s.exercice_ids || []).length +
-              ' · ' + e(s.duree_minutes) + ' min · ' + e(s.quota_remplacements) + ' remplacement(s) max</div>' +
+              ' · ' + e(s.duree_minutes) + ' min</div>' +
+            '<div class="dv-carte-meta">' + e(DevoirAntitriche.resume(DevoirAntitriche.deCopie(s))) + '</div>' +
           '</div>' +
           '<div class="dv-carte-actions">' + actions + '</div>' +
         '</div>';
@@ -180,7 +193,116 @@ var DevoirSessions = {
     S._papier = false;
     S._origine = '';
     S._titreAuto = true;
+    S._prefill = null;
+    // Sans choix de l'enseignant : les règles d'avant (sorties interdites, collage bloqué).
+    S._reglesCreation = DevoirAntitriche.normaliser(null);
     S._afficher();
+  },
+
+  // Nouveau devoir prérempli à partir d'un devoir existant : mêmes exercices (encore actifs),
+  // même classe, même nombre, même durée, mêmes règles.
+  _dupliquer: function (id) {
+    var S = DevoirSessions;
+    var s = S._sessions.find(function (x) { return x.id === id; });
+    if (!s) return;
+    S.quitter();
+    S._nouvelle();
+    var actifs = {};
+    S._exercicesActifs().forEach(function (x) { actifs[x.id] = x; });
+    var ids = (s.exercice_ids || []).filter(function (x) { return actifs[x]; });
+    var chapitres = ids.map(function (x) { return actifs[x].chapitre; }).filter(function (c, i, t) { return t.indexOf(c) === i; });
+    S._filtre = chapitres.length === 1 ? chapitres[0] : '*';
+    S._selection = {};
+    ids.forEach(function (x) { S._selection[x] = true; });
+    S._papier = ids.some(function (x) { return S._surPapier(actifs[x]); });
+    S._titreAuto = false;
+    S._prefill = { titre: s.titre || '', classe_id: s.classe_id, n: s.exercices_par_etudiant, duree: s.duree_minutes };
+    S._reglesCreation = DevoirAntitriche.deCopie(s);
+    S._afficher();
+    var perdus = (s.exercice_ids || []).length - ids.length;
+    S._toast('Devoir dupliqué' + (perdus ? ' (' + perdus + ' exercice(s) retiré(s) de la banque depuis)' : '') + ' : vérifiez la classe et le titre, puis créez-le.', perdus ? 'error' : 'success');
+  },
+
+  // ── Règles anti-triche (création et tableau de bord) ─────────────────────────
+  // prefixe : 'dsr' (création, gardé dans _reglesCreation) ou 'dsd' (tableau de bord : chaque
+  // changement est enregistré aussitôt et appliqué en direct aux copies).
+  _htmlRegles: function (regles, prefixe) {
+    var S = DevoirSessions;
+    var e = S._esc;
+    var r = DevoirAntitriche.normaliser(regles);
+    var modele = DevoirAntitriche.modeleDe(r);
+    var direct = prefixe === 'dsd';
+    var modeles = Object.keys(DevoirAntitriche.MODELES).map(function (k) {
+      return '<button type="button" class="ds-modele' + (modele === k ? ' active' : '') + '" aria-pressed="' + (modele === k) + '" onclick="DevoirSessions._choisirModele(\'' + prefixe + '\', \'' + k + '\')">' + e(DevoirAntitriche.MODELES[k].libelle) + '</button>';
+    }).join('');
+    var radio = function (valeur, libelle) {
+      return '<label class="ds-regles-choix"><input type="radio" id="' + prefixe + '-sorties-' + valeur + '" name="' + prefixe + '-sorties" value="' + valeur + '"' + (r.sorties === valeur ? ' checked' : '') +
+        ' onchange="DevoirSessions._surRegles(\'' + prefixe + '\')" /> ' + libelle + '</label>';
+    };
+    var interdites = r.sorties === 'interdites';
+    return '<fieldset class="ds-regles" id="' + prefixe + '-regles">' +
+      '<legend>Règles de l\'épreuve' + (direct ? ' <span class="dv-carte-meta">(modifiables pendant l\'épreuve, appliquées aussitôt)</span>' : '') + '</legend>' +
+      '<div class="ds-modeles" role="group" aria-label="Modèles">' + modeles + '</div>' +
+      '<div class="ds-regles-ligne"><span class="ds-regles-titre">Sortie de la page</span>' +
+        radio('interdites', 'interdite : l\'exercice est remplacé, puis la copie verrouillée') +
+        radio('notees', 'tolérée, mais notée dans le suivi') +
+        radio('libres', 'libre') +
+      '</div>' +
+      (interdites ? '<div class="ds-regles-ligne ds-regles-ligne--detail">' +
+        '<label class="dv-label ds-regles-nombre">Délai toléré (s)<input class="dv-input" id="' + prefixe + '-delai" type="number" min="0.5" max="60" step="0.5" value="' + (r.delai_perte_focus_ms / 1000) + '" onchange="DevoirSessions._surRegles(\'' + prefixe + '\')" /></label>' +
+        '<label class="dv-label ds-regles-nombre">Remplacements possibles<input class="dv-input" id="' + prefixe + '-quota" type="number" min="0" max="5" step="1" value="' + r.quota_remplacements + '" onchange="DevoirSessions._surRegles(\'' + prefixe + '\')" /></label>' +
+      '</div>' : '') +
+      '<label class="ds-regles-choix"><input type="checkbox" id="' + prefixe + '-collage"' + (r.collage === 'bloque' ? ' checked' : '') + ' onchange="DevoirSessions._surRegles(\'' + prefixe + '\')" /> Collage dans la copie bloqué</label>' +
+      '<label class="ds-regles-choix"><input type="checkbox" id="' + prefixe + '-enonce"' + (r.copie_enonce === 'bloquee' ? ' checked' : '') + ' onchange="DevoirSessions._surRegles(\'' + prefixe + '\')" /> Copie du texte de l\'énoncé bloquée ' +
+        '<span class="dv-carte-meta">(un frein, pas un verrou : une photo ou une saisie reste possible)</span></label>' +
+      '<p class="dv-aide ds-regles-eleve">Les étudiants lisent : « ' + e(DevoirAntitriche.phrasesEtudiant(r).join(' ')) + ' »</p>' +
+    '</fieldset>';
+  },
+
+  // Règles telles qu'affichées dans le bloc ; délai et quota gardent leur valeur quand ils sont masqués.
+  _lireRegles: function (prefixe, avant) {
+    var champ = function (n) { return document.getElementById(prefixe + '-' + n); };
+    var coche = document.querySelector('input[name="' + prefixe + '-sorties"]:checked');
+    var delai = champ('delai') ? Math.round(parseFloat(String(champ('delai').value).replace(',', '.')) * 1000) : avant.delai_perte_focus_ms;
+    var quota = champ('quota') ? parseInt(champ('quota').value, 10) : avant.quota_remplacements;
+    return DevoirAntitriche.normaliser({
+      sorties: coche ? coche.value : avant.sorties,
+      delai_perte_focus_ms: isNaN(delai) ? avant.delai_perte_focus_ms : delai,
+      quota_remplacements: isNaN(quota) ? avant.quota_remplacements : quota,
+      collage: champ('collage') ? (champ('collage').checked ? 'bloque' : 'permis') : avant.collage,
+      copie_enonce: champ('enonce') ? (champ('enonce').checked ? 'bloquee' : 'permise') : avant.copie_enonce
+    });
+  },
+
+  _surRegles: function (prefixe) {
+    var S = DevoirSessions;
+    if (prefixe === 'dsr') return S._poserReglesCreation(S._lireRegles('dsr', S._reglesCreation));
+    if (S._session) S._enregistrerRegles(S._lireRegles('dsd', DevoirAntitriche.deCopie(S._session)));
+  },
+
+  _choisirModele: function (prefixe, cle) {
+    var S = DevoirSessions;
+    var regles = DevoirAntitriche.normaliser(DevoirAntitriche.MODELES[cle].regles);
+    if (prefixe === 'dsr') S._poserReglesCreation(regles);
+    else S._enregistrerRegles(regles);
+  },
+
+  _poserReglesCreation: function (regles) {
+    var S = DevoirSessions;
+    S._reglesCreation = regles;
+    var bloc = document.getElementById('dsr-regles');
+    if (bloc) bloc.outerHTML = S._htmlRegles(regles, 'dsr');
+    var r = document.getElementById('ds-resume');
+    if (r) r.innerHTML = S._htmlResume();
+  },
+
+  _enregistrerRegles: async function (regles) {
+    var S = DevoirSessions;
+    var s = S._session;
+    if (!s) return;
+    var r = await S._action('updateSession', { session_id: s.id, action: 'regles', regles: regles });
+    if (r) S._toast('Règles appliquées à ' + r.copies + ' copie(s) : ' + DevoirAntitriche.resume(r.regles) + '.', 'success');
+    else S._afficher();   // refus : le bloc revient aux règles enregistrées
   },
 
   _exercicesActifs: function () {
@@ -242,31 +364,33 @@ var DevoirSessions = {
     }
     var compte = {};
     tous.forEach(function (x) { compte[x.chapitre] = (compte[x.chapitre] || 0) + 1; });
+    var p = S._prefill || {};
+    if (!S._reglesCreation) S._reglesCreation = DevoirAntitriche.normaliser(null);
     var chapitres = '<option value="">— Choisir un chapitre —</option>' + DevoirEngine.CHAPITRES.filter(function (c) { return compte[c.id]; }).map(function (c) {
-      return '<option value="' + e(c.id) + '">' + e(c.id + ' · ' + c.titre) + ' (' + compte[c.id] + ' exercices)</option>';
-    }).join('') + '<option value="*">Tous les chapitres (' + tous.length + ' exercices)</option>';
+      return '<option value="' + e(c.id) + '"' + (S._filtre === c.id ? ' selected' : '') + '>' + e(c.id + ' · ' + c.titre) + ' (' + compte[c.id] + ' exercices)</option>';
+    }).join('') + '<option value="*"' + (S._filtre === '*' ? ' selected' : '') + '>Tous les chapitres (' + tous.length + ' exercices)</option>';
     var niveaux = Object.keys(S.NIVEAUX).map(function (k) { return '<option value="' + k + '">' + e(S.NIVEAUX[k].libelle) + '</option>'; }).join('');
     return '<div class="dv-editeur">' +
       '<h3 class="dv-h3">Nouveau devoir</h3>' +
       '<div class="dv-champs">' +
         '<label class="dv-label">Chapitre<select class="dv-input" id="ds-chapitre" onchange="DevoirSessions._filtre = this.value; DevoirSessions._recalculer()">' + chapitres + '</select></label>' +
-        '<label class="dv-label">Classe<select class="dv-input" id="ds-classe">' + classes.map(function (c) { return '<option value="' + e(c.id) + '">' + e(c.nom) + ' (' + e(c.annee_scolaire) + ')</option>'; }).join('') + '</select></label>' +
+        '<label class="dv-label">Classe<select class="dv-input" id="ds-classe">' + classes.map(function (c) { return '<option value="' + e(c.id) + '"' + (p.classe_id === c.id ? ' selected' : '') + '>' + e(c.nom) + ' (' + e(c.annee_scolaire) + ')</option>'; }).join('') + '</select></label>' +
       '</div>' +
       '<div class="dv-champs dv-champs--trois">' +
         '<label class="dv-label">Difficulté souhaitée<select class="dv-input" id="ds-niveau" onchange="DevoirSessions._niveau = this.value; DevoirSessions._recalculer()">' + niveaux + '</select></label>' +
-        '<label class="dv-label">Nombre d\'exercices par étudiant<input class="dv-input" id="ds-n" type="number" min="1" max="10" value="3" oninput="DevoirSessions._majSelection()" /></label>' +
-        '<label class="dv-label">Temps imparti (minutes)<input class="dv-input" id="ds-duree" type="number" min="1" max="480" value="60" /></label>' +
+        '<label class="dv-label">Nombre d\'exercices par étudiant<input class="dv-input" id="ds-n" type="number" min="1" max="10" value="' + e(p.n || 3) + '" oninput="DevoirSessions._majSelection()" /></label>' +
+        '<label class="dv-label">Temps imparti (minutes)<input class="dv-input" id="ds-duree" type="number" min="1" max="480" value="' + e(p.duree || 60) + '" /></label>' +
       '</div>' +
       '<div id="ds-resume">' + S._htmlResume() + '</div>' +
-      '<label class="dv-label">Titre du devoir<input class="dv-input" id="ds-titre" maxlength="120" placeholder="Devoir — Bilan thermique" oninput="DevoirSessions._titreAuto = false" /></label>' +
+      '<label class="dv-label">Titre du devoir<input class="dv-input" id="ds-titre" maxlength="120" placeholder="Devoir — Bilan thermique" value="' + e(p.titre || '') + '" oninput="DevoirSessions._titreAuto = false" /></label>' +
+      S._htmlRegles(S._reglesCreation, 'dsr') +
       '<details class="ds-avance">' +
-        '<summary>Réglages avancés : choisir les exercices un par un, remplacements</summary>' +
+        '<summary>Réglages avancés : choisir les exercices un par un</summary>' +
         '<div class="dv-champs">' +
           '<label class="dv-label">Origine des exercices<select class="dv-input" id="ds-origine" onchange="DevoirSessions._origine = this.value; DevoirSessions._recalculer()">' +
             '<option value="">Devoirs surveillés et entraînement</option><option value="ds">Questions de devoirs surveillés seulement</option><option value="td">Entraînement seulement</option></select></label>' +
           '<label class="dv-label">Type de questions<select class="dv-input" id="ds-genre" onchange="DevoirSessions._genre = this.value; DevoirSessions._recalculer()">' +
             '<option value="">Calculs et questions rédigées</option><option value="calcul">Calculs seulement</option><option value="redige">Questions rédigées seulement (avec ou sans calcul)</option></select></label>' +
-          '<label class="dv-label">Remplacements possibles (anti-triche)<input class="dv-input" id="ds-quota" type="number" min="0" max="5" value="2" oninput="DevoirSessions._majSelection()" /></label>' +
         '</div>' +
         '<div class="dv-label">Exercices proposés au tirage</div>' +
         '<div id="ds-exercices">' + S._htmlChoixExercices() + '</div>' +
@@ -284,8 +408,9 @@ var DevoirSessions = {
     if (!S._filtre) return '<p class="ds-resume">Choisissez un chapitre : les exercices qui correspondent seront tirés au hasard pour chaque étudiant, avec des valeurs différentes.</p>';
     var nb = Object.keys(S._selection).length;
     var n = parseInt((document.getElementById('ds-n') || {}).value, 10) || 3;
-    var quota = parseInt((document.getElementById('ds-quota') || {}).value, 10);
-    if (isNaN(quota)) quota = 2;
+    // Remplacements à prévoir seulement si une sortie de page remplace l'exercice.
+    var regles = S._reglesCreation || DevoirAntitriche.normaliser(null);
+    var quota = regles.sorties === 'interdites' ? regles.quota_remplacements : 0;
     var papier = S._candidats().filter(S._surPapier).length;
     var avis = nb < n ? ' <span class="dv-etat dv-etat--ko">il en faut au moins ' + n + ' : élargissez la difficulté ou baissez le nombre d\'exercices</span>'
       : nb < n + quota ? ' <span class="dv-etat dv-etat--info">peu de choix : les remplacements anti-triche pourront manquer</span>' : '';
@@ -354,7 +479,7 @@ var DevoirSessions = {
       exercice_ids: ids,
       duree_minutes: parseInt(document.getElementById('ds-duree').value, 10),
       exercices_par_etudiant: n,
-      quota_remplacements: parseInt(document.getElementById('ds-quota').value, 10)
+      regles: S._lireRegles('dsr', S._reglesCreation)
     });
     if (!r) { btn.disabled = false; return; }
     if (r.avertissement) alert(r.avertissement);
@@ -410,9 +535,13 @@ var DevoirSessions = {
       var incidents = S._evenements.filter(function (ev) { return ev.copie_id === c.id && ev.incident && !ev.annule; })
         .sort(function (a, b) { return (b.numero || 0) - (a.numero || 0); });
       var breves = S._evenements.filter(function (ev) { return ev.copie_id === c.id && ev.bref; }).length;
+      // Sorties tolérées (règle « notées ») : nombre et temps passé hors de la page, sans sanction.
+      var tolerees = S._evenements.filter(function (ev) { return ev.copie_id === c.id && ev.effet === 'tolere'; });
+      var horsPage = tolerees.reduce(function (t, ev) { return t + (ev.duree_absence_ms || 0); }, 0);
       var cellule = [];
       if (c.retard_ms) cellule.push('<span class="dv-carte-meta ds-retard">entré ' + Math.max(1, Math.round(c.retard_ms / 60000)) + ' min après le lancement</span>');
       if (c.changements_utilises) cellule.push('<span class="dv-etat dv-etat--' + (c.changements_utilises > c.quota_remplacements ? 'ko' : 'avert') + '">' + c.changements_utilises + ' sortie' + (c.changements_utilises > 1 ? 's' : '') + ' de page</span>');
+      if (tolerees.length) cellule.push('<span class="dv-etat dv-etat--info">' + tolerees.length + ' sortie' + (tolerees.length > 1 ? 's' : '') + ' tolérée' + (tolerees.length > 1 ? 's' : '') + ', ' + e(S._secondes(horsPage)) + ' hors de la page</span>');
       if (breves) cellule.push('<span class="dv-carte-meta">' + breves + ' brève' + (breves > 1 ? 's' : '') + '</span>');
       if (c.collages_bloques) cellule.push('<span class="dv-etat dv-etat--avert">' + c.collages_bloques + ' collage' + (c.collages_bloques > 1 ? 's' : '') + ' bloqué' + (c.collages_bloques > 1 ? 's' : '') + '</span>');
       if (c.absence_depuis && S._estActive(c)) cellule.push('<span class="dv-etat dv-etat--ko ds-absence" data-depuis="' + S._ms(c.absence_depuis) + '">hors de la page</span>');
@@ -439,13 +568,15 @@ var DevoirSessions = {
         '<div><button class="dv-btn-lien ds-retour" onclick="DevoirSessions._retourListe()">← Évaluations</button>' +
           '<h3 class="dv-h3">' + e(s.titre) + ' <span class="dv-etat dv-etat--' + (ouverte ? 'ok' : 'info') + '">' + e(S.LIBELLES_STATUT[s.statut] || s.statut) + '</span></h3>' +
           '<p class="dv-aide">' + e(s.classe_nom) + ' · ' + e(s.exercices_par_etudiant) + ' exercice(s) par étudiant · ' + e(s.duree_minutes) + ' min · ' +
-            compte.actif + ' en cours, ' + compte.rendu + ' rendu(s), ' + compte.absent + ' absent(s)' + (compte.verrouille ? ', ' + compte.verrouille + ' verrouillé(s)' : '') + '</p></div>' +
+            compte.actif + ' en cours, ' + compte.rendu + ' rendu(s), ' + compte.absent + ' absent(s)' + (compte.verrouille ? ', ' + compte.verrouille + ' verrouillé(s)' : '') + '</p>' +
+          (ouverte ? '' : '<p class="dv-aide">' + e(DevoirAntitriche.resume(DevoirAntitriche.deCopie(s))) + '</p>') + '</div>' +
         (ouverte ? '<div class="ds-code" aria-label="Code de la session"><span class="ds-code-label">sparklearning.fr/devoirs · code</span><span class="ds-code-valeur" id="ds-code">' + e(s.code) + '</span></div>' : '') +
       '</div>' +
       (ouverte ? '<div class="dv-boutons">' +
         '<button class="dv-btn-secondaire" onclick="DevoirSessions._prolonger()">Prolonger la durée…</button>' +
         '<button class="ap-reject-btn" onclick="DevoirSessions._fermer()">Fermer la session</button>' +
       '</div>' : '') +
+      (ouverte ? S._htmlRegles(DevoirAntitriche.deCopie(s), 'dsd') : '') +
       '<table class="dv-table ds-table"><thead><tr><th>Étudiant</th><th>État</th><th>Exercice en cours</th><th>Blocs remplis</th><th>Temps restant</th><th>Incidents</th><th></th></tr></thead><tbody>' + lignes + '</tbody></table>' +
       S._htmlJournal() +
     '</div>';
@@ -484,6 +615,7 @@ var DevoirSessions = {
         '<button class="ap-save-btn ds-lancer" id="ds-lancer" onclick="DevoirSessions._lancer()">Lancer l\'épreuve</button>' +
         '<button class="ap-reject-btn" onclick="DevoirSessions._fermer()">Fermer la session</button>' +
       '</div>' +
+      S._htmlRegles(DevoirAntitriche.deCopie(s), 'dsd') +
     '</div>';
   },
 
@@ -510,13 +642,16 @@ var DevoirSessions = {
     var LIB = {
       join: 'entrée', depart: 'début de l\'épreuve', nom_rendu: 'nom rendu par l\'étudiant', reconnect: 'reconnexion', submit: 'copie rendue', timeout: 'rendu automatique', nom_libere: 'nom libéré',
       blur: 'fenêtre inactive', visibility_hidden: 'onglet masqué', paste_blocked: 'collage bloqué', drop_blocked: 'glisser-déposer bloqué',
-      incident_annule: 'incident annulé', copie_deverrouillee: 'copie déverrouillée', remplacement_manuel: 'exercice remplacé par l\'enseignant'
+      incident_annule: 'incident annulé', copie_deverrouillee: 'copie déverrouillée', remplacement_manuel: 'exercice remplacé par l\'enseignant',
+      regles: 'règles modifiées'
     };
     var EFFET = { remplacement: 'exercice remplacé', verrouillage: 'copie verrouillée', sans_remplacement: 'incident compté, plus d\'exercice de remplacement' };
+    noms[''] = 'Enseignant';   // événements de la session elle-même (changement des règles)
     var lignes = S._evenements.slice(0, 80).map(function (ev) {
       var precisions = [];
       if (ev.duree_absence_ms) precisions.push('absence de ' + S._secondes(ev.duree_absence_ms));
       if (ev.bref) precisions.push('brève, sans conséquence');
+      if (ev.effet === 'tolere') precisions.push('tolérée par les règles du devoir');
       if (ev.incident) precisions.push('incident n° ' + ev.numero + ' : ' + (EFFET[ev.effet] || ev.effet));
       if (ev.detail) precisions.push(ev.detail);
       return '<li' + (ev.incident && !ev.annule ? ' class="ds-journal-incident"' : '') + '><span class="ds-journal-heure">' + e(S._heure(ev.horodatage)) + '</span> <strong>' + e(noms[ev.etudiant_id] || ev.etudiant_id) + '</strong> — ' +

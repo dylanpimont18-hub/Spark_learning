@@ -1918,6 +1918,93 @@ async function diagnostic(ctx) {
   } catch (e) { /* le diagnostic ne doit pas masquer l'échec d'origine */ }
 }
 
+// Règles anti-triche par devoir, dans le navigateur : modèle à la création, ligne lue par
+// l'étudiant, énoncé protégé, sortie tolérée, règles changées en direct, « Dupliquer ».
+async function suiteRegles(test, ctx) {
+  console.log('Règles par devoir — modèle « Cours ouvert », changement en direct, duplication');
+  if (!ctx.prof) ctx.prof = await ouvrirPanneauDevoirs(ctx.navigateur);
+  const prof = ctx.prof;
+  let code, sessionId, etu;
+  await test('création avec le modèle « Cours ouvert » : règles enregistrées sur la session', async () => {
+    await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
+    await cliquerTexte(prof, '#dv-sessions button', '+ Nouveau devoir');
+    await prof.waitForSelector('#dsr-regles', { timeout: ATTENTE });
+    await prof.select('#ds-chapitre', '01');
+    await cliquerTexte(prof, '.ds-modele', 'Cours ouvert');
+    await prof.waitForFunction(() => document.getElementById('dsr-sorties-notees').checked && document.querySelector('.ds-modele.active').textContent === 'Cours ouvert', { timeout: ATTENTE });
+    assert.ok(!(await prof.$('#dsr-quota')), 'délai et remplacements masqués hors sorties interdites');
+    assert.ok(/consulter votre cours/.test(await texte(prof, '#dsr-regles .ds-regles-eleve')));
+    await capture(prof, 'regles-creation-cours-ouvert');
+    await prof.$eval('#ds-titre', (el) => { el.value = ''; });
+    await prof.type('#ds-titre', 'Devoir cours ouvert');
+    await prof.click('#ds-creer');
+    await prof.waitForSelector('#ds-code', { timeout: ATTENTE });
+    code = await texte(prof, '#ds-code');
+    sessionId = (await E.lister('devoir_sessions')).docs.find((s) => s.titre === 'Devoir cours ouvert')._id;
+    const s = (await E.lire('devoir_sessions/' + sessionId)).donnees;
+    assert.deepStrictEqual([s.regles.sorties, s.regles.collage, s.regles.copie_enonce], ['notees', 'bloque', 'bloquee']);
+    await lancerEpreuve(prof);
+  });
+  await test('l\'étudiant lit les règles et ne peut pas copier l\'énoncé', async () => {
+    etu = await entrer(ctx.navigateur, code, ctx.classe.etudiants[2]);
+    assert.ok(/consulter votre cours/.test(await texte(etu.page, '#de-regles')));
+    assert.ok(!/\bIA\b/.test(await texte(etu.page, '#de-regles')));
+    const bloque = await etu.page.evaluate(() => {
+      const ev = new ClipboardEvent('copy', { bubbles: true, cancelable: true });
+      document.querySelector('.de-enonce .de-enonce-texte').dispatchEvent(ev);
+      return ev.defaultPrevented && document.getElementById('devoir').classList.contains('de-enonce-protege');
+    });
+    assert.ok(bloque, 'copie de l\'énoncé refusée');
+    await attendreTexte(etu.page, '#de-bandeau', /énoncé ne peut pas être copié/, 'bandeau énoncé');
+  });
+  await test('sortie tolérée : ni remplacement ni message, mais visible au tableau de bord', async () => {
+    const titre = await texte(etu.page, '.de-enonce .de-h2');
+    await quitterPage(etu, 2600);
+    const c = await attendreCopie(etu.id, sessionId, (x) => x.absence_depuis === null, 'retour constaté');
+    for (let i = 0; i < 40 && !(await E.chercher('devoir_evenements', 'copie_id', c._id)).docs.some((e) => e.effet === 'tolere'); i++) await E.attendre(250);
+    assert.ok((await E.chercher('devoir_evenements', 'copie_id', c._id)).docs.some((e) => e.effet === 'tolere'), 'sortie tolérée journalisée');
+    assert.strictEqual((await copieDe(etu.id, sessionId)).changements_utilises, 0);
+    assert.strictEqual(await texte(etu.page, '.de-enonce .de-h2'), titre);
+    assert.strictEqual(await etu.page.$('.de-message'), null);
+    await prof.waitForFunction((n) => {
+      const tr = Array.from(document.querySelectorAll('.ds-table tbody tr')).find((r) => r.cells[0].textContent.trim() === n);
+      return tr && /1 sortie tolérée/.test(tr.cells[5].textContent);
+    }, { timeout: ATTENTE }, etu.nom);
+  });
+  await test('modèle « Entraînement » au tableau de bord : appliqué en direct, collage permis', async () => {
+    await cliquerEnDirect(prof, '#dsd-regles .ds-modele:nth-child(3)');
+    await attendreTexte(etu.page, '#de-regles', /quitter cette page/, 'règles mises à jour chez l\'étudiant');
+    assert.ok(!(await etu.page.evaluate(() => document.getElementById('devoir').classList.contains('de-enonce-protege'))));
+    const empeche = await etu.page.evaluate(() => {
+      const t = document.querySelector('textarea.de-champ');
+      const dt = new DataTransfer();
+      dt.setData('text/plain', 'collé');
+      const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+      t.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    });
+    assert.strictEqual(empeche, false, 'collage laissé passer');
+    assert.strictEqual((await copieDe(etu.id, sessionId)).regles.sorties, 'libres');
+    await capture(prof, 'regles-tableau-de-bord');
+  });
+  await test('« Dupliquer » préremplit titre, exercices et règles', async () => {
+    await cliquerTexte(prof, '#dv-sessions button', '← Évaluations');
+    await prof.waitForFunction(() => Array.from(document.querySelectorAll('.dv-carte')).some((c) => /Devoir cours ouvert/.test(c.textContent)), { timeout: ATTENTE });
+    await prof.evaluate(() => {
+      const carte = Array.from(document.querySelectorAll('.dv-carte')).find((c) => /Devoir cours ouvert/.test(c.textContent));
+      Array.from(carte.querySelectorAll('button')).find((b) => b.textContent === 'Dupliquer').click();
+    });
+    await prof.waitForSelector('#dsr-regles', { timeout: ATTENTE });
+    assert.strictEqual(await prof.$eval('#ds-titre', (el) => el.value), 'Devoir cours ouvert');
+    assert.strictEqual(await texte(prof, '.ds-modele.active'), 'Entraînement');
+    assert.ok(/<strong>\d+ exercice/.test(await prof.$eval('#ds-resume', (el) => el.innerHTML)));
+    assert.ok(!/<strong>0 exercice/.test(await prof.$eval('#ds-resume', (el) => el.innerHTML)), 'exercices repris');
+    await cliquerTexte(prof, '#dv-sessions button', 'Annuler');
+    await E.appeler('updateSession', { session_id: sessionId, action: 'fermer' }, ctx.profCompte.jeton);
+    await etu.contexte.close();
+  });
+}
+
 async function lancer() {
   const cadre = E.cadre();
   const etat = cadre.etat;
@@ -1938,11 +2025,15 @@ async function lancer() {
     // DEVOIR_E2E_SEULE=td : la seule rubrique TD (mise au point rapide ; elle ne dépend pas des autres).
     // DEVOIR_E2E_SEULE=equation : le seul mode équation des évaluations.
     // DEVOIR_E2E_SEULE=reveil : le seul réveil anticipé des fonctions de l'étudiant.
+    // DEVOIR_E2E_SEULE=regles : les seules règles anti-triche par devoir.
     const seule = process.env.DEVOIR_E2E_SEULE;
     if (!seule || seule === 'reveil') await suiteReveil(test, ctx);
     if (!seule) {
       await suiteMvp2(test, ctx);
       await suiteMvp3(test, ctx);
+    }
+    if (!seule || seule === 'regles') await suiteRegles(test, ctx);
+    if (!seule) {
       await suiteMvp4(test, ctx);
       await suiteRedige(test, ctx);
     }
