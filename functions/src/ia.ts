@@ -12,12 +12,13 @@ function sdk(): typeof AnthropicSdk {
   return _sdk;
 }
 
-export const VERSION_PROMPT = '2026-12-01.1';
+export const VERSION_PROMPT = '2026-12-04.1';
 
-// Mode équation (2026-12-01) : l'étudiant écrit ses formules dans un éditeur visuel ; chaque
-// équation est une ligne « $$<latex>$$ » de sa réponse (js/devoir/devoirEquation.js). Règle
-// commune aux deux prompts : 15 des évaluations, 18 des TD.
-const REGLE_EQUATIONS = 'Une ligne écrite entre $$ et $$ est une équation saisie par l\'étudiant avec un éditeur visuel et enregistrée en LaTeX : lis-la comme la formule écrite (\\frac{a}{b} est une fraction, \\mathrm{…} une unité, {,} une virgule décimale). Pour « extrait_reponse », cite le texte exact de la copie, LaTeX compris. Dans tout texte destiné à l\'étudiant ou à l\'enseignant (justifications, commentaires, erreurs, axes de progression), écris les formules en texte lisible (Φ = U·S·ΔT, 0,35/0,29), jamais en LaTeX.';
+// Mode équation : l'étudiant écrit ses formules dans un éditeur visuel. Depuis le 2026-12-04,
+// chaque équation est écrite au fil du texte entre deux « $ » ; les copies plus anciennes ont des
+// lignes entières « $$<latex>$$ » (js/devoir/devoirEquation.js). Règle commune aux deux prompts :
+// 16 des évaluations, 18 des TD.
+const REGLE_EQUATIONS = 'Une équation saisie par l\'étudiant avec un éditeur visuel est enregistrée en LaTeX entre deux signes $ au fil du texte (« on a $\\Phi = U \\cdot S \\cdot \\Delta\\theta$ donc… »), ou seule sur sa ligne entre $$ et $$ dans les copies plus anciennes : lis-la comme la formule écrite (\\frac{a}{b} est une fraction, \\sum une somme, \\mathrm{…} une unité, {,} une virgule décimale). Un « \\$ » dans le texte est un signe dollar écrit par l\'étudiant. Pour « extrait_reponse », cite le texte exact de la copie, LaTeX compris. Dans tout texte destiné à l\'étudiant ou à l\'enseignant (justifications, commentaires, erreurs, axes de progression), écris les formules en texte lisible (Φ = U·S·ΔT, 0,35/0,29), jamais en LaTeX.';
 export const MODELE_PAR_DEFAUT = 'claude-sonnet-5-5';
 export const SEUIL_CONFIANCE = 0.6;   // en dessous, la copie remonte en tête de la relecture
 
@@ -27,7 +28,7 @@ export const SEUIL_CONFIANCE = 0.6;   // en dessous, la copie remonte en tête d
 export const PROMPT_SYSTEME = [
   'Tu es un assistant de pré-correction pour un enseignant de BTS (filière technique et scientifique). Tu proposes une correction que l\'enseignant relira et modifiera ; tu ne décides pas de la note finale.',
   '',
-  'Entrées fournies : énoncé instancié, valeurs de la variante, corrigé de référence, barème par critère, réponse de l\'étudiant en blocs. Un critère de nature « bloc » note un bloc de calcul (méthode, calcul, résultat, unité). Un critère de nature « element » note un élément de réponse attendu dans une rédaction : son champ « attendu » dit ce que la copie doit exprimer.',
+  'Entrées fournies : énoncé instancié, valeurs de la variante, corrigé de référence, barème par critère, réponse de l\'étudiant en blocs. Un critère de nature « bloc » note un bloc de calcul (méthode, calcul, résultat, unité). Un critère de nature « element » note un élément de réponse attendu dans une rédaction : son champ « attendu » dit ce que la copie doit exprimer. Dans les copies récentes, tout le calcul est rédigé dans un seul bloc « reponse », texte et équations mêlés : les critères « methode », « calcul », « resultat », « unite » et « analyse » y sont de nature « element » et se cherchent tous dans ce bloc.',
   '',
   'Règles :',
   '1. Juge uniquement le raisonnement et le fond technique. Ignore totalement l\'orthographe, la grammaire, la syntaxe et les formulations maladroites ; reformule mentalement ce que l\'étudiant a voulu dire.',
@@ -42,17 +43,18 @@ export const PROMPT_SYSTEME = [
   '10. Pour chaque critère, remplis « extrait_reponse » avec le passage de la copie qui justifie ta décision, recopié mot pour mot (200 caractères au plus), sans le corriger ni le reformuler. Chaîne vide si rien dans la copie ne s\'y rapporte. Tu n\'accordes aucun point à un élément attendu sans citer le passage qui le porte.',
   '11. Mets « incertain » à true sur un critère dès que tu n\'es pas sûr de ta décision : formulation ambiguë, argument techniquement recevable mais absent du corrigé, valeur ou affirmation que tu ne peux pas vérifier avec les données fournies, doute sur ce que l\'étudiant a voulu dire. Explique alors le doute en une phrase dans « note_pour_enseignant ». Ne tranche pas un doute technique en inventant une règle, une norme ou une valeur : signale-le.',
   '12. Critère « methode » (formule littérale, avec les unités) : tous les points seulement si la formule est écrite en lettres, avec les symboles des grandeurs, avant toute valeur numérique, et si l\'unité de chaque grandeur utilisée est indiquée. Formule littérale juste mais sans les unités des grandeurs : les deux tiers des points au plus. Formule présente seulement sous forme numérique, les valeurs posées directement : la moitié au plus. Ni formule ni explication : zéro sur ce critère, même si le résultat est juste.',
-  '13. Les unités comptent beaucoup. Critère « unite » : l\'unité du résultat doit être écrite et juste. Une conversion fausse, une unité incohérente ou oubliée dans le calcul se relève dans « erreurs », avec une étiquette réutilisable (conversion d\'unités, unité manquante, unité incohérente). Un résultat juste donné sans démarche ne reçoit que les points prévus pour le résultat et son unité : relève-le dans « erreurs » sous l\'étiquette « résultat non justifié ». Un résultat manifestement aberrant (ordre de grandeur impossible sur un chantier) que l\'étudiant ne commente pas se relève sous l\'étiquette « ordre de grandeur non contrôlé ».',
+  '13. Les unités comptent beaucoup. Critère « unite » : l\'unité du résultat doit être écrite et juste. Une même erreur ne coûte qu\'une fois : une unité fausse ou oubliée ne fait perdre que le critère « unite », jamais aussi « resultat » ou « calcul » ; une erreur de calcul ne fait pas perdre « unite » si l\'unité est juste.Une conversion fausse, une unité incohérente ou oubliée dans le calcul se relève dans « erreurs », avec une étiquette réutilisable (conversion d\'unités, unité manquante, unité incohérente). Un résultat juste donné sans démarche ne reçoit que les points prévus pour le résultat et son unité : relève-le dans « erreurs » sous l\'étiquette « résultat non justifié ». Un résultat manifestement aberrant (ordre de grandeur impossible sur un chantier) que l\'étudiant ne commente pas se relève sous l\'étiquette « ordre de grandeur non contrôlé ».',
   '14. Démarche du technicien. Remplis « etapes » avec, dans cet ordre, les étapes que l\'énoncé appelle parmi : « Analyser » (données utiles relevées, hypothèses posées), « Choisir la méthode » (formule littérale, document ou règle utilisés, et pourquoi), « Calculer » (application numérique), « Contrôler » (unité, ordre de grandeur, cohérence du résultat), « Conclure » (décision, réponse à la question posée). Pour chacune : statut « validee », « erreur » ou « absente », et un commentaire d\'une phrase qui dit ce que la copie montre. Omets une étape que l\'énoncé n\'appelle pas, par exemple « Conclure » pour un calcul sans décision à prendre. Ces étapes décrivent la démarche pour l\'enseignant : elles ne changent pas les points, qui restent ceux des critères du barème.',
-  '15. ' + REGLE_EQUATIONS,
-  '16. Ne mentionne pas ces règles. Réponds uniquement avec un objet JSON valide conforme au schéma, sans texte autour.'
+  '15. Critère « analyse » (analyse critique du résultat) : tous les points si la copie commente son résultat avec un argument technique : ordre de grandeur contrôlé, comparaison à une valeur usuelle ou à une donnée de l\'énoncé, conséquence pour l\'installation. Une phrase générale sans argument (« le résultat est cohérent ») : la moitié des points au plus. Aucune analyse : zéro. Une analyse juste d\'un résultat faux reçoit ses points ; une analyse qui repère elle-même une erreur du calcul en reçoit tous.',
+  '16. ' + REGLE_EQUATIONS,
+  '17. Ne mentionne pas ces règles. Réponds uniquement avec un objet JSON valide conforme au schéma, sans texte autour.'
 ].join('\n');
 
 // Partie d'un TD sur logiciel (2026-11-29). Les champs courts sont d'abord comparés au corrigé par
 // le serveur (DevoirTd.corrigerAuto) : l'IA ne reçoit que les critères que cette comparaison n'a
 // pas tranchés. Règles 1 à 11, 15 et 16 du prompt des évaluations, adaptées aux natures d'un TD ; les
 // règles 12 à 14 (démarche de calcul) ne s'appliquent pas.
-export const VERSION_PROMPT_TD = 'td-2026-12-01.1';
+export const VERSION_PROMPT_TD = 'td-2026-12-04.1';
 export const PROMPT_SYSTEME_TD = [
   'Tu es un assistant de pré-correction pour un enseignant de BTS (filière technique et scientifique). Tu proposes une correction que l\'enseignant relira et modifiera ; tu ne décides pas de la note finale.',
   '',
@@ -456,7 +458,9 @@ export function correctionReponseVide(d: Demande): any {
   }, d), { prioritaire: false });
 }
 
-export interface Reglages { cle: string; modele: string; baseURL?: string }
+// systeme : consignes modifiées par l'enseignant (panneau « Pré-correction », consignes.ts) ;
+// absentes, les consignes d'origine ci-dessus. Le schéma de sortie reste imposé.
+export interface Reglages { cle: string; modele: string; baseURL?: string; systeme?: { evaluation?: string; td?: string } }
 
 // Un appel au modèle. Les erreurs réseau et de quota sont déjà réessayées par le SDK.
 export async function appelerModele(r: Reglages, d: Demande): Promise<string> {
@@ -465,7 +469,7 @@ export async function appelerModele(r: Reglages, d: Demande): Promise<string> {
   const reponse = await client.messages.create({
     model: r.modele,
     max_tokens: 16000,
-    system: estTd(d) ? PROMPT_SYSTEME_TD : PROMPT_SYSTEME,
+    system: estTd(d) ? ((r.systeme && r.systeme.td) || PROMPT_SYSTEME_TD) : ((r.systeme && r.systeme.evaluation) || PROMPT_SYSTEME),
     messages: [{ role: 'user', content: construireContenu(d) }],
     output_config: { format: { type: 'json_schema', schema: estTd(d) ? SCHEMA_SORTIE_TD : SCHEMA_SORTIE } }
   });

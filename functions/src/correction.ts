@@ -8,6 +8,7 @@ import {
   db, COL, REGION, Donnees, HttpsError, Timestamp, FieldValue, exigerEnseignant, texte, estActive, stockage
 } from './commun';
 import { finaliserExpirees } from './session';
+import { consignesEnVigueur } from './consignes';
 import {
   Demande, Critere, ImageCapture, VERSION_PROMPT, VERSION_PROMPT_TD, MODELE_PAR_DEFAUT, preCorriger, appelerModele, reponseVide, correctionReponseVide,
   capturePourIa, texteEnonce
@@ -293,7 +294,9 @@ export const runPreCorrection = onCall({ region: REGION, secrets: [CLE_IA], time
 
   const cle = sansIa ? '' : CLE_IA.value();
   if (!sansIa && !cle) throw new HttpsError('failed-precondition', 'Le secret ANTHROPIC_API_KEY n\'est pas défini.');
-  const reglages = { cle, modele: modeleIa(), baseURL: urlDeTest() };
+  // Consignes en vigueur (modifiées par l'enseignant, sinon celles d'origine), lues une fois par copie.
+  const consignes = await consignesEnVigueur();
+  const reglages = { cle, modele: modeleIa(), baseURL: urlDeTest(), systeme: { evaluation: consignes.evaluation.texte, td: consignes.td.texte } };
   const bilan = { corrigees: 0, erreurs: 0, vides: 0, ignorees: 0, preparees: 0 };
 
   const taches = (copie.attributions || []).map((a: Donnees) => async () => {
@@ -388,7 +391,7 @@ export const runPreCorrection = onCall({ region: REGION, secrets: [CLE_IA], time
     if (proposition) {
       await ref.set(Object.assign({}, base, {
         statut: 'brouillon', compte_dans_note: true, source: 'ia', erreur_ia: null, prioritaire: proposition.prioritaire,
-        ia: Object.assign({}, proposition, { modele, version_prompt: td ? VERSION_PROMPT_TD : VERSION_PROMPT, essais, cree_a: Timestamp.now() }),
+        ia: Object.assign({}, proposition, { modele, version_prompt: td ? consignes.td.version : consignes.evaluation.version, essais, cree_a: Timestamp.now() }),
         finale: finale(proposition), modifications: [], created_at: FieldValue.serverTimestamp()
       }));
       bilan.corrigees++;

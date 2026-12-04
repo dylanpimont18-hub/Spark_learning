@@ -59,6 +59,8 @@ var DevoirEleve = {
     try {
       renderMathInElement(DevoirEleve._racine, {
         delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }],
+        // Cadres de réponse : un « $ » tapé par l'étudiant reste du texte (équations déjà rendues).
+        ignoredClasses: ['de-eq-pile'],
         macros: { '\\cdotp': '⋅' },
         throwOnError: false
       });
@@ -298,7 +300,8 @@ var DevoirEleve = {
   // Consigne générale de l'épreuve (décision de Dylan, 2026-11-27) : la démarche du technicien.
   // Elle dit à l'étudiant ce que la correction regarde ; elle ne révèle ni corrigé ni barème.
   CONSIGNE: 'Travaillez comme un technicien : <strong>expliquez tout</strong>. Écrivez toujours la <strong>formule en lettres, avec les unités</strong>, avant le calcul. ' +
-    'Contrôlez votre résultat, puis concluez. Un résultat seul, sans explication, compte très peu.',
+    'Contrôlez votre résultat, puis <strong>terminez toujours par une analyse critique</strong> : est-il vraisemblable ? que signifie-t-il pour l\'installation ? ' +
+    'Un résultat seul, sans explication, compte très peu.',
 
   _confirmerNom: function (etu) {
     var D = DevoirEleve;
@@ -453,18 +456,26 @@ var DevoirEleve = {
     if (att) {
       var valeurs = D._brouillons[att.id] || {};
       corps =
-        '<section class="de-enonce"><h2 class="de-h2">' + e(att.titre) + '</h2>' +
+        '<section class="de-enonce"><div class="de-enonce-tete"><h2 class="de-h2">' + e(att.titre) + '</h2>' +
+          (window.DevoirSurligneur ? DevoirSurligneur.htmlBouton() : '') + '</div>' +
           // Énoncé rédigé par l'enseignant (HTML et formules) : inséré tel quel.
           '<div class="de-enonce-texte">' + att.enonce + '</div>' + D._htmlMedias(att) +
         '</section>' +
         '<section class="de-reponse" aria-label="Votre réponse">' +
           att.blocs.map(function (b) {
-            var aide = b.long ? '<span class="de-bloc-aide">Rédigez des phrases complètes : chaque idée juste compte, même formulée simplement.</span>' : '';
-            // Bloc libre : lignes de texte et lignes d'équation (éditeur visuel). Un <div>, pas un
-            // <label> : un clic sur une équation ne doit pas renvoyer le focus au premier champ.
+            // Bloc réponse unique (2026-12-04) : tout le calcul, rédigé comme sur une copie.
+            var unique = b.id === 'reponse';
+            var aide = unique
+              ? '<span class="de-bloc-aide">Écrivez comme sur une copie : le texte et les équations se suivent (« + Équation dans le texte » ou la barre sous le cadre). Terminez par votre analyse critique.</span>'
+              : b.long ? '<span class="de-bloc-aide">Rédigez des phrases complètes : chaque idée juste compte, même formulée simplement.</span>' : '';
+            // Bloc libre : un cadre où texte et équations se suivent (éditeur visuel). Un <div>, pas
+            // un <label> : un clic sur une équation ne doit pas renvoyer le focus ailleurs.
             if (window.DevoirEditeurEquation && DevoirEquation.estBlocEquation(b)) {
               return '<div class="de-bloc' + (b.long ? ' de-bloc--long' : '') + '" role="group" aria-label="' + e(b.label) + '"><span class="de-bloc-label">' + e(b.label) + '</span>' + aide +
-                DevoirEditeurEquation.htmlPile(b.id, valeurs[b.id] || '', { classes: 'de-champ' + (b.long ? ' de-champ--long' : ''), rows: b.long ? 8 : 3, maxLength: b.long ? 6000 : 2000, etiquette: b.label }) +
+                DevoirEditeurEquation.htmlPile(b.id, valeurs[b.id] || '', {
+                  classes: 'de-champ' + (b.long ? ' de-champ--long' : ''), rows: unique ? 10 : b.long ? 8 : 3, maxLength: b.long ? 6000 : 2000, etiquette: b.label,
+                  placeholder: unique ? 'Données, formule en lettres avec les unités, application numérique, résultat, puis analyse critique.' : ''
+                }) +
               '</div>';
             }
             // Bloc long : question à rédiger (ou conclusion d'un calcul). Zone plus haute, limite relevée.
@@ -473,7 +484,11 @@ var DevoirEleve = {
               '<textarea class="de-champ' + (b.long ? ' de-champ--long' : '') + '" data-bloc="' + e(b.id) + '" rows="' + (b.long ? 8 : (b.id === 'unite' || b.id === 'resultat' ? 1 : 3)) +
               '" maxlength="' + (b.long ? 6000 : 2000) + '" spellcheck="false" autocomplete="off">' + e(valeurs[b.id] || '') + '</textarea></label>';
           }).join('') +
-          '<div class="de-symboles" aria-label="Symboles">' + D.SYMBOLES.map(function (s) { return '<button type="button" class="de-symbole" data-symbole="' + e(s) + '" tabindex="-1">' + e(s) + '</button>'; }).join('') + '</div>' +
+          // Palette de symboles : seulement pour les champs simples (copie ouverte avant le bloc unique,
+          // éditeur indisponible) ; les cadres de réponse ont leur barre à onglets.
+          (att.blocs.some(function (b) { return !(window.DevoirEditeurEquation && DevoirEquation.estBlocEquation(b)); })
+            ? '<div class="de-symboles" aria-label="Symboles">' + D.SYMBOLES.map(function (s) { return '<button type="button" class="de-symbole" data-symbole="' + e(s) + '" tabindex="-1">' + e(s) + '</button>'; }).join('') + '</div>'
+            : '') +
         '</section>';
     }
     D._racine.innerHTML =
@@ -508,8 +523,13 @@ var DevoirEleve = {
         surSortie: function () { D._envoyer(D._courant); },
         brancherTexte: D._brancherTexte,
         // false : collage permis par les règles du devoir, l'éditeur le laisse passer.
-        collage: function (type, blocId) { if (D._collagePermis()) return false; D._collageBloque(type, blocId); }
+        collage: function (type, blocId) { if (D._collagePermis()) return false; D._collageBloque(type, blocId); },
+        barre: true
       });
+    }
+    if (window.DevoirSurligneur && att) {
+      DevoirSurligneur.appliquer(D._racine.querySelector('.de-enonce-texte'), D._copieId + '_' + att.id);
+      DevoirSurligneur.brancherBoutons(D._racine);
     }
     Array.prototype.forEach.call(D._racine.querySelectorAll('.de-symbole'), function (b) {
       b.addEventListener('mousedown', function (ev) { ev.preventDefault(); });   // garde le curseur dans le champ
@@ -835,6 +855,7 @@ var DevoirEleve = {
     var D = DevoirEleve;
     if (D._tic) { clearInterval(D._tic); D._tic = null; }
     D._memoire(D.CLE_BROUILLON + D._copieId, null);
+    if (window.DevoirSurligneur && D._copieId) DevoirSurligneur.effacer(D._copieId);
     if (D._estTd(copie)) return DevoirEleveTd.ecranFin(copie);
     var verrouillee = copie.statut === 'verrouillee';
     // Copie rendue : elle n'est plus gardée sur le poste (un rafraîchissement ramène au premier

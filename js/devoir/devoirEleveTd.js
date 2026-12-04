@@ -305,6 +305,7 @@ var DevoirEleveTd = {
         '<div class="de-etat" id="de-etat" aria-live="polite"></div>' +
         '<div class="de-minuteur" id="de-minuteur" role="timer" aria-label="Temps restant"></div>' +
         '<span class="dv-td-rendre-aide" id="dv-td-rendre-aide" role="status" hidden>Envoi de capture en cours…</span>' +
+        (window.DevoirSurligneur ? DevoirSurligneur.htmlBouton() : '') +
         '<button class="de-btn" id="de-rendre">Rendre le TD</button>' +
       '</header>' +
       '<div class="de-bandeau" id="de-bandeau" role="status"></div>' +
@@ -317,7 +318,10 @@ var DevoirEleveTd = {
     parties.forEach(function (a) {
       var section = zone.querySelector('.dv-td-enonce[data-att="' + a.id + '"]');
       if (section) T._brancherPartie(section, a);
+      // Surligneur : le texte du sujet de la partie, hors zones de réponse.
+      if (section && window.DevoirSurligneur) DevoirSurligneur.appliquer(section, D._copieId + '_' + a.id);
     });
+    if (window.DevoirSurligneur) DevoirSurligneur.brancherBoutons(zone);
     Array.prototype.forEach.call(zone.querySelectorAll('.dv-td-partie, .dv-td-aller'), function (b) {
       b.addEventListener('click', function () { T.afficherPartie(b.getAttribute('data-att')); });
     });

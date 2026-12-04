@@ -7,7 +7,7 @@ SPA Vanilla JS sans bundler. Chargement des scripts via `index.html` (ordre crit
 ## index.html
 Point d'entrée unique. Déclare l'ordre de chargement de tous les scripts.
 - Chargement : `<script defer src="...">` dans l'ordre exact requis (Firebase → authService → views (authView, adminPanel) → data → engines → components → app) ; `defer` sur toutes les balises locales/externes pour ne plus bloquer le parsing HTML — l'ordre relatif d'exécution est préservé par la spec `defer`
-- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirCorrectionTd.js` avant `devoirAdmin.js` ; cache `?v=104`
+- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirCorrectionTd.js`, `devoirConsignes.js` avant `devoirAdmin.js` ; cache `?v=105`
 - `preconnect` posés pour les 4 origines externes utilisées (`fonts.googleapis.com`/`fonts.gstatic.com`, `www.gstatic.com` Firebase, `cdn.jsdelivr.net` KaTeX)
 - Aucun bouton de connexion dans l'interface (retiré le 2026-11-22) : les comptes existants se connectent via l'adresse non listée `/connexion` (vue `connexion` → `AuthView.render(true)`, noindex, absente du sitemap)
 - Barre du haut (2026-11-23) : `#nav-parcours` renommé « Modules pré-bac » (bouton, vers `/subjects`) et `#nav-btsfed` « BTS FED » (vrai lien `<a href="/bts-fed">`, crawlable, navigation SPA au clic) ; sous 600 px, libellés courts en texte (`.nav-short-text`) : « Pré-bac » / « BTS FED », tient à 360 px
@@ -543,6 +543,8 @@ Moteur de variantes du module devoir en classe (MVP-1, 2026-11-26). Pur, sans DO
 - `valider(ex, calc)` — `{erreurs, avertissements}` : schéma, symboles en liste blanche, toutes combinaisons calculées
 - `instancier(ex, calc, {rng})` — tire valeurs, calcule données, rend énoncé/corrigé
 - `variantesDistinctes(ex, calc, n, {rng})` — n variantes aux valeurs différentes
+- `versReponseUnique(ex)` / `estDemarcheStandard(blocs)` — copie de l'exercice au format « bloc de réponse unique » (`format_reponse: 'unique'`, bloc `reponse` long) si ses quatre blocs suivent un barème par défaut (40/20/15/25 ou ancien 40/30/20/10) ; la banque n'est jamais modifiée
+- `baremeUnique(ex, corrige)` / `criteresReponseUnique(total, corrige)` / `PARTS_REPONSE_UNIQUE` — critères `element` lus dans le bloc `reponse` : methode 40 %, calcul 20 %, resultat 15 %, unite 15 %, analyse (analyse critique) le reste, 10 % ; utilisé par `construireVariante` quand `ex.format_reponse === 'unique'`
 - `nombreVariantes(ex)` — produit des choix par paramètre
 - `formaterNombre(x, dec, enMaths)` — `{,}` en KaTeX, `,` hors maths
 - `rendreGabarit(gabarit, valeurs, defs)` — `{{nom}}` selon le mode maths
@@ -587,7 +589,7 @@ Onglet « Devoirs » du panneau admin (`AdminPanel._loadTab('devoirs')`). Charge
 - `_filtreChapitre` — filtre de la liste de la banque par chapitre (menu déroulant)
 - `_importerLot(input)` / `_htmlFile()` / `_ouvrirBrouillon(i)` — file « À valider » (localStorage `spark_devoir_file_import`) alimentée par un lot JSON ; chaque exercice se relit dans l'éditeur puis sort de la file à l'enregistrement
 - `_ouvrirClasse(id)` / `_ajouterEtudiants()` / `_enregistrerClasse()` — liste de noms (un par ligne), Dys, actif ; doublons refusés ; champ « Code des TD » (`[A-Z0-9]{2,12}`, en majuscules, unique parmi les classes relues à l'enregistrement)
-- `_setVue(vue)` — sous-onglets Banque, Classes, Évaluations (`sessions`, DevoirSessions), TD (`td`, DevoirTdAdmin), Suivi
+- `_setVue(vue)` — sous-onglets Banque, Classes, Évaluations (`sessions`, DevoirSessions), TD (`td`, DevoirTdAdmin), Suivi, Pré-correction (`consignes`, DevoirConsignes)
 - `_majACorriger()` / `_afficherACorriger()` — bandeau `#dv-a-corriger` sous les sous-onglets : « N copies à pré-corriger · M à valider » (`DevoirStore.listACorriger`), relu à chaque `_renderVue`
 - `_toutPreCorriger()` — « Tout pré-corriger (N) » : confirmation, `runPreCorrection` copie par copie toutes séances confondues, avancement ; une copie en échec n'arrête pas les autres (sauf quota/droits) ; jamais automatique (décision de Dylan)
 - Styles : section `.dv-*` en fin de `css/styles.css`
@@ -623,6 +625,12 @@ Helpers de rendu et utilitaires UI partagés.
 - `renderErreurConseil(piege)` — bloc conseil sur l'erreur classique
 - `renderQuestionFigure(figure)` — rend la figure attachée à une question de quiz, un exercice généré ou une question d'évaluation ; accepte une chaîne (SVG brut) ou un objet `{svg, caption}` ; le conteneur interne réutilise la classe `.cours-diagram-stage` pour hériter du thème SVG partagé (`.curve-main`, `.plot-point`, `.annotation-label`…) tandis que `.question-figure` porte les variables `--diagram-*`
 
+## js/devoir/devoirConsignes.js
+Sous-onglet « Pré-correction » du panneau admin (2026-12-04) : lire et modifier les consignes de la pré-correction automatique, par mode (Évaluations, TD) ; aucune mention de l'IA à l'écran. Global `DevoirConsignes`.
+- `render(zone)` — lit l'état par `correctionPrompts` (`action: 'lire'`)
+- `_afficher()` — zone `#dvc-texte`, compteur, « Annuler les changements » / « Revenir au texte d'origine » (confirmation) / « Enregistrer », versions précédentes (« Reprendre ce texte » remet un ancien texte dans la zone, à enregistrer)
+- `_appeler(donnees, messageOk)` — `enregistrer` / `retablir`, message de résultat ; brouillons par mode dans `_brouillons`
+
 ## Module devoir en classe — MVP-2 à 4 (2026-11-27)
 Rapport, décisions et gestes de mise en service : `docs/evaluation/RAPPORT-MVP-2-4.md`. Lancer : `node scripts/devoir-emulateurs.js` (essai local) ou `… test [ia|regles|fonctions|e2e]`.
 
@@ -630,18 +638,18 @@ Rapport, décisions et gestes de mise en service : `docs/evaluation/RAPPORT-MVP-
 Socle des Cloud Functions (europe-west1) : Firestore admin, constantes, journal.
 - `exigerEnseignant(req)` — refuse si `users/{uid}.role` n'est pas admin
 - `journaliser(e)` / `donneesEvenement(e)` — ajoute au journal `devoir_evenements`
-- `COL`, `DEFAUTS`, `GRACE_MS`, `estActive(copie)` — noms de collections, valeurs par défaut (`COL.td`/`tdCorriges`/`tdAcces`, `DEFAUTS.duree_td_minutes` = 180)
+- `COL`, `DEFAUTS`, `GRACE_MS`, `estActive(copie)` — noms de collections, valeurs par défaut (`COL.td`/`tdCorriges`/`tdAcces`, `COL.config` = `devoir_config`, `DEFAUTS.duree_td_minutes` = 180)
 - `stockage()` — Storage admin chargé à la demande (démarrage à froid plus court ; mathjs et SDK Anthropic aussi différés dans `tirage.ts`/`ia.ts`)
 - `estReveil(req)` / `REVEIL` — `{ ping: true }` : réponse immédiate `{ pong: true }`, en tête des 8 fonctions de l'étudiant (réveil anticipé)
 
 ## functions/src/tirage.ts
 Tirage serveur avec le moteur partagé (`functions/vendor/devoirEngine.js`, copié au build par `copier-moteur.js`).
 - `choisirExercices(candidats, dejaFaits, exclus, n)` — priorité aux exercices jamais faits
-- `construireAttribution(ex, rang, remplace)` — partie publique + partie privée (corrigé, barème)
+- `construireAttribution(ex, rang, remplace, unique)` — partie publique + partie privée (corrigé, barème) ; `unique` : exercice passé par `Moteur.versReponseUnique` au tirage (blocs publics `{id, label, long}`)
 
 ## functions/src/session.ts
 MVP-2 : sessions, entrée, brouillon, rendu.
-- `createSession` / `updateSession` — crée, ouvre (code), ferme, prolonge, archive ; `type: 'td'` → `creerSessionTd(d)` (un TD, sans code aléatoire, `lancer` refusé ; refusé s'il existe déjà une séance non archivée du même TD pour la classe : « Ce TD existe déjà pour cette classe : rouvrez-le. »)
+- `createSession` / `updateSession` — crée, ouvre (code), ferme, prolonge, archive ; une nouvelle évaluation porte `format_reponse: 'unique'` (bloc de réponse unique au tirage, `demarrerCopie` ; les séances plus anciennes gardent leurs quatre blocs) ; `type: 'td'` → `creerSessionTd(d)` (un TD, sans code aléatoire, `lancer` refusé ; refusé s'il existe déjà une séance non archivée du même TD pour la classe : « Ce TD existe déjà pour cette classe : rouvrez-le. »)
 - `updateSession` action `rouvrir` — TD `terminee` → `ouverte` (même séance ; copies rendues inchangées) ; refusée pour une évaluation ou une séance archivée
 - Règles anti-triche (`functions/vendor/devoirAntitriche.js`) : `createSession` lit `regles` (sinon anciens `delai_perte_focus_ms`/`quota_remplacements`) et les pose sur la session ; `joinSession` les recopie sur la copie et les renvoie dans `session.regles` ; action `regles` (évaluation brouillon ou ouverte, enseignant) : session + toutes ses copies par lots de 400, événement `regles` (`copie_id: ''`)
 - `listOpenClasses` — classes ayant un devoir ouvert (premier écran étudiant), sessions TD exclues
@@ -663,7 +671,7 @@ MVP-2 : sessions, entrée, brouillon, rendu.
 MVP-3 : perte de focus, remplacement, collage, annulation.
 - `logEvent` — focus_perdu, focus_revenu, paste_blocked, drop_blocked (sans effet sur une copie de TD ; règles de la copie : sorties `libres` → focus ignoré, `collage: 'permis'` → collage ignoré)
 - `traiterRetour(copieId, uid, o)` — mesure l'absence, remplace ou verrouille ; `notees` → événement `effet: 'tolere'` (ou `bref` sous le délai), sans remplacement, verrou ni message ; `libres` → absence en cours soldée sans rien journaliser (règle changée pendant l'absence)
-- `replaceAssignment` / `cancelIncident` / `unlockCopy` — actions de l'enseignant (`replaceAssignment` sans effet sur un TD)
+- `replaceAssignment` / `cancelIncident` / `unlockCopy` — actions de l'enseignant (`replaceAssignment` sans effet sur un TD ; le remplaçant suit le format de réponse de la séance)
 
 ## functions/src/td.ts
 Rubrique TD : entrée par code fixe de classe, minuteur propre à chaque copie, attributions = parties (`functions/vendor/devoirTd.js`).
@@ -701,7 +709,9 @@ MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, test
 - `construireMessage(d)` — données et réponse, sous code interne ; critères `bloc` ou `element` (avec `attendu`)
 - `ETAPES_DEMARCHE` — cinq étapes imposées dans `etapes` (Analyser, Choisir la méthode, Calculer, Contrôler, Conclure) ; règles 12 à 14 du prompt
 - `citationPresente(extrait, d)` — le passage cité par l'IA figure-t-il dans la copie (morceau LaTeX : comparé aussi sans espaces)
-- `REGLE_EQUATIONS` — règle 15 (évaluations, `VERSION_PROMPT` 2026-12-01.1) et 18 (TD, `td-2026-12-01.1`) : lignes `$$…$$` lues comme des formules, commentaires sans LaTeX
+- `REGLE_EQUATIONS` — règle 16 (évaluations, `VERSION_PROMPT` 2026-12-04.1) et 18 (TD, `td-2026-12-04.1`) : équations en ligne `$…$` (`\$` = dollar) et anciennes lignes `$$…$$` lues comme des formules, commentaires sans LaTeX
+- Règles 13 et 15 (évaluations) — une même erreur ne coûte qu'une fois ; critère « analyse » (analyse critique : vraisemblance, sens pour l'installation)
+- `Reglages.systeme` `{evaluation?, td?}` — consignes de l'enseignant à la place de `PROMPT_SYSTEME` / `PROMPT_SYSTEME_TD` (schéma de sortie et contrôles inchangés)
 - `validerSortie(brut, d)` / `controler(o, d)` — schéma, points bornés, note recalculée
 - `preCorriger(d, appel)` — un nouvel essai au plus, puis erreur IA
 - `appelerModele(reglages, d)` — `messages.create` avec sortie structurée ; TD (`d.mode === 'td'`) : `PROMPT_SYSTEME_TD`, `SCHEMA_SORTIE_TD`
@@ -713,7 +723,7 @@ MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, test
 
 ## functions/src/correction.ts
 MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.correction`.
-- `runPreCorrection` — par copie, secret `ANTHROPIC_API_KEY`, option `sans_ia` ; TD : champs décidés par `DevoirTd.corrigerAuto` (source `auto`, y compris `sans_ia`), le reste à l'IA, puis dédoublonnage ; une fiche TD « sans IA » encore incomplète est reprise par un passage avec l'IA, une fiche entièrement auto est sautée
+- `runPreCorrection` — par copie, secret `ANTHROPIC_API_KEY`, option `sans_ia` ; consignes en vigueur lues par `consignesEnVigueur()` (version `enseignant-<ms>` si modifiées) ; TD : champs décidés par `DevoirTd.corrigerAuto` (source `auto`, y compris `sans_ia`), le reste à l'IA, puis dédoublonnage ; une fiche TD « sans IA » encore incomplète est reprise par un passage avec l'IA, une fiche entièrement auto est sautée
 - `decisionsAuto(pa, bareme, reponses)` — critères décidés gratuitement (TD)
 - `preparerTd(copieId, a, pa, bareme, reponses)` — critères auto + demande IA (captures lues dans Storage) ; champs auto joints en `reponses_deja_notees` (hors barème)
 - `finaleTd(auto, proposition, bareme)` — fusion auto + IA, ordre du barème
@@ -722,16 +732,22 @@ MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.corre
 - `saveCorrection` — modification manuelle, proposition IA conservée ; copie déjà publiée : `prive.correction.retour_obsolete = true`
 - `validateCorrection` / `noteSur20(points, max)` — note sur 20 au demi-point ; TD : `DevoirTd.noteTd` (bonus ajoutés aux points hors maximum, plafond 20)
 
+## functions/src/consignes.ts
+Consignes de la pré-correction modifiables par l'enseignant (2026-12-04). Document serveur seul `devoir_config/consignes_correction` (aucune règle client).
+- `correctionPrompts` — appelable enseignant : `lire`, `enregistrer` (mode, texte de 200 à 40 000 caractères), `retablir` (texte d'origine) ; historique des 20 derniers textes remplacés
+- `consignesEnVigueur()` — `{evaluation, td}` : texte et version (`origine` ou `enseignant-<ms>`), lu à chaque pré-correction
+- `etat(doc)` / `verifierDemande(d)` / `enVigueurDepuis(doc)` — réponse de lecture, contrôle des entrées
+
 ## devoir.html
-Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirEleve.js`, `devoirEleveTd.js`. Cache `?v=104`.
+Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`. Cache `?v=105`.
 
 ## js/devoir/devoirEquation.js
-Mode équation, module pur (sans DOM) ; global `DevoirEquation` + `module.exports`, chargé par `devoir.html` et `index.html`. Une réponse reste une chaîne ; une ligne entière `$$<latex>$$` est une équation.
-- decouper(chaine) / assembler(segments) — chaîne ↔ segments texte/équation
+Mode équation, module pur (sans DOM) ; global `DevoirEquation` + `module.exports`, chargé par `devoir.html` et `index.html`. Une réponse reste une chaîne ; équations au fil du texte entre `$…$` (`\$` = dollar écrit), anciennes lignes entières `$$<latex>$$` toujours lues.
+- decouper(chaine) / assembler(segments) — chaîne ↔ segments texte/équation (`enLigne` pour `$…$`)
 - normaliserLatex(latex) — une ligne, `{,}`, `*`→×, `\text{}`→`\mathrm{}`, ²³°→exposants
 - estBlocEquation(bloc) — blocs libres oui ; resultat, unite, court, capture non
 - latexEnTexte(latex) — repli lisible sans KaTeX
-- htmlEquation(latex, enLigne) — KaTeX, sinon repli échappé
+- htmlEquation(latex, enLigne) — KaTeX (`\displaystyle` en ligne), sinon repli échappé
 - htmlReponse(chaine, {extraits, surligner}) — réponse de correction, équation citée surlignée
 - htmlCitation(extrait, chaine) — passage cité, jamais de LaTeX brut
 - Tests : `node scripts/test-devoir-equation.js`
@@ -742,11 +758,12 @@ Mode équation, module pur (sans DOM) ; global `DevoirEquation` + `module.export
 - changer(pile, source) / majBudget(pile) — longueur du bloc jamais dépassée (équation ramenée à sa dernière valeur admise, `maxLength` dynamique des textes, `surLimite`)
 - inserer(symbole) — palette générale de la page : dans l'équation active s'il y en a une
 - focaliser(mf, position) — focus à l'image suivante (un focus immédiat sur un champ neuf est perdu)
-- htmlPile(blocId, valeur, opts) — pile : textareas `data-bloc` (`opts.etiquette` → `aria-label`, lignes de suite `.de-eq-texte--suite` basses), lignes `.de-eq-ligne` (KaTeX fixe avant montage), « + Texte » / « + Équation », message d'indisponibilité
+- htmlPile(blocId, valeur, opts) / htmlContenu(valeur) — un cadre `contenteditable` `.de-eq-zone` (`.de-champ`, `data-bloc`, `aria-label`, `data-placeholder`) où texte et équations se suivent ; équations en îlots `.de-eq-inline` (KaTeX fixe `.de-eq-inline--fixe` avant montage, puis `<math-field data-bloc-eq>`) ; bouton « + Équation dans le texte », message d'indisponibilité
+- insererEquation(pile, latex) / supprimerEquation — équation au curseur (espace insécable après) ; flèches et `move-out` passent du texte à l'équation et retour (sortie à droite : après l'espace)
 - brancher(conteneur, {surChange, surSortie, surLimite, brancherTexte, collage}) — câble une pile ou toutes celles d'un conteneur ; collage bloqué en capture sur `<math-field>` si `collage` (appelé avant le blocage ; `false` renvoyé = collage permis par les règles du devoir)
-- valeur(pile) — chaîne du bloc (lignes de texte vides omises)
-- BOUTONS / commande(cmd) — barre unique (`.de-eq-barre`, `data-cmd`) déplacée sous la pile active ; « unité » = `\,` + mode texte
-- figer(conteneur, bool) — lecture seule au rendu ; foyer() / restaurer(conteneur, f) — focus et curseur après reconstruction (rang compté parmi les lignes non vides, qui seules sont enregistrées)
+- valeur(pile) — chaîne du bloc (`segmentsDe` puis `DevoirEquation.assembler`)
+- BOUTONS / ONGLETS / commande(cmd) — barre à onglets (Structures, Grec, Opérateurs, Fonctions ; `.de-eq-onglet[data-onglet]`, `.de-eq-btn[data-cmd]`) sous le cadre actif ; dans le texte, un symbole s'écrit tel quel et une structure ouvre une équation ; « unité » = `\,` + mode texte ; `brancher(…, {barre: true})` la montre d'emblée
+- figer(conteneur, bool) — lecture seule au rendu ; foyer() / restaurer(conteneur, f) — focus et curseur après reconstruction (position linéaire `atomes` / `positionDe` / `placerA`)
 
 ## js/devoir/devoirFirebase.js
 Appel des Cloud Functions et bascule sur les émulateurs (uniquement sur `localhost:5055`).
@@ -762,17 +779,24 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - `_ecranClasse()` / `_ecranCode()` — choix de la classe, puis code
 - `_entrer(etudiantId)` — joinSession, liste des noms puis copie
 - `_ecranAttente(copie)` — nom en grand jusqu'au lancement
-- `CONSIGNE` — consigne générale « expliquez tout, formule en lettres avec les unités » (attente et copie)
+- `CONSIGNE` — consigne générale « expliquez tout, formule en lettres avec les unités », « terminez toujours par une analyse critique » (attente et copie)
 - `_surCopie(copie)` / `_ecranCopie()` — état serveur en direct, écran d'épreuve
 - `_majBloc(attId, blocId, valeur)` — saisie d'un bloc : brouillon, copie locale, envoi programmé (évaluation et TD)
-- `_ecranCopie()` — blocs libres (`DevoirEquation.estBlocEquation`) en pile d'équations (`DevoirEditeurEquation.htmlPile`, `<div class="de-bloc">`), les autres en textarea ; `_brancherTexte(t)` (focus, collage bloqué), `_signalerLimite()` (bandeau de longueur maximale) ; `_insererSymbole` passe d'abord par `DevoirEditeurEquation.inserer` ; `_collageBloque(type, champ|blocId)`
+- `_ecranCopie()` — en-tête d'énoncé `.de-enonce-tete` (titre + surligneur, `DevoirSurligneur.appliquer` sur `.de-enonce-texte`) ; bloc `reponse` (format unique) : grand cadre, aide et texte indicatif propres ; blocs libres (`DevoirEquation.estBlocEquation`) en cadre texte + équations (`DevoirEditeurEquation.htmlPile`, `<div class="de-bloc">`, barre affichée), les autres en textarea ; palette `.de-symboles` seulement s'il reste un champ simple ; `_brancherTexte(t)` (focus, collage bloqué), `_signalerLimite()` (bandeau de longueur maximale) ; `_insererSymbole` passe d'abord par `DevoirEditeurEquation.inserer` ; `_collageBloque(type, champ|blocId)`
 - `_envoyer(attId, force)` / `_toutEnvoyer()` — brouillon automatique, reprise hors ligne
 - `_battement()` / `_rendre(auto, apresAttente)` — minuteur, rendu anticipé ou automatique ; TD : attend au plus 10 s une capture en route
 - `_surFocus()` / `_collageBloque(type, champ)` — signale sorties de page et collages (jamais en TD, ni sorties si règles `libres`)
 - `_regles()` / `_collagePermis()` — règles de la copie (`DevoirAntitriche.deCopie`), celles de `joinSession` avant la copie ; TD : tout permis ; relues à chaque geste (changement en direct)
 - `_htmlRegles(classe)` / `_appliquerRegles()` — ligne `#de-regles` (confirmation du nom, attente, copie) mise à jour sans reconstruire l'écran ; classe `de-enonce-protege` sur la racine
 - `_surCopieEnonce(ev)` — énoncé protégé : copy/cut/contextmenu/dragstart refusés sur `.de-enonce` (cible ou sélection), bandeau ; un frein, pas un verrou
-- `_ecranFin(copie)` / `_quitterCopie()` — copie rendue : oubliée du poste, bouton « Retour au premier écran » (copie verrouillée : reste à l'écoute, sans sortie)
+- `_ecranFin(copie)` / `_quitterCopie()` — copie rendue : oubliée du poste (surlignages compris, `DevoirSurligneur.effacer`), bouton « Retour au premier écran » (copie verrouillée : reste à l'écoute, sans sortie)
+
+## js/devoir/devoirSurligneur.js
+Surligneur de l'énoncé (page étudiant, évaluation et TD) ; global `DevoirSurligneur`. Marques gardées sur le poste seulement (localStorage `spark_devoir_surligne_<copieId>_<attId>`), jamais envoyées au serveur ; marche aussi sur un énoncé protégé.
+- htmlBouton() / brancherBoutons(racine) / basculer() / actif() — bouton « Surligneur » (classe `de-surligneur-actif` sur le corps)
+- appliquer(conteneur, cle) — découpe le texte en `span.de-mot` (une formule KaTeX = un mot), remet les marques ; clic ou glissé pour surligner, clic pour retirer
+- effacer(prefixeCle) — oublie les marques d'une copie (écran de fin)
+- decouperMots(texte) — fonction pure (mots et espaces)
 
 ## js/devoir/devoirEditeurCapture.js
 Éditeur plein écran d'une capture de TD avant envoi (page étudiant) : rogner, cadres rouge/bleu, annuler (Ctrl+Z), tout recommencer, valider ; global `DevoirEditeurCapture` + `module.exports` (fonctions pures). Chargé par devoir.html avant devoirEleveTd.js.
@@ -788,9 +812,9 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - reduireImage(largeur, hauteur, max) — largeur ramenée à 1600 px, hauteur proportionnelle
 - ecranCode() / ecranNoms() / ecranListe(tds) — entrée par joinTdSpace, un TD par ligne ; « Voir la correction » (TD corrigé, sur ce poste ou nom libéré) ; `_reprendreIci(td)` : startTdCopy puis ouverture (nom libéré)
 - ecranDemarrage(td) / _commencer(td) — annonce 3 h, confirmation, startTdCopy
-- surCopie(copie) / ecranComposition(copie, zone) — énoncé construit une seule fois
+- surCopie(copie) / ecranComposition(copie, zone) — énoncé construit une seule fois ; bouton « Surligneur » dans l'en-tête, marques par partie (`copieId_attId`)
 - majCopie(copie) / afficherPartie(attId) — sommaire, captures, message ; changement de partie
-- _brancherPile(el, att, bloc) — justification ou réponse longue : la textarea du sujet devient une pile d'équations (collage permis) ; `_surCollageGlobal` ignore `math-field`
+- _brancherPile(el, att, bloc) — justification ou réponse longue : la textarea du sujet devient un cadre texte + équations (collage permis) ; `_surCollageGlobal` ignore `math-field`
 - _brancherCapture(el, att, bloc) — zone de capture : couche `contenteditable` transparente (clic droit > Coller natif ; frappe bloquée), bouton « Coller la capture », fichier, glisser-déposer, « Modifier »
 - _collerPressePapiers(attId, blocId) — navigator.clipboard.read ; repli : indique le clic droit
 - _deposer(attId, blocId, fichier) — ouvre DevoirEditeurCapture ; l'image validée (gardée dans `_edites` pour « Modifier ») part par `_envoyerCapture`

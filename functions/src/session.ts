@@ -167,7 +167,7 @@ export async function demarrerCopie(sessionId: string, session: Donnees, copieId
   if (choisis.length < session.exercices_par_etudiant) {
     throw new HttpsError('failed-precondition', 'La session n\'a plus assez d\'exercices disponibles. Appelez votre enseignant.');
   }
-  const attributions = choisis.map((ex, i) => construireAttribution(ex, i + 1, null));
+  const attributions = choisis.map((ex, i) => construireAttribution(ex, i + 1, null, session.format_reponse === 'unique'));
   return db().runTransaction(async (tx) => {
     const frais = await tx.get(copieRef);
     if (!frais.exists || (frais.data() as Donnees).statut !== 'en_attente') return false;
@@ -315,6 +315,9 @@ export const createSession = onCall(OPTIONS, async (req) => {
     exercices: exercices.map((ex) => ({ id: ex.id, titre: ex.titre, chapitre: ex.chapitre || null })),
     code: null, statut: 'brouillon', lancee_a: null,
     duree_minutes: duree, exercices_par_etudiant: n, quota_remplacements: quota, delai_perte_focus_ms: delai, regles,
+    // Bloc réponse unique (2026-12-04) : les exercices de calcul de cette évaluation se rédigent dans
+    // un seul bloc. Une évaluation créée avant ce champ garde ses quatre blocs.
+    format_reponse: 'unique',
     ouverte_a: null, fermee_a: null,
     created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp()
   });

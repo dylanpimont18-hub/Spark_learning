@@ -6,14 +6,19 @@ const E = require('./lib/devoir-emulateur.js');
 
 // Par défaut l'épreuve est lancée aussitôt ouverte (les étudiants démarrent en entrant) ;
 // { attente: true } laisse la session en salle d'attente.
+// Sans { unique: true }, la session simule une évaluation créée avant le bloc réponse unique
+// (2026-12-04) : quatre blocs de calcul, ce que suppose la plupart des scénarios ci-dessous.
 async function ouvrirSession(prof, exercices, options) {
   const opt = Object.assign({}, options || {});
   const attente = opt.attente === true;
+  const unique = opt.unique === true;
   delete opt.attente;
+  delete opt.unique;
   const c = await E.appeler('createSession', Object.assign({
     titre: 'Devoir de test', classe_id: 'classe-demo', exercice_ids: exercices.map((x) => x.id)
   }, opt), prof.jeton);
   assert.ok(c.ok, 'createSession : ' + c.message);
+  if (!unique) assert.ok((await E.majChamps('devoir_sessions/' + c.resultat.session_id, { format_reponse: null })).ok, 'session à l\'ancien format');
   const o = await E.appeler('updateSession', { session_id: c.resultat.session_id, action: 'ouvrir' }, prof.jeton);
   assert.ok(o.ok, 'ouverture : ' + o.message);
   if (!attente) {
@@ -2344,6 +2349,105 @@ async function suiteRegles(test, prof, exercices) {
   for (const id of [notees.sessionId]) await E.appeler('updateSession', { session_id: id, action: 'fermer' }, prof.jeton);
 }
 
+// Bloc réponse unique et consignes de la pré-correction modifiables (2026-12-04).
+async function suiteReponseUnique(test, prof, exercices, rediges, fausseIa) {
+  console.log('Bloc réponse unique et consignes de la pré-correction');
+  const mixte = rediges.filter((x) => x.type === 'mixte');
+  const s = await ouvrirSession(prof, exercices.slice(0, 2).concat(mixte), { unique: true, exercices_par_etudiant: 3, quota_remplacements: 0 });
+  const gael = await entrer(s.code, 'etu-07');
+  const hugo = await entrer(s.code, 'etu-08');
+  const ines = await entrer(s.code, 'etu-09');
+  const REPONSE = 'On a $P=U\\cdot I$ avec U en V et I en A, donc $P=230\\times 5=1150\\,\\mathrm{W}$. Analyse : 1,15 kW, ordre de grandeur d\'un radiateur.';
+
+  await test('nouvelle évaluation : un seul bloc « Votre réponse », barème 40/20/15/15/10 lu dans ce bloc', async () => {
+    assert.strictEqual((await E.lire('devoir_sessions/' + s.sessionId)).donnees.format_reponse, 'unique');
+    const c = await copie(gael.copieId);
+    const p = await prive(gael.copieId);
+    assert.strictEqual(c.attributions.length, 3);
+    c.attributions.forEach((a) => {
+      const pa = p.attributions[a.id];
+      assert.deepStrictEqual(a.blocs[0], { id: 'reponse', label: 'Votre réponse', long: true });
+      const calcul = pa.bareme.slice(0, 5);
+      assert.deepStrictEqual(calcul.map((k) => k.id), ['methode', 'calcul', 'resultat', 'unite', 'analyse']);
+      assert.ok(calcul.every((k) => k.nature === 'element' && k.attendu), 'critères lus dans le bloc, avec ce qui est attendu');
+      if (pa.type === 'mixte') {
+        assert.deepStrictEqual(a.blocs.map((b) => b.id), ['reponse', 'redaction']);
+        assert.deepStrictEqual(calcul.map((k) => k.points), [24, 12, 9, 9, 6]);
+        assert.strictEqual(pa.bareme[5].id, 'conclusion');
+      } else {
+        assert.strictEqual(a.blocs.length, 1);
+        assert.deepStrictEqual(calcul.map((k) => k.points), [40, 20, 15, 15, 10]);
+      }
+      assert.strictEqual(pa.bareme.reduce((t, k) => t + k.points, 0), 100);
+    });
+  });
+
+  await test('la réponse unique (texte et équations « $…$ ») est pré-corrigée critère par critère', async () => {
+    const c = await copie(gael.copieId);
+    const ids = c.attributions.map((a) => a.id);
+    for (const a of c.attributions) {
+      const blocs = { reponse: REPONSE };
+      if (a.blocs.some((b) => b.id === 'redaction')) blocs.redaction = 'Le disjoncteur convient.';
+      assert.ok((await E.appeler('saveDraft', { copie_id: gael.copieId, attribution_id: a.id, blocs }, gael.jeton)).ok);
+    }
+    assert.strictEqual((await E.appeler('submitCopy', { copie_id: gael.copieId }, gael.jeton)).resultat.statut, 'rendue');
+    const r = await E.appeler('runPreCorrection', { copie_id: gael.copieId }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual(r.resultat.corrigees, 3);
+    const req = fausseIa.journal.filter((x) => ids.some((id) => x.message.indexOf('"attribution_id": "' + id + '"') !== -1));
+    assert.strictEqual(req.length, 3);
+    req.forEach((x) => {
+      assert.ok(/"critere_id": "analyse"/.test(x.message) && /"nature": "element"/.test(x.message), 'analyse critique au barème');
+      assert.ok(x.message.indexOf(JSON.stringify(REPONSE).slice(1, 40)) !== -1, 'réponse unique transmise');
+      assert.ok(/\n15\. Critère « analyse »/.test(x.systeme), 'consignes d\'origine');
+    });
+    const f = await fiches(gael.copieId);
+    f.forEach((x) => assert.strictEqual(x.finale.note, 100));
+  });
+
+  await test('consignes : lues et modifiées par l\'enseignant seul, appliquées à la pré-correction suivante', async () => {
+    assert.strictEqual((await E.appeler('correctionPrompts', { action: 'lire' }, hugo.jeton)).code, 'PERMISSION_DENIED');
+    const l = await E.appeler('correctionPrompts', { action: 'lire' }, prof.jeton);
+    assert.ok(l.ok, l.message);
+    assert.deepStrictEqual([l.resultat.evaluation.modifie, l.resultat.td.modifie], [false, false]);
+    assert.strictEqual(l.resultat.evaluation.texte, l.resultat.evaluation.origine);
+    assert.ok(/^Tu es un assistant de pré-correction/.test(l.resultat.td.texte));
+    assert.strictEqual((await E.appeler('correctionPrompts', { action: 'enregistrer', mode: 'evaluation', texte: 'trop court' }, prof.jeton)).code, 'INVALID_ARGUMENT');
+    assert.strictEqual((await E.appeler('correctionPrompts', { action: 'enregistrer', mode: 'autre', texte: 'x'.repeat(300) }, prof.jeton)).code, 'INVALID_ARGUMENT');
+    const perso = l.resultat.evaluation.texte + '\n18. Consigne ajoutée par l\'enseignant pour le test.';
+    const e = await E.appeler('correctionPrompts', { action: 'enregistrer', mode: 'evaluation', texte: perso }, prof.jeton);
+    assert.ok(e.ok, e.message);
+    assert.deepStrictEqual([e.resultat.evaluation.modifie, e.resultat.evaluation.texte, e.resultat.td.modifie], [true, perso, false]);
+    assert.ok(e.resultat.evaluation.modifie_le > 0);
+    assert.deepStrictEqual(e.resultat.historique.map((h) => [h.mode, h.origine]), [['evaluation', true]], 'le texte remplacé reste disponible');
+    // Pré-correction suivante : les consignes modifiées sont envoyées, et leur version notée.
+    const c = await copie(hugo.copieId);
+    for (const a of c.attributions) await E.appeler('saveDraft', { copie_id: hugo.copieId, attribution_id: a.id, blocs: { reponse: REPONSE } }, hugo.jeton);
+    await E.appeler('submitCopy', { copie_id: hugo.copieId }, hugo.jeton);
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: hugo.copieId }, prof.jeton)).ok);
+    const req = fausseIa.journal.filter((x) => c.attributions.some((a) => x.message.indexOf('"attribution_id": "' + a.id + '"') !== -1));
+    assert.strictEqual(req.length, 3);
+    req.forEach((x) => assert.strictEqual(x.systeme, perso));
+    (await fiches(hugo.copieId)).forEach((x) => assert.ok(/^enseignant-\d+$/.test(x.ia.version_prompt), x.ia.version_prompt));
+  });
+
+  await test('consignes : retour au texte d\'origine, l\'historique garde la version de l\'enseignant', async () => {
+    const r = await E.appeler('correctionPrompts', { action: 'retablir', mode: 'evaluation' }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual(r.resultat.evaluation.modifie, false);
+    assert.strictEqual(r.resultat.evaluation.texte, r.resultat.evaluation.origine);
+    assert.deepStrictEqual(r.resultat.historique.map((h) => [h.mode, h.origine]), [['evaluation', false], ['evaluation', true]]);
+    const c = await copie(ines.copieId);
+    for (const a of c.attributions) await E.appeler('saveDraft', { copie_id: ines.copieId, attribution_id: a.id, blocs: { reponse: REPONSE } }, ines.jeton);
+    await E.appeler('submitCopy', { copie_id: ines.copieId }, ines.jeton);
+    assert.ok((await E.appeler('runPreCorrection', { copie_id: ines.copieId }, prof.jeton)).ok);
+    const req = fausseIa.journal.filter((x) => c.attributions.some((a) => x.message.indexOf('"attribution_id": "' + a.id + '"') !== -1));
+    req.forEach((x) => assert.ok(/\n17\. Ne mentionne pas ces règles/.test(x.systeme) && !/Consigne ajoutée par l'enseignant/.test(x.systeme)));
+  });
+
+  await E.appeler('updateSession', { session_id: s.sessionId, action: 'fermer' }, prof.jeton);
+}
+
 async function lancer() {
   const { test, etat } = E.cadre();
   await E.toutEffacer();
@@ -2356,6 +2460,7 @@ async function lancer() {
     await suiteRegles(test, prof, exercices);
     await suiteMvp4(test, prof, exercices, fausseIa);
     await suiteRedige(test, prof, rediges, fausseIa);
+    await suiteReponseUnique(test, prof, exercices, rediges, fausseIa);
     await suiteTd(test, prof, exercices, td);
     await suiteTdCorrection(test, prof, fausseIa);
     await suiteTdPublication(test, prof, exercices);

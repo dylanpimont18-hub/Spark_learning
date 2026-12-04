@@ -65,8 +65,38 @@ async function creerEtOuvrirSession(page, titre, lancer, options) {
   await page.click('#ds-creer');
   await page.waitForSelector('#ds-code', { timeout: ATTENTE });
   const code = await texte(page, '#ds-code');
+  // Depuis le 2026-12-04, une nouvelle évaluation a un seul bloc de réponse. Les parcours écrits
+  // avant gardent leurs quatre blocs (comme les séances déjà ouvertes à la mise en ligne) ;
+  // { unique: true } garde le nouveau format. Le tirage se fait à l'entrée de l'étudiant, après.
+  if (!opt.unique) {
+    for (const s of (await E.lister('devoir_sessions')).docs) {
+      if (s.titre === titre && s.format_reponse === 'unique') await E.majChamps('devoir_sessions/' + s._id, { format_reponse: null });
+    }
+  }
   if (lancer !== false) await lancerEpreuve(page);
   return code;
+}
+
+// Valeur d'un champ de réponse : champ de texte, ou cadre de l'éditeur (texte et équations).
+function lireChamp(t) {
+  const pile = t.closest('.de-eq-pile');
+  return pile ? window.DevoirEditeurEquation.valeur(pile) : t.value;
+}
+
+async function valeurChamp(page, bloc) {
+  return page.$eval('.de-champ[data-bloc="' + bloc + '"]', lireChamp);
+}
+
+// Curseur en fin de champ (champ de texte ou cadre éditable).
+function curseurEnFin(t) {
+  t.focus();
+  if (!t.isContentEditable) { t.setSelectionRange(t.value.length, t.value.length); return; }
+  const r = document.createRange();
+  r.selectNodeContents(t);
+  r.collapse(false);
+  const s = window.getSelection();
+  s.removeAllRanges();
+  s.addRange(r);
 }
 
 // Clic sur un bouton d'un écran tenu à jour en direct (tableau de bord, liste des copies). Ces
@@ -176,7 +206,7 @@ async function attendreEnregistre(page) {
 
 async function remplir(page, bloc, valeur) {
   // Curseur placé en fin de champ, puis frappe au clavier (comme un étudiant).
-  await page.$eval('.de-champ[data-bloc="' + bloc + '"]', (t) => { t.focus(); t.setSelectionRange(t.value.length, t.value.length); });
+  await page.$eval('.de-champ[data-bloc="' + bloc + '"]', curseurEnFin);
   await page.keyboard.type(valeur);
 }
 
@@ -303,9 +333,9 @@ async function suiteMvp2(test, ctx) {
     await alice.page.reload({ waitUntil: 'networkidle2' });
     await alice.page.waitForSelector('.de-champ', { timeout: ATTENTE });
     assert.strictEqual(await alice.page.$eval('.de-onglet.active', (o) => o.textContent.trim()), 'Exercice 2');
-    assert.strictEqual(await alice.page.$eval('.de-champ[data-bloc="methode"]', (t) => t.value), 'Deuxième exercice');
+    assert.strictEqual(await valeurChamp(alice.page, 'methode'), 'Deuxième exercice');
     await allerExercice(alice.page, 1);
-    assert.strictEqual(await alice.page.$eval('.de-champ[data-bloc="calcul"]', (t) => t.value), '12 x 1');
+    assert.strictEqual(await valeurChamp(alice.page, 'calcul'), '12 x 1');
   });
   await test('reconnexion : onglet fermé puis rouvert, la saisie non encore envoyée est retrouvée', async () => {
     const bilal = ctx.etudiants[1];
@@ -315,7 +345,7 @@ async function suiteMvp2(test, ctx) {
     bilal.page = await bilal.contexte.newPage();
     await bilal.page.goto(E.URL_SITE + '/devoirs', { waitUntil: 'networkidle2' });
     await bilal.page.waitForSelector('.de-champ', { timeout: ATTENTE });
-    assert.strictEqual(await bilal.page.$eval('.de-champ[data-bloc="methode"]', (t) => t.value), 'Formule de Bilal K. + suite');
+    assert.strictEqual(await valeurChamp(bilal.page, 'methode'), 'Formule de Bilal K. + suite');
     await attendreEnregistre(bilal.page);
     const copies = (await E.chercher('devoir_copies', 'etudiant_id', 'etu-02')).docs;
     assert.strictEqual(copies.length, 1, 'une seule copie pour Bilal');
@@ -387,7 +417,7 @@ async function suiteMvp3(test, ctx) {
     assert.ok(breves[0].duree_absence_ms < 2000, 'durée ' + breves[0].duree_absence_ms);
     assert.strictEqual((await copieDe(alice.id, sessionId)).changements_utilises, 0);
     assert.strictEqual(await texte(alice.page, '.de-enonce .de-h2'), titreAvant);
-    assert.strictEqual(await alice.page.$eval('.de-champ[data-bloc="methode"]', (t) => t.value), 'Réponse avant la sortie');
+    assert.strictEqual(await valeurChamp(alice.page, 'methode'), 'Réponse avant la sortie');
   });
   await test('un changement d\'onglet de plus de 2 s remplace l\'exercice en cours', async () => {
     await quitterPage(alice, 2600);
@@ -403,7 +433,7 @@ async function suiteMvp3(test, ctx) {
     const message = await texte(alice.page, '.de-message');
     assert.ok(/remplacé par un nouvel exercice/.test(message) && !/trich|fraud/i.test(message), message);
     await alice.page.waitForFunction((t) => document.querySelector('.de-enonce .de-h2').textContent.trim() !== t, { timeout: ATTENTE }, titreAvant);
-    assert.strictEqual(await alice.page.$eval('.de-champ[data-bloc="methode"]', (t) => t.value), '');
+    assert.strictEqual(await valeurChamp(alice.page, 'methode'), '');
     assert.strictEqual(await alice.page.$$eval('.de-onglet', (l) => l.length), 3, 'toujours 3 exercices');
     await capture(alice.page, 'mvp3-exercice-remplace');
   });
@@ -423,7 +453,7 @@ async function suiteMvp3(test, ctx) {
     await bilal.page.keyboard.down('Control');
     await bilal.page.keyboard.press('KeyC');
     await bilal.page.keyboard.up('Control');
-    await bilal.page.$eval('.de-champ[data-bloc="methode"]', (t) => { t.focus(); t.setSelectionRange(t.value.length, t.value.length); });
+    await bilal.page.$eval('.de-champ[data-bloc="methode"]', curseurEnFin);
     await bilal.page.keyboard.down('Control');
     await bilal.page.keyboard.press('KeyV');
     await bilal.page.keyboard.up('Control');
@@ -439,7 +469,7 @@ async function suiteMvp3(test, ctx) {
     }
     console.log('        (collage ' + (reel ? 'réel, Ctrl+V' : 'simulé par événement') + ')');
     assert.deepStrictEqual(await bilal.page.evaluate(() => window.__collages), [true], 'le collage a été intercepté et annulé');
-    assert.strictEqual(await bilal.page.$eval('.de-champ[data-bloc="methode"]', (t) => t.value), 'tapé au clavier', 'rien n\'a été inséré');
+    assert.strictEqual(await valeurChamp(bilal.page, 'methode'), 'tapé au clavier', 'rien n\'a été inséré');
     assert.ok(/collage est désactivé/.test(await texte(bilal.page, '#de-bandeau')));
     // Glisser-déposer : même refus.
     await bilal.page.$eval('.de-champ[data-bloc="calcul"]', (t) => {
@@ -453,7 +483,7 @@ async function suiteMvp3(test, ctx) {
     assert.strictEqual(ev.length, 1);
     assert.strictEqual(ev[0].detail, 'bloc « methode »');
     assert.strictEqual(await bilal.page.evaluate(() => window.__depot), true, 'dépôt annulé');
-    assert.strictEqual(await bilal.page.$eval('.de-champ[data-bloc="calcul"]', (t) => t.value), '');
+    assert.strictEqual(await valeurChamp(bilal.page, 'calcul'), '');
     assert.strictEqual(c.changements_utilises, 0);
   });
   await test('le tableau de bord affiche les incidents et le collage bloqué', async () => {
@@ -473,7 +503,7 @@ async function suiteMvp3(test, ctx) {
     const c = await attendreCopie(alice.id, sessionId, (x) => x.changements_utilises === 0, 'incident annulé');
     assert.strictEqual(c.attributions.filter((a) => a.statut === 'remplacement_annule').length, 1);
     await alice.page.waitForFunction((t) => document.querySelector('.de-enonce .de-h2').textContent.trim() === t, { timeout: ATTENTE }, titreAvant);
-    assert.strictEqual(await alice.page.$eval('.de-champ[data-bloc="methode"]', (t) => t.value), 'Réponse avant la sortie');
+    assert.strictEqual(await valeurChamp(alice.page, 'methode'), 'Réponse avant la sortie');
     assert.ok(/annulé le remplacement/.test(await texte(alice.page, '.de-message')));
   });
   await test('3 sorties de plus de 2 s : 2 remplacements, puis copie verrouillée ; l\'enseignant déverrouille', async () => {
@@ -685,16 +715,16 @@ async function suiteRedige(test, ctx) {
   await test('question rédigée : une grande zone de saisie, sans rien du corrigé dans la page', async () => {
     await allerExerciceRedige(alice.page, true);
     assert.strictEqual(await alice.page.$$eval('.de-champ', (l) => l.length), 1, 'un seul bloc : la rédaction');
-    const zone = await alice.page.$eval('.de-champ--long', (t) => ({ lignes: t.rows, max: t.maxLength, hauteur: t.getBoundingClientRect().height }));
-    assert.ok(zone.lignes >= 8 && zone.max === 6000 && zone.hauteur >= 150, JSON.stringify(zone));
+    const zone = await alice.page.$eval('.de-champ--long', (t) => ({ editable: t.isContentEditable, max: t.closest('.de-eq-pile').getAttribute('data-max'), hauteur: t.getBoundingClientRect().height }));
+    assert.ok(zone.editable && zone.max === '6000' && zone.hauteur >= 150, JSON.stringify(zone));
     assert.ok(/réponse rédigée/.test(await texte(alice.page, '.de-bloc-label')));
     const html = await alice.page.content();
     assert.ok(!/corrig|barème|bareme|points|attendu|résistance thermique entre/i.test(html), 'ni corrigé, ni barème, ni élément attendu dans la page');
     await composer(alice.page, { redaction: REDACTION_ALICE });
-    // Ligne de texte ajoutée : basse (pas une seconde grande zone), libellée pour les lecteurs d'écran.
-    await alice.page.click('.de-eq-ajout[data-type="texte"][data-pile="redaction"]');
-    const suite = await alice.page.$eval('.de-eq-texte--suite', (t) => ({ hauteur: t.getBoundingClientRect().height, etiquette: t.getAttribute('aria-label') }));
-    assert.ok(suite.hauteur < 90 && /réponse rédigée/i.test(suite.etiquette || ''), JSON.stringify(suite));
+    // Un seul cadre, libellé pour les lecteurs d'écran ; les équations s'y insèrent au fil du texte.
+    assert.ok(/réponse rédigée/i.test(await alice.page.$eval('.de-champ--long', (t) => t.getAttribute('aria-label') || '')), 'cadre libellé');
+    await alice.page.waitForSelector('.de-eq-ajout[data-type="equation"][data-pile="redaction"]:not([hidden])', { timeout: ATTENTE });
+    assert.strictEqual(await valeurChamp(alice.page, 'redaction'), REDACTION_ALICE);
     await capture(alice.page, 'redige-saisie-etudiant');
   });
   await test('exercice mixte : quatre blocs de calcul et un bloc de conclusion rédigée', async () => {
@@ -866,7 +896,6 @@ async function suiteRedige(test, ctx) {
 }
 
 // ── Mode équation : éditeur visuel (MathLive), sauvegarde, repli, correction ──
-const RE_EQUATION_ALICE = /^\$\$\\frac\{0\{,\}35\}\{0\{,\}29\}\\,\\mathrm\{W\}\$\$$/;
 
 async function valeurEquation(page, bloc) {
   return page.$eval('math-field[data-bloc-eq="' + bloc + '"]', (m) => m.getValue('latex-without-placeholders'));
@@ -902,26 +931,34 @@ async function suiteReveil(test, ctx) {
 }
 
 async function suiteEquation(test, ctx) {
-  console.log('Mode équation dans le navigateur (saisie à la souris, repli, correction)');
+  console.log('Bloc de réponse unique dans le navigateur (texte et équations, onglets, surligneur, repli, correction)');
   if (!ctx.prof) ctx.prof = await ouvrirPanneauDevoirs(ctx.navigateur);
   const prof = ctx.prof;
   let alice, sessionId, attId, code;
-  await test('équation : fraction et unité posées à la souris, enregistrées en LaTeX', async () => {
+  const enregistre = async () => (await copieDe(alice.id, sessionId)).reponses[attId].blocs.reponse;
+  await test('réponse unique : un seul cadre ; texte, puis fraction et unité posées à la souris au fil du texte', async () => {
     if (await prof.$('#dv-sessions .dv-toolbar') === null) {
       await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
       await prof.waitForSelector('#dv-sessions .dv-toolbar', { timeout: ATTENTE });
     }
-    code = await creerEtOuvrirSession(prof, 'Devoir équations', false, { chapitre: '01', n: 1 });
+    code = await creerEtOuvrirSession(prof, 'Devoir équations', false, { chapitre: '01', n: 1, unique: true });
     sessionId = (await E.lister('devoir_sessions')).docs.find((s) => s.titre === 'Devoir équations')._id;
+    assert.strictEqual((await E.lire('devoir_sessions/' + sessionId)).donnees.format_reponse, 'unique', 'nouvelle évaluation : bloc unique');
     alice = await entrer(ctx.navigateur, code, ctx.classe.etudiants[3], true);
     await lancerEpreuve(prof);
-    await alice.page.waitForSelector('.de-champ[data-bloc="calcul"]', { timeout: ATTENTE });
-    // Copie neuve : chaque bloc libre garde son champ de texte ; résultat et unité restent simples.
-    assert.deepStrictEqual(await alice.page.$$eval('.de-eq-pile', (l) => l.map((p) => p.getAttribute('data-pile'))), ['methode', 'calcul']);
-    await alice.page.waitForSelector('.de-eq-ajout[data-type="equation"][data-pile="calcul"]:not([hidden])', { timeout: ATTENTE });
-    await alice.page.click('.de-eq-ajout[data-type="equation"][data-pile="calcul"]');
-    await alice.page.waitForSelector('math-field[data-bloc-eq="calcul"]', { timeout: ATTENTE });
+    await alice.page.waitForSelector('.de-champ[data-bloc="reponse"]', { timeout: ATTENTE });
+    assert.deepStrictEqual(await alice.page.$$eval('.de-champ', (l) => l.map((t) => [t.getAttribute('data-bloc'), t.isContentEditable])), [['reponse', true]]);
+    assert.ok(/analyse critique/.test(await texte(alice.page, '#de-consigne')), 'consigne : analyse critique demandée');
+    assert.strictEqual(await alice.page.$('.de-symboles'), null, 'pas d\'ancienne palette : la barre à onglets la remplace');
     await alice.page.waitForSelector('.de-eq-barre:not([hidden])', { timeout: ATTENTE });
+    assert.deepStrictEqual(await alice.page.$$eval('.de-eq-onglet', (l) => l.map((o) => o.getAttribute('data-onglet'))), ['structures', 'grec', 'operateurs', 'fonctions']);
+    const c0 = await copieDe(alice.id, sessionId);
+    attId = c0.attributions[0].id;
+    assert.deepStrictEqual(c0.attributions[0].blocs.map((b) => b.id), ['reponse'], 'attribution tirée au format unique');
+    await remplir(alice.page, 'reponse', 'P = ');
+    await alice.page.waitForSelector('.de-eq-ajout[data-type="equation"][data-pile="reponse"]:not([hidden])', { timeout: ATTENTE });
+    await alice.page.click('.de-eq-ajout[data-type="equation"][data-pile="reponse"]');
+    await attendreFocusEquation(alice.page, 'reponse');
     await alice.page.click('.de-eq-barre [data-cmd="fraction"]');
     await alice.page.keyboard.type('0,35');
     await alice.page.keyboard.press('ArrowDown');
@@ -929,87 +966,123 @@ async function suiteEquation(test, ctx) {
     await alice.page.keyboard.press('ArrowRight');
     await alice.page.click('.de-eq-barre [data-cmd="unite"]');
     await alice.page.keyboard.type('W');
+    // Sortie de l'équation par la droite : la phrase continue dans le texte.
+    await alice.page.click('.de-eq-barre [data-cmd="unite"]');
+    await alice.page.keyboard.press('End');
+    await alice.page.keyboard.press('ArrowRight');
+    await alice.page.waitForFunction(() => document.activeElement && document.activeElement.classList.contains('de-eq-zone'), { timeout: ATTENTE });
+    await alice.page.keyboard.type('donc environ 1,2 W');
     await capture(alice.page, 'equation-saisie');
     await alice.page.evaluate(() => document.activeElement && document.activeElement.blur());
     await attendreEnregistre(alice.page);
-    const c = await copieDe(alice.id, sessionId);
-    attId = c.attributions[0].id;
-    assert.ok(RE_EQUATION_ALICE.test(c.reponses[attId].blocs.calcul), 'bloc calcul enregistré : ' + JSON.stringify(c.reponses[attId].blocs.calcul));
+    const v = await enregistre();
+    assert.ok(/^P = \$\\frac\{0\{,\}35\}\{0\{,\}29\}\\,\\mathrm\{W\}\$ donc environ 1,2 W$/.test(v), 'bloc réponse enregistré : ' + JSON.stringify(v));
     // Ce n'est pas une calculatrice : ni menu, ni clavier virtuel, aucun résultat proposé.
-    assert.deepStrictEqual(await alice.page.$eval('math-field[data-bloc-eq="calcul"]', (m) => [m.menuItems.length, m.mathVirtualKeyboardPolicy]), [0, 'manual']);
+    assert.deepStrictEqual(await alice.page.$eval('math-field[data-bloc-eq="reponse"]', (m) => [m.menuItems.length, m.mathVirtualKeyboardPolicy]), [0, 'manual']);
   });
-  await test('équation : le collage y est bloqué et signalé, comme dans les champs de texte', async () => {
-    await alice.page.$eval('math-field[data-bloc-eq="calcul"]', (m) => {
+  await test('réponse unique : le collage y est bloqué et signalé, dans l\'équation comme dans le texte', async () => {
+    const avant = await enregistre();
+    await alice.page.$eval('math-field[data-bloc-eq="reponse"]', (m) => {
       m.focus();
       const dt = new DataTransfer();
       dt.setData('text/plain', '\\frac{9}{9}');
       m.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true, composed: true }));
     });
     await attendreTexte(alice.page, '#de-bandeau', /^Le collage est désactivé/, 'bandeau de collage');
-    assert.ok(!/\{9\}/.test(await valeurEquation(alice.page, 'calcul')), 'rien de collé');
+    assert.ok(!/\{9\}/.test(await valeurEquation(alice.page, 'reponse')), 'rien de collé dans l\'équation');
+    await E.attendre(500);   // deux gestes distincts (un même geste n'est compté qu'une fois)
+    await alice.page.$eval('.de-champ[data-bloc="reponse"]', (t) => {
+      const dt = new DataTransfer();
+      dt.setData('text/plain', 'TEXTE COLLÉ');
+      t.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    });
+    assert.strictEqual(await valeurChamp(alice.page, 'reponse'), avant, 'rien de collé dans le texte');
     for (let i = 0; i < 40; i++) {
       const ev = (await E.chercher('devoir_evenements', 'copie_id', (await copieDe(alice.id, sessionId))._id)).docs;
-      if (ev.some((e) => e.type === 'paste_blocked')) return;
+      if (ev.filter((e) => e.type === 'paste_blocked').length >= 2) return;
       await E.attendre(250);
     }
-    throw new Error('collage dans une équation non signalé');
+    throw new Error('collage dans le cadre de réponse non signalé');
   });
-  await test('équation : rechargement, l\'équation revient dans l\'éditeur', async () => {
+  await test('réponse unique : rechargement, texte et équation reviennent à leur place', async () => {
+    const avant = await enregistre();
     await alice.page.reload({ waitUntil: 'networkidle2' });
-    await alice.page.waitForSelector('math-field[data-bloc-eq="calcul"]', { timeout: ATTENTE });
-    assert.ok(/^\\frac\{0\{,\}35\}\{0\{,\}29\}\\,\\mathrm\{W\}$/.test(await valeurEquation(alice.page, 'calcul')), await valeurEquation(alice.page, 'calcul'));
-    // Texte avant l'équation : un champ de texte reste disponible au-dessus, et « + Texte » en dessous.
-    await alice.page.click('.de-eq-ajout[data-type="texte"][data-pile="calcul"]');
-    await alice.page.keyboard.type('donc environ 1,2 W');
+    await alice.page.waitForSelector('math-field[data-bloc-eq="reponse"]', { timeout: ATTENTE });
+    assert.strictEqual(await valeurChamp(alice.page, 'reponse'), avant);
+    assert.ok(/^\\frac\{0\{,\}35\}\{0\{,\}29\}\\,\\mathrm\{W\}$/.test(await valeurEquation(alice.page, 'reponse')), await valeurEquation(alice.page, 'reponse'));
+  });
+  await test('réponse unique : les onglets de la barre écrivent dans l\'équation active, ou dans le texte', async () => {
+    // Dans le texte : un symbole s'écrit tel quel au curseur.
+    await remplir(alice.page, 'reponse', ' ; ');
+    await alice.page.click('.de-eq-onglet[data-onglet="grec"]');
+    assert.ok(!(await alice.page.$eval('.de-eq-panneau[data-onglet="grec"]', (p) => p.hidden)), 'onglet grec affiché');
+    await alice.page.click('.de-eq-btn[data-cmd="Delta"]');
+    assert.ok(/ ; Δ$/.test(await valeurChamp(alice.page, 'reponse')), 'Δ dans le texte : ' + await valeurChamp(alice.page, 'reponse'));
+    // Dans une équation : la commande LaTeX ; une structure (Σ) ouverte depuis le texte crée l'équation.
+    await alice.page.click('.de-eq-onglet[data-onglet="structures"]');
+    await alice.page.click('.de-eq-btn[data-cmd="somme"]');
+    await alice.page.waitForFunction(() => document.querySelectorAll('math-field[data-bloc-eq="reponse"]').length === 2, { timeout: ATTENTE });
+    await attendreFocusEquation(alice.page, 'reponse');
+    await alice.page.click('.de-eq-onglet[data-onglet="grec"]');
+    await alice.page.click('.de-eq-btn[data-cmd="Phi"]');
+    const latex = await alice.page.evaluate(() => document.activeElement.getValue('latex-without-placeholders'));
+    assert.ok(/\\sum/.test(latex) && /\\Phi/.test(latex), 'Σ et Φ dans la nouvelle équation : ' + latex);
     await alice.page.evaluate(() => document.activeElement && document.activeElement.blur());
     await attendreEnregistre(alice.page);
-    const c = await copieDe(alice.id, sessionId);
-    const v = c.reponses[attId].blocs.calcul.split('\n');
-    assert.ok(RE_EQUATION_ALICE.test(v[0]) && v[1] === 'donc environ 1,2 W' && v.length === 2, JSON.stringify(v));
+    assert.ok(/ ; Δ\s*\$\\sum.*\\Phi.*\$\s*$/.test(await enregistre()), JSON.stringify(await enregistre()));
   });
-  await test('équation : la palette de symboles écrit dans l\'équation active, pas dans un autre champ', async () => {
-    await alice.page.click('math-field[data-bloc-eq="calcul"]');
-    await attendreFocusEquation(alice.page, 'calcul');
-    await alice.page.keyboard.press('End');
-    await alice.page.click('.de-symbole[data-symbole="Δ"]');
-    assert.ok(/\\Delta|Δ/.test(await valeurEquation(alice.page, 'calcul')), 'Δ dans l\'équation : ' + await valeurEquation(alice.page, 'calcul'));
-    assert.strictEqual(await alice.page.$eval('.de-champ[data-bloc="methode"]', (t) => t.value), '', 'aucun autre champ touché');
-    await alice.page.keyboard.press('Backspace');
-    await alice.page.evaluate(() => document.activeElement && document.activeElement.blur());
-    await attendreEnregistre(alice.page);
-  });
-  await test('équation : un message de l\'enseignant pendant la frappe ne fait pas perdre l\'équation en cours', async () => {
-    // Champ de texte vide puis « + Équation » : la ligne vide n'est pas enregistrée, la pile
-    // reconstruite n'a plus que l'équation.
-    await alice.page.click('.de-eq-ajout[data-type="equation"][data-pile="methode"]');
-    await attendreFocusEquation(alice.page, 'methode');
+  await test('réponse unique : un message de l\'enseignant pendant la frappe ne fait pas perdre l\'équation en cours', async () => {
+    await remplir(alice.page, 'reponse', ' ');
+    await alice.page.click('.de-eq-ajout[data-type="equation"][data-pile="reponse"]');
+    await attendreFocusEquation(alice.page, 'reponse');
     await alice.page.keyboard.type('a');
     const c = await copieDe(alice.id, sessionId);
     await E.majChamps('devoir_copies/' + c._id, { message: { texte: 'Il reste 10 minutes.', a: new Date() } });
     await alice.page.waitForSelector('.de-message', { timeout: ATTENTE });
-    await attendreFocusEquation(alice.page, 'methode');   // focus rendu à l'équation après la reconstruction
+    await attendreFocusEquation(alice.page, 'reponse');   // focus rendu à l'équation après la reconstruction
     await alice.page.keyboard.type('b');
-    assert.strictEqual(await valeurEquation(alice.page, 'methode'), 'ab', 'la frappe continue au même endroit');
+    assert.strictEqual(await alice.page.evaluate(() => document.activeElement.getValue('latex-without-placeholders')), 'ab', 'la frappe continue au même endroit');
+    assert.strictEqual(await alice.page.$$eval('math-field[data-bloc-eq="reponse"]', (l) => l.length), 3, 'les autres équations sont toujours là');
+    await alice.page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await attendreEnregistre(alice.page);
   });
-  await test('équation : une réponse ne dépasse jamais la longueur que le serveur accepte', async () => {
-    await alice.page.click('.de-eq-ajout[data-type="texte"][data-pile="methode"]');
-    await alice.page.evaluate(() => {
-      const t = document.activeElement;
-      t.value = 'x'.repeat(1985);
-      t.dispatchEvent(new Event('input', { bubbles: true }));
+  await test('réponse unique : le surligneur marque l\'énoncé, sans toucher à la réponse, et tient au rechargement', async () => {
+    await alice.page.click('.de-surligneur');
+    await alice.page.waitForFunction(() => document.body.classList.contains('de-surligneur-actif'), { timeout: ATTENTE });
+    const mots = await alice.page.$$('.de-enonce-texte .de-mot');
+    assert.ok(mots.length > 5, 'énoncé découpé en mots : ' + mots.length);
+    await mots[1].click();
+    await mots[3].click();
+    assert.strictEqual(await alice.page.$$eval('.de-enonce-texte .de-surligne', (l) => l.length), 2);
+    // Un mot surligné recliqué est effacé.
+    await mots[3].click();
+    assert.strictEqual(await alice.page.$$eval('.de-enonce-texte .de-surligne', (l) => l.length), 1);
+    await alice.page.click('.de-surligneur');
+    const avant = await enregistre();
+    await alice.page.reload({ waitUntil: 'networkidle2' });
+    await alice.page.waitForSelector('.de-enonce-texte .de-surligne', { timeout: ATTENTE });
+    assert.strictEqual(await alice.page.$$eval('.de-enonce-texte .de-surligne', (l) => l.length), 1, 'surlignage gardé sur ce poste');
+    assert.strictEqual(await enregistre(), avant, 'la copie n\'a pas changé');
+    await capture(alice.page, 'surligneur');
+  });
+  await test('réponse unique : une réponse ne dépasse jamais la longueur que le serveur accepte', async () => {
+    await alice.page.$eval('.de-champ[data-bloc="reponse"]', curseurEnFin);
+    await alice.page.$eval('.de-champ[data-bloc="reponse"]', (t) => {
+      document.execCommand('insertText', false, ' ' + 'x'.repeat(5989 - window.DevoirEditeurEquation.valeur(t.closest('.de-eq-pile')).length));
     });
+    assert.strictEqual((await valeurChamp(alice.page, 'reponse')).length, 5990, 'bloc unique : 6 000 caractères au plus, comme le serveur');
     await alice.page.keyboard.type('yyyyyyyyyyyyyyyyyyyy');
-    await alice.page.click('math-field[data-bloc-eq="methode"]');
-    await attendreFocusEquation(alice.page, 'methode');
+    await alice.page.click('math-field[data-bloc-eq="reponse"]');
+    await attendreFocusEquation(alice.page, 'reponse');
     await alice.page.keyboard.press('End');
-    await alice.page.keyboard.type('cdefghijklmnopqrstuvwxyz');
+    await alice.page.keyboard.type('cdefghijklmnop');
     await attendreTexte(alice.page, '#de-bandeau', /longueur maximale/, 'message de longueur');
     await alice.page.evaluate(() => document.activeElement && document.activeElement.blur());
     await attendreEnregistre(alice.page);
-    const v = (await copieDe(alice.id, sessionId)).reponses[attId].blocs.methode;
-    assert.ok(v.length <= 2000 && v.length > 1990, 'longueur enregistrée : ' + v.length);
+    const v = await enregistre();
+    assert.ok(v.length <= 6000 && v.length > 5990, 'longueur enregistrée : ' + v.length);
   });
-  await test('équation : MathLive arrivé en retard (réseau lent), l\'éditeur s\'active quand même', async () => {
+  await test('réponse unique : MathLive arrivé en retard (réseau lent), l\'éditeur s\'active quand même', async () => {
     const carla = await nouvelEtudiant(ctx.navigateur);
     Object.assign(carla, ctx.classe.etudiants[5]);
     await carla.page.setRequestInterception(true);
@@ -1018,12 +1091,12 @@ async function suiteEquation(test, ctx) {
     await carla.page.click('.de-nom[data-id="' + carla.id + '"]');
     await carla.page.waitForSelector('#de-confirmer', { timeout: ATTENTE });
     await carla.page.click('#de-confirmer');
-    await carla.page.waitForSelector('.de-eq-ajout[data-type="equation"][data-pile="calcul"]:not([hidden])', { timeout: 30000 });
+    await carla.page.waitForSelector('.de-eq-ajout[data-type="equation"][data-pile="reponse"]:not([hidden])', { timeout: 30000 });
     assert.strictEqual(await carla.page.$$eval('.de-eq-indispo:not([hidden])', (l) => l.length), 0, 'message d\'indisponibilité retiré');
     await rendre(carla.page);
     await carla.contexte.close();
   });
-  await test('équation : éditeur indisponible (MathLive bloqué), la copie reste composable sans LaTeX visible', async () => {
+  await test('réponse unique : éditeur indisponible (MathLive bloqué), la copie reste composable sans LaTeX visible', async () => {
     const bilal = await nouvelEtudiant(ctx.navigateur);
     Object.assign(bilal, ctx.classe.etudiants[4]);
     await bilal.page.setRequestInterception(true);
@@ -1032,29 +1105,30 @@ async function suiteEquation(test, ctx) {
     await bilal.page.click('.de-nom[data-id="' + bilal.id + '"]');
     await bilal.page.waitForSelector('#de-confirmer', { timeout: ATTENTE });
     await bilal.page.click('#de-confirmer');
-    await bilal.page.waitForSelector('.de-champ[data-bloc="calcul"]', { timeout: ATTENTE });
+    await bilal.page.waitForSelector('.de-champ[data-bloc="reponse"]', { timeout: ATTENTE });
     const c = await copieDe(bilal.id, sessionId);
     const att = c.attributions[0].id;
     const reponses = c.reponses || {};
-    reponses[att] = Object.assign({}, reponses[att], { blocs: Object.assign({}, (reponses[att] || {}).blocs, { calcul: 'Je pose :\n$$\\frac{1}{2}$$' }) });
+    reponses[att] = Object.assign({}, reponses[att], { blocs: { reponse: 'Je pose $\\frac{1}{2}$ puis :\n$$\\Delta T$$' } });
     await E.majChamps('devoir_copies/' + c._id, { reponses });
     await bilal.page.reload({ waitUntil: 'networkidle2' });
-    await bilal.page.waitForSelector('.de-champ[data-bloc="calcul"]', { timeout: ATTENTE });
+    await bilal.page.waitForSelector('.de-champ[data-bloc="reponse"]', { timeout: ATTENTE });
     await attendreTexte(bilal.page, '.de-eq-indispo', /Éditeur d'équations indisponible/, 'message de repli');
     assert.strictEqual(await bilal.page.$$eval('.de-eq-ajout[data-type="equation"]:not([hidden])', (l) => l.length), 0, 'pas de « + Équation »');
-    assert.ok(await bilal.page.$('.de-eq-pile[data-pile="calcul"] .de-eq-ligne .katex'), 'équation existante rendue par KaTeX');
+    assert.strictEqual(await bilal.page.$$eval('.de-eq-pile[data-pile="reponse"] .de-eq-inline .katex', (l) => l.length), 2, 'équations existantes (en ligne et ancienne ligne) rendues par KaTeX');
     // innerText : le texte affiché (l'annotation LaTeX cachée du rendu KaTeX n'en fait pas partie).
     const visible = await bilal.page.$eval('.de-copie', (x) => x.innerText);
-    assert.ok(!/\\frac|\$\$/.test(visible), 'aucun LaTeX visible : ' + visible.slice(0, 300));
-    await remplir(bilal.page, 'methode', 'P = U × I');
+    assert.ok(!/\\frac|\\Delta|\$\\/.test(visible), 'aucun LaTeX visible : ' + visible.slice(0, 300));
+    await remplir(bilal.page, 'reponse', ' P = U × I');
     await bilal.page.evaluate(() => document.activeElement && document.activeElement.blur());
     await attendreEnregistre(bilal.page);
-    const apres = await copieDe(bilal.id, sessionId);
-    assert.strictEqual(apres.reponses[att].blocs.calcul, 'Je pose :\n$$\\frac{1}{2}$$', 'équation non modifiable conservée telle quelle');
+    const apres = (await copieDe(bilal.id, sessionId)).reponses[att].blocs.reponse;
+    // L'ancienne ligne « $$…$$ » reste une équation seule en tête de ligne (écrite en ligne désormais).
+    assert.ok(/^Je pose \$\\frac\{1\}\{2\}\$ puis :\n\$\$?\\Delta T\$\$?\n? ?P = U × I$/.test(apres), 'équations non modifiables conservées telles quelles : ' + JSON.stringify(apres));
     await rendre(bilal.page);
     await bilal.contexte.close();
   });
-  await test('équation : à la correction, la formule est rendue (jamais de LaTeX brut)', async () => {
+  await test('réponse unique : à la correction, la formule est rendue dans la phrase (jamais de LaTeX brut)', async () => {
     await rendre(alice.page);
     await cliquerTexte(prof, '#dv-sessions button', 'Fermer la session');
     await prof.waitForFunction(() => !document.getElementById('ds-code'), { timeout: ATTENTE });
@@ -1070,11 +1144,35 @@ async function suiteEquation(test, ctx) {
       r.querySelector('button').click();
     }, alice.nom);
     await prof.waitForSelector('.dc-exercice', { timeout: ATTENTE });
-    assert.ok(await prof.$('.dc-bloc-texte .dv-eq-ligne .katex'), 'équation rendue par KaTeX');
+    assert.ok(await prof.$('.dc-bloc-texte .dv-eq-inline .katex'), 'équation rendue par KaTeX dans la phrase');
     const t = await prof.$$eval('.dc-bloc-texte', (l) => l.map((x) => x.innerText).join(' | '));
-    assert.ok(!/\\frac|\\mathrm|\$\$/.test(t), 'aucun LaTeX brut : ' + t);
+    assert.ok(!/\\frac|\\mathrm|\$\\/.test(t), 'aucun LaTeX brut : ' + t);
     assert.ok(/donc environ 1,2 W/.test(t), t);
     await capture(prof, 'equation-correction');
+  });
+  await test('pré-correction : l\'enseignant lit et modifie les consignes, sans mention de l\'IA à l\'écran', async () => {
+    await cliquerTexte(prof, '.dv-subtab', 'Pré-correction');
+    await prof.waitForSelector('#dvc-texte', { timeout: ATTENTE });
+    const origine = await prof.$eval('#dvc-texte', (t) => t.value);
+    assert.ok(origine.length > 1000 && /analyse/.test(origine), 'consignes d\'évaluation affichées : ' + origine.length + ' caractères');
+    const corps = await prof.$eval('body', (b) => b.innerText);
+    const mention = /.{0,60}(\bIA\b|Anthropic|claude).{0,60}/.exec(corps);
+    assert.ok(!mention, 'mention de l\'IA sur la page enseignant : ' + (mention && mention[0]));
+    assert.strictEqual(await prof.$eval('#dvc-enregistrer', (b) => b.disabled), true, 'rien à enregistrer tant que rien ne change');
+    await prof.$eval('#dvc-texte', (t) => { t.focus(); t.setSelectionRange(t.value.length, t.value.length); });
+    await prof.keyboard.type('\nConsigne ajoutée par l\'enseignant.');
+    await prof.click('#dvc-enregistrer');
+    await attendreTexte(prof, '.dv-consignes .dv-msg', /^Consignes enregistrées/, 'enregistrement des consignes');
+    const doc = (await E.lire('devoir_config/consignes_correction')).donnees;
+    assert.ok(/Consigne ajoutée par l'enseignant\.$/.test(doc.evaluation.texte), 'consignes enregistrées côté serveur');
+    assert.ok(/modifiées/.test(await texte(prof, '.dv-consignes-modes [data-mode="evaluation"]')));
+    await capture(prof, 'consignes-correction');
+    await prof.click('#dvc-origine');   // confirm() accepté par la page enseignant
+    await attendreTexte(prof, '.dv-consignes .dv-msg', /^Texte d'origine rétabli/, 'retour au texte d\'origine');
+    assert.strictEqual(await prof.$eval('#dvc-texte', (t) => t.value), origine);
+    assert.ok(/Versions précédentes \(\d+\)/.test(await texte(prof, '.dv-consignes-historique summary')));
+    await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
+    await prof.waitForSelector('#dv-sessions .dv-toolbar', { timeout: ATTENTE });
   });
 }
 
@@ -1292,7 +1390,11 @@ async function suiteTd(test, ctx) {
     await attendreEnregistre(page);
     await page.reload({ waitUntil: 'networkidle2' });
     await page.waitForSelector('.dv-td-enonce [data-bloc="c1"]', { timeout: ATTENTE });
-    assert.deepStrictEqual(await page.$eval('.dv-td-enonce', (s) => ['c1', 'c2', 'j3'].map((b) => s.querySelector('[data-bloc="' + b + '"]').value)),
+    assert.deepStrictEqual(await page.$eval('.dv-td-enonce', (s) => ['c1', 'c2', 'j3'].map((b) => {
+      const t = s.querySelector('[data-bloc="' + b + '"]');
+      const pile = t.closest('.de-eq-pile');
+      return pile ? window.DevoirEditeurEquation.valeur(pile) : t.value;
+    })),
       ['3,6', 'arrière', 'Lu dans le panneau Propriétés du niveau R+1.']);
     // Mode équation dans une justification : « + Équation », puis une puissance au clavier.
     await page.waitForSelector('.de-eq-ajout[data-type="equation"][data-pile="j3"]:not([hidden])', { timeout: ATTENTE });
@@ -1300,7 +1402,7 @@ async function suiteTd(test, ctx) {
     await attendreFocusEquation(page, 'j3');
     await page.keyboard.type('x^2');
     assert.ok(/^x\^\{?2\}?$/.test(await valeurEquation(page, 'j3')), 'équation saisie : ' + await valeurEquation(page, 'j3'));
-    assert.ok(/\$\$x\^\{?2\}?\$\$$/.test(await page.evaluate((att) => (DevoirEleve._brouillons[att] || {}).j3 || '', attA)), 'brouillon de la justification : ' + await page.evaluate((att) => JSON.stringify(DevoirEleve._brouillons[att]), attA));
+    assert.ok(/R\+1\.\s*\$x\^\{?2\}?\$\s*$/.test(await page.evaluate((att) => (DevoirEleve._brouillons[att] || {}).j3 || '', attA)), 'brouillon de la justification : ' + await page.evaluate((att) => JSON.stringify(DevoirEleve._brouillons[att]), attA));
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
     await attendreEnregistre(page);
     await attendreTexte(page, '.dv-td-capture[data-bloc="k1"] .dv-td-capture-etat', /^Capture déposée/, 'capture retrouvée après rafraîchissement');
@@ -1323,7 +1425,7 @@ async function suiteTd(test, ctx) {
     assert.strictEqual(c.statut, 'rendue');
     assert.strictEqual(c.reponses[attA].blocs.c1, '3,6', 'valeur du trou dans la copie');
     assert.strictEqual(c.reponses[attA].blocs.c2, 'arrière');
-    assert.ok(/^Lu dans le panneau Propriétés du niveau R\+1\.\n\$\$x\^\{?2\}?\$\$$/.test(c.reponses[attA].blocs.j3), 'justification (texte + équation) dans la copie : ' + JSON.stringify(c.reponses[attA].blocs.j3));
+    assert.ok(/^Lu dans le panneau Propriétés du niveau R\+1\.\s*\$x\^\{?2\}?\$\s*$/.test(c.reponses[attA].blocs.j3), 'justification (texte + équation) dans la copie : ' + JSON.stringify(c.reponses[attA].blocs.j3));
     assert.strictEqual(c.reponses[attA].blocs.k1, chemin, 'chemin de la capture dans la copie');
     // Poste partagé : la mémoire locale de la copie s'efface dès l'écran de fin.
     assert.strictEqual(await page.evaluate(() => localStorage.getItem('spark_devoir_eleve')), null, 'mémoire locale effacée à l\'écran de fin');
@@ -1576,7 +1678,7 @@ async function suiteTdEnseignant(test, ctx) {
     await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
     await prof.waitForSelector('#dv-sessions .dv-toolbar', { timeout: ATTENTE });
     assert.deepStrictEqual(await prof.$$eval('.dv-subtab', (l) => l.map((b) => b.textContent.replace(/\s*\(\d+\)$/, '').trim())),
-      ['Banque d\'exercices', 'Classes', 'Évaluations', 'TD', 'Suivi']);
+      ['Banque d\'exercices', 'Classes', 'Évaluations', 'TD', 'Suivi', 'Pré-correction']);
     // Les séances de TD n'apparaissent pas parmi les évaluations.
     assert.ok(!/TD de fixture/.test(await texte(prof, '#dv-sessions')), 'aucune séance de TD dans « Évaluations »');
     await cliquerTexte(prof, '.dv-subtab', 'Classes');
@@ -1980,15 +2082,19 @@ async function suiteRegles(test, ctx) {
     await cliquerEnDirect(prof, '#dsd-regles .ds-modele:nth-child(3)');
     await attendreTexte(etu.page, '#de-regles', /quitter cette page/, 'règles mises à jour chez l\'étudiant');
     assert.ok(!(await etu.page.evaluate(() => document.getElementById('devoir').classList.contains('de-enonce-protege'))));
-    const empeche = await etu.page.evaluate(() => {
-      const t = document.querySelector('textarea.de-champ');
+    // Cadre de réponse : l'éditeur insère lui-même le texte collé (sans mise en forme) ;
+    // champ de texte simple : le navigateur le fait, si rien n'empêche l'événement.
+    const colle = await etu.page.evaluate(() => {
+      const t = document.querySelector('.de-champ');
+      t.focus();
       const dt = new DataTransfer();
       dt.setData('text/plain', 'collé');
       const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
       t.dispatchEvent(ev);
-      return ev.defaultPrevented;
+      const pile = t.closest('.de-eq-pile');
+      return pile ? window.DevoirEditeurEquation.valeur(pile) : (ev.defaultPrevented ? '' : 'collé');
     });
-    assert.strictEqual(empeche, false, 'collage laissé passer');
+    assert.ok(/collé/.test(colle), 'collage laissé passer : ' + JSON.stringify(colle));
     assert.strictEqual((await copieDe(etu.id, sessionId)).regles.sorties, 'libres');
     await capture(prof, 'regles-tableau-de-bord');
   });

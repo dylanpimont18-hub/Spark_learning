@@ -43,7 +43,8 @@ async function lancer() {
     ['corrige', 'bareme', 'points', 'valeurs', 'donnees', 'note', 'expression', 'exercice_id'].forEach((mot) => {
       assert.ok(brut.indexOf('"' + mot) === -1, 'la copie expose un champ « ' + mot + '… »');
     });
-    assert.ok(r.donnees.attributions.every((a) => a.enonce && a.blocs.every((b) => Object.keys(b).sort().join() === 'id,label')));
+    // Libellés seulement ; « long » marque le grand cadre (bloc de réponse unique), jamais de points.
+    assert.ok(r.donnees.attributions.every((a) => a.enonce && a.blocs.every((b) => /^id,label(,long)?$/.test(Object.keys(b).sort().join()))), JSON.stringify(r.donnees.attributions.map((a) => a.blocs)));
   });
   await test('ne lit pas la copie d\'un autre étudiant', async () => {
     assert.strictEqual((await E.lire('devoir_copies/' + copieBilal, alice.jeton)).statut, REFUS);
@@ -118,7 +119,7 @@ async function lancer() {
     const prive = await E.lire('devoir_copies_prive/' + copieAlice, prof.jeton);
     assert.strictEqual(prive.statut, 200);
     const att = prive.donnees.attributions[maCopie.attributions[0].id];
-    assert.ok(att.corrige && typeof att.corrige.valeur === 'number' && att.bareme.length === 4, 'corrigé et barème attendus côté enseignant');
+    assert.ok(att.corrige && typeof att.corrige.valeur === 'number' && att.bareme.length === 5, 'corrigé et barème (bloc unique : 5 critères) attendus côté enseignant');
     assert.ok((await E.chercher('devoir_evenements', 'session_id', sessionId, prof.jeton)).docs.length >= 2);
     assert.strictEqual((await E.lire('devoir_corrections/' + maCopie.attributions[0].id, prof.jeton)).statut, 200);
     assert.strictEqual((await E.lister('devoir_exercices', prof.jeton)).docs.length, exercices.length + rediges.length);

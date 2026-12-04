@@ -364,4 +364,45 @@ test('stockage : un exercice rédigé traverse pourStockage / depuisStockage san
   assert.strictEqual(JSON.stringify(E.depuisStockage(E.pourStockage(ex))), JSON.stringify(ex));
 });
 
+console.log('Bloc réponse unique (2026-12-04)');
+test('exercice chiffré : un seul bloc « Votre réponse », critères 40/20/15/15/10 lus dans ce bloc', () => {
+  const u = E.versReponseUnique(exerciceOhm());
+  assert.strictEqual(u.format_reponse, 'unique');
+  assert.deepStrictEqual(u.blocs_reponse, [{ id: 'reponse', label: 'Votre réponse', points: 0, long: true }]);
+  const v = E.instancier(u, calc, { rng: E.rngGraine(7) });
+  assert.deepStrictEqual(v.bareme.map((c) => [c.id, c.points, c.nature]), [
+    ['methode', 40, 'element'], ['calcul', 20, 'element'], ['resultat', 15, 'element'], ['unite', 15, 'element'], ['analyse', 10, 'element']
+  ]);
+  assert.ok(v.bareme[2].attendu.indexOf(v.corrige.valeur_affichee + ' Ω') !== -1, 'résultat attendu de la variante');
+  assert.ok(/: Ω\.$/.test(v.bareme[3].attendu), 'unité attendue');
+  assert.ok(/analyse critique/i.test(v.bareme[4].attendu));
+});
+test('exercice mixte : bloc unique + conclusion rédigée, le calcul garde sa part des points', () => {
+  const u = E.versReponseUnique(exerciceMixte());
+  assert.deepStrictEqual(u.blocs_reponse.map((b) => [b.id, b.points, b.long]), [['reponse', 0, true], ['redaction', 0, true]]);
+  const v = E.instancier(u, calc, { rng: E.rngGraine(5) });
+  assert.deepStrictEqual(v.bareme.map((c) => [c.id, c.points]), [['methode', 24], ['calcul', 12], ['resultat', 9], ['unite', 9], ['analyse', 6], ['conclusion', 40]]);
+  assert.strictEqual(v.bareme.reduce((s, c) => s + c.points, 0), 100);
+});
+test('un barème propre (lecture de diagramme), une question rédigée ou un exercice déjà converti ne changent pas', () => {
+  const propre = exerciceOhm();
+  propre.blocs_reponse = [{ id: 'methode', label: 'M', points: 20 }, { id: 'calcul', label: 'C', points: 20 }, { id: 'resultat', label: 'R', points: 50 }, { id: 'unite', label: 'U', points: 10 }];
+  assert.strictEqual(E.versReponseUnique(propre), propre);
+  const r = exerciceRedige();
+  assert.strictEqual(E.versReponseUnique(r), r);
+  const u = E.versReponseUnique(exerciceOhm());
+  assert.strictEqual(E.versReponseUnique(u), u);
+  const ohm = exerciceOhm();
+  E.versReponseUnique(ohm);
+  assert.strictEqual(ohm.blocs_reponse.length, 4, 'l\'exercice de la banque n\'est pas modifié');
+});
+test('l\'ancien barème par défaut (40/30/20/10) est aussi converti ; un barème sans unité ne l\'est pas', () => {
+  const ancien = exerciceOhm();
+  ancien.blocs_reponse = [{ id: 'methode', label: 'M', points: 40 }, { id: 'calcul', label: 'C', points: 30 }, { id: 'resultat', label: 'R', points: 20 }, { id: 'unite', label: 'U', points: 10 }];
+  assert.strictEqual(E.versReponseUnique(ancien).format_reponse, 'unique');
+  const sansUnite = exerciceOhm();
+  sansUnite.blocs_reponse = [{ id: 'methode', label: 'M', points: 50 }, { id: 'calcul', label: 'C', points: 30 }, { id: 'resultat', label: 'R', points: 20 }];
+  assert.strictEqual(E.versReponseUnique(sansUnite), sansUnite);
+});
+
 console.log('\n' + passes + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ÉCHOUENT' : ''));

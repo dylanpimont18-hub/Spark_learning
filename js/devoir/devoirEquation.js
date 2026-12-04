@@ -17,26 +17,76 @@ var DevoirEquation = (function () {
   }
 
   // ── Format ──────────────────────────────────────────────────────────────────
+  // Segments : { type: 'texte', texte } ; { type: 'equation', latex, enLigne: true } (équation au fil
+  // du texte, « $…$ », format depuis le 2026-12-04) ; { type: 'equation', latex } (ligne entière
+  // « $$…$$ », copies plus anciennes, toujours lues). Dans le texte, « \$ » est un dollar écrit ;
+  // « $$ » hors d'une ligne d'équation reste du texte.
+  var DOLLAR = '$';
+  var ANTISLASH = String.fromCharCode(92);
+
+  // Une ligne de texte → morceaux de texte et équations en ligne.
+  function decouperLigne(ligne) {
+    var morceaux = [];
+    var texte = '';
+    var i = 0;
+    function pousserTexte() { if (texte) { morceaux.push({ type: 'texte', texte: texte }); texte = ''; } }
+    while (i < ligne.length) {
+      var c = ligne[i];
+      if (c === ANTISLASH && ligne[i + 1] === DOLLAR) { texte += DOLLAR; i += 2; continue; }
+      if (c !== DOLLAR) { texte += c; i++; continue; }
+      if (ligne[i + 1] === DOLLAR) { texte += DOLLAR + DOLLAR; i += 2; continue; }
+      // Fin de l'équation : le « $ » suivant non échappé, sur la même ligne.
+      var j = i + 1;
+      while (j < ligne.length && ligne[j] !== DOLLAR) j += ligne[j] === ANTISLASH ? 2 : 1;
+      var latex = j < ligne.length ? ligne.slice(i + 1, j).trim() : '';
+      if (!latex) { texte += DOLLAR; i++; continue; }
+      pousserTexte();
+      morceaux.push({ type: 'equation', latex: latex, enLigne: true });
+      i = j + 1;
+    }
+    pousserTexte();
+    return morceaux;
+  }
+
   function decouper(chaine) {
     var segments = [];
+    var apresLigne = true;   // début, ou juste après une ligne « $$…$$ » : pas de saut de ligne à écrire
+    function ajouterTexte(t) {
+      var dernier = segments[segments.length - 1];
+      if (dernier && dernier.type === 'texte') dernier.texte += t;
+      else segments.push({ type: 'texte', texte: t });
+    }
     String(chaine === undefined || chaine === null ? '' : chaine).split('\n').forEach(function (ligne) {
       var m = LIGNE_EQUATION.exec(ligne);
-      if (m && m[1].trim()) { segments.push({ type: 'equation', latex: m[1].trim() }); return; }
-      var dernier = segments[segments.length - 1];
-      if (dernier && dernier.type === 'texte') dernier.texte += '\n' + ligne;
-      else segments.push({ type: 'texte', texte: ligne });
+      if (m && m[1].trim()) { segments.push({ type: 'equation', latex: m[1].trim() }); apresLigne = true; return; }
+      if (!apresLigne) ajouterTexte('\n');
+      apresLigne = false;
+      var morceaux = decouperLigne(ligne);
+      if (!morceaux.length) ajouterTexte('');
+      morceaux.forEach(function (x) { if (x.type === 'texte') ajouterTexte(x.texte); else segments.push(x); });
     });
-    return segments;
+    return segments.filter(function (x, i) { return x.type !== 'texte' || x.texte !== '' || segments.length === 1; });
   }
 
   function assembler(segments) {
-    var lignes = [];
+    var sortie = '';
+    var finLigne = false;   // la sortie se termine par une ligne « $$…$$ »
     (segments || []).forEach(function (s) {
       if (!s) return;
-      if (s.type === 'equation') { if (String(s.latex || '').trim()) lignes.push('$$' + String(s.latex).trim() + '$$'); }
-      else lignes.push(String(s.texte || ''));
+      if (s.type === 'equation') {
+        var latex = String(s.latex || '').trim();
+        if (!latex) return;
+        if (s.enLigne) { sortie += (finLigne ? '\n' : '') + DOLLAR + latex + DOLLAR; finLigne = false; return; }
+        sortie += (sortie && sortie[sortie.length - 1] !== '\n' ? '\n' : '') + DOLLAR + DOLLAR + latex + DOLLAR + DOLLAR;
+        finLigne = true;
+        return;
+      }
+      var t = String(s.texte || '').split(DOLLAR).join(ANTISLASH + DOLLAR);
+      if (!t) return;
+      sortie += (finLigne ? '\n' : '') + t;
+      finLigne = false;
     });
-    return lignes.join('\n');
+    return sortie;
   }
 
   // Groupe d'argument LaTeX à partir de i : « {…} » équilibré, commande « \nom », ou un caractère.
@@ -142,10 +192,13 @@ var DevoirEquation = (function () {
   }
 
   // ── Rendu HTML (correction) ─────────────────────────────────────────────────
+  // enLigne : équation au fil du texte, rendue en taille normale (\displaystyle) pour que fractions,
+  // sommes et intégrales restent lisibles à la relecture.
   function htmlEquation(latex, enLigne) {
     if (typeof katex !== 'undefined' && katex && typeof katex.renderToString === 'function') {
       try {
-        var h = katex.renderToString(String(latex), { displayMode: !enLigne, throwOnError: false, strict: 'ignore' });
+        var source = enLigne ? '\\displaystyle ' + String(latex) : String(latex);
+        var h = katex.renderToString(source, { displayMode: !enLigne, throwOnError: false, strict: 'ignore' });
         // LaTeX refusé (ligne « $$…$$ » tapée à la main) : KaTeX montrerait le source en rouge.
         if (h.indexOf('katex-error') === -1) return h;
       } catch (e) { /* repli ci-dessous */ }
@@ -153,7 +206,7 @@ var DevoirEquation = (function () {
     return '<span class="dv-eq-repli">' + esc(latexEnTexte(latex)) + '</span>';
   }
 
-  function compact(s) { return String(s || '').toLowerCase().replace(/\$\$/g, '').replace(/\s+/g, ''); }
+  function compact(s) { return String(s || '').toLowerCase().replace(/\$/g, '').replace(/\s+/g, ''); }
 
   function estCitee(latex, extraits) {
     var l = compact(latex);
@@ -168,7 +221,9 @@ var DevoirEquation = (function () {
     var o = opts || {};
     return decouper(chaine).map(function (s) {
       if (s.type === 'equation') {
-        return '<div class="dv-eq-ligne' + (estCitee(s.latex, o.extraits) ? ' dv-eq-ligne--cite' : '') + '">' + htmlEquation(s.latex) + '</div>';
+        var cite = estCitee(s.latex, o.extraits);
+        if (s.enLigne) return '<span class="dv-eq-inline' + (cite ? ' dv-eq-inline--cite' : '') + '">' + htmlEquation(s.latex, true) + '</span>';
+        return '<div class="dv-eq-ligne' + (cite ? ' dv-eq-ligne--cite' : '') + '">' + htmlEquation(s.latex) + '</div>';
       }
       if (!s.texte) return '';
       return '<span class="dv-eq-texte">' + (o.surligner ? o.surligner(s.texte, o.extraits || []) : esc(s.texte)) + '</span>';
@@ -179,12 +234,15 @@ var DevoirEquation = (function () {
   function htmlCitation(extrait, chaine) {
     var s = String(extrait === undefined || extrait === null ? '' : extrait);
     var equations = decouper(chaine).filter(function (x) { return x.type === 'equation'; });
-    // Signes de LaTeX : antislash, « $$ », virgule {,}, exposant ou indice entre accolades ; ou
+    // Signes de LaTeX : antislash, « $ », virgule {,}, exposant ou indice entre accolades ; ou
     // passage pris tel quel dans une équation de la copie (« U=0{,}35 »).
     var dansEquation = compact(s).length >= 4 && equations.some(function (x) { return compact(x.latex).indexOf(compact(s)) !== -1; });
-    if (!dansEquation && !/\\|\$\$|\{,\}|[\^_]\{/.test(s)) return esc(s);
-    return s.split(/\$\$(.+?)\$\$/).map(function (morceau, i) {
-      if (i % 2 === 1) return htmlEquation(morceau.trim(), true);
+    if (!dansEquation && !/\\|\$|\{,\}|[\^_]\{/.test(s)) return esc(s);
+    // Une ligne « $$…$$ » recopiée au milieu d'une phrase redevient une ligne, pour être reconnue.
+    var lignes = s.replace(/\$\$(.+?)\$\$/g, function (tout, l) { return '\n$$' + l + '$$\n'; });
+    return decouper(lignes).map(function (seg) {
+      if (seg.type === 'equation') return htmlEquation(seg.latex, true);
+      var morceau = seg.texte;
       if (!/\\|\{,\}|[\^_]\{/.test(morceau) && !dansEquation) return esc(morceau);
       var c = compact(morceau);
       var trouvees = c.length >= 4 ? equations.filter(function (x) { return compact(x.latex).indexOf(c) !== -1; }) : [];

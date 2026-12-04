@@ -40,14 +40,15 @@ function messageRemplacement(delaiMs: number, restants: number): string {
 const MESSAGE_VERROUILLAGE = 'Vous avez quitté la page de l\'épreuve à plusieurs reprises : votre copie est mise en attente. ' +
   'Vos réponses sont conservées. Levez la main : votre enseignant va venir vous voir.';
 
-interface Candidats { exercices: Donnees[]; dejaFaits: string[] }
+interface Candidats { exercices: Donnees[]; dejaFaits: string[]; unique: boolean }
 
 async function chargerCandidats(copie: Donnees): Promise<Candidats> {
   const session = await db().collection(COL.sessions).doc(copie.session_id).get();
   const ids: string[] = session.exists ? ((session.data() as Donnees).exercice_ids || []) : [];
+  const unique = session.exists && (session.data() as Donnees).format_reponse === 'unique';
   const exercices = (await chargerExercices(ids)).filter((ex) => ex.actif !== false);
   const hist = await db().collection(COL.historique).doc(copie.etudiant_id).get();
-  return { exercices, dejaFaits: hist.exists ? ((hist.data() as Donnees).exercice_ids || []) : [] };
+  return { exercices, dejaFaits: hist.exists ? ((hist.data() as Donnees).exercice_ids || []) : [], unique };
 }
 
 // Invalide l'attribution et lui attribue un remplaçant (même rang). Renvoie l'identifiant du
@@ -68,7 +69,7 @@ function remplacerDans(copie: Donnees, prive: Donnees, attributionId: string, mo
     choix = melanger(cand.exercices.filter((ex) => encoreActifs.indexOf(ex.id) === -1))[0];
   }
   if (!choix) return { remplacementId: null, exerciceId: null };
-  const nouvelle = construireAttribution(choix, cible.rang, cible.id);
+  const nouvelle = construireAttribution(choix, cible.rang, cible.id, cand.unique);
   cible.statut = 'invalidee';
   cible.motif = motif;
   attributions.push(nouvelle.publique);

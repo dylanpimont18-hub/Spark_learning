@@ -8,7 +8,7 @@ var DevoirAdmin = {
   NB_VARIANTES: 3,
 
   _container: null,
-  _vue: 'banque',          // 'banque' | 'classes' | 'sessions' (« Évaluations ») | 'td' | 'suivi'
+  _vue: 'banque',          // 'banque' | 'classes' | 'sessions' (« Évaluations ») | 'td' | 'suivi' | 'consignes' (« Pré-correction »)
   _classes: [],
   _exercices: [],
   _calc: null,
@@ -140,6 +140,7 @@ var DevoirAdmin = {
         '<button class="dv-subtab' + (v === 'sessions' ? ' active' : '') + '" onclick="DevoirAdmin._setVue(\'sessions\')">Évaluations</button>' +
         '<button class="dv-subtab' + (v === 'td' ? ' active' : '') + '" onclick="DevoirAdmin._setVue(\'td\')">TD</button>' +
         '<button class="dv-subtab' + (v === 'suivi' ? ' active' : '') + '" onclick="DevoirAdmin._setVue(\'suivi\')">Suivi</button>' +
+        '<button class="dv-subtab' + (v === 'consignes' ? ' active' : '') + '" onclick="DevoirAdmin._setVue(\'consignes\')">Pré-correction</button>' +
       '</div>';
     var corps;
     if (DevoirAdmin._edition && DevoirAdmin._edition.type === 'exercice') corps = DevoirAdmin._htmlEditeurExercice();
@@ -147,6 +148,7 @@ var DevoirAdmin = {
     else if (v === 'sessions') corps = '<div id="dv-sessions"></div>';
     else if (v === 'td') corps = '<div id="dv-td-adm"></div>';
     else if (v === 'suivi') corps = '<div id="dv-suivi"></div>';
+    else if (v === 'consignes') corps = '<div id="dv-consignes"></div>';
     else if (v === 'classes') corps = DevoirAdmin._htmlListeClasses();
     else corps = DevoirAdmin._htmlListeExercices();
     c.innerHTML = '<div class="dv-root">' + nav + '<div id="dv-a-corriger" class="dv-a-corriger" hidden></div>' + corps + '</div>';
@@ -158,6 +160,7 @@ var DevoirAdmin = {
     else if (v === 'sessions' && !DevoirAdmin._edition) DevoirSessions.render(document.getElementById('dv-sessions'));
     else if (v === 'td' && !DevoirAdmin._edition) DevoirTdAdmin.render(document.getElementById('dv-td-adm'));
     else if (v === 'suivi' && !DevoirAdmin._edition) DevoirSuivi.render(document.getElementById('dv-suivi'));
+    else if (v === 'consignes' && !DevoirAdmin._edition) DevoirConsignes.render(document.getElementById('dv-consignes'));
     else DevoirAdmin._katex();
   },
 

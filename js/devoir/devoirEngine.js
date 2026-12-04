@@ -306,7 +306,7 @@ var DevoirEngine = (function () {
       donnees: donnees,
       enonce: rendreGabarit(ex.enonce_modele, tout, defs),
       corrige: corrige,
-      bareme: baremeDe(ex, corrige.elements)
+      bareme: ex.format_reponse === 'unique' ? baremeUnique(ex, corrige) : baremeDe(ex, corrige.elements)
     };
   }
 
@@ -682,6 +682,76 @@ var DevoirEngine = (function () {
     ]);
   }
 
+  // ── Bloc réponse unique (décision de Dylan, 2026-12-04) ────────────────────
+  // L'étudiant rédige son calcul dans un seul bloc « Votre réponse », texte et équations mêlés ;
+  // le barème garde des critères distincts, tous lus dans ce bloc (nature « element ») :
+  // formule 40, application numérique 20, résultat 15, unité 15, analyse critique 10 (le reste).
+  // Conversion faite au tirage, pour les évaluations créées depuis (session.format_reponse) : la
+  // banque garde ses quatre blocs, et un exercice qui a son propre barème (lecture de diagramme)
+  // n'est pas converti.
+  var IDS_DEMARCHE = ['methode', 'calcul', 'resultat', 'unite'];
+  var PARTS_REPONSE_UNIQUE = { methode: 0.40, calcul: 0.20, resultat: 0.15, unite: 0.15 };   // analyse : le reste (0,10)
+  var BLOC_REPONSE_UNIQUE = { id: 'reponse', label: 'Votre réponse', points: 0, long: true };
+
+  // Les quatre blocs de calcul d'un barème par défaut, dans l'ordre : l'actuel (40/20/15/25) ou
+  // celui d'avant le 2026-11-27 (40/30/20/10) ; les autres blocs (conclusion rédigée d'un exercice
+  // mixte) ne sont pas notés. Tout autre partage est un barème propre à l'exercice.
+  var PARTS_ANCIENNES = { methode: 0.40, calcul: 0.30, resultat: 0.20 };
+  function partage(total, parts) {
+    var m = Math.round(total * parts.methode), c = Math.round(total * parts.calcul), r = Math.round(total * parts.resultat);
+    return [m, c, r, total - m - c - r];
+  }
+  function estDemarcheStandard(blocs) {
+    var calc = (blocs || []).filter(function (b) { return b && IDS_DEMARCHE.indexOf(b.id) !== -1; });
+    if (calc.map(function (b) { return b.id; }).join(',') !== IDS_DEMARCHE.join(',')) return false;
+    if ((blocs || []).some(function (b) { return IDS_DEMARCHE.indexOf(b.id) === -1 && b.points > 0; })) return false;
+    var total = calc.reduce(function (s, b) { return s + (b.points || 0); }, 0);
+    var points = calc.map(function (b) { return b.points; }).join(',');
+    return total > 0 && (points === partage(total, PARTS_DEMARCHE).join(',') || points === partage(total, PARTS_ANCIENNES).join(','));
+  }
+
+  // Copie de l'exercice au format « bloc réponse unique » ; l'exercice tel quel s'il ne s'y prête pas.
+  function versReponseUnique(ex) {
+    if (!ex || typeExercice(ex) === 'redige' || ex.format_reponse === 'unique' || !estDemarcheStandard(ex.blocs_reponse)) return ex;
+    var copie = {};
+    Object.keys(ex).forEach(function (k) { copie[k] = ex[k]; });
+    var autres = ex.blocs_reponse.filter(function (b) { return IDS_DEMARCHE.indexOf(b.id) === -1; });
+    copie.points_demarche = ex.blocs_reponse.filter(function (b) { return IDS_DEMARCHE.indexOf(b.id) !== -1; })
+      .reduce(function (s, b) { return s + b.points; }, 0);
+    copie.blocs_reponse = [Object.assign({}, BLOC_REPONSE_UNIQUE)].concat(autres);
+    copie.format_reponse = 'unique';
+    return copie;
+  }
+
+  // Critères du bloc unique, avec ce que la copie doit montrer pour cette variante.
+  function criteresReponseUnique(total, corrige) {
+    var c = corrige || {};
+    var p = {};
+    var somme = 0;
+    IDS_DEMARCHE.forEach(function (id) { p[id] = Math.round(total * PARTS_REPONSE_UNIQUE[id]); somme += p[id]; });
+    var resultat = c.valeur_affichee ? c.valeur_affichee + (c.unite ? ' ' + c.unite : '') : 'la valeur du corrigé';
+    return [
+      { id: 'methode', label: LIBELLES_BLOCS.methode, points: p.methode, nature: 'element',
+        attendu: 'La relation écrite en lettres, avec le symbole et l\'unité de chaque grandeur, avant toute valeur numérique.' },
+      { id: 'calcul', label: LIBELLES_BLOCS.calcul, points: p.calcul, nature: 'element',
+        attendu: 'Les valeurs de l\'énoncé remplacées dans la relation, cohérentes entre elles (conversions faites).' },
+      { id: 'resultat', label: LIBELLES_BLOCS.resultat, points: p.resultat, nature: 'element',
+        attendu: 'Le résultat final juste : ' + resultat + ' (arrondi raisonnable toléré).' },
+      { id: 'unite', label: LIBELLES_BLOCS.unite, points: p.unite, nature: 'element',
+        attendu: 'L\'unité juste du résultat final' + (c.unite ? ' : ' + c.unite : '') + '.' },
+      { id: 'analyse', label: 'Analyse critique', points: total - somme, nature: 'element',
+        attendu: 'Une analyse critique du résultat : ordre de grandeur contrôlé, comparaison à une valeur usuelle ou à l\'énoncé, conclusion technique pour l\'installation.' }
+    ];
+  }
+
+  function baremeUnique(ex, corrige) {
+    var total = typeof ex.points_demarche === 'number' ? ex.points_demarche : 100;
+    var elements = typeExercice(ex) === 'chiffre' ? [] : (corrige && corrige.elements) || [];
+    return criteresReponseUnique(total, corrige).concat(elements.map(function (el) {
+      return { id: el.id, label: el.label, points: el.points, nature: 'element', attendu: el.attendu };
+    }));
+  }
+
   // Exemple de départ d'une question rédigée (chapitre 05) : deux éléments attendus.
   function nouvelExerciceRedige() {
     return {
@@ -782,6 +852,8 @@ var DevoirEngine = (function () {
     nouvelExerciceRedige: nouvelExerciceRedige,
     typeExercice: typeExercice,
     baremeDe: baremeDe,
+    versReponseUnique: versReponseUnique,
+    estDemarcheStandard: estDemarcheStandard,
     TYPES: TYPES,
     libelleChapitre: libelleChapitre,
     chapitreDe: chapitreDe,

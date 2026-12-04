@@ -56,8 +56,11 @@ export interface Attribution {
   privee: Donnees;     // valeurs tirées, corrigé calculé, barème : enseignant seulement
 }
 
-export function construireAttribution(ex: Donnees, rang: number, remplace: string | null): Attribution {
+// unique : évaluation au format « bloc réponse unique » (session.format_reponse) ; l'exercice est
+// converti s'il a le barème de calcul par défaut (Moteur.versReponseUnique).
+export function construireAttribution(exBanque: Donnees, rang: number, remplace: string | null, unique = false): Attribution {
   const id = db().collection(COL.copies).doc().id;
+  const ex = unique ? Moteur.versReponseUnique(exBanque) : exBanque;
   const v = Moteur.instancier(ex, calc(), { rng: alea });
   return {
     publique: {

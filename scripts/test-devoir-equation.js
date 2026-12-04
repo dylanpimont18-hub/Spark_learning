@@ -51,7 +51,29 @@ test('$$ isolé ou vide : reste du texte', () => {
 });
 
 test('assembler ignore une équation vide', () => {
-  assert.strictEqual(E.assembler([tx('a'), eq(''), eq('  '), tx('b')]), 'a\nb');
+  assert.strictEqual(E.assembler([tx('a\n'), eq(''), eq('  '), tx('b')]), 'a\nb');
+});
+
+const eqL = (latex) => ({ type: 'equation', latex, enLigne: true });
+test('équations au fil du texte « $…$ » : découpage et aller-retour', () => {
+  const s = 'On a $\\Phi=U\\cdot S$ avec\nS en m², donc $\\Phi\\approx 1\\,411$ W.';
+  assert.deepStrictEqual(E.decouper(s), [tx('On a '), eqL('\\Phi=U\\cdot S'), tx(' avec\nS en m², donc '), eqL('\\Phi\\approx 1\\,411'), tx(' W.')]);
+  assert.strictEqual(E.assembler(E.decouper(s)), s);
+});
+test('« $ » du texte : échappé à l\'écriture, rendu tel quel à la lecture', () => {
+  assert.strictEqual(E.assembler([tx('coût : 5 $ et 6 $')]), 'coût : 5 \\$ et 6 \\$');
+  assert.deepStrictEqual(E.decouper('coût : 5 \\$ et 6 \\$'), [tx('coût : 5 $ et 6 $')]);
+  assert.deepStrictEqual(E.decouper('un $ seul'), [tx('un $ seul')]);
+  assert.deepStrictEqual(E.decouper('$\\$5$'), [eqL('\\$5')], 'dollar échappé dans une équation');
+});
+test('ancien et nouveau format mêlés : ligne « $$…$$ » puis équation en ligne', () => {
+  const s = 'Formule :\n$$\\Phi=U S$$\ndonc $x=2$ ici';
+  assert.deepStrictEqual(E.decouper(s), [tx('Formule :'), eq('\\Phi=U S'), tx('donc '), eqL('x=2'), tx(' ici')]);
+  assert.strictEqual(E.assembler(E.decouper(s)), s);
+});
+test('htmlReponse : équation en ligne dans un <span>, jamais de LaTeX brut', () => {
+  const h = E.htmlReponse('On a $U=\\frac{1}{2}$ ici', {});
+  assert.ok(/<span class="dv-eq-inline">/.test(h) && !/\\frac|\$/.test(h), h);
 });
 
 test('normaliserLatex : virgule décimale {,}', () => {
@@ -160,18 +182,27 @@ global.DevoirEquation = E;
 global.DevoirAdmin = { _esc: (s) => String(s === undefined || s === null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') };
 ['devoirEditeurEquation.js', 'devoirCorrection.js'].forEach((f) => vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'devoir', f), 'utf8'), { filename: f }));
 
-test('htmlPile : chaque champ de texte porte le libellé du bloc (lecteurs d\'écran)', () => {
-  const h = DevoirEditeurEquation.htmlPile('calcul', 'a\n$$x$$\nb', { etiquette: 'Calcul "posé"' });
-  const champs = h.match(/<textarea[^>]*>/g);
-  assert.strictEqual(champs.length, 2);
-  champs.forEach((t) => assert.ok(/aria-label="Calcul &quot;posé&quot;"/.test(t), t));
-  assert.ok(/data-etiquette="Calcul &quot;posé&quot;"/.test(h), 'libellé gardé sur la pile pour les lignes ajoutées');
+test('htmlPile : un seul cadre éditable, qui porte le libellé du bloc (lecteurs d\'écran)', () => {
+  const h = DevoirEditeurEquation.htmlPile('reponse', 'On a $x=1$ ici', { etiquette: 'Votre "réponse"', classes: 'de-champ de-champ--long', rows: 10, placeholder: 'Écrivez' });
+  const zones = h.match(/<div class="[^"]*de-eq-zone[^"]*"[^>]*>/g);
+  assert.strictEqual(zones.length, 1);
+  assert.ok(/contenteditable="true"/.test(zones[0]) && /aria-label="Votre &quot;réponse&quot;"/.test(zones[0]) && /data-bloc="reponse"/.test(zones[0]), zones[0]);
+  assert.ok(/data-placeholder="Écrivez"/.test(zones[0]) && !/de-eq-vide/.test(zones[0]), 'réponse non vide : pas d\'invite');
+  assert.ok(!/<textarea/.test(h), 'plus de lignes de texte séparées');
+  assert.ok(/data-etiquette="Votre &quot;réponse&quot;"/.test(h));
 });
 
-test('htmlPile : seul le premier champ a la hauteur du bloc, les suivants sont des lignes de suite', () => {
-  const champs = DevoirEditeurEquation.htmlPile('redaction', 'a\n$$x$$\nb', { classes: 'de-champ de-champ--long', rows: 8 }).match(/<textarea[^>]*>/g);
-  assert.ok(!/de-eq-texte--suite/.test(champs[0]) && /rows="8"/.test(champs[0]), champs[0]);
-  assert.ok(/de-eq-texte--suite/.test(champs[1]) && /rows="2"/.test(champs[1]), champs[1]);
+test('htmlPile : l\'équation est une île non éditable au fil du texte, sans LaTeX brut ni « $ »', () => {
+  const h = DevoirEditeurEquation.htmlContenu('On a $U=\\frac{1}{2}$ et 5 \\$ ici');
+  assert.ok(/^On a <span class="de-eq-inline de-eq-inline--fixe" contenteditable="false" data-latex="U=\\frac\{1\}\{2\}">/.test(h), h);
+  assert.ok(/<\/span> et 5 \$ ici$/.test(h), h);
+});
+
+test('htmlPile : une ancienne ligne « $$…$$ » reste seule sur sa ligne ; saut de ligne final gardé', () => {
+  const h = DevoirEditeurEquation.htmlContenu('a\n$$x$$\nb');
+  assert.ok(/^a<br><span class="de-eq-inline[^>]*data-latex="x">[\s\S]*<\/span><br>b$/.test(h), h);
+  assert.strictEqual(DevoirEditeurEquation.htmlContenu('a\n'), 'a<br><br>');
+  assert.ok(/de-eq-vide/.test(DevoirEditeurEquation.htmlPile('reponse', '', {})), 'réponse vide : invite affichée');
 });
 
 test('correction : l\'équation citée n\'est marquée que dans un bloc rédigé, comme le texte', () => {

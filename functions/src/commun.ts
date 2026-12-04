@@ -53,7 +53,9 @@ export const COL = {
   // Rubrique TD : sujet importé (sans réponse), corrigé à part, accès au corrigé après publication.
   td: 'devoir_td',
   tdCorriges: 'devoir_td_corriges',
-  tdAcces: 'devoir_td_acces'
+  tdAcces: 'devoir_td_acces',
+  // Réglages de l'enseignant (consignes de la pré-correction) : serveur seulement.
+  config: 'devoir_config'
 };
 
 // Valeurs par défaut du cahier des charges (§11).
