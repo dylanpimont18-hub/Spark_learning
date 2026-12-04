@@ -16,7 +16,9 @@ var DevoirEleve = {
   CLE: 'spark_devoir_eleve',                 // { code, copie_id } : reprise après rafraîchissement
   CLE_BROUILLON: 'spark_devoir_brouillon_',  // + copie_id : saisie conservée hors ligne
   CLE_VIE: 'spark_devoir_vie_',              // + copie_id : dernier signe de vie de la page (ms)
-  AUTOSAVE_MS: 10000,
+  // Filet de sécurité seulement : la saisie est déjà gardée sur le poste à chaque touche, et part
+  // au serveur dès que l'étudiant quitte une case, change d'exercice, quitte la page ou rend.
+  AUTOSAVE_MS: 3 * 60 * 1000,
   ALERTE_FIN_MS: 5 * 60 * 1000,
   SYMBOLES: ['×', '÷', '²', '³', '√', '·', '≈', '≤', '≥', '→', '°', 'Δ', 'θ', 'λ', 'η', 'ρ', 'Φ', 'π', 'Ω', 'µ'],
 
@@ -760,7 +762,8 @@ var DevoirEleve = {
       etat.className = 'de-etat de-etat--alerte';
       D._bandeau('Connexion perdue : vos réponses sont conservées sur ce poste et seront envoyées dès le retour du réseau. Continuez à composer.');
     } else {
-      etat.textContent = sale ? 'Enregistrement…' : 'Enregistré';
+      // Pas encore envoyé : la saisie est déjà conservée sur ce poste (rien d'inquiétant à afficher).
+      etat.textContent = sale ? 'Enregistré sur ce poste' : 'Enregistré';
       etat.className = 'de-etat' + (sale ? '' : ' de-etat--ok');
       var b = document.getElementById('de-bandeau');
       if (b && /^Connexion perdue/.test(b.textContent)) D._bandeau('');
@@ -780,7 +783,7 @@ var DevoirEleve = {
     }
     if (reste <= 0) { D._rendre(true); return; }
     D._memoire(D.CLE_VIE + D._copieId, Date.now());
-    // Toutes les 10 secondes après modification ; plus souvent hors ligne, pour repartir vite.
+    // Toutes les 3 minutes après modification ; toutes les 3 s hors ligne, pour repartir vite.
     var delai = D._horsLigne ? 3000 : D.AUTOSAVE_MS;
     if (Object.keys(D._sales).length && Date.now() - D._dernierEnvoi >= delai) D._toutEnvoyer();
   },

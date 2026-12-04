@@ -783,7 +783,8 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - `_surCopie(copie)` / `_ecranCopie()` — état serveur en direct, écran d'épreuve
 - `_majBloc(attId, blocId, valeur)` — saisie d'un bloc : brouillon, copie locale, envoi programmé (évaluation et TD)
 - `_ecranCopie()` — en-tête d'énoncé `.de-enonce-tete` (titre + surligneur, `DevoirSurligneur.appliquer` sur `.de-enonce-texte`) ; bloc `reponse` (format unique) : grand cadre, aide et texte indicatif propres ; blocs libres (`DevoirEquation.estBlocEquation`) en cadre texte + équations (`DevoirEditeurEquation.htmlPile`, `<div class="de-bloc">`, barre affichée), les autres en textarea ; palette `.de-symboles` seulement s'il reste un champ simple ; `_brancherTexte(t)` (focus, collage bloqué), `_signalerLimite()` (bandeau de longueur maximale) ; `_insererSymbole` passe d'abord par `DevoirEditeurEquation.inserer` ; `_collageBloque(type, champ|blocId)`
-- `_envoyer(attId, force)` / `_toutEnvoyer()` — brouillon automatique, reprise hors ligne
+- `_envoyer(attId, force)` / `_toutEnvoyer()` — brouillon automatique, reprise hors ligne ; minuterie `AUTOSAVE_MS` = 3 min (filet de sécurité : envoi immédiat en quittant une case, en changeant d'exercice, en quittant la page, au rendu)
+- `_majEtat()` — indicateur « Enregistré sur ce poste » (pas encore envoyé) / « Enregistré » / « Hors connexion »
 - `_battement()` / `_rendre(auto, apresAttente)` — minuteur, rendu anticipé ou automatique ; TD : attend au plus 10 s une capture en route
 - `_surFocus()` / `_collageBloque(type, champ)` — signale sorties de page et collages (jamais en TD, ni sorties si règles `libres`)
 - `_regles()` / `_collagePermis()` — règles de la copie (`DevoirAntitriche.deCopie`), celles de `joinSession` avant la copie ; TD : tout permis ; relues à chaque geste (changement en direct)
