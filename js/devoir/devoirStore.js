@@ -149,7 +149,7 @@ var DevoirStore = {
     }, surErreur);
   },
 
-  // Fiches de correction de la session (proposition de l'IA, correction de l'enseignant).
+  // Fiches de correction de la session (proposition de pré-correction, correction de l'enseignant).
   ecouterCorrections: function (sessionId, surDonnees, surErreur) {
     var self = this;
     return this._db().collection('devoir_corrections').where('session_id', '==', sessionId).onSnapshot(function (snap) {

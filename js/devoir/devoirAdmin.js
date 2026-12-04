@@ -94,8 +94,8 @@ var DevoirAdmin = {
     var cibles = A._aCorriger.aPreCorriger.slice();
     if (!cibles.length) return;
     var seances = cibles.map(function (c) { return c.session_id; }).filter(function (x, i, t) { return t.indexOf(x) === i; }).length;
-    if (!confirm('Lancer la pré-correction par l\'IA pour ' + cibles.length + ' copie(s) rendue(s), sur ' + seances + ' séance(s) ?\n\n' +
-      'Les réponses sont envoyées à l\'API Anthropic sous un code interne, sans le nom des étudiants. Cela peut prendre quelques minutes : gardez cet onglet ouvert.')) return;
+    if (!confirm('Lancer la pré-correction pour ' + cibles.length + ' copie(s) rendue(s), sur ' + seances + ' séance(s) ?\n\n' +
+      'Cela peut prendre quelques minutes : gardez cet onglet ouvert.')) return;
     var bilan = { faites: 0, erreurs: 0, echecs: 0 };
     for (var i = 0; i < cibles.length; i++) {
       A._preCorrection = 'Pré-correction : copie ' + (i + 1) + ' / ' + cibles.length + ' (' + cibles[i].titre + ', ' + cibles[i].nom + ')…';
@@ -114,7 +114,7 @@ var DevoirAdmin = {
       }
     }
     A._preCorrection = null;
-    A._toast(bilan.faites + ' copie(s) pré-corrigée(s)' + (bilan.erreurs ? ', ' + bilan.erreurs + ' exercice(s) en erreur IA (à corriger à la main)' : '') +
+    A._toast(bilan.faites + ' copie(s) pré-corrigée(s)' + (bilan.erreurs ? ', ' + bilan.erreurs + ' exercice(s) en erreur (à corriger à la main)' : '') +
       (bilan.echecs ? ', ' + bilan.echecs + ' copie(s) en échec' : '') + '. Il reste à les relire et les valider.', bilan.erreurs || bilan.echecs ? 'error' : 'success');
     await A._majACorriger();
   },
@@ -150,6 +150,9 @@ var DevoirAdmin = {
     else if (v === 'classes') corps = DevoirAdmin._htmlListeClasses();
     else corps = DevoirAdmin._htmlListeExercices();
     c.innerHTML = '<div class="dv-root">' + nav + '<div id="dv-a-corriger" class="dv-a-corriger" hidden></div>' + corps + '</div>';
+    // Derniers chiffres connus affichés tout de suite : le bandeau n'apparaît pas en différé en
+    // décalant la page sous le curseur (clic manqué) ; ils sont ensuite rafraîchis.
+    DevoirAdmin._afficherACorriger();
     DevoirAdmin._majACorriger();
     if (DevoirAdmin._edition && DevoirAdmin._edition.type === 'exercice') DevoirAdmin._previsualiser();
     else if (v === 'sessions' && !DevoirAdmin._edition) DevoirSessions.render(document.getElementById('dv-sessions'));

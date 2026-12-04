@@ -1,7 +1,7 @@
 // Relecture des copies d'une session (MVP-4), dans le sous-onglet « Évaluations » de l'onglet
 // Devoirs, ou « TD » pour une séance de TD (rendu d'une partie délégué à DevoirCorrectionTd).
-// L'enseignant lance la pré-correction par l'IA (jamais automatique), relit copie par copie :
-// réponse de l'étudiant à gauche, correction modifiable à droite, proposition de l'IA conservée
+// L'enseignant lance la pré-correction (jamais automatique), relit copie par copie :
+// réponse de l'étudiant à gauche, correction modifiable à droite, proposition conservée
 // à côté de chaque note. La validation calcule la note finale. Rien n'est montré à l'étudiant.
 // Lecture : DevoirStore (collections réservées à l'enseignant) ; écriture : Cloud Functions.
 var DevoirCorrection = {
@@ -84,7 +84,7 @@ var DevoirCorrection = {
   // par opposition à un écart de points (note recalculée).
   _ecartCitation: function (texte) { return /passage cité/.test(texte || ''); },
 
-  // Réponse de l'étudiant avec, surlignés, les passages que l'IA cite à l'appui de sa notation.
+  // Réponse de l'étudiant avec, surlignés, les passages cités à l'appui de la note proposée.
   // Le texte est échappé morceau par morceau : rien de ce qu'a écrit l'étudiant n'est interprété.
   _surligner: function (texte, extraits) {
     var e = DevoirCorrection._esc;
@@ -119,7 +119,7 @@ var DevoirCorrection = {
     return Object.keys(reponses || {}).map(function (k) { return typeof reponses[k] === 'string' ? reponses[k] : ''; }).join('\n');
   },
 
-  // Passage cité par l'IA : une équation citée est rendue, comme dans la copie.
+  // Passage cité : une équation citée est rendue, comme dans la copie.
   _htmlCitation: function (extrait, texteCopie) {
     if (typeof DevoirEquation === 'undefined') return DevoirCorrection._esc(extrait);
     return DevoirEquation.htmlCitation(extrait, texteCopie || '');
@@ -141,16 +141,16 @@ var DevoirCorrection = {
     var correction = (C._prives[c.id] || {}).correction || null;
     var signalements = [];
     var erreurs = fiches.filter(function (f) { return f.statut === 'erreur_ia'; }).length;
-    if (erreurs) signalements.push(erreurs + ' erreur' + (erreurs > 1 ? 's' : '') + ' IA');
+    if (erreurs) signalements.push(erreurs + ' erreur' + (erreurs > 1 ? 's' : '') + ' de pré-correction');
     fiches.forEach(function (f) {
       if (!f.ia) return;
       if (f.ia.confiance < 0.6) signalements.push('confiance basse');
       (f.ia.alertes || []).forEach(function (a) { signalements.push(C.LIBELLES_ALERTE[a] || a); });
-      if (f.ia.incertains) signalements.push('IA pas sûre');
+      if (f.ia.incertains) signalements.push('proposition incertaine');
       if ((f.ia.ecarts || []).some(C._ecartCitation)) signalements.push('citation à vérifier');
       if ((f.ia.ecarts || []).some(function (x) { return !C._ecartCitation(x); })) signalements.push('note recalculée');
     });
-    // TD : réponses que ni la comparaison automatique ni l'IA n'ont tranchées (correction sans IA).
+    // TD : réponses que ni la comparaison automatique ni la pré-correction n'ont tranchées (correction à la main).
     if (c.type === 'td' && fiches.some(function (f) { return !f.ia && f.statut !== 'erreur_ia' && DevoirCorrectionTd.aDesPointsAVoir(f); })) {
       signalements.push('réponses à noter à la main');
     }
@@ -161,7 +161,7 @@ var DevoirCorrection = {
     var couvertes = notables.filter(function (a) { return fiches.some(function (f) { return f.id === a.id; }); }).length;
     if (!notables.length || couvertes < notables.length) return { code: 'a_faire', libelle: 'à pré-corriger', classe: 'info', prioritaire: false, signalements: signalements, note: null };
     return {
-      code: 'a_relire', libelle: erreurs ? 'erreur IA — à corriger à la main' : 'pré-corrigée, à relire', classe: erreurs ? 'ko' : 'avert',
+      code: 'a_relire', libelle: erreurs ? 'erreur de pré-correction — à corriger à la main' : 'pré-corrigée, à relire', classe: erreurs ? 'ko' : 'avert',
       prioritaire: fiches.some(function (f) { return f.prioritaire && f.statut !== 'validee'; }), signalements: signalements, note: null
     };
   },
@@ -201,13 +201,13 @@ var DevoirCorrection = {
       '<div class="ds-entete"><div>' +
         '<button class="dv-btn-lien ds-retour" onclick="' + e(C._retour) + '">' + e(C._libelleRetour) + '</button>' +
         '<h3 class="dv-h3">Correction — ' + e(C._session.titre) + '</h3>' +
-        '<p class="dv-aide">' + copies.length + ' copie(s) · ' + validees.length + ' validée(s). La pré-correction par l\'IA est une proposition : vous relisez, modifiez et validez chaque copie. Les étudiants ne voient ni note ni correction.</p>' +
+        '<p class="dv-aide">' + copies.length + ' copie(s) · ' + validees.length + ' validée(s). La pré-correction est une proposition : vous relisez, modifiez et validez chaque copie. Les étudiants ne voient ni note ni correction.</p>' +
       '</div></div>' +
       '<div class="dv-boutons">' +
-        '<button class="ap-save-btn" id="dc-lancer" onclick="DevoirCorrection._lancer(false)"' + (aFaire.length && !C._enCours ? '' : ' disabled') + '>Lancer la pré-correction IA (' + aFaire.length + ' copie' + (aFaire.length > 1 ? 's' : '') + ')</button>' +
-        '<button class="dv-btn-secondaire" id="dc-sans-ia" onclick="DevoirCorrection._lancer(true)"' + (aFaire.length && !C._enCours ? '' : ' disabled') + '>Corriger sans l\'IA</button>' +
+        '<button class="ap-save-btn" id="dc-lancer" onclick="DevoirCorrection._lancer(false)"' + (aFaire.length && !C._enCours ? '' : ' disabled') + '>Lancer la pré-correction (' + aFaire.length + ' copie' + (aFaire.length > 1 ? 's' : '') + ')</button>' +
+        '<button class="dv-btn-secondaire" id="dc-a-la-main" onclick="DevoirCorrection._lancer(true)"' + (aFaire.length && !C._enCours ? '' : ' disabled') + '>Corriger à la main</button>' +
         (C._estTd() ? '<button class="dv-btn-secondaire" id="dc-valider-sans-doute" onclick="DevoirCorrection._validerSansDoute()"' + (sansDoute.length && !C._enCours ? '' : ' disabled') +
-          ' title="Copies dont aucune partie n\'a de réponse à voir, d\'erreur IA ni de doute signalé">Valider les copies sans point à voir (' + sansDoute.length + ')</button>' : '') +
+          ' title="Copies dont aucune partie n\'a de réponse à voir, d\'erreur de pré-correction ni de doute signalé">Valider les copies sans point à voir (' + sansDoute.length + ')</button>' : '') +
         '<button class="dv-btn-secondaire" id="dc-rapport" onclick="DevoirCorrection._rapport()"' + (validees.length ? '' : ' disabled') +
           ' title="Notes et commentaires des copies validées, à enregistrer en PDF">Télécharger le rapport (PDF)</button>' +
         '<span class="dv-aide" id="dc-avancement" aria-live="polite">' + e(C._avancement) + '</span>' +
@@ -226,19 +226,19 @@ var DevoirCorrection = {
 
   // Lancement manuel, copie par copie (une Cloud Function par copie, un appel au modèle par
   // exercice rendu) : l'avancement reste visible et une panne n'arrête pas les copies suivantes.
-  _lancer: async function (sansIa) {
+  _lancer: async function (aLaMain) {
     var C = DevoirCorrection;
     var cibles = C._ordre().filter(function (c) { return C._etat(c).code === 'a_faire'; });
     if (!cibles.length || C._enCours) return;
     var exercices = cibles.reduce(function (n, c) { return n + C._notables(c).length; }, 0);
-    if (!sansIa && !confirm('Lancer la pré-correction par l\'IA pour ' + cibles.length + ' copie(s), soit au plus ' + exercices + ' appel(s) au modèle ?\n\nLes réponses sont envoyées à l\'API Anthropic sous un code interne, sans le nom des étudiants.')) return;
+    if (!aLaMain && !confirm('Lancer la pré-correction pour ' + cibles.length + ' copie(s), soit au plus ' + exercices + ' exercice(s) ?\n\nCela peut prendre quelques minutes : gardez cet onglet ouvert.')) return;
     C._enCours = true;
     var bilan = { corrigees: 0, erreurs: 0, echecs: 0 };
     for (var i = 0; i < cibles.length; i++) {
-      C._avancement = (sansIa ? 'Préparation' : 'Pré-correction') + ' : copie ' + (i + 1) + ' / ' + cibles.length + ' (' + cibles[i].nom + ')…';
+      C._avancement = (aLaMain ? 'Préparation' : 'Pré-correction') + ' : copie ' + (i + 1) + ' / ' + cibles.length + ' (' + cibles[i].nom + ')…';
       C._majAvancement();
       try {
-        var r = await DevoirFirebase.appeler('runPreCorrection', { copie_id: cibles[i].id, sans_ia: !!sansIa });
+        var r = await DevoirFirebase.appeler('runPreCorrection', { copie_id: cibles[i].id, sans_ia: !!aLaMain });
         bilan.corrigees += (r.corrigees || 0) + (r.preparees || 0);
         bilan.erreurs += r.erreurs || 0;
       } catch (err) {
@@ -250,9 +250,9 @@ var DevoirCorrection = {
     }
     C._enCours = false;
     await C._chargerPrives();
-    C._avancement = sansIa
+    C._avancement = aLaMain
       ? bilan.corrigees + ' fiche(s) prête(s) à remplir.'
-      : bilan.corrigees + ' exercice(s) pré-corrigé(s)' + (bilan.erreurs ? ', ' + bilan.erreurs + ' en erreur IA (à corriger à la main)' : '') + (bilan.echecs ? ', ' + bilan.echecs + ' copie(s) en échec : ' + C._avancement : '') + '.';
+      : bilan.corrigees + ' exercice(s) pré-corrigé(s)' + (bilan.erreurs ? ', ' + bilan.erreurs + ' en erreur (à corriger à la main)' : '') + (bilan.echecs ? ', ' + bilan.echecs + ' copie(s) en échec : ' + C._avancement : '') + '.';
     C._toast(C._avancement, bilan.erreurs || bilan.echecs ? 'error' : 'success');
     C._afficher();
   },
@@ -260,7 +260,7 @@ var DevoirCorrection = {
   _majAvancement: function () {
     var z = document.getElementById('dc-avancement');
     if (z) z.textContent = DevoirCorrection._avancement;
-    ['dc-lancer', 'dc-sans-ia', 'dc-valider-sans-doute'].forEach(function (id) { var b = document.getElementById(id); if (b) b.disabled = true; });
+    ['dc-lancer', 'dc-a-la-main', 'dc-valider-sans-doute'].forEach(function (id) { var b = document.getElementById(id); if (b) b.disabled = true; });
   },
 
   // ── Relecture d'une copie ────────────────────────────────────────────────────
@@ -297,12 +297,12 @@ var DevoirCorrection = {
       pied = '<div class="dc-validee" id="dc-note-finale">Copie validée — note finale : <strong>' + e(C._fr(etat.note)) + ' / 20</strong>' +
         '<span class="dv-aide">Modifier une fiche annule la validation : il faudra valider de nouveau.</span></div>';
     } else if (etat.code === 'a_faire') {
-      pied = '<p class="dv-vide">Cette copie n\'a pas encore de fiche de correction : revenez à la liste pour lancer la pré-correction (avec ou sans IA).</p>';
+      pied = '<p class="dv-vide">Cette copie n\'a pas encore de fiche de correction : revenez à la liste pour lancer la pré-correction (automatique ou à la main).</p>';
     } else {
-      // TD corrigé sans l'IA : les réponses encore à juger peuvent lui être envoyées.
-      var aReprendre = copie.type === 'td' ? fiches.filter(DevoirCorrectionTd.aReprendreParIa).length : 0;
-      pied = (aReprendre ? '<div class="dv-boutons"><button class="dv-btn-secondaire" id="dc-relancer-ia" onclick="DevoirCorrectionTd.relancerIa(\'' + e(copie.id) + '\')">Relancer l\'IA sur ce qui reste</button>' +
-          '<span class="dv-aide">' + aReprendre + ' partie' + (aReprendre > 1 ? 's' : '') + ' sans proposition de l\'IA ; vos parties modifiées ne sont pas touchées.</span></div>' : '') +
+      // TD corrigé à la main : les réponses encore à juger peuvent repasser en pré-correction.
+      var aReprendre = copie.type === 'td' ? fiches.filter(DevoirCorrectionTd.aReprendre).length : 0;
+      pied = (aReprendre ? '<div class="dv-boutons"><button class="dv-btn-secondaire" id="dc-relancer-reste" onclick="DevoirCorrectionTd.preCorrigerReste(\'' + e(copie.id) + '\')">Pré-corriger ce qui reste</button>' +
+          '<span class="dv-aide">' + aReprendre + ' partie' + (aReprendre > 1 ? 's' : '') + ' sans proposition ; vos parties modifiées ne sont pas touchées.</span></div>' : '') +
         '<div class="dv-boutons dv-boutons--fin"><button class="ap-save-btn" id="dc-valider" onclick="DevoirCorrection._valider()">Valider la copie</button>' +
         '<span class="dv-aide">Enregistre vos modifications, puis calcule la note finale sur 20 (arrondie au demi-point).</span></div>';
     }
@@ -330,7 +330,7 @@ var DevoirCorrection = {
     var reponses = ((copie.reponses || {})[a.id] || {}).blocs || {};
     var corrige = pa.corrige || {};
     var marque = C.LIBELLES_ATTRIBUTION[a.statut];
-    // Passages cités par l'IA : surlignés dans les blocs longs (rédaction).
+    // Passages cités par la pré-correction : surlignés dans les blocs longs (rédaction).
     var extraits = fiche && fiche.ia ? (fiche.ia.criteres || []).map(function (c) { return c.extrait_reponse; }) : [];
     var elements = corrige.elements || [];
     var gauche =
@@ -345,7 +345,7 @@ var DevoirCorrection = {
               (texte.trim() ? C._htmlReponse(b, texte, extraits) : 'bloc laissé vide') + '</div></div>';
         }).join('') +
         (extraits.some(function (x) { return x; }) && (a.blocs || []).some(function (b) { return b.long; })
-          ? '<p class="dv-aide dc-legende"><mark class="dc-cite">Surligné</mark> : passages que l\'IA cite pour justifier sa notation.</p>' : '') +
+          ? '<p class="dv-aide dc-legende"><mark class="dc-cite">Surligné</mark> : passages cités pour justifier la note proposée.</p>' : '') +
         '<details class="dv-details dc-corrige"' + (fiche && fiche.statut !== 'validee' ? ' open' : '') + '><summary>Corrigé de référence (variante de cet étudiant)</summary>' +
           (corrige.resultat ? '<div class="dv-resultat">Résultat attendu : <strong>' + e(corrige.resultat) + ' = ' + e(corrige.valeur_affichee) + (corrige.unite ? ' ' + e(corrige.unite) : '') + '</strong></div>' : '') +
           ((corrige.etapes || []).length ? '<ol class="dv-etapes">' + corrige.etapes.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' : '') +
@@ -370,21 +370,21 @@ var DevoirCorrection = {
     var ia = fiche.ia;
     var entete = '';
     if (fiche.statut === 'erreur_ia') {
-      entete = '<div class="dv-msg dv-msg--erreur"><strong>Erreur IA</strong> — ' + e(fiche.erreur_ia) + ' Cet exercice est à corriger à la main.</div>';
+      entete = '<div class="dv-msg dv-msg--erreur"><strong>Erreur de pré-correction</strong> — ' + e(fiche.erreur_ia) + ' Cet exercice est à corriger à la main.</div>';
     } else if (fiche.statut === 'non_notee') {
-      entete = '<div class="dv-msg dv-msg--avert">Exercice non noté par l\'IA (écarté pendant l\'épreuve). À vous de décider s\'il compte dans la note.</div>';
+      entete = '<div class="dv-msg dv-msg--avert">Exercice non pré-corrigé (écarté pendant l\'épreuve). À vous de décider s\'il compte dans la note.</div>';
     } else if (ia) {
       var signaux = [];
       if (ia.confiance < 0.6) signaux.push('confiance basse');
       (ia.alertes || []).forEach(function (x) { signaux.push(C.LIBELLES_ALERTE[x] || x); });
-      if (ia.incertains) signaux.push(ia.incertains + ' critère' + (ia.incertains > 1 ? 's' : '') + ' où l\'IA n\'est pas sûre');
+      if (ia.incertains) signaux.push(ia.incertains + ' critère' + (ia.incertains > 1 ? 's' : '') + ' où la proposition est incertaine');
       var titreEcarts = (ia.ecarts || []).every(C._ecartCitation) ? 'Citations à vérifier' : 'Note recalculée par le serveur';
-      entete = '<div class="dc-ia-meta">Proposition de l\'IA : <strong>' + e(C._fr(ia.note_proposee)) + ' / ' + e(C._fr(ia.note_max)) + '</strong> · confiance ' + Math.round(ia.confiance * 100) + ' %' +
+      entete = '<div class="dc-prop-meta">Proposition : <strong>' + e(C._fr(ia.note_proposee)) + ' / ' + e(C._fr(ia.note_max)) + '</strong> · confiance ' + Math.round(ia.confiance * 100) + ' %' +
         (signaux.length ? ' · ' + signaux.map(function (s) { return '<span class="dv-etat dv-etat--avert">' + e(s) + '</span>'; }).join(' ') : '') +
-        '<span class="dv-carte-meta"> · ' + e(ia.modele) + ', prompt ' + e(ia.version_prompt) + '</span></div>' +
+        '</div>' +
         ((ia.ecarts || []).length ? '<div class="dv-msg dv-msg--avert"><strong>' + titreEcarts + '</strong><ul>' + ia.ecarts.map(function (x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul></div>' : '');
     } else {
-      entete = '<div class="dc-ia-meta">Correction à la main (sans proposition de l\'IA).</div>';
+      entete = '<div class="dc-prop-meta">Correction à la main (sans proposition).</div>';
     }
     // Texte attendu de chaque élément (question rédigée), pris dans la partie privée de la copie.
     var attendus = {};
@@ -397,18 +397,18 @@ var DevoirCorrection = {
         '<span class="dc-critere-points"><input class="dv-input dc-points" id="dc-' + e(fiche.id) + '-' + e(c.critere_id) + '" type="number" min="0" max="' + e(c.points_max) + '" step="0.5" value="' + e(c.points_obtenus) + '" data-critere="' + e(c.critere_id) + '" oninput="DevoirCorrection._touche(\'' + e(fiche.id) + '\')" /> / ' + e(c.points_max) + '</span>' +
         // Texte du corrigé : non échappé (HTML et formules de l'enseignant), comme les étapes.
         (attendus[c.critere_id] ? '<span class="dc-critere-attendu">Attendu : ' + attendus[c.critere_id] + '</span>' : '') +
-        (p ? '<span class="dc-critere-ia">IA : ' + e(C._fr(p.points_obtenus)) + ' (' + e(p.statut) + ')' +
-          (p.incertain ? ' <span class="dv-etat dv-etat--avert dc-incertain">pas sûre</span>' : '') + ' — ' + e(p.justification) +
+        (p ? '<span class="dc-critere-prop">Proposé : ' + e(C._fr(p.points_obtenus)) + ' (' + e(p.statut) + ')' +
+          (p.incertain ? ' <span class="dv-etat dv-etat--avert dc-incertain">incertain</span>' : '') + ' — ' + e(p.justification) +
           (p.extrait_reponse ? '<span class="dc-citation">Passage cité : « ' + C._htmlCitation(p.extrait_reponse, texteCopie) + ' »</span>'
             : (element ? '<span class="dc-citation dc-citation--vide">Aucun passage de la copie cité pour cet élément.</span>' : '')) +
           '</span>' : '') +
       '</div>';
     }).join('');
-    var etapes = ia && (ia.etapes || []).length ? '<div class="dc-sous-titre">Démarche du technicien, vue par l\'IA</div><ul class="dc-liste dc-demarche">' + ia.etapes.map(function (x) {
+    var etapes = ia && (ia.etapes || []).length ? '<div class="dc-sous-titre">Démarche du technicien relevée</div><ul class="dc-liste dc-demarche">' + ia.etapes.map(function (x) {
       var lib = { validee: 'faite', erreur: 'en erreur', absente: 'absente' }[x.statut] || x.statut;
       return '<li data-etape="' + e(x.libelle) + '"><span class="dv-etat dv-etat--' + (x.statut === 'validee' ? 'ok' : x.statut === 'erreur' ? 'ko' : 'avert') + '">' + e(lib) + '</span> <strong>' + e(x.libelle) + '</strong>' + (x.commentaire ? ' — ' + e(x.commentaire) : '') + '</li>';
     }).join('') + '</ul>' : '';
-    var erreurs = ia && (ia.erreurs || []).length ? '<div class="dc-sous-titre">Erreurs relevées par l\'IA</div><ul class="dc-liste">' + ia.erreurs.map(function (x) {
+    var erreurs = ia && (ia.erreurs || []).length ? '<div class="dc-sous-titre">Erreurs relevées</div><ul class="dc-liste">' + ia.erreurs.map(function (x) {
       return '<li><strong>' + e(x.etiquette) + '</strong> (' + e(x.gravite) + (x.propagee ? ', propagée' : '') + ') — ' + e(x.description) + (x.extrait_reponse ? ' <span class="dv-carte-meta">« ' + C._htmlCitation(x.extrait_reponse, texteCopie) + ' »</span>' : '') + '</li>';
     }).join('') + '</ul>' : '';
     var axes = (fiche.finale.axes_progression || []).map(function (x) { return x.axe + ' : ' + x.action_concrete; }).join('\n');
@@ -419,7 +419,7 @@ var DevoirCorrection = {
       etapes + erreurs +
       '<label class="dv-label">Commentaire pour l\'étudiant<textarea class="dv-textarea dc-commentaire" rows="3" oninput="DevoirCorrection._touche(\'' + e(fiche.id) + '\')">' + e(fiche.finale.commentaire_pour_etudiant) + '</textarea></label>' +
       '<label class="dv-label">Axes de progression (un par ligne, « axe : action concrète »)<textarea class="dv-textarea dc-axes" rows="2" oninput="DevoirCorrection._touche(\'' + e(fiche.id) + '\')">' + e(axes) + '</textarea></label>' +
-      (ia && ia.note_pour_enseignant ? '<p class="dv-aide"><strong>Note de l\'IA pour vous :</strong> ' + e(ia.note_pour_enseignant) + '</p>' : '') +
+      (ia && ia.note_pour_enseignant ? '<p class="dv-aide"><strong>Remarque pour vous :</strong> ' + e(ia.note_pour_enseignant) + '</p>' : '') +
       '<label class="ap-toggle-row"><span>Compter cet exercice dans la note finale</span><input type="checkbox" class="dc-compte"' + (fiche.compte_dans_note ? ' checked' : '') + ' onchange="DevoirCorrection._touche(\'' + e(fiche.id) + '\')" /></label>' +
       '<div class="dv-boutons"><button class="dv-btn-secondaire dc-enregistrer" onclick="DevoirCorrection._enregistrer(\'' + e(fiche.id) + '\', true)">Enregistrer mes modifications</button>' +
         '<span class="dv-aide dc-etat-fiche" aria-live="polite"></span></div>';
@@ -476,14 +476,14 @@ var DevoirCorrection = {
     delete C._modifie[ficheId];
     if (avecRetour) {
       await C._chargerPrives();
-      C._toast('Modifications enregistrées. La proposition de l\'IA est conservée à côté.', 'success');
+      C._toast('Modifications enregistrées. La proposition initiale est conservée à côté.', 'success');
       if (!Object.keys(C._modifie).length) C._afficher();
     }
     return true;
   },
 
   // TD : copies pré-corrigées, non validées, dont aucune partie n'a de point à voir (fiche
-  // prioritaire, erreur IA, réponse ni décidée automatiquement ni jugée par l'IA).
+  // prioritaire, erreur de pré-correction, réponse ni décidée automatiquement ni pré-corrigée).
   _sansDoute: function () {
     var C = DevoirCorrection;
     return C._copies.filter(function (c) {
@@ -498,7 +498,7 @@ var DevoirCorrection = {
     if (!cibles.length || C._enCours) return;
     var n = cibles.length;
     var pluriel = n > 1 ? 's' : '';
-    if (!confirm('Valider ' + n + ' copie' + pluriel + ' sans point à voir ?\n\nAucune de leurs parties n\'a de réponse à voir, d\'erreur IA ni de doute signalé. ' +
+    if (!confirm('Valider ' + n + ' copie' + pluriel + ' sans point à voir ?\n\nAucune de leurs parties n\'a de réponse à voir, d\'erreur de pré-correction ni de doute signalé. ' +
       'La note finale de chacune est calculée ; vous pourrez encore modifier une copie, il faudra alors la valider de nouveau.')) return;
     C._enCours = true;
     var ok = 0;

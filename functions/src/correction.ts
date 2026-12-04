@@ -50,7 +50,7 @@ async function reserverAppel(): Promise<void> {
     const d = await tx.get(ref);
     const n = d.exists ? ((d.data() as Donnees).appels || 0) : 0;
     if (n >= appelsMaxParJour()) {
-      throw new HttpsError('resource-exhausted', 'Plafond quotidien d\'appels à l\'IA atteint (' + appelsMaxParJour() + '). Réessayez demain ou relevez DEVOIR_IA_APPELS_MAX_PAR_JOUR.');
+      throw new HttpsError('resource-exhausted', 'Plafond quotidien de pré-corrections atteint (' + appelsMaxParJour() + '). Réessayez demain.');
     }
     tx.set(ref, { appels: n + 1, updated_at: FieldValue.serverTimestamp() }, { merge: true });
   });
@@ -425,7 +425,7 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
   const ref = db().collection(COL.corrections).doc(attributionId);
   return db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    if (!snap.exists) throw new HttpsError('not-found', 'Fiche de correction introuvable : lancez d\'abord la pré-correction (avec ou sans IA).');
+    if (!snap.exists) throw new HttpsError('not-found', 'Fiche de correction introuvable : lancez d\'abord la pré-correction (automatique ou à la main).');
     const c = snap.data() as Donnees;
     // Copie déjà publiée (TD) : l'étudiant garde l'ancien retour jusqu'à la prochaine
     // publication ; la marque « retour_obsolete » le signale à l'enseignant.
@@ -494,9 +494,9 @@ export const validateCorrection = onCall({ region: REGION, maxInstances: 10 }, a
   const parId: Record<string, Donnees> = {};
   fiches.docs.forEach((doc) => { parId[doc.id] = doc.data(); });
   const manquantes = (copie.attributions || []).filter((a: Donnees) => estNotable(copie, a) && !parId[a.id]);
-  if (manquantes.length) throw new HttpsError('failed-precondition', 'Tous les exercices rendus doivent avoir une fiche de correction : lancez la pré-correction (avec ou sans IA).');
+  if (manquantes.length) throw new HttpsError('failed-precondition', 'Tous les exercices rendus doivent avoir une fiche de correction : lancez la pré-correction (automatique ou à la main).');
   const enErreur = fiches.docs.filter((doc) => doc.data().statut === 'erreur_ia');
-  if (enErreur.length) throw new HttpsError('failed-precondition', enErreur.length + ' exercice(s) en « erreur IA » : corrigez-les à la main avant de valider.');
+  if (enErreur.length) throw new HttpsError('failed-precondition', enErreur.length + ' exercice(s) en erreur de pré-correction : corrigez-les à la main avant de valider.');
 
   let points = 0;
   let max = 0;

@@ -1,7 +1,7 @@
 // Relecture d'une copie de TD (panneau enseignant), appelée par DevoirCorrection pour les copies
 // de type « td ». Chaque partie est montrée comme l'étudiant l'a vue : chaque zone de réponse
 // ([data-bloc] de l'énoncé) est remplacée par ce qu'il a saisi (texte toujours échappé), le
-// verdict (auto juste, auto faux, IA, à voir), les points modifiables et l'attendu. Les captures
+// verdict (auto juste, auto faux, proposé, à voir), les points modifiables et l'attendu. Les captures
 // sont lues dans le stockage (lecture réservée à l'enseignant par storage.rules), agrandissables.
 // Écriture : DevoirCorrection (saveCorrection, validateCorrection), via les Cloud Functions.
 var DevoirCorrectionTd = {
@@ -23,7 +23,7 @@ var DevoirCorrectionTd = {
     return libelles;
   },
 
-  _iaParCritere: function (fiche) {
+  _propositionsParCritere: function (fiche) {
     var ia = {};
     ((fiche && fiche.ia && fiche.ia.criteres) || []).forEach(function (p) { ia[p.critere_id] = p; });
     return ia;
@@ -40,25 +40,25 @@ var DevoirCorrectionTd = {
   },
 
   // Verdict d'un critère : noté par l'enseignant (ses points ont changé depuis la proposition),
-  // décidé par la comparaison automatique, jugé par l'IA, ou encore à voir (IA pas sûre, pas
-  // d'IA, erreur IA). Critère par critère : une modification ailleurs dans la partie ne change rien.
+  // décidé par la comparaison automatique, pré-corrigé, ou encore à voir (proposition
+  // incertaine, absente ou en erreur). Critère par critère : une modification ailleurs dans la partie ne change rien.
   verdict: function (c, p, fiche) {
     var initiaux = DevoirCorrectionTd._initiaux(fiche);
     if (initiaux && initiaux[c.critere_id] !== undefined && initiaux[c.critere_id] !== c.points_obtenus) return { code: 'enseignant', libelle: 'noté par vous', classe: 'info' };
     if (c.source === 'auto') return c.statut === 'valide' ? { code: 'auto_juste', libelle: 'auto juste', classe: 'ok' } : { code: 'auto_faux', libelle: 'auto faux', classe: 'ko' };
-    if (p && !p.incertain) return { code: 'ia', libelle: 'IA', classe: 'info' };
+    if (p && !p.incertain) return { code: 'propose', libelle: 'proposé', classe: 'info' };
     return { code: 'a_voir', libelle: 'à voir', classe: 'avert' };
   },
 
   // Une partie a-t-elle encore un point à regarder avant de valider la copie ? Une partie qui ne
-  // compte pas dans la note n'en a pas (sauf erreur IA, que validateCorrection refuse).
+  // compte pas dans la note n'en a pas (sauf erreur de pré-correction, que validateCorrection refuse).
   aDesPointsAVoir: function (fiche) {
     if (!fiche) return true;
     if (fiche.statut === 'erreur_ia') return true;
     if (fiche.compte_dans_note === false) return false;
     if (fiche.prioritaire === true) return true;
     var T = DevoirCorrectionTd;
-    var ia = T._iaParCritere(fiche);
+    var ia = T._propositionsParCritere(fiche);
     return ((fiche.finale && fiche.finale.criteres) || []).some(function (c) { return T.verdict(c, ia[c.critere_id], fiche).code === 'a_voir'; });
   },
 
@@ -67,7 +67,7 @@ var DevoirCorrectionTd = {
     return typeof valeur === 'string' && valeur.indexOf('devoir_td/' + copieId + '/') === 0 ? valeur : null;
   },
 
-  // Une zone de réponse : verdict, réponse de l'étudiant (échappée), points, attendu, avis de l'IA.
+  // Une zone de réponse : verdict, réponse de l'étudiant (échappée), points, attendu, proposition.
   _htmlReponse: function (copie, fiche, c, p, pa, valeur) {
     var T = DevoirCorrectionTd;
     var e = T._esc;
@@ -95,7 +95,7 @@ var DevoirCorrectionTd = {
     var htmlAttendu = attendu !== undefined && attendu !== null && String(attendu).trim()
       ? '<span class="dv-td-corr-attendu">' + (nature === 'capture' ? 'Consigne : ' : 'Attendu : ') + e(attendu) + '</span>' : '';
     var avis = p && c.source !== 'auto'
-      ? '<span class="dv-td-corr-ia">IA : ' + e(T._fr(p.points_obtenus)) + ' — ' + e(p.justification) + (p.incertain ? ' <span class="dv-etat dv-etat--avert">pas sûre</span>' : '') + '</span>' : '';
+      ? '<span class="dv-td-corr-prop">Proposé : ' + e(T._fr(p.points_obtenus)) + ' — ' + e(p.justification) + (p.incertain ? ' <span class="dv-etat dv-etat--avert">incertain</span>' : '') + '</span>' : '';
     var enLigne = nature === 'champ';
     return '<span class="dv-td-corr-rep dv-td-corr-rep--' + e(nature) + ' dv-td-corr-rep--' + v.code + '" data-critere="' + e(c.critere_id) + '" title="' + e(c.label) + '">' +
       '<span class="dv-td-corr-ligne">' + badge +
@@ -116,7 +116,7 @@ var DevoirCorrectionTd = {
     });
     var parId = {};
     criteres.forEach(function (c) { parId[c.critere_id] = c; });
-    var ia = T._iaParCritere(fiche);
+    var ia = T._propositionsParCritere(fiche);
     var vus = {};
     var modele = document.createElement('template');
     // Énoncé rédigé par l'enseignant (HTML extrait du Typst), comme sur l'écran de l'étudiant.
@@ -147,38 +147,38 @@ var DevoirCorrectionTd = {
     var e = T._esc;
     if (!fiche) return '<div class="dc-colonne-titre">Correction</div><p class="dv-vide">Pas encore de fiche pour cette partie : lancez la pré-correction depuis la liste des copies.</p>';
     var ia = fiche.ia;
-    var parIa = T._iaParCritere(fiche);
+    var parIa = T._propositionsParCritere(fiche);
     var criteres = (fiche.finale && fiche.finale.criteres) || [];
-    var compte = { auto_juste: 0, auto_faux: 0, ia: 0, enseignant: 0, a_voir: 0 };
+    var compte = { auto_juste: 0, auto_faux: 0, propose: 0, enseignant: 0, a_voir: 0 };
     criteres.forEach(function (c) { compte[T.verdict(c, parIa[c.critere_id], fiche).code]++; });
     var entete;
     if (fiche.statut === 'erreur_ia') {
-      entete = '<div class="dv-msg dv-msg--erreur"><strong>Erreur IA</strong> — ' + e(fiche.erreur_ia) + ' Les réponses « à voir » sont à noter à la main.</div>';
+      entete = '<div class="dv-msg dv-msg--erreur"><strong>Erreur de pré-correction</strong> — ' + e(fiche.erreur_ia) + ' Les réponses « à voir » sont à noter à la main.</div>';
     } else if (fiche.statut === 'non_notee') {
       entete = '<div class="dv-msg dv-msg--avert">Partie non notée. À vous de décider si elle compte dans la note.</div>';
     } else if (ia) {
       var signaux = [];
       if (ia.confiance < 0.6) signaux.push('confiance basse');
       (ia.alertes || []).forEach(function (x) { signaux.push(C.LIBELLES_ALERTE[x] || x); });
-      if (ia.incertains) signaux.push(ia.incertains + ' réponse' + (ia.incertains > 1 ? 's' : '') + ' où l\'IA n\'est pas sûre');
-      entete = '<div class="dc-ia-meta">Proposition de l\'IA sur les réponses qu\'elle a jugées : <strong>' + e(T._fr(ia.note_proposee)) + ' / ' + e(T._fr(ia.note_max)) + '</strong> · confiance ' + Math.round(ia.confiance * 100) + ' %' +
+      if (ia.incertains) signaux.push(ia.incertains + ' réponse' + (ia.incertains > 1 ? 's' : '') + ' où la proposition est incertaine');
+      entete = '<div class="dc-prop-meta">Proposition sur les réponses pré-corrigées : <strong>' + e(T._fr(ia.note_proposee)) + ' / ' + e(T._fr(ia.note_max)) + '</strong> · confiance ' + Math.round(ia.confiance * 100) + ' %' +
         (signaux.length ? ' · ' + signaux.map(function (s) { return '<span class="dv-etat dv-etat--avert">' + e(s) + '</span>'; }).join(' ') : '') +
-        '<span class="dv-carte-meta"> · ' + e(ia.modele) + ', prompt ' + e(ia.version_prompt) + '</span></div>' +
+        '</div>' +
         ((ia.ecarts || []).length ? '<div class="dv-msg dv-msg--avert"><strong>À vérifier</strong><ul>' + ia.ecarts.map(function (x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul></div>' : '');
     } else if (fiche.source === 'auto') {
-      entete = '<div class="dc-ia-meta">Réponses courtes comparées automatiquement' + (compte.a_voir ? ' ; le reste est à noter à la main.' : '.') + '</div>';
+      entete = '<div class="dc-prop-meta">Réponses courtes comparées automatiquement' + (compte.a_voir ? ' ; le reste est à noter à la main.' : '.') + '</div>';
     } else {
-      entete = '<div class="dc-ia-meta">Correction à la main.</div>';
+      entete = '<div class="dc-prop-meta">Correction à la main.</div>';
     }
     var resume = [];
     if (compte.auto_juste) resume.push(compte.auto_juste + ' auto juste');
     if (compte.auto_faux) resume.push(compte.auto_faux + ' auto faux');
-    if (compte.ia) resume.push(compte.ia + ' jugée' + (compte.ia > 1 ? 's' : '') + ' par l\'IA');
+    if (compte.propose) resume.push(compte.propose + ' pré-corrigée' + (compte.propose > 1 ? 's' : ''));
     if (compte.enseignant) resume.push(compte.enseignant + ' notée' + (compte.enseignant > 1 ? 's' : '') + ' par vous');
     if (compte.a_voir) resume.push('<strong>' + compte.a_voir + ' à voir</strong>');
     var libelleDe = function (id) { var c = criteres.find(function (k) { return k.critere_id === id; }); return c ? c.label : id; };
     var erreurs = ia && (ia.erreurs || []).length
-      ? '<div class="dc-sous-titre">Erreurs relevées par l\'IA</div><ul class="dc-liste dv-td-corr-erreurs">' + ia.erreurs.map(function (x) {
+      ? '<div class="dc-sous-titre">Erreurs relevées</div><ul class="dc-liste dv-td-corr-erreurs">' + ia.erreurs.map(function (x) {
           // Publiée seulement si elle coûte des points dans la note enregistrée (même règle que le
           // retour construit par le serveur : DevoirTd.erreurPubliee).
           var publiee = DevoirTd.erreurPubliee(x, fiche);
@@ -210,7 +210,7 @@ var DevoirCorrectionTd = {
         (fiche.bonus ? ' <span class="dv-carte-meta">· bonus : ses points s\'ajoutent sans compter dans le maximum</span>' : '') + '</div>' +
       erreurs + dedoublonnage +
       '<label class="dv-label">Commentaire pour l\'étudiant<textarea class="dv-textarea dc-commentaire" rows="3" oninput="DevoirCorrection._touche(\'' + e(fiche.id) + '\')">' + e(fiche.finale.commentaire_pour_etudiant) + '</textarea></label>' +
-      (ia && ia.note_pour_enseignant ? '<p class="dv-aide"><strong>Note de l\'IA pour vous :</strong> ' + e(ia.note_pour_enseignant) + '</p>' : '') +
+      (ia && ia.note_pour_enseignant ? '<p class="dv-aide"><strong>Remarque pour vous :</strong> ' + e(ia.note_pour_enseignant) + '</p>' : '') +
       '<label class="ap-toggle-row"><span>Compter cette partie dans la note finale</span><input type="checkbox" class="dc-compte"' + (fiche.compte_dans_note ? ' checked' : '') + ' onchange="DevoirCorrection._touche(\'' + e(fiche.id) + '\')" /></label>' +
       '<div class="dv-boutons"><button class="dv-btn-secondaire dc-enregistrer" onclick="DevoirCorrection._enregistrer(\'' + e(fiche.id) + '\', true)">Enregistrer mes modifications</button>' +
         '<span class="dv-aide dc-etat-fiche" aria-live="polite"></span></div>';
@@ -282,30 +282,30 @@ var DevoirCorrectionTd = {
     if (l.retour && document.body.contains(l.retour)) l.retour.focus();
   },
 
-  // Partie qu'un passage avec l'IA reprendrait sans forcer (correction.ts, runPreCorrection) :
-  // pas encore jugée par l'IA, jamais modifiée ni validée, des réponses non décidées automatiquement.
-  aReprendreParIa: function (fiche) {
+  // Partie qu'une nouvelle pré-correction reprendrait sans forcer (runPreCorrection) :
+  // pas encore pré-corrigée, jamais modifiée ni validée, des réponses non décidées automatiquement.
+  aReprendre: function (fiche) {
     if (!fiche || fiche.ia || (fiche.modifications || []).length) return false;
     if (fiche.statut === 'validee' || fiche.statut === 'non_notee') return false;
     return ((fiche.finale && fiche.finale.criteres) || []).some(function (c) { return c.source !== 'auto'; });
   },
 
-  // « Relancer l'IA sur ce qui reste » (copie corrigée sans l'IA) : les parties modifiées par
+  // « Pré-corriger ce qui reste » (copie corrigée à la main) : les parties modifiées par
   // l'enseignant ne sont pas touchées.
-  relancerIa: async function (copieId) {
+  preCorrigerReste: async function (copieId) {
     var C = DevoirCorrection;
     if (Object.keys(C._modifie).length) { C._toast('Enregistrez d\'abord vos modifications.', 'error'); return; }
-    var n = C._fichesDe(copieId).filter(DevoirCorrectionTd.aReprendreParIa).length;
+    var n = C._fichesDe(copieId).filter(DevoirCorrectionTd.aReprendre).length;
     if (!n || C._enCours) return;
-    if (!confirm('Envoyer à l\'IA les réponses encore à juger (' + n + ' partie' + (n > 1 ? 's' : '') + ') ?\n\n' +
-      'Les parties que vous avez modifiées ne sont pas touchées. Les réponses sont envoyées à l\'API Anthropic sous un code interne, sans le nom de l\'étudiant.')) return;
+    if (!confirm('Pré-corriger les réponses encore à juger (' + n + ' partie' + (n > 1 ? 's' : '') + ') ?\n\n' +
+      'Les parties que vous avez modifiées ne sont pas touchées.')) return;
     C._enCours = true;
-    var bouton = document.getElementById('dc-relancer-ia');
+    var bouton = document.getElementById('dc-relancer-reste');
     if (bouton) bouton.disabled = true;
     try {
       var r = await DevoirFirebase.appeler('runPreCorrection', { copie_id: copieId });
-      C._toast((r.corrigees || 0) + ' partie' + ((r.corrigees || 0) > 1 ? 's' : '') + ' pré-corrigée' + ((r.corrigees || 0) > 1 ? 's' : '') + ' par l\'IA' +
-        (r.erreurs ? ', ' + r.erreurs + ' en erreur IA (à corriger à la main)' : '') + '.', r.erreurs ? 'error' : 'success');
+      C._toast((r.corrigees || 0) + ' partie' + ((r.corrigees || 0) > 1 ? 's' : '') + ' pré-corrigée' + ((r.corrigees || 0) > 1 ? 's' : '') +
+        (r.erreurs ? ', ' + r.erreurs + ' en erreur (à corriger à la main)' : '') + '.', r.erreurs ? 'error' : 'success');
     } catch (err) {
       console.error('[DevoirCorrectionTd] runPreCorrection :', err);
       C._toast(err.message || 'Pré-correction impossible.', 'error');

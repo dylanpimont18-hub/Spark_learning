@@ -511,14 +511,16 @@ async function suiteMvp4(test, ctx) {
   const farid = ctx.etudiants[5];
   let copieFarid, ficheId;
   await test('l\'enseignant ouvre la correction de la session : 11 copies à pré-corriger, rien n\'est lancé tout seul', async () => {
-    await cliquerTexte(prof, '#dv-sessions button', '← Évaluations');
+    // La suite précédente (règles) peut déjà avoir ramené la liste des évaluations.
+    const retour = await prof.$$eval('#dv-sessions button', (l) => l.some((b) => b.textContent.trim() === '← Évaluations'));
+    if (retour) await cliquerTexte(prof, '#dv-sessions button', '← Évaluations');
     await prof.waitForSelector('#dv-sessions .dv-carte', { timeout: ATTENTE });
     await prof.evaluate(() => {
       const carte = Array.from(document.querySelectorAll('#dv-sessions .dv-carte')).find((c) => c.querySelector('.dv-carte-titre').textContent.indexOf('Devoir E2E') === 0);
       Array.from(carte.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Corriger').click();
     });
     await prof.waitForFunction(() => document.querySelectorAll('.ds-table tbody tr').length === 11, { timeout: ATTENTE });
-    assert.strictEqual(await texte(prof, '#dc-lancer'), 'Lancer la pré-correction IA (11 copies)');
+    assert.strictEqual(await texte(prof, '#dc-lancer'), 'Lancer la pré-correction (11 copies)');
     await E.attendre(500);
     assert.strictEqual(ctx.fausseIa.journal.length, 0, 'aucun appel à l\'IA sans action de l\'enseignant');
     assert.strictEqual((await E.lister('devoir_corrections')).docs.length, 0);
@@ -552,8 +554,11 @@ async function suiteMvp4(test, ctx) {
     const carte = '.dc-exercice[data-att="' + ficheId + '"]';
     assert.ok(/IA_CONFIANCE_BASSE Formule de Farid B\./.test(await texte(prof, carte + ' .dc-bloc-texte')));
     assert.ok(/Résultat attendu/.test(await texte(prof, carte + ' .dc-corrige')), 'corrigé visible de l\'enseignant');
-    const meta = await texte(prof, carte + ' .dc-ia-meta');
-    assert.ok(/100 \/ 100/.test(meta) && /confiance 30 %/.test(meta) && /claude-sonnet-5-5/.test(meta), meta);
+    const meta = await texte(prof, carte + ' .dc-prop-meta');
+    assert.ok(/100 \/ 100/.test(meta) && /confiance 30 %/.test(meta) && !/claude|sonnet|prompt/i.test(meta), meta);
+    const corpsProf = await prof.$eval('body', (b) => b.innerText);
+    const mention = /.{0,60}(\bIA\b|Anthropic|claude).{0,60}/.exec(corpsProf);
+    assert.ok(!mention, 'mention de l\'IA sur la page enseignant : ' + (mention && mention[0]));
     assert.strictEqual(await prof.$eval(carte + ' .dc-points[data-critere="methode"]', (i) => i.value), '40');
     assert.strictEqual(await prof.$$eval('.dc-exercice', (l) => l.length), 3);
     await capture(prof, 'mvp4-relecture');
@@ -572,7 +577,7 @@ async function suiteMvp4(test, ctx) {
     assert.deepStrictEqual([f.finale.note, f.source, f.statut, f.modifications.length], [70, 'enseignant', 'brouillon', 1]);
     assert.strictEqual(f.finale.commentaire_pour_etudiant, 'Formule citée sans justification.');
     assert.deepStrictEqual([f.ia.note_proposee, f.ia.criteres.find((c) => c.critere_id === 'methode').points_obtenus, f.ia.confiance], [100, 40, 0.3], 'proposition de l\'IA conservée');
-    assert.ok(/IA : 40/.test(await texte(prof, carte + ' .dc-critere-ia')), 'la proposition de l\'IA reste lisible à côté de la note modifiée');
+    assert.ok(/Proposé : 40/.test(await texte(prof, carte + ' .dc-critere-prop')), 'la proposition de l\'IA reste lisible à côté de la note modifiée');
     assert.strictEqual(await prof.$eval(carte + ' .dc-points[data-critere="methode"]', (i) => i.value), '10');
   });
   await test('validation : note finale sur 20, enregistrée côté enseignant', async () => {
@@ -749,7 +754,7 @@ async function suiteRedige(test, ctx) {
     const ligneBilal = lignes.find((r) => r[0] === 'Bilal K.');
     const ligneAlice = lignes.find((r) => r[0] === 'Alice M.');
     assert.ok(/citation à vérifier/.test(ligneBilal[3]), 'citation introuvable signalée dans la liste : ' + ligneBilal[3]);
-    assert.ok(/IA pas sûre/.test(ligneAlice[3]), 'doute de l\'IA signalé dans la liste : ' + ligneAlice[3]);
+    assert.ok(/proposition incertaine/.test(ligneAlice[3]), 'doute de l\'IA signalé dans la liste : ' + ligneAlice[3]);
     await capture(prof, 'redige-liste-copies');
   });
   await test('relecture : élément attendu, texte du corrigé, passage cité surligné dans la copie, doute affiché', async () => {
@@ -773,7 +778,7 @@ async function suiteRedige(test, ctx) {
     const mixte = '.dc-exercice[data-att="' + ficheMixte + '"]';
     assert.ok(/Résultat attendu : I = /.test(await texte(prof, mixte + ' .dc-corrige')), 'exercice mixte : résultat du calcul dans le corrigé');
     assert.strictEqual(await prof.$$eval(mixte + ' .dc-critere', (l) => l.length), 5, 'quatre blocs de calcul et un élément rédigé');
-    assert.ok(/pas sûre/.test(await texte(prof, mixte + ' .dc-critere--incertain')), 'doute de l\'IA affiché sur le critère');
+    assert.ok(/incertain/.test(await texte(prof, mixte + ' .dc-critere--incertain')), 'doute de l\'IA affiché sur le critère');
     // Démarche du technicien : les étapes relevées par l'IA, aux libellés imposés.
     const demarche = await prof.$$eval(mixte + ' .dc-demarche li', (l) => l.map((x) => x.getAttribute('data-etape') + ' : ' + x.querySelector('.dv-etat').textContent.trim()));
     assert.deepStrictEqual(demarche, ['Choisir la méthode : faite', 'Calculer : faite', 'Contrôler : absente', 'Conclure : faite'], demarche.join(' | '));
@@ -1719,7 +1724,7 @@ async function suiteTdEnseignant(test, ctx) {
     assert.deepStrictEqual(await rep(carteA, 'c1'), { badge: 'auto juste', texte: '3,6', attendu: 'Attendu : 3,60', gras: false });
     assert.deepStrictEqual((await rep(carteB, 'c4')).badge, 'auto faux');
     const j3 = await rep(carteA, 'j3');
-    assert.deepStrictEqual([j3.badge, j3.texte, j3.gras], ['IA', 'Lu dans les propriétés <b>du niveau</b>.', false], 'réponse de l\'étudiant échappée');
+    assert.deepStrictEqual([j3.badge, j3.texte, j3.gras], ['proposé', 'Lu dans les propriétés <b>du niveau</b>.', false], 'réponse de l\'étudiant échappée');
     assert.ok(/Hauteur entre niveaux/.test(await texte(prof, carteA + ' .dv-td-corr-enonce')), 'énoncé de la partie');
     assert.strictEqual(await prof.$$eval('.dv-td-corr-enonce .sl-champ, .dv-td-corr-enonce .sl-justif, .dv-td-corr-enonce .sl-capture', (l) => l.length), 0, 'chaque zone remplacée par la réponse');
     // Capture : chargée depuis le stockage, agrandissable.
@@ -1865,7 +1870,7 @@ async function suiteTdEnseignant(test, ctx) {
     await cliquerTexte(prof, '.dv-subtab', 'TD');
     await prof.waitForSelector('.dv-td-adm-seance[data-session="' + sid + '"]', { timeout: ATTENTE });
     await cliquerTexte(prof, '.dv-td-adm-seance[data-session="' + sid + '"] button', 'Corriger');
-    await cliquerEnDirect(prof, '#dc-sans-ia');
+    await cliquerEnDirect(prof, '#dc-a-la-main');
     await prof.waitForFunction(() => Array.from(document.querySelectorAll('.ds-table tbody tr')).some((r) => /pré-corrigée, à relire/.test(r.cells[2].textContent)), { timeout: ATTENTE });
     assert.strictEqual(await texte(prof, '#dc-valider-sans-doute'), 'Valider les copies sans point à voir (0)');
     const copie = (await E.lire('devoir_copies/' + dimitri.copieId)).donnees;
@@ -1884,12 +1889,12 @@ async function suiteTdEnseignant(test, ctx) {
     await prof.waitForFunction((sel) => { const b = document.querySelector(sel + ' .dv-td-corr-rep[data-critere="j3"] .dv-td-corr-badge'); return b && b.textContent.trim() === 'noté par vous'; }, { timeout: ATTENTE }, carteA);
     assert.deepStrictEqual([await badge(carteA, 'c1'), await badge(carteA, 'k1'), await badge(carteA, 'c3')], ['auto juste', 'à voir', 'à voir'], 'les autres réponses restent à voir');
     // L'IA reprend ce qui reste : la partie modifiée n'est pas touchée.
-    assert.ok(/1 partie sans proposition/.test(await texte(prof, '#dc-relancer-ia + .dv-aide')));
-    await cliquerEnDirect(prof, '#dc-relancer-ia');
-    await attendreToast(prof, /^1 partie pré-corrigée par l'IA\.$/, 'relance de l\'IA');
-    await prof.waitForFunction((sel) => { const b = document.querySelector(sel + ' .dv-td-corr-rep[data-critere="jx1"] .dv-td-corr-badge'); return b && b.textContent.trim() === 'IA'; }, { timeout: ATTENTE }, carteB);
+    assert.ok(/1 partie sans proposition/.test(await texte(prof, '#dc-relancer-reste + .dv-aide')));
+    await cliquerEnDirect(prof, '#dc-relancer-reste');
+    await attendreToast(prof, /^1 partie pré-corrigée\.$/, 'relance de l\'IA');
+    await prof.waitForFunction((sel) => { const b = document.querySelector(sel + ' .dv-td-corr-rep[data-critere="jx1"] .dv-td-corr-badge'); return b && b.textContent.trim() === 'proposé'; }, { timeout: ATTENTE }, carteB);
     assert.deepStrictEqual([await badge(carteA, 'j3'), await badge(carteA, 'k1')], ['noté par vous', 'à voir'], 'partie A intacte');
-    assert.strictEqual(await prof.$('#dc-relancer-ia'), null, 'plus rien à relancer');
+    assert.strictEqual(await prof.$('#dc-relancer-reste'), null, 'plus rien à relancer');
     const fA = (await E.lire('devoir_corrections/' + attA)).donnees;
     assert.deepStrictEqual([fA.ia, fA.modifications.length], [null, 1], 'partie modifiée non renvoyée à l\'IA');
     await cliquerTexte(prof, 'button', '← Liste des copies');

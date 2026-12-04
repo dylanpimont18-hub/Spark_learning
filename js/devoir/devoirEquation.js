@@ -94,7 +94,7 @@ var DevoirEquation = (function () {
     s = remplacerCommande(s, 'text', 1, function (args) {
       return '\\mathrm{' + String(args[0] || '').replace(/ /g, '\\ ') + '}';
     });
-    // « ² », « ³ », « ° » tapés dans une unité : de vrais exposants, lisibles par KaTeX et par l'IA.
+    // « ² », « ³ », « ° » tapés dans une unité : de vrais exposants, lisibles par KaTeX et à la relecture.
     s = s.replace(/²/g, '^{2}').replace(/³/g, '^{3}').replace(/°/g, '^{\\circ}');
     return s.trim();
   }
@@ -163,7 +163,7 @@ var DevoirEquation = (function () {
     });
   }
 
-  // opts : { extraits: [citations de l'IA], surligner: fonction(texte, extraits) → HTML échappé }
+  // opts : { extraits: [passages cités par la pré-correction], surligner: fonction(texte, extraits) → HTML échappé }
   function htmlReponse(chaine, opts) {
     var o = opts || {};
     return decouper(chaine).map(function (s) {
@@ -175,7 +175,7 @@ var DevoirEquation = (function () {
     }).join('');
   }
 
-  // Passage cité par l'IA : jamais de LaTeX brut sous les yeux de l'enseignant.
+  // Passage cité : jamais de LaTeX brut sous les yeux de l'enseignant.
   function htmlCitation(extrait, chaine) {
     var s = String(extrait === undefined || extrait === null ? '' : extrait);
     var equations = decouper(chaine).filter(function (x) { return x.type === 'equation'; });

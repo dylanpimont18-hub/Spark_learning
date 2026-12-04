@@ -164,7 +164,7 @@ var DevoirTd = (function () {
       // Attendu composé (« 4 couches : enduit, béton… ») : seul le premier nombre serait comparé.
       if (!RE_ATTENDU_SIMPLE.test(att.replace(/\([^)]*\)/g, ' '))) return 'a_voir';
       var nr = lireNombre(rep, false);
-      if (!nr || compterNombres(rep) !== 1) return 'a_voir'; // plusieurs nombres : l'IA tranche
+      if (!nr || compterNombres(rep) !== 1) return 'a_voir'; // plusieurs nombres : la pré-correction tranche
       if (na.unite && nr.unite && na.unite !== nr.unite) return 'a_voir';
       if (procheAvecTolerance(nr.valeur, na.valeur)) return 'juste';
       // Unité d'un seul côté et nombres différents : l'étudiant a peut-être changé d'unité
@@ -251,7 +251,7 @@ var DevoirTd = (function () {
   }
 
   // ---------- Erreurs montrées à l'étudiant ----------
-  // Une erreur relevée par l'IA n'est publiée que si elle a coûté des points dans la note finale :
+  // Une erreur relevée n'est publiée que si elle a coûté des points dans la note finale :
   // au moins un de ses critères a perdu des points dans une fiche comptée. Une erreur dont les
   // points ont été rendus (dédoublonnage, enseignant) ou propagée ne l'est pas.
   function erreurPubliee(e, fiche) {

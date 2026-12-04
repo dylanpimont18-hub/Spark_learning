@@ -47,7 +47,7 @@ test('les messages d\'erreur de l\'API reconnaissent les erreurs du SDK chargé 
   const IA = require(path.join(LIB, 'ia.js'));
   assert.strictEqual(IA.messageErreurApi(new Error('réseau')), 'réseau');
   const Anthropic = require('../functions/node_modules/@anthropic-ai/sdk').default;
-  assert.strictEqual(IA.messageErreurApi(new Anthropic.APIConnectionError({ message: 'x' })), 'API Anthropic injoignable.');
+  assert.strictEqual(IA.messageErreurApi(new Anthropic.APIConnectionError({ message: 'x' })), 'Service de pré-correction injoignable.');
 });
 
 console.log('\n' + passes + ' tests passés');

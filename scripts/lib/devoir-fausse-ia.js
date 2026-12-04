@@ -96,7 +96,7 @@ function corriger(message) {
     })(),
     axes_progression: [{ axe: 'Rédaction', action_concrete: 'Refaire l\'exercice en écrivant chaque étape du calcul.' }],
     commentaire_pour_etudiant: 'Correction simulée : le raisonnement est présent.',
-    note_pour_enseignant: 'Proposition produite par la fausse IA des tests.',
+    note_pour_enseignant: 'Proposition simulée des tests.',
     confiance: basse ? 0.3 : 0.9,
     alertes: basse ? ['incoherence'] : []
   });

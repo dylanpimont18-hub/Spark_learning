@@ -7,7 +7,7 @@ SPA Vanilla JS sans bundler. Chargement des scripts via `index.html` (ordre crit
 ## index.html
 Point d'entrée unique. Déclare l'ordre de chargement de tous les scripts.
 - Chargement : `<script defer src="...">` dans l'ordre exact requis (Firebase → authService → views (authView, adminPanel) → data → engines → components → app) ; `defer` sur toutes les balises locales/externes pour ne plus bloquer le parsing HTML — l'ordre relatif d'exécution est préservé par la spec `defer`
-- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirCorrectionTd.js` avant `devoirAdmin.js` ; cache `?v=103`
+- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirCorrectionTd.js` avant `devoirAdmin.js` ; cache `?v=104`
 - `preconnect` posés pour les 4 origines externes utilisées (`fonts.googleapis.com`/`fonts.gstatic.com`, `www.gstatic.com` Firebase, `cdn.jsdelivr.net` KaTeX)
 - Aucun bouton de connexion dans l'interface (retiré le 2026-11-22) : les comptes existants se connectent via l'adresse non listée `/connexion` (vue `connexion` → `AuthView.render(true)`, noindex, absente du sitemap)
 - Barre du haut (2026-11-23) : `#nav-parcours` renommé « Modules pré-bac » (bouton, vers `/subjects`) et `#nav-btsfed` « BTS FED » (vrai lien `<a href="/bts-fed">`, crawlable, navigation SPA au clic) ; sous 600 px, libellés courts en texte (`.nav-short-text`) : « Pré-bac » / « BTS FED », tient à 360 px
@@ -723,7 +723,7 @@ MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.corre
 - `validateCorrection` / `noteSur20(points, max)` — note sur 20 au demi-point ; TD : `DevoirTd.noteTd` (bonus ajoutés aux points hors maximum, plafond 20)
 
 ## devoir.html
-Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirEleve.js`, `devoirEleveTd.js`. Cache `?v=103`.
+Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirEleve.js`, `devoirEleveTd.js`. Cache `?v=104`.
 
 ## js/devoir/devoirEquation.js
 Mode équation, module pur (sans DOM) ; global `DevoirEquation` + `module.exports`, chargé par `devoir.html` et `index.html`. Une réponse reste une chaîne ; une ligne entière `$$<latex>$$` est une équation.
@@ -823,7 +823,7 @@ Sous-onglet « Évaluations » : liste, création, tableau de bord en direct (le
 - `_estDS(x)` / `_surPapier(x)` — tag « DS NN » ; exercice à faire avec le diagramme distribué sur papier (exclu sauf case cochée)
 
 ## js/devoir/devoirCorrection.js
-Relecture des copies : liste triée (confiance basse en tête), copie par copie, validation.
+Relecture des copies : liste triée (confiance basse en tête), copie par copie, validation. Page enseignant sans mention de l'IA (libellés « pré-correction », « proposition », « proposé » ; ni modèle ni version de prompt affichés), vérifié par le test e2e de relecture.
 - `ouvrir(zone, session, {retour, libelle})` — écoute copies et fiches ; lien de retour vers Évaluations (défaut) ou TD
 - `_htmlExercice(...)` — copie de TD : délègue à `DevoirCorrectionTd.htmlCarte`
 - `_sansDoute()` / `_validerSansDoute()` — TD : « Valider les copies sans point à voir » (aucune fiche prioritaire, en erreur IA ou avec une réponse à voir), après confirmation, `validateCorrection` une à une
@@ -861,7 +861,7 @@ Relecture d'une copie de TD (appelée par DevoirCorrection).
 - `htmlPartie(copie, attribution, privee, fiche)` — énoncé de la partie, chaque `[data-bloc]` remplacé par la réponse échappée (justification et réponse longue : équations rendues, `DevoirEquation.htmlReponse`), badge, points, attendu, avis de l'IA
 - `htmlFiche(...)` / `htmlCarte(...)` — colonne de correction : origine, note de la partie, erreurs (« sera publiée » / « ne sera pas publiée », `DevoirTd.erreurPubliee`), « pénalisée une seule fois (déjà comptée en partie X) »
 - `verdict(c, p, fiche)` / `_initiaux(fiche)` / `aDesPointsAVoir(fiche)` — verdict par critère : « noté par vous » seulement si ses points diffèrent de l'instantané `modifications[0].avant` ; auto juste, auto faux, IA, à voir ; une partie non comptée n'a rien à voir
-- `aReprendreParIa(fiche)` / `relancerIa(copieId)` — « Relancer l'IA sur ce qui reste » (copie corrigée sans IA ; parties modifiées non touchées)
+- `aReprendre(fiche)` / `preCorrigerReste(copieId)` — « Pré-corriger ce qui reste » (copie corrigée à la main ; parties modifiées non touchées)
 - `apresRendu(zone)` / `agrandir(img)` / `fermerLoupe()` — captures lues par `getDownloadURL`, loupe
 - `retablir(ficheId, critereId)` — « Rétablir la pénalité » : `saveCorrection` du critère à sa valeur d'avant le dédoublonnage
 - Styles : `.dv-td-adm-*`, `.dv-td-corr-*` en fin de `css/styles.css`

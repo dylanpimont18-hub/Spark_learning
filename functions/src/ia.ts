@@ -183,9 +183,9 @@ export const TEXTES_CAPTURE = {
 export function capturePourIa(blocId: string, consigne: string, lu: { type_mime: ImageCapture['type_mime']; contenu: Buffer } | 'illisible' | null):
   { texte: string; image: ImageCapture | null; doute: string | null } {
   if (lu === null) return { texte: '', image: null, doute: null };
-  if (lu === 'illisible') return { texte: TEXTES_CAPTURE.illisible, image: null, doute: 'capture déposée mais illisible par le serveur : non montrée à l\'IA, à regarder.' };
+  if (lu === 'illisible') return { texte: TEXTES_CAPTURE.illisible, image: null, doute: 'capture déposée mais illisible par le serveur : non pré-corrigée, à regarder.' };
   if (lu.contenu.length > CAPTURE_MAX_OCTETS) {
-    return { texte: TEXTES_CAPTURE.lourde, image: null, doute: 'capture trop lourde pour être lue (' + (lu.contenu.length / 1048576).toFixed(1) + ' Mo) : non montrée à l\'IA, à regarder.' };
+    return { texte: TEXTES_CAPTURE.lourde, image: null, doute: 'capture trop lourde pour être lue (' + (lu.contenu.length / 1048576).toFixed(1) + ' Mo) : non pré-corrigée, à regarder.' };
   }
   return { texte: TEXTES_CAPTURE.deposee, image: { bloc_id: blocId, consigne, type_mime: lu.type_mime, base64: lu.contenu.toString('base64') }, doute: null };
 }
@@ -399,7 +399,7 @@ export function controler(o: any, d: Demande): any {
     const extrait = typeof c.extrait_reponse === 'string' ? c.extrait_reponse.trim().slice(0, 400) : '';
     let incertain = c.incertain === true;
     if (extrait && !citationPresente(extrait, d)) {
-      ecarts.push('« ' + b.label + ' » : le passage cité par l\'IA ne figure pas tel quel dans la copie.');
+      ecarts.push('« ' + b.label + ' » : le passage cité ne figure pas tel quel dans la copie.');
       incertain = true;
     }
     if (estElement(b) && points > 0 && !extrait) {
@@ -451,7 +451,7 @@ export function correctionReponseVide(d: Demande): any {
     criteres: d.bareme.map((b) => ({ critere_id: b.id, points_obtenus: 0, points_max: b.points, statut: 'absent', justification: 'Réponse laissée vide.', extrait_reponse: '', incertain: false })),
     etapes: [], erreurs: [], axes_progression: [],
     commentaire_pour_etudiant: 'Aucune réponse n\'a été saisie pour cet exercice.',
-    note_pour_enseignant: 'Réponse entièrement vide : proposition établie sans appel à l\'IA.',
+    note_pour_enseignant: 'Réponse entièrement vide : proposition établie automatiquement.',
     confiance: 1, alertes: ['reponse_vide']
   }, d), { prioritaire: false });
 }
@@ -480,13 +480,13 @@ export async function appelerModele(r: Reglages, d: Demande): Promise<string> {
 
 export function messageErreurApi(e: unknown): string {
   const Anthropic = sdk();
-  if (e instanceof Anthropic.AuthenticationError) return 'Clé d\'API Anthropic refusée (secret ANTHROPIC_API_KEY).';
-  if (e instanceof Anthropic.PermissionDeniedError) return 'La clé d\'API n\'a pas accès à ce modèle.';
-  if (e instanceof Anthropic.NotFoundError) return 'Modèle introuvable : vérifiez le paramètre DEVOIR_MODELE_IA.';
-  if (e instanceof Anthropic.RateLimitError) return 'Limite de débit ou plafond de dépense atteint chez Anthropic.';
-  if (e instanceof Anthropic.BadRequestError) return 'Requête refusée par l\'API : ' + e.message;
-  if (e instanceof Anthropic.APIConnectionError) return 'API Anthropic injoignable.';
-  if (e instanceof Anthropic.APIError) return 'Erreur de l\'API Anthropic (' + e.status + ').';
+  if (e instanceof Anthropic.AuthenticationError) return 'Clé du service de pré-correction refusée.';
+  if (e instanceof Anthropic.PermissionDeniedError) return 'Service de pré-correction : accès refusé.';
+  if (e instanceof Anthropic.NotFoundError) return 'Service de pré-correction : configuration introuvable.';
+  if (e instanceof Anthropic.RateLimitError) return 'Service de pré-correction saturé ou plafond atteint : réessayez plus tard.';
+  if (e instanceof Anthropic.BadRequestError) return 'Requête de pré-correction refusée : ' + e.message;
+  if (e instanceof Anthropic.APIConnectionError) return 'Service de pré-correction injoignable.';
+  if (e instanceof Anthropic.APIError) return 'Erreur du service de pré-correction (' + e.status + ').';
   return (e as Error).message || 'Erreur inconnue.';
 }
 
@@ -508,5 +508,5 @@ export async function preCorriger(d: Demande, appel: (d: Demande) => Promise<str
     if (v.ok) return { ok: true, correction: controler(v.correction, d), essais: essai, erreur: null };
     derniere = v.erreurs.slice(0, 5).join(' ; ');
   }
-  return { ok: false, correction: null, essais: 2, erreur: 'Sortie de l\'IA invalide après deux essais : ' + derniere };
+  return { ok: false, correction: null, essais: 2, erreur: 'Réponse de pré-correction invalide après deux essais : ' + derniere };
 }
