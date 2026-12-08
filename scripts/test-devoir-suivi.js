@@ -162,6 +162,33 @@ test('cleErreur : apostrophes typographiques et ponctuation finale', () => {
 });
 
 // ── Export vers Pronote ──────────────────────────────────────────────────────
+
+console.log('Suivi — entraînement en continu');
+const sessionsEnt = sessions.concat([{ id: 'e1', type: 'entrainement', titre: 'Entraînement — chapitre 05', classe_id: 'c1', ouverte_a: 4000 }]);
+const copiesEnt = copies.concat([
+  { id: 'e1_alice_1', session_id: 'e1', etudiant_id: 'alice', attributions: { a1: { titre: 'Puissance d\'un moteur' } }, correction: { statut: 'validee', note_finale: 15, note_sur: 20, validee_a: 5000 } },
+  { id: 'e1_alice_2', session_id: 'e1', etudiant_id: 'alice', attributions: { a2: { titre: 'Débit' } }, correction: { statut: 'pre_corrigee', note_finale: null } }
+]);
+const fichesEnt = fiches.concat([fiche('alice', 'e1', '05', calcul(0, 0, 0, 0), [unite, conversion])]);
+const DE = S.agreger(fichesEnt, copiesEnt, sessionsEnt, [{ id: 'ex-ancien', chapitre: '06' }], (t) => t || 0);
+
+test('entraînement : une copie validée entre dans le bloc entraînement, avec le titre de l\'exercice', () => {
+  const a = DE.etudiants.alice;
+  assert.deepStrictEqual(a.entrainement.map((x) => [x.copie_id, x.titre, x.note, x.session_titre]), [['e1_alice_1', 'Puissance d\'un moteur', 15, 'Entraînement — chapitre 05']]);
+});
+test('entraînement : ni dans les devoirs, ni dans la moyenne, ni dans les chapitres ni les erreurs', () => {
+  const a = D.etudiants.alice;
+  const ae = DE.etudiants.alice;
+  assert.deepStrictEqual(ae.devoirs.map((x) => x.session_id), a.devoirs.map((x) => x.session_id));
+  assert.strictEqual(ae.moyenne, a.moyenne);
+  assert.deepStrictEqual(ae.chapitres, a.chapitres);
+  assert.deepStrictEqual(Object.keys(ae.erreurs).sort(), Object.keys(a.erreurs).sort());
+  assert.strictEqual(ae.erreurs[S.cleErreur('Unité oubliée')].n, a.erreurs[S.cleErreur('Unité oubliée')].n);
+});
+test('entraînement : absent de l\'export Pronote', () => {
+  assert.ok(!S.devoirsDeLaClasse(DE, sessionsEnt, 'c1', (t) => t || 0).some((x) => x.session_id === 'e1'));
+});
+
 console.log('Suivi — export Pronote');
 const sessionsExport = sessionsTd.concat([{ id: 'x9', titre: 'Autre classe', classe_id: 'c2', lancee_a: 100 }]);
 const DX = S.agreger(fiches.concat([ficheTd('bilal', 't1', 'k5', 15, 20)]),

@@ -1,0 +1,343 @@
+// Entraînement en continu, côté enseignant (sous-onglet « TD » du panneau) : ouverture pour une
+// classe (chapitres, règles de l'épreuve), suivi par étudiant, fermeture, correction.
+// Spec : docs/superpowers/specs/2026-12-08-entrainement-td-design.md
+// L'entraînement tient la zone du sous-onglet TD (DevoirTdAdmin._vue = 'entrainement') ; « ← TD »
+// rend la main à DevoirTdAdmin. Lecture : DevoirStore ; actions : Cloud Functions.
+// Aucune durée n'est mesurée ni affichée : l'étudiant avance à son rythme.
+var DevoirEntrainementAdmin = {
+  PREFIXE: 'den',          // identifiants du bloc « Règles de l'épreuve » (DevoirSessions._htmlRegles)
+  _zone: null,
+  _vue: 'creer',           // 'creer' | 'suivi'
+  _classes: [],
+  _exercices: [],
+  _chapitres: {},          // chapitre → coché
+  _regles: null,
+  _session: null,
+  _copies: [],
+  _prives: {},
+  _evenements: [],
+  _ecoutes: [],
+  _enCours: false,
+
+  LIBELLES: { brouillon: 'brouillon', ouverte: 'ouvert', terminee: 'fermé', archivee: 'archivé' },
+
+  _esc: function (s) { return DevoirAdmin._esc(s); },
+  _toast: function (m, t) { DevoirAdmin._toast(m, t); },
+  _ms: function (ts) { return ts && ts.toMillis ? ts.toMillis() : (ts instanceof Date ? ts.getTime() : 0); },
+  _estActive: function (c) { return c.statut === 'connecte' || c.statut === 'en_cours'; },
+  _heure: function (ms) { return ms ? new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''; },
+
+  _action: async function (nom, donnees, succes) {
+    try {
+      var r = await DevoirFirebase.appeler(nom, donnees);
+      if (succes) DevoirEntrainementAdmin._toast(succes, 'success');
+      return r || {};
+    } catch (err) {
+      console.error('[DevoirEntrainementAdmin] ' + nom + ' :', err);
+      DevoirEntrainementAdmin._toast(err.message || 'Action impossible.', 'error');
+      return null;
+    }
+  },
+
+  quitter: function () {
+    var A = DevoirEntrainementAdmin;
+    A._ecoutes.forEach(function (stop) { stop(); });
+    A._ecoutes = [];
+  },
+
+  // ── Bloc de la liste du sous-onglet TD ──────────────────────────────────────
+  htmlBloc: function (seances) {
+    var A = DevoirEntrainementAdmin;
+    var e = A._esc;
+    var tries = (seances || []).slice().sort(function (a, b) {
+      return (a.statut === 'ouverte' ? 0 : 1) - (b.statut === 'ouverte' ? 0 : 1) || A._ms(b.created_at) - A._ms(a.created_at);
+    });
+    var cartes = tries.map(function (s) {
+      var actions = s.statut === 'brouillon'
+        ? '<button class="ap-save-btn" onclick="DevoirEntrainementAdmin._ouvrirBrouillon(\'' + e(s.id) + '\')">Ouvrir</button>'
+        : '<button class="ap-save-btn" onclick="DevoirEntrainementAdmin.ouvrirSuivi(\'' + e(s.id) + '\')">Suivi</button>' +
+          '<button class="ap-save-btn" onclick="DevoirEntrainementAdmin._corriger(\'' + e(s.id) + '\')">Corriger</button>' +
+          (s.statut !== 'ouverte' ? '<button class="ap-reject-btn dv-supprimer-devoir" onclick="DevoirEntrainementAdmin._supprimer(\'' + e(s.id) + '\')">Supprimer</button>' : '');
+      return '<div class="dv-carte dv-ent-adm-seance' + (s.statut === 'archivee' ? ' dv-carte--inactive' : '') + '" data-session="' + e(s.id) + '">' +
+        '<div class="dv-carte-info">' +
+          '<div class="dv-carte-titre">' + e(s.titre) + ' <span class="dv-etat dv-etat--' + (s.statut === 'ouverte' ? 'ok' : 'info') + '">' + e(A.LIBELLES[s.statut] || s.statut) + '</span></div>' +
+          '<div class="dv-carte-meta">' + e(s.classe_nom) + ' · ' + (s.exercice_ids || []).length + ' exercice' + ((s.exercice_ids || []).length > 1 ? 's' : '') + ' faciles et moyens · ' + e(DevoirAntitriche.resume(DevoirAntitriche.deCopie(s))) + '</div>' +
+        '</div>' +
+        '<div class="dv-carte-actions">' + actions + '</div>' +
+      '</div>';
+    }).join('');
+    return '<section class="dv-ent-adm">' +
+      '<h3 class="dv-h3">Entraînements</h3>' +
+      '<p class="dv-aide">Les étudiants enchaînent, à leur rythme et sans limite de temps, les exercices faciles et moyens des chapitres choisis : un à la fois, dans un ordre et avec des valeurs tirés au hasard. ' +
+        'Chaque exercice rendu est pré-corrigé et arrive dans votre relecture. Ils entrent avec le code des TD de leur classe.</p>' +
+      '<div class="dv-boutons"><button class="ap-save-btn" id="dv-ent-adm-nouveau" onclick="DevoirEntrainementAdmin.preparer()">Ouvrir un entraînement</button></div>' +
+      (cartes ? '<div class="dv-liste">' + cartes + '</div>' : '') +
+    '</section>';
+  },
+
+  _prendreZone: function () {
+    var A = DevoirEntrainementAdmin;
+    DevoirTdAdmin.quitter();
+    DevoirTdAdmin._vue = 'entrainement';
+    A.quitter();
+    A._zone = DevoirTdAdmin._zone;
+  },
+
+  _retourTd: function () {
+    var A = DevoirEntrainementAdmin;
+    A.quitter();
+    A._session = null;
+    DevoirTdAdmin._vue = 'liste';
+    DevoirTdAdmin.render(DevoirTdAdmin._zone);
+  },
+
+  _afficher: function () {
+    var A = DevoirEntrainementAdmin;
+    if (!A._zone || !document.body.contains(A._zone) || DevoirTdAdmin._vue !== 'entrainement') { A.quitter(); return; }
+    A._zone.innerHTML = A._vue === 'suivi' ? A._htmlSuivi() : A._htmlCreer();
+  },
+
+  // ── Ouverture d'un entraînement ─────────────────────────────────────────────
+  preparer: async function () {
+    var A = DevoirEntrainementAdmin;
+    A._prendreZone();
+    A._vue = 'creer';
+    A._chapitres = {};
+    A._regles = DevoirAntitriche.normaliser(DevoirAntitriche.MODELES.entrainement.regles);
+    A._zone.innerHTML = '<div class="ap-loading">Chargement...</div>';
+    try {
+      var r = await Promise.all([DevoirStore.listExercices(), DevoirStore.listClasses()]);
+      A._exercices = r[0];
+      A._classes = r[1];
+    } catch (err) {
+      A._zone.innerHTML = '<p class="dv-vide">Impossible de lire la banque : ' + A._esc(err.message || err.code) + '</p>';
+      return;
+    }
+    A._afficher();
+  },
+
+  _choisis: function () {
+    var A = DevoirEntrainementAdmin;
+    return Object.keys(A._chapitres).filter(function (k) { return A._chapitres[k]; }).sort();
+  },
+
+  _htmlResume: function () {
+    var A = DevoirEntrainementAdmin;
+    var ch = A._choisis();
+    if (!ch.length) return 'Cochez au moins un chapitre.';
+    var n = DevoirEntrainement.candidats(A._exercices, ch).length;
+    return n + ' exercice' + (n > 1 ? 's' : '') + ' faciles et moyens (difficulté 1 à 3, sans les exercices sur papier) : chaque étudiant les fera tous, un par un.';
+  },
+
+  _htmlCreer: function () {
+    var A = DevoirEntrainementAdmin;
+    var e = A._esc;
+    var avecCode = A._classes.filter(function (c) { return c.code_td; });
+    if (!avecCode.length) {
+      return '<div class="dv-editeur"><h3 class="dv-h3">Ouvrir un entraînement</h3>' +
+        '<p class="dv-vide">Aucune classe n\'a de code des TD : renseignez-le dans le sous-onglet « Classes » (fiche de la classe).</p>' +
+        '<div class="dv-boutons"><button class="dv-btn-secondaire" onclick="DevoirEntrainementAdmin._retourTd()">Retour</button></div></div>';
+    }
+    var chapitres = DevoirEngine.CHAPITRES.map(function (c) {
+      var n = DevoirEntrainement.candidats(A._exercices, [c.id]).length;
+      return '<label class="ds-regles-choix dv-ent-adm-chapitre"><input type="checkbox" data-chapitre="' + e(c.id) + '"' + (A._chapitres[c.id] ? ' checked' : '') + (n ? '' : ' disabled') +
+        ' onchange="DevoirEntrainementAdmin._surChapitre(this)" /> ' + e(c.id + ' · ' + c.titre) + ' <span class="dv-carte-meta">(' + n + ')</span></label>';
+    }).join('');
+    return '<div class="dv-editeur dv-ent-adm-creer">' +
+      '<button class="dv-btn-lien ds-retour" onclick="DevoirEntrainementAdmin._retourTd()">← TD</button>' +
+      '<h3 class="dv-h3">Ouvrir un entraînement</h3>' +
+      '<div class="dv-champs">' +
+        '<label class="dv-label">Classe<select class="dv-input" id="dv-ent-adm-classe">' + A._classes.map(function (c) {
+          return '<option value="' + e(c.id) + '"' + (c.code_td ? '' : ' disabled') + '>' + e(c.nom) + ' (' + (c.code_td ? 'code ' + e(c.code_td) : 'pas de code des TD') + ')</option>';
+        }).join('') + '</select></label>' +
+      '</div>' +
+      '<fieldset class="ds-regles"><legend>Chapitres</legend><div class="dv-ent-adm-chapitres">' + chapitres + '</div></fieldset>' +
+      '<p class="dv-aide" id="dv-ent-adm-resume" aria-live="polite">' + e(A._htmlResume()) + '</p>' +
+      DevoirSessions._htmlRegles(A._regles, A.PREFIXE) +
+      '<div class="dv-boutons dv-boutons--fin">' +
+        '<button class="ap-save-btn" id="dv-ent-adm-ouvrir" onclick="DevoirEntrainementAdmin._ouvrir()"' + (A._enCours ? ' disabled' : '') + '>Ouvrir l\'entraînement</button>' +
+        '<button class="dv-btn-secondaire" onclick="DevoirEntrainementAdmin._retourTd()">Annuler</button>' +
+      '</div>' +
+    '</div>';
+  },
+
+  _surChapitre: function (caseACocher) {
+    var A = DevoirEntrainementAdmin;
+    A._chapitres[caseACocher.getAttribute('data-chapitre')] = caseACocher.checked;
+    var r = document.getElementById('dv-ent-adm-resume');
+    if (r) r.textContent = A._htmlResume();
+  },
+
+  // Bloc « Règles de l'épreuve » (DevoirSessions délègue ici pour le préfixe « den ») : à la
+  // création, les règles sont gardées ; en suivi, elles s'appliquent aussitôt (action « regles »).
+  surRegles: function () {
+    var A = DevoirEntrainementAdmin;
+    var avant = A._vue === 'suivi' && A._session ? DevoirAntitriche.deCopie(A._session) : A._regles;
+    A._poserRegles(DevoirSessions._lireRegles(A.PREFIXE, avant));
+  },
+  choisirModele: function (cle) {
+    DevoirEntrainementAdmin._poserRegles(DevoirAntitriche.normaliser(DevoirAntitriche.MODELES[cle].regles));
+  },
+  _poserRegles: async function (regles) {
+    var A = DevoirEntrainementAdmin;
+    if (A._vue === 'suivi' && A._session) {
+      await A._action('updateSession', { session_id: A._session.id, action: 'regles', regles: regles }, 'Règles appliquées : ' + DevoirAntitriche.resume(regles) + '.');
+      return;   // la session écoutée redessine le bloc
+    }
+    A._regles = regles;
+    var bloc = document.getElementById(A.PREFIXE + '-regles');
+    if (bloc) bloc.outerHTML = DevoirSessions._htmlRegles(regles, A.PREFIXE);
+  },
+
+  _ouvrir: async function () {
+    var A = DevoirEntrainementAdmin;
+    var classeId = document.getElementById('dv-ent-adm-classe').value;
+    var classe = A._classes.find(function (c) { return c.id === classeId; });
+    var chapitres = A._choisis();
+    if (!classe || !classe.code_td) { A._toast('Choisissez une classe qui a un code des TD.', 'error'); return; }
+    if (!chapitres.length || !DevoirEntrainement.candidats(A._exercices, chapitres).length) { A._toast('Choisissez au moins un chapitre qui contient des exercices faciles ou moyens.', 'error'); return; }
+    A._enCours = true;
+    var bouton = document.getElementById('dv-ent-adm-ouvrir');
+    if (bouton) bouton.disabled = true;
+    var r = await A._action('createSession', { type: 'entrainement', classe_id: classeId, chapitres: chapitres, regles: A._regles });
+    if (r) {
+      var o = await A._action('updateSession', { session_id: r.session_id, action: 'ouvrir' }, 'Entraînement ouvert : les étudiants entrent avec le code ' + classe.code_td + '.');
+      A._enCours = false;
+      if (o) return A.ouvrirSuivi(r.session_id);
+      return A._retourTd();
+    }
+    A._enCours = false;
+    if (bouton) bouton.disabled = false;
+  },
+
+  _ouvrirBrouillon: async function (id) {
+    if (await DevoirEntrainementAdmin._action('updateSession', { session_id: id, action: 'ouvrir' }, 'Entraînement ouvert.')) DevoirEntrainementAdmin.ouvrirSuivi(id);
+  },
+
+  // ── Suivi ───────────────────────────────────────────────────────────────────
+  ouvrirSuivi: function (id) {
+    var A = DevoirEntrainementAdmin;
+    A._prendreZone();
+    A._vue = 'suivi';
+    A._session = (DevoirTdAdmin._entrainements || []).find(function (s) { return s.id === id; }) || { id: id };
+    A._copies = [];
+    A._prives = {};
+    A._evenements = [];
+    var erreur = function (err) { console.error('[DevoirEntrainementAdmin] écoute :', err); A._toast('Lecture en direct interrompue : ' + (err.message || err.code), 'error'); };
+    // Le bloc des règles n'est pas redessiné pendant qu'on y tape (délai, quota).
+    var redessiner = function () { if (!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#' + A.PREFIXE + '-regles'))) A._afficher(); };
+    A._ecoutes.push(DevoirStore.ecouterSession(id, function (s) { if (s) { A._session = s; redessiner(); } }, erreur));
+    A._ecoutes.push(DevoirStore.ecouterCopies(id, function (copies) { A._copies = copies; redessiner(); }, erreur));
+    A._ecoutes.push(DevoirStore.ecouterPrives(id, function (liste) {
+      A._prives = {};
+      liste.forEach(function (p) { A._prives[p.id] = p; });
+      redessiner();
+    }, erreur));
+    A._ecoutes.push(DevoirStore.ecouterEvenements(id, function (ev) { A._evenements = ev; redessiner(); }, erreur));
+    DevoirStore.listClasses().then(function (cl) { A._classes = cl; redessiner(); }).catch(function (err) { console.error(err); });
+    A._afficher();
+  },
+
+  // Pure : une ligne par étudiant (liste de la classe, puis étudiants partis qui ont des copies).
+  // copies : copies de l'entraînement ; prives : copieId → partie privée ; evenements : journal.
+  lignes: function (etudiants, copies, prives, evenements, total) {
+    var vus = {};
+    var liste = (etudiants || []).map(function (x) { vus[x.id] = true; return { id: x.id, nom: x.nom }; });
+    (copies || []).forEach(function (c) {
+      if (!vus[c.etudiant_id]) { vus[c.etudiant_id] = true; liste.push({ id: c.etudiant_id, nom: c.nom || c.etudiant_id }); }
+    });
+    var actif = function (c) { return c.statut === 'connecte' || c.statut === 'en_cours' || c.statut === 'verrouillee'; };
+    return liste.map(function (x) {
+      var siennes = (copies || []).filter(function (c) { return c.etudiant_id === x.id; });
+      var enCours = siennes.find(actif) || null;
+      var rendues = siennes.filter(function (c) { return !actif(c); });
+      var aRelire = rendues.filter(function (c) { var corr = ((prives || {})[c.id] || {}).correction; return !corr || corr.statut !== 'validee'; }).length;
+      var postes = (evenements || []).filter(function (ev) { return ev.type === 'changement_poste' && ev.etudiant_id === x.id; });
+      return {
+        etudiant: x, faits: rendues.length, total: total, en_cours: enCours,
+        a_relire: aRelire, validees: rendues.length - aRelire, changements_poste: postes
+      };
+    });
+  },
+
+  _htmlSuivi: function () {
+    var A = DevoirEntrainementAdmin;
+    var e = A._esc;
+    var s = A._session;
+    if (!s || !s.titre) return '<div class="ap-loading">Chargement...</div>';
+    var ouverte = s.statut === 'ouverte';
+    var classe = A._classes.find(function (c) { return c.id === s.classe_id; }) || null;
+    var etudiants = classe ? (classe.etudiants || []).filter(function (x) { return x.actif !== false; }) : (s.etudiants || []);
+    var total = (s.exercice_ids || []).length;
+    var lignes = A.lignes(etudiants, A._copies, A._prives, A._evenements, total);
+    var corps = lignes.map(function (l) {
+      var c = l.en_cours;
+      var enCours = c
+        ? '<span class="dv-etat dv-etat--' + (c.statut === 'verrouillee' ? 'ko' : 'ok') + '">' + (c.statut === 'verrouillee' ? 'verrouillé' : 'en cours') + '</span> ' +
+          e(((c.attributions || [])[0] || {}).titre || '')
+        : (l.faits ? '—' : '<span class="dv-etat dv-etat--info">pas commencé</span>');
+      var dernier = l.changements_poste[0];
+      var postes = l.changements_poste.length
+        ? l.changements_poste.length + ' (dernier à ' + e(A._heure(A._ms(dernier.horodatage))) + ')'
+        : '—';
+      return '<tr class="ds-ligne" data-etudiant="' + e(l.etudiant.id) + '">' +
+        '<td>' + e(l.etudiant.nom) + '</td>' +
+        '<td data-label="Faits">' + l.faits + ' / ' + l.total + '</td>' +
+        '<td data-label="En cours">' + enCours + '</td>' +
+        '<td data-label="À relire">' + (l.a_relire ? '<span class="dv-etat dv-etat--avert">' + l.a_relire + '</span>' : '0') + '</td>' +
+        '<td data-label="Validés">' + l.validees + '</td>' +
+        '<td data-label="Changements de poste" class="dv-ent-adm-postes">' + postes + '</td>' +
+      '</tr>';
+    }).join('');
+    var code = classe && classe.code_td;
+    var modifiables = s.statut === 'brouillon' || ouverte;
+    return '<div class="ds-direct dv-ent-adm-suivi" data-session="' + e(s.id) + '">' +
+      '<div class="ds-entete">' +
+        '<div><button class="dv-btn-lien ds-retour" onclick="DevoirEntrainementAdmin._retourTd()">← TD</button>' +
+          '<h3 class="dv-h3">' + e(s.titre) + ' <span class="dv-etat dv-etat--' + (ouverte ? 'ok' : 'info') + '">' + e(A.LIBELLES[s.statut] || s.statut) + '</span></h3>' +
+          '<p class="dv-aide">' + e(s.classe_nom) + ' · ' + total + ' exercice' + (total > 1 ? 's' : '') + ' faciles et moyens, un à la fois, sans limite de temps.</p></div>' +
+        (ouverte && code ? '<div class="ds-code" aria-label="Code de la classe"><span class="ds-code-label">sparklearning.fr/devoirs · TD · code de la classe</span><span class="ds-code-valeur" id="dv-ent-adm-code">' + e(code) + '</span></div>' : '') +
+      '</div>' +
+      (ouverte && !code ? '<div class="dv-msg dv-msg--avert">Cette classe n\'a plus de code des TD : les étudiants ne peuvent pas entrer. Renseignez-le dans la fiche de la classe.</div>' : '') +
+      '<div class="dv-boutons">' +
+        (ouverte ? '<button class="ap-reject-btn" id="dv-ent-adm-fermer" onclick="DevoirEntrainementAdmin._fermer()">Fermer l\'entraînement</button>' : '') +
+        (s.statut === 'terminee' ? '<button class="dv-btn-secondaire" id="dv-ent-adm-rouvrir" onclick="DevoirEntrainementAdmin._rouvrir()">Rouvrir l\'entraînement</button>' : '') +
+        '<button class="ap-save-btn" id="dv-ent-adm-corriger" onclick="DevoirEntrainementAdmin._corriger(\'' + e(s.id) + '\')">Corriger</button>' +
+      '</div>' +
+      (modifiables ? DevoirSessions._htmlRegles(DevoirAntitriche.deCopie(s), A.PREFIXE) : '') +
+      '<table class="dv-table ds-table dv-ent-adm-table"><thead><tr><th>Étudiant</th><th>Faits</th><th>Exercice en cours</th><th>À relire</th><th>Validés</th><th>Changements de poste</th></tr></thead><tbody>' + corps + '</tbody></table>' +
+    '</div>';
+  },
+
+  _fermer: async function () {
+    var A = DevoirEntrainementAdmin;
+    var actives = A._copies.filter(A._estActive).length;
+    if (!confirm('Fermer l\'entraînement ?' + (actives ? '\n\n' + actives + ' exercice(s) en cours seront rendus en l\'état, puis pré-corrigés.' : '') + '\n\nLes étudiants ne pourront plus faire d\'exercice ; vous pourrez le rouvrir.')) return;
+    await A._action('updateSession', { session_id: A._session.id, action: 'fermer' }, 'Entraînement fermé.');
+  },
+
+  _rouvrir: async function () {
+    var A = DevoirEntrainementAdmin;
+    await A._action('updateSession', { session_id: A._session.id, action: 'rouvrir' }, 'Entraînement rouvert : chacun reprend où il en était.');
+  },
+
+  _supprimer: async function (id) {
+    var s = (DevoirTdAdmin._entrainements || []).find(function (x) { return x.id === id; }) || {};
+    if (!confirm('Supprimer définitivement « ' + (s.titre || '') + ' » (' + (s.classe_nom || '') + ') ?\n\n' +
+      'Toutes ses copies, corrections et notes seront effacées, et disparaîtront du Suivi.')) return;
+    if (await DevoirEntrainementAdmin._action('deleteSession', { session_id: id }, 'Entraînement supprimé.')) DevoirEntrainementAdmin._retourTd();
+  },
+
+  // Relecture : DevoirCorrection, une copie par exercice rendu ; retour vers le sous-onglet TD.
+  _corriger: function (id) {
+    var A = DevoirEntrainementAdmin;
+    var session = (A._session && A._session.id === id && A._session.titre ? A._session : null) ||
+      (DevoirTdAdmin._entrainements || []).find(function (s) { return s.id === id; });
+    if (!session) return;
+    A._prendreZone();
+    DevoirTdAdmin._vue = 'correction';
+    DevoirCorrection.ouvrir(A._zone, session, { retour: 'DevoirEntrainementAdmin._retourTd()', libelle: '← TD' });
+  }
+};
+
+if (typeof module !== 'undefined' && module.exports) module.exports = DevoirEntrainementAdmin;

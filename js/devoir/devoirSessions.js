@@ -61,7 +61,8 @@ var DevoirSessions = {
     if (DevoirSessions._vue === 'correction') DevoirSessions._vue = 'liste';
     zone.innerHTML = '<div class="ap-loading">Chargement...</div>';
     try {
-      DevoirSessions._sessions = (await DevoirStore.listSessions()).filter(function (s) { return s.type !== 'td'; });
+      // TD et entraînements ont leur place dans le sous-onglet « TD ».
+      DevoirSessions._sessions = (await DevoirStore.listSessions()).filter(function (s) { return s.type !== 'td' && s.type !== 'entrainement'; });
     } catch (err) {
       zone.innerHTML = '<p class="dv-vide">Impossible de lire les sessions : ' + DevoirSessions._esc(err.message || err.code) + '</p>';
       return;
@@ -276,12 +277,15 @@ var DevoirSessions = {
 
   _surRegles: function (prefixe) {
     var S = DevoirSessions;
+    // Bloc des règles d'un entraînement (sous-onglet TD) : même bloc, autre propriétaire.
+    if (prefixe === 'den' && window.DevoirEntrainementAdmin) return DevoirEntrainementAdmin.surRegles();
     if (prefixe === 'dsr') return S._poserReglesCreation(S._lireRegles('dsr', S._reglesCreation));
     if (S._session) S._enregistrerRegles(S._lireRegles('dsd', DevoirAntitriche.deCopie(S._session)));
   },
 
   _choisirModele: function (prefixe, cle) {
     var S = DevoirSessions;
+    if (prefixe === 'den' && window.DevoirEntrainementAdmin) return DevoirEntrainementAdmin.choisirModele(cle);
     var regles = DevoirAntitriche.normaliser(DevoirAntitriche.MODELES[cle].regles);
     if (prefixe === 'dsr') S._poserReglesCreation(regles);
     else S._enregistrerRegles(regles);

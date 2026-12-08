@@ -223,7 +223,8 @@ var DevoirCorrection = {
       var etat = C._etat(c);
       return '<tr class="ds-ligne" data-copie="' + e(c.id) + '">' +
         '<td class="dc-cel-nom">' + e(c.nom) + '</td>' +
-        '<td data-label="Copie">' + e(C.LIBELLES_COPIE[c.statut] || c.statut) + (c.changements_utilises ? ' <span class="dv-carte-meta">· ' + c.changements_utilises + ' sortie(s) de page</span>' : '') + '</td>' +
+        // Entraînement : une copie par exercice, son titre devant l'état.
+        '<td data-label="Copie">' + (c.type === 'entrainement' ? '<strong>' + e(((c.attributions || [])[0] || {}).titre || '') + '</strong> · ' : '') + e(C.LIBELLES_COPIE[c.statut] || c.statut) + (c.changements_utilises ? ' <span class="dv-carte-meta">· ' + c.changements_utilises + ' sortie(s) de page</span>' : '') + '</td>' +
         '<td data-label="Correction"><span class="dv-etat dv-etat--' + etat.classe + '">' + e(etat.libelle) + '</span></td>' +
         // Note estimée : ce que donnerait la validation en l'état. Jamais une note finale.
         '<td class="dc-note-estimee" data-label="Note estimée">' + (etat.estimee == null ? '—' : '≈ ' + e(C._fr(etat.estimee)) + ' / 20') + '</td>' +
@@ -236,7 +237,7 @@ var DevoirCorrection = {
         '<button class="dv-btn-lien ds-retour" onclick="' + e(C._retour) + '">' + e(C._libelleRetour) + '</button>' +
         '<h3 class="dv-h3">Correction — ' + e(C._session.titre) + '</h3>' +
         '<p class="dv-aide">' + copies.length + ' copie(s) · ' + validees.length + ' validée(s). La pré-correction est une proposition : vous relisez, modifiez et validez chaque copie. Les étudiants ne voient ni note ni correction.' +
-          (auto ? ' Pour ce devoir, elle part seule dès que toute la classe a rendu.' : '') + '</p>' +
+          (C._session.type === 'entrainement' ? ' Chaque exercice rendu part seul à la pré-correction.' : auto ? ' Pour ce devoir, elle part seule dès que toute la classe a rendu.' : '') + '</p>' +
       '</div></div>' +
       '<div class="dv-boutons">' +
         '<button class="ap-save-btn" id="dc-lancer" onclick="DevoirCorrection._lancer(false)"' + (aFaire.length && !C._enCours ? '' : ' disabled') + '>Lancer la pré-correction (' + aFaire.length + ' copie' + (aFaire.length > 1 ? 's' : '') + ')</button>' +

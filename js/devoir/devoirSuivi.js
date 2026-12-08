@@ -47,7 +47,7 @@ var DevoirSuivi = {
     var etudiants = {};
     var chapitresVus = {};
     function etu(id) {
-      if (!etudiants[id]) etudiants[id] = { id: id, devoirs: [], td: [], chapitres: {}, criteres: {}, demarche: {}, erreurs: {}, manquants: [], points: 0, max: 0 };
+      if (!etudiants[id]) etudiants[id] = { id: id, devoirs: [], td: [], entrainement: [], chapitres: {}, criteres: {}, demarche: {}, erreurs: {}, manquants: [], points: 0, max: 0 };
       return etudiants[id];
     }
     function dateSession(id) {
@@ -56,6 +56,8 @@ var DevoirSuivi = {
     }
 
     function estTd(session, c) { return (session && session.type === 'td') || (c && c.type === 'td'); }
+    // Entraînement en continu : une note par exercice, à part (ni moyenne, ni chapitres, ni erreurs).
+    function estEntrainement(session) { return !!session && session.type === 'entrainement'; }
     var fichesTdParCopie = {};
     (fiches || []).forEach(function (f) {
       if (f.type !== 'td' || f.statut !== 'validee') return;
@@ -67,6 +69,15 @@ var DevoirSuivi = {
       var corr = c.correction;
       if (!corr || corr.statut !== 'validee' || typeof corr.note_finale !== 'number') return;
       var s = parSession[c.session_id] || {};
+      if (estEntrainement(s)) {
+        var atts = c.attributions || {};
+        var premiere = atts[Object.keys(atts)[0]] || {};
+        etu(c.etudiant_id).entrainement.push({
+          session_id: c.session_id, copie_id: c.id, session_titre: s.titre || 'Entraînement', titre: premiere.titre || 'Exercice',
+          note: corr.note_finale, date: ms(corr.validee_a) || dateSession(c.session_id)
+        });
+        return;
+      }
       if (estTd(s, c)) {
         var fs = fichesTdParCopie[c.id];
         var note = fs && fs.length && moteurTd ? moteurTd.noteTd(fs).note : corr.note_finale;
@@ -85,7 +96,7 @@ var DevoirSuivi = {
 
     // Détail par exercice : fiches validées et comptées dans la note.
     (fiches || []).forEach(function (f) {
-      if (f.type === 'td' || estTd(parSession[f.session_id])) return;
+      if (f.type === 'td' || estTd(parSession[f.session_id]) || estEntrainement(parSession[f.session_id])) return;
       if (f.statut !== 'validee' || !f.compte_dans_note || !f.finale) return;
       var e = etu(f.etudiant_id);
       var chapitre = f.chapitre || chapitreExo[f.exercice_id] || '?';
@@ -132,6 +143,7 @@ var DevoirSuivi = {
       e.devoirs.sort(function (a, b) { return a.date_ms - b.date_ms; });
       e.moyenne = e.devoirs.length ? e.devoirs.reduce(function (s, d) { return s + d.note; }, 0) / e.devoirs.length : null;
       e.td.sort(function (a, b) { return a.date - b.date; });
+      e.entrainement.sort(function (a, b) { return a.date - b.date; });
       e.moyenneTd = e.td.length ? e.td.reduce(function (t, x) { return t + x.note; }, 0) / e.td.length : null;
       e.manquants.sort(function (a, b) { return b.date_ms - a.date_ms; });
       var liste = Object.keys(e.erreurs).map(function (k) {
@@ -426,6 +438,11 @@ var DevoirSuivi = {
     var tds = d.td.map(function (x) {
       return '<tr data-copie="' + e(x.copie_id) + '"><td>' + e(S._dateCourte(x.date)) + '</td><td>' + e(x.titre) + '</td><td class="dc-note"><span class="dv-etat dv-etat--' + S._niveau(x.note) + '">' + e(S._fr(x.note)) + ' / 20</span></td>' + S._celluleSupprimer(x.copie_id) + '</tr>';
     }).join('');
+    // Entraînement : une ligne par exercice validé (aucune moyenne : la note d'entraînement sera
+    // définie plus tard).
+    var entrainements = (d.entrainement || []).map(function (x) {
+      return '<tr data-copie="' + e(x.copie_id) + '"><td>' + e(S._dateCourte(x.date)) + '</td><td>' + e(x.titre) + ' <span class="dv-carte-meta">' + e(x.session_titre) + '</span></td><td class="dc-note"><span class="dv-etat dv-etat--' + S._niveau(x.note) + '">' + e(S._fr(x.note)) + ' / 20</span></td>' + S._celluleSupprimer(x.copie_id) + '</tr>';
+    }).join('');
     function ligneErreur(r) {
       return '<li><strong>' + e(r.etiquette) + '</strong> — ' + r.n + ' fois, sur ' + r.devoirs + ' devoir' + (r.devoirs > 1 ? 's' : '') +
         ' <span class="dv-carte-meta">(chapitre' + (Object.keys(r.chapitres).length > 1 ? 's' : '') + ' ' + e(Object.keys(r.chapitres).sort().join(', ')) +
@@ -442,6 +459,9 @@ var DevoirSuivi = {
           (devoirs ? '<table class="dv-table"><thead><tr><th>Date</th><th>Devoir</th><th>Note</th><th></th></tr></thead><tbody>' + devoirs + '</tbody></table>' : '<p class="dv-vide">Aucun.</p>') + '</div>' +
         '<div class="su-bloc" id="su-td"><div class="dc-colonne-titre">TD</div>' +
           (tds ? '<table class="dv-table"><thead><tr><th>Date</th><th>TD</th><th>Note</th><th></th></tr></thead><tbody>' + tds + '</tbody></table>' : '<p class="dv-vide">Aucun TD corrigé pour l\'instant.</p>') + '</div>' +
+        (entrainements ? '<div class="su-bloc" id="su-entrainement"><div class="dc-colonne-titre">Entraînement (' + d.entrainement.length + ' exercice' + (d.entrainement.length > 1 ? 's' : '') + ' validé' + (d.entrainement.length > 1 ? 's' : '') + ')</div>' +
+          '<table class="dv-table"><thead><tr><th>Date</th><th>Exercice</th><th>Note</th><th></th></tr></thead><tbody>' + entrainements + '</tbody></table>' +
+          '<p class="dv-aide">Hors moyenne et hors statistiques par chapitre.</p></div>' : '') +
         '<div class="su-bloc"><div class="dc-colonne-titre">Par chapitre</div>' +
           '<table class="dv-table"><thead><tr><th>Chapitre</th><th>Exercices</th><th>Devoirs</th><th>Résultat</th></tr></thead><tbody>' + chapitres + '</tbody></table></div>' +
         '<div class="su-bloc"><div class="dc-colonne-titre">Où les points se perdent</div>' + criteres +
@@ -459,7 +479,7 @@ var DevoirSuivi = {
   // ── Suppression des notes (définitive : copie, correction, captures) ─────────
   _nbNotes: function (etudiants) {
     var D = DevoirSuivi._donnees;
-    return etudiants.reduce(function (n, x) { var d = D.etudiants[x.id]; return n + (d ? d.devoirs.length + d.td.length : 0); }, 0);
+    return etudiants.reduce(function (n, x) { var d = D.etudiants[x.id]; return n + (d ? d.devoirs.length + d.td.length + (d.entrainement || []).length : 0); }, 0);
   },
 
   _celluleSupprimer: function (copieId) {
@@ -481,8 +501,8 @@ var DevoirSuivi = {
 
   _supprimerNote: async function (copieId) {
     var S = DevoirSuivi;
-    var d = S._donnees.etudiants[S._etudiantId] || { devoirs: [], td: [] };
-    var note = d.devoirs.concat(d.td).find(function (x) { return x.copie_id === copieId; });
+    var d = S._donnees.etudiants[S._etudiantId] || { devoirs: [], td: [], entrainement: [] };
+    var note = d.devoirs.concat(d.td, d.entrainement || []).find(function (x) { return x.copie_id === copieId; });
     var nom = (S._etudiantsDeLaClasse().find(function (x) { return x.id === S._etudiantId; }) || {}).nom || '';
     if (!confirm('Supprimer la note de ' + nom + (note ? ' (' + note.titre + ' : ' + S._fr(note.note) + ' / 20)' : '') + ' ?\n\n' +
       'La copie, sa correction et ses captures seront effacées définitivement. Pour un TD, l\'étudiant pourra le refaire.')) return;

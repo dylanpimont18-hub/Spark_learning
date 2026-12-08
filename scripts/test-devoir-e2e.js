@@ -2229,6 +2229,114 @@ async function suiteAuto(test, ctx) {
   });
 }
 
+
+// ── Entraînement en continu (espace TD) ───────────────────────────────────────
+async function rendreExercice(page) {
+  await page.click('#de-rendre');
+  await page.waitForSelector('#de-confirmer-rendu', { timeout: ATTENTE });
+  await page.click('#de-confirmer-rendu');
+  await page.waitForFunction(() => { const t = document.querySelector('.de-titre'); return t && t.textContent === 'Exercice rendu'; }, { timeout: ATTENTE });
+}
+
+async function suiteEntrainement(test, ctx) {
+  console.log('Entraînement — l\'étudiant enchaîne les exercices, sans minuteur');
+  let sessionId, prof;
+  await test('entraînement : l\'enseignant l\'ouvre depuis le sous-onglet TD (chapitre, règles libres par défaut)', async () => {
+    prof = ctx.prof || await ouvrirPanneauDevoirs(ctx.navigateur);
+    ctx.prof = prof;
+    await cliquerTexte(prof, '.dv-subtab', 'TD');
+    await prof.waitForSelector('#dv-ent-adm-nouveau', { timeout: ATTENTE });
+    await prof.click('#dv-ent-adm-nouveau');
+    await prof.waitForSelector('.dv-ent-adm-creer input[data-chapitre="01"]', { timeout: ATTENTE });
+    await prof.select('#dv-ent-adm-classe', ctx.classe.id);
+    await prof.click('.dv-ent-adm-creer input[data-chapitre="01"]');
+    await attendreTexte(prof, '#dv-ent-adm-resume', /^6 exercices faciles et moyens/, 'résumé de la liste');
+    assert.ok(await prof.$eval('#den-sorties-libres', (r) => r.checked), 'sorties libres par défaut');
+    await cliquerEnDirect(prof, '#dv-ent-adm-ouvrir');
+    await prof.waitForSelector('.dv-ent-adm-suivi', { timeout: ATTENTE });
+    assert.strictEqual(await texte(prof, '#dv-ent-adm-code'), 'BTS1');
+    sessionId = await prof.$eval('.dv-ent-adm-suivi', (d) => d.getAttribute('data-session'));
+    const sess = (await E.lire('devoir_sessions/' + sessionId)).donnees;
+    assert.deepStrictEqual([sess.type, sess.statut, sess.exercice_ids.length], ['entrainement', 'ouverte', 6]);
+  });
+  const etudiant = ctx.classe.etudiants[9];
+  let etu;
+  const copiesDe = async () => (await E.chercher('devoir_copies', 'session_id', sessionId)).docs.filter((x) => x.etudiant_id === etudiant.id);
+
+  await test('entraînement : la liste de l\'espace TD montre l\'entraînement et l\'avancement', async () => {
+    etu = await entrerTd(ctx.navigateur, etudiant);
+    await etu.page.waitForSelector('.dv-ent-liste .dv-ent-lancer', { timeout: ATTENTE });
+    const ligne = await etu.page.$eval('.dv-ent-liste .dv-td-ligne', (l) => l.textContent);
+    assert.ok(/Entraînement — chapitre 01/.test(ligne) && /0 exercice fait sur 6/.test(ligne), ligne);
+    assert.strictEqual(await texte(etu.page, '.dv-ent-lancer'), 'Commencer');
+  });
+
+  await test('entraînement : un exercice s\'ouvre, sans minuteur, avec « Rendre l\'exercice »', async () => {
+    await etu.page.click('.dv-ent-lancer');
+    await etu.page.waitForSelector('.de-champ[data-bloc="reponse"]', { timeout: ATTENTE });
+    assert.strictEqual(await etu.page.$('#de-minuteur'), null, 'aucun minuteur');
+    assert.strictEqual(await texte(etu.page, '#de-rendre'), 'Rendre l\'exercice');
+    await remplir(etu.page, 'reponse', 'P = U x I');
+    await etu.page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await attendreEnregistre(etu.page);
+  });
+
+  await test('entraînement : un rechargement de la page rouvre l\'exercice en cours', async () => {
+    await etu.page.reload({ waitUntil: 'networkidle2' });
+    await etu.page.waitForSelector('.de-champ[data-bloc="reponse"]', { timeout: ATTENTE });
+    const copies = await copiesDe();
+    assert.strictEqual(copies.length, 1);
+    assert.ok(/P = U x I/.test(await etu.page.$eval('.de-champ[data-bloc="reponse"]', (t) => t.textContent)), 'saisie retrouvée');
+  });
+
+  await test('entraînement : rendu, « Exercice suivant » ouvre un autre exercice', async () => {
+    await rendreExercice(etu.page);
+    const premier = (await copiesDe())[0];
+    assert.strictEqual(premier.statut, 'rendue');
+    await etu.page.click('#dv-ent-suivant');
+    await etu.page.waitForSelector('.de-champ[data-bloc="reponse"]', { timeout: ATTENTE });
+    const copies = await copiesDe();
+    assert.strictEqual(copies.length, 2);
+    assert.ok(/Exercice 2/.test(await texte(etu.page, '.de-onglet')), 'numéro de l\'exercice dans l\'entraînement');
+  });
+
+  await test('entraînement : retour à la liste, l\'avancement compte l\'exercice rendu', async () => {
+    await rendreExercice(etu.page);
+    await etu.page.click('#dv-ent-retour');
+    await etu.page.waitForSelector('.dv-ent-liste', { timeout: ATTENTE });
+    const ligne = await etu.page.$eval('.dv-ent-liste .dv-td-ligne', (l) => l.textContent);
+    assert.ok(/2 exercices faits sur 6/.test(ligne), ligne);
+    assert.strictEqual(await texte(etu.page, '.dv-ent-lancer'), 'Continuer');
+  });
+
+  await test('entraînement : le suivi de l\'enseignant compte les exercices faits, sans aucune durée', async () => {
+    const ligne = '.dv-ent-adm-table tr[data-etudiant="' + etudiant.id + '"]';
+    await prof.waitForFunction((sel) => { const tr = document.querySelector(sel); return !!tr && tr.cells[1].textContent.trim() === '2 / 6'; }, { timeout: ATTENTE }, ligne);
+    assert.strictEqual(await prof.$eval(ligne, (tr) => tr.cells[0].textContent.trim()), etudiant.nom);
+    assert.ok(!/minute|temps restant/i.test(await texte(prof, '.dv-ent-adm-table')), 'aucune durée affichée');
+  });
+
+  await test('entraînement : fermé par l\'enseignant, il disparaît de la liste de l\'étudiant', async () => {
+    await cliquerEnDirect(prof, '#dv-ent-adm-fermer');
+    await prof.waitForSelector('#dv-ent-adm-rouvrir', { timeout: ATTENTE });
+    assert.strictEqual((await E.lire('devoir_sessions/' + sessionId)).donnees.statut, 'terminee');
+    await etu.page.click('#dv-td-actualiser');
+    await etu.page.waitForFunction(() => !document.querySelector('.dv-ent-liste') && !!document.querySelector('#dv-td-actualiser'), { timeout: ATTENTE });
+    await etu.contexte.close();
+  });
+
+  await test('entraînement : absent des évaluations ; la relecture montre le titre de chaque exercice', async () => {
+    await cliquerEnDirect(prof, '#dv-ent-adm-corriger');
+    await prof.waitForSelector('.dc-liste-copies', { timeout: ATTENTE });
+    await prof.waitForSelector('.dc-liste-copies td[data-label="Copie"]', { timeout: ATTENTE });
+    assert.ok(/Chaque exercice rendu part seul/.test(await texte(prof, '.dc-liste-copies .dv-aide')));
+    assert.ok(/^Démo — .+ · rendue/.test(await prof.$eval('.dc-liste-copies td[data-label="Copie"]', (td) => td.textContent.trim())));
+    await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
+    await prof.waitForSelector('#dv-sessions .dv-toolbar', { timeout: ATTENTE });
+    assert.ok(!/Entraînement — chapitre 01/.test(await texte(prof, '#dv-sessions')));
+  });
+}
+
 async function lancer() {
   const cadre = E.cadre();
   const etat = cadre.etat;
@@ -2251,6 +2359,7 @@ async function lancer() {
     // DEVOIR_E2E_SEULE=reveil : le seul réveil anticipé des fonctions de l'étudiant.
     // DEVOIR_E2E_SEULE=regles : les seules règles anti-triche par devoir.
     // DEVOIR_E2E_SEULE=auto : la seule pré-correction automatique et la relecture sur téléphone.
+    // DEVOIR_E2E_SEULE=entrainement : le seul entraînement en continu (espace TD).
     // Plusieurs rubriques : DEVOIR_E2E_SEULE=td,auto
     const seules = (process.env.DEVOIR_E2E_SEULE || '').split(',').filter(Boolean);
     const seule = seules.length > 0;
@@ -2271,6 +2380,7 @@ async function lancer() {
       await suiteTdEnseignant(test, ctx);
     }
     if (veut('auto')) await suiteAuto(test, ctx);
+    if (veut('entrainement')) await suiteEntrainement(test, ctx);
   } finally {
     await navigateur.close();
     serveurIa.close();

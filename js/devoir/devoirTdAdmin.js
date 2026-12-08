@@ -9,6 +9,7 @@ var DevoirTdAdmin = {
   _vue: 'liste',           // 'liste' | 'ouvrir' | 'suivi' | 'correction' (DevoirCorrection)
   _tds: [],
   _seances: [],            // sessions de type « td »
+  _entrainements: [],      // sessions de type « entrainement » (DevoirEntrainementAdmin)
   _classes: [],
   _td: null,               // TD à ouvrir pour une classe
   _session: null,          // séance affichée dans le tableau de suivi
@@ -67,6 +68,7 @@ var DevoirTdAdmin = {
       var r = await Promise.all([DevoirStore.listTd(), DevoirStore.listSessions(), DevoirStore.listClasses()]);
       T._tds = r[0];
       T._seances = r[1].filter(function (s) { return s.type === 'td'; });
+      T._entrainements = r[1].filter(function (s) { return s.type === 'entrainement'; });
       T._classes = r[2];
       DevoirAdmin._classes = r[2];
     } catch (err) {
@@ -82,12 +84,13 @@ var DevoirTdAdmin = {
     T._ecoutes = [];
     if (T._tic) { clearInterval(T._tic); T._tic = null; }
     DevoirCorrection.quitter();
+    if (window.DevoirEntrainementAdmin) DevoirEntrainementAdmin.quitter();
   },
 
   _afficher: function () {
     var T = DevoirTdAdmin;
     if (!T._zone || !document.body.contains(T._zone)) { T.quitter(); return; }
-    if (T._vue === 'correction') return;      // écran tenu par DevoirCorrection
+    if (T._vue === 'correction' || T._vue === 'entrainement') return;      // écran tenu par DevoirCorrection ou DevoirEntrainementAdmin
     if (T._vue === 'ouvrir') T._zone.innerHTML = T._htmlOuvrir();
     else if (T._vue === 'suivi') { T._zone.innerHTML = T._htmlSuivi(); T._majTemps(); }
     else T._zone.innerHTML = T._htmlListe();
@@ -107,7 +110,8 @@ var DevoirTdAdmin = {
   _htmlListe: function () {
     var T = DevoirTdAdmin;
     var e = T._esc;
-    var html = '<section class="dv-td-adm-import">' +
+    var html = (window.DevoirEntrainementAdmin ? DevoirEntrainementAdmin.htmlBloc(T._entrainements) : '') +
+      '<section class="dv-td-adm-import">' +
       '<h3 class="dv-h3">Importer un TD</h3>' +
       '<p class="dv-aide">Le lot (fichier .json produit à partir du sujet) contient l\'énoncé et le corrigé de chaque réponse ; le PDF du corrigé est rangé à part. ' +
         'Les étudiants ne voient le TD que lorsque vous l\'ouvrez pour leur classe, et jamais le corrigé.</p>' +
