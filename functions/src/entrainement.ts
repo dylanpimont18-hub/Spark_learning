@@ -156,7 +156,10 @@ export const nextTrainingExercise = onCall(OPTIONS, async (req) => {
     const av = Entrainement.avancement(liste, lu.faits, actifs);
     if (!id) return { termine: true, faits: av.faits, total: av.total } as Donnees;
     const ex = exercices.find((x) => x.id === id) as Donnees;
-    const rang = lu.docs.length + 1;
+    // Rang suivant le plus haut (et non le nombre de copies) : une note supprimée par
+    // l'enseignant laisse un trou, que le rang ne doit pas réutiliser.
+    const precedente = lu.docs.reduce((m: Donnees | null, doc) => (!m || (doc.data().rang || 0) > (m.rang || 0)) ? doc.data() : m, null);
+    const rang = (precedente ? (precedente.rang || 0) : 0) + 1;
     const copieId = idCopie(sessionId, etudiantId) + '_' + rang;
     const a = construireAttribution(ex, 1, null, session.format_reponse === 'unique');
     const maintenant = Date.now();
@@ -191,6 +194,13 @@ export const nextTrainingExercise = onCall(OPTIONS, async (req) => {
     tx.set(refNouvelEvenement(), donneesEvenement({
       session_id: sessionId, copie_id: copieId, etudiant_id: etudiantId, type: 'depart', detail: 'exercice ' + rang + ' de l\'entraînement'
     }));
+    // Nouvel exercice sur un autre poste que le précédent : journalisé aussi (un camarade qui aurait
+    // pris le nom d'un autre entre deux exercices se voit dans le suivi).
+    if (precedente && precedente.uid && precedente.uid !== uid) {
+      tx.set(refNouvelEvenement(), donneesEvenement({
+        session_id: sessionId, copie_id: copieId, etudiant_id: etudiantId, type: 'changement_poste', detail: 'nouvel exercice sur un autre poste'
+      }));
+    }
     return { copie_id: copieId, rang, faits: av.faits, total: av.total } as Donnees;
   });
   // Deux demandes simultanées (double clic, deux onglets) : la seconde trouve le rang déjà créé

@@ -656,7 +656,7 @@ MVP-2 : sessions, entrée, brouillon, rendu.
 - `updateSession` action `rouvrir` — TD ou entraînement `terminee` → `ouverte` (même séance ; copies rendues inchangées) ; refusée pour une évaluation ou une séance archivée
 - Règles anti-triche (`functions/vendor/devoirAntitriche.js`) : `createSession` lit `regles` (sinon anciens `delai_perte_focus_ms`/`quota_remplacements`) et les pose sur la session ; `joinSession` les recopie sur la copie et les renvoie dans `session.regles` ; action `regles` (évaluation brouillon ou ouverte, enseignant) : session + toutes ses copies par lots de 400, événement `regles` (`copie_id: ''`)
 - `listOpenClasses` — classes ayant un devoir ouvert (premier écran étudiant), sessions TD et entraînements exclus
-- `joinSession` — classe, code puis nom ; copie `en_attente` tant que l'épreuve n'est pas lancée ; `reste_minutes` si déjà lancée ; refuse une session TD ou un entraînement
+- `joinSession` — classe, code puis nom ; copie `en_attente` tant que l'épreuve n'est pas lancée ; `reste_minutes` si déjà lancée ; refuse une session TD ou un entraînement ; limite des tentatives : le poste d'emblée, l'adresse seulement pour un mauvais code (300 faux codes du réseau du lycée ne bloquent pas le bon)
 - `normaliserCode` / `clesTentatives` / `verifierTentatives` / `noterEchec` — limiteur de codes, partagé avec `td.ts` (5 échecs par poste, 300 par adresse IP, sur 10 min)
 - `echecsApres(echecs, maintenant, max)` / `estBloque(...)` — calcul pur du blocage (testé par `scripts/test-devoir-tentatives.js`)
 - `appliquerBrouillon(...)` — brouillon d'une attribution ; ignore la valeur cliente d'un bloc `capture`
@@ -666,7 +666,7 @@ MVP-2 : sessions, entrée, brouillon, rendu.
 - `finCommune(session)` / `exigerTempsRestant(session)` — heure de fin de toute la classe (`fin_prevue`) ; un retardataire compose sur le temps restant
 - `updateSession` action `lancer` / `demarrerCopie(sessionId, session, copieId…)` — tirage et départ du temps, même fin pour tous
 - `leaveWaiting` — l'étudiant rend son nom avant le lancement
-- `saveDraft` / `submitCopy` — brouillon versionné, rendu ; temps vérifié côté serveur
+- `saveDraft` / `submitCopy` — brouillon versionné, rendu ; temps vérifié côté serveur ; blocs inconnus refusés par `hasOwnProperty` (« constructor », « __proto__ »… ne contournent plus la longueur maximale)
 - `releaseName` / `syncSession` — libère un nom (TD : supprime l'accès au corrigé de l'ancien poste) ; rend les copies expirées
 - `figer(tx, ref, copie, statut…)` / `finaliserExpirees(sessionId…)` — fige une copie
 
@@ -680,7 +680,7 @@ MVP-3 : perte de focus, remplacement, collage, annulation.
 Entraînement en continu (spec `docs/superpowers/specs/2026-12-08-entrainement-td-design.md`) : séance `type: 'entrainement'`, une copie par exercice (id `<séance>_<étudiant>_<rang>`, `type: 'entrainement'`, `fin` à un an : pas de minuteur), moteur `functions/vendor/devoirEntrainement.js`.
 - `creerSessionEntrainement(d)` — appelée par `createSession` (`type: 'entrainement'`, `chapitres`, `regles`) : classe avec `code_td` exigée, liste figée (`DevoirEntrainement.candidats`), règles par défaut = modèle « Entraînement », `format_reponse: 'unique'`, `pre_correction_auto: true`
 - `ligneEspace(sessionId, session, etudiantId)` — ligne de `joinTdSpace.entrainements` : `{session_id, titre, statut, faits, total, en_cours, termine}`
-- `nextTrainingExercise({session_id, etudiant_id})` — exercice en cours (rattaché à l'appelant ; autre uid → événement `changement_poste`, absence soldée par `traiterRetour`) ou nouvel exercice parmi les non faits (`tx.create`, rejoué si deux demandes simultanées) ; `{termine}` quand la liste est épuisée ; séance fermée → « Cet entraînement est fermé. » ; exercice inscrit dans `devoir_historique`
+- `nextTrainingExercise({session_id, etudiant_id})` — exercice en cours (rattaché à l'appelant ; autre uid → événement `changement_poste`, absence soldée par `traiterRetour`) ou nouvel exercice parmi les non faits (`tx.create`, rejoué si deux demandes simultanées ; rang = plus haut + 1, une note supprimée laisse un trou ; poste différent de l'exercice précédent → `changement_poste` « nouvel exercice sur un autre poste ») ; `{termine}` quand la liste est épuisée ; séance fermée → « Cet entraînement est fermé. » ; exercice inscrit dans `devoir_historique`
 
 ## functions/src/td.ts
 Rubrique TD : entrée par code fixe de classe, minuteur propre à chaque copie, attributions = parties (`functions/vendor/devoirTd.js`).
@@ -715,13 +715,13 @@ Suivi : suppression définitive des notes (enseignant). Une note emporte sa copi
 
 ## functions/src/ia.ts
 MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, testable seul.
-- `construireMessage(d)` — données et réponse, sous code interne ; critères `bloc` ou `element` (avec `attendu`)
+- `construireMessage(d)` — données et réponse, sous code interne ; critères `bloc` ou `element` (avec `attendu`) ; réponse passée par `enDonnee` (JSON, « < » et « > » échappés : une balise écrite par l'étudiant ne ferme pas `<reponse_etudiant>`)
 - `ETAPES_DEMARCHE` — cinq étapes imposées dans `etapes` (Analyser, Choisir la méthode, Calculer, Contrôler, Conclure) ; règles 12 à 14 du prompt
 - `citationPresente(extrait, d)` — le passage cité par l'IA figure-t-il dans la copie (morceau LaTeX : comparé aussi sans espaces)
 - `REGLE_EQUATIONS` — règle 16 (évaluations, `VERSION_PROMPT` 2026-12-04.1) et 18 (TD, `td-2026-12-04.1`) : équations en ligne `$…$` (`\$` = dollar) et anciennes lignes `$$…$$` lues comme des formules, commentaires sans LaTeX
 - Règles 13 et 15 (évaluations) — une même erreur ne coûte qu'une fois ; critère « analyse » (analyse critique : vraisemblance, sens pour l'installation)
 - `Reglages.systeme` `{evaluation?, td?}` — consignes de l'enseignant à la place de `PROMPT_SYSTEME` / `PROMPT_SYSTEME_TD` (schéma de sortie et contrôles inchangés)
-- `validerSortie(brut, d)` / `controler(o, d)` — schéma, points bornés, note recalculée
+- `validerSortie(brut, d)` / `controler(o, d)` — schéma, points bornés, note recalculée ; `consigneGlissee(d)` (réponse qui s'adresse à la correction : « ignore les consignes », « 20/20 », balise) → écart, copie prioritaire
 - `preCorriger(d, appel)` — un nouvel essai au plus, puis erreur IA
 - `appelerModele(reglages, d)` — `messages.create` avec sortie structurée ; TD (`d.mode === 'td'`) : `PROMPT_SYSTEME_TD`, `SCHEMA_SORTIE_TD`
 - `PROMPT_SYSTEME_TD` / `SCHEMA_SORTIE_TD` / `VERSION_PROMPT_TD` — partie de TD : justification, capture, `critere_ids` par erreur, `etapes` vide ; `reponses_deja_notees` en contexte (version `td-2026-11-29.3`)
@@ -733,6 +733,7 @@ MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, test
 ## functions/src/correction.ts
 MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.correction`.
 - `preCorrigerCopie(copieId, {sansIa, forcer})` — corps de la pré-correction, partagé par `runPreCorrection` et la file (`file.ts`) ; réserve la copie (`pre_correction.etat = en_cours`, 10 min) : une seconde exécution renvoie `{deja_en_cours: true}` ; plafond du jour atteint → `resource-exhausted` sans fiche en erreur
+- `reserverAppel(entrainement)` / `appelsMaxParJour()` / `appelsMaxEntrainement()` — compteurs `devoir_tentatives/ia_<jour>` (300 par défaut) et, pour un exercice d'entraînement, `ia_entrainement_<jour>` (moitié du plafond, `DEVOIR_IA_APPELS_MAX_ENTRAINEMENT`) : l'entraînement n'épuise jamais la part des évaluations
 - `ecrireNoteEstimee(copieId)` — `correction.note_estimee` (même calcul que la validation), après pré-correction et après `saveCorrection`
 - `runPreCorrection` — par copie, secret `ANTHROPIC_API_KEY`, option `sans_ia` ; consignes en vigueur lues par `consignesEnVigueur()` (version `enseignant-<ms>` si modifiées) ; TD : champs décidés par `DevoirTd.corrigerAuto` (source `auto`, y compris `sans_ia`), le reste à l'IA, puis dédoublonnage ; une fiche TD « sans IA » encore incomplète est reprise par un passage avec l'IA, une fiche entièrement auto est sautée
 - `decisionsAuto(pa, bareme, reponses)` — critères décidés gratuitement (TD)
@@ -910,7 +911,7 @@ Entraînement côté enseignant, dans la zone du sous-onglet TD (`DevoirTdAdmin.
 - `htmlBloc(seances)` — section « Entraînements » en tête de la liste TD : « Ouvrir un entraînement », cartes (Suivi, Corriger, Supprimer)
 - `preparer()` / `_htmlCreer()` / `_surChapitre()` / `_ouvrir()` — classe à code des TD, chapitres (nombre d'exercices éligibles), bloc « Règles de l'épreuve » (préfixe `den`, modèle « Entraînement » par défaut), `createSession` + `ouvrir`
 - `surRegles()` / `choisirModele(cle)` / `_poserRegles(regles)` — création : gardées ; suivi : `updateSession('regles')`
-- `ouvrirSuivi(id)` / `_htmlSuivi()` / `lignes(...)` (pure) — par étudiant : faits / total, exercice en cours (verrouillé), à relire, validés, changements de poste (événements `changement_poste`) ; Fermer / Rouvrir / Corriger
+- `ouvrirSuivi(id)` / `_htmlSuivi()` / `lignes(...)` (pure) — par étudiant : faits / total, exercice en cours (verrouillé), à relire, validés, changements de poste (événements `changement_poste`) ; Fermer / Rouvrir / Corriger ; exercice verrouillé par l'anti-triche : bouton « Déverrouiller » (`_deverrouiller` → `unlockCopy`)
 - `_corriger(id)` — `DevoirCorrection.ouvrir`, retour « ← TD »
 
 ## js/devoir/devoirTdAdmin.js

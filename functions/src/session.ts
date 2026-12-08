@@ -559,7 +559,10 @@ export const joinSession = onCall(OPTIONS, async (req) => {
   const d = req.data || {};
   const code = normaliserCode(d.code);
   const cles = clesTentatives(req, uid);
-  await verifierTentatives(cles);
+  // Le poste est vérifié d'emblée ; l'adresse seulement pour un mauvais code : 300 faux codes
+  // venus du réseau du lycée ne doivent pas bloquer toute la classe devant le bon (6 caractères
+  // tirés au hasard : ce n'est pas la limite par adresse qui les protège).
+  await verifierTentatives(cles.filter((c) => c.cle.indexOf('uid_') === 0));
 
   let sessionId: string | null = null;
   let session: Donnees | null = null;
@@ -575,6 +578,7 @@ export const joinSession = onCall(OPTIONS, async (req) => {
   // Une session de TD ne s'ouvre jamais par cette entrée (joinTdSpace) : même refus.
   const classeDemandee = typeof d.classe_id === 'string' ? d.classe_id : null;
   if (!sessionId || !session || session.statut !== 'ouverte' || TYPES_SANS_CODE.indexOf(session.type) !== -1 || (classeDemandee && session.classe_id !== classeDemandee)) {
+    await verifierTentatives(cles);
     await noterEchec(cles);
     throw new HttpsError('not-found', MESSAGE_CODE);
   }
@@ -685,7 +689,8 @@ function validerBlocs(v: any, attribution: Donnees): Record<string, string> {
   (attribution.blocs || []).forEach((b: Donnees) => { limites[b.id] = b.long === true ? LONGUEUR_MAX_BLOC_LONG : LONGUEUR_MAX_BLOC; });
   const blocs: Record<string, string> = {};
   Object.keys(v).forEach((k) => {
-    if (!limites[k]) throw new HttpsError('invalid-argument', 'Bloc de réponse inconnu.');
+    // hasOwnProperty : « constructor », « toString »… ne sont pas des blocs (sinon, aucune limite).
+    if (!Object.prototype.hasOwnProperty.call(limites, k)) throw new HttpsError('invalid-argument', 'Bloc de réponse inconnu.');
     if (typeof v[k] !== 'string' || v[k].length > limites[k]) {
       throw new HttpsError('invalid-argument', 'Un bloc de réponse dépasse ' + limites[k] + ' caractères.');
     }

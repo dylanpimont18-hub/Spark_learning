@@ -274,7 +274,9 @@ var DevoirEntrainementAdmin = {
       var c = l.en_cours;
       var enCours = c
         ? '<span class="dv-etat dv-etat--' + (c.statut === 'verrouillee' ? 'ko' : 'ok') + '">' + (c.statut === 'verrouillee' ? 'verrouillé' : 'en cours') + '</span> ' +
-          e(((c.attributions || [])[0] || {}).titre || '')
+          e(((c.attributions || [])[0] || {}).titre || '') +
+          // Verrouillé par l'anti-triche : sans déverrouillage, l'étudiant ne peut plus avancer.
+          (c.statut === 'verrouillee' && ouverte ? ' <button class="ap-save-btn dv-ent-adm-deverrouiller" onclick="DevoirEntrainementAdmin._deverrouiller(\'' + e(c.id) + '\')">Déverrouiller</button>' : '')
         : (l.faits ? '—' : '<span class="dv-etat dv-etat--info">pas commencé</span>');
       var dernier = l.changements_poste[0];
       var postes = l.changements_poste.length
@@ -314,6 +316,11 @@ var DevoirEntrainementAdmin = {
     var actives = A._copies.filter(A._estActive).length;
     if (!confirm('Fermer l\'entraînement ?' + (actives ? '\n\n' + actives + ' exercice(s) en cours seront rendus en l\'état, puis pré-corrigés.' : '') + '\n\nLes étudiants ne pourront plus faire d\'exercice ; vous pourrez le rouvrir.')) return;
     await A._action('updateSession', { session_id: A._session.id, action: 'fermer' }, 'Entraînement fermé.');
+  },
+
+  _deverrouiller: async function (copieId) {
+    if (!confirm('Déverrouiller cet exercice ? L\'étudiant pourra le continuer. Le compteur d\'incidents est conservé : une nouvelle sortie de page le verrouillera de nouveau.')) return;
+    await DevoirEntrainementAdmin._action('unlockCopy', { copie_id: copieId }, 'Exercice déverrouillé.');
   },
 
   _rouvrir: async function () {

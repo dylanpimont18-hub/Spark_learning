@@ -450,6 +450,34 @@ async function suiteMvp2(test, prof, exercices, classe) {
     assert.ok((await E.appeler('joinSession', { code: s4.code }, autre.jeton)).ok, 'les autres postes ne sont pas bloqués');
     await E.appeler('updateSession', { session_id: s4.sessionId, action: 'fermer' }, prof.jeton);
   });
+  // Audit du 2026-12-08 : 300 faux codes venus de la même adresse (le réseau du lycée) ne doivent
+  // pas empêcher toute la classe d'entrer avec le bon code d'une évaluation.
+  await test('limitation par adresse : le bon code d\'une évaluation passe même quand l\'adresse est bloquée', async () => {
+    const s5 = await ouvrirSession(prof, exercices);
+    let ip = null;
+    try {
+      const u = await E.connexionAnonyme();
+      assert.strictEqual((await E.appeler('joinSession', { code: 'ZZZZZZ' }, u.jeton)).code, 'NOT_FOUND');
+      // Clé du compteur par adresse : empreinte de l'adresse vue par la fonction (session.ts).
+      const hash = (x) => 'ip_' + require('crypto').createHash('sha256').update(x).digest('hex').slice(0, 32);
+      for (const adresse of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) {
+        if ((await E.lire('devoir_tentatives/' + hash(adresse))).ok) ip = { _id: hash(adresse) };
+      }
+      // L'émulateur ne transmet pas l'adresse du client (appel relayé en local) : sans compteur par
+      // adresse, rien à vérifier ici ; en production, la règle s'applique (session.ts : joinSession).
+      if (!ip) { console.log("        (adresse du client absente dans l'émulateur : vérification sautée)"); return; }
+      const maintenant = Date.now();
+      await E.majChamps('devoir_tentatives/' + ip._id, { echecs: Array.from({ length: 300 }, (_, i) => maintenant - i) });
+      const v = await E.connexionAnonyme();
+      assert.strictEqual((await E.appeler('joinSession', { code: 'ZZZZZY' }, v.jeton)).code, 'RESOURCE_EXHAUSTED', 'un faux code reste bloqué');
+      const w = await E.connexionAnonyme();
+      const bon = await E.appeler('joinSession', { code: s5.code }, w.jeton);
+      assert.ok(bon.ok, 'bon code : ' + bon.message);
+    } finally {
+      if (ip) await E.supprimer('devoir_tentatives/' + ip._id);
+      await E.appeler('updateSession', { session_id: s5.sessionId, action: 'fermer' }, prof.jeton);
+    }
+  });
   // Réveil anticipé (js/devoir/devoirEleve.js) : la page étudiant appelle ces fonctions avec
   // { ping: true } dès son ouverture, pour que le clic de l'étudiant ne paie pas leur démarrage.
   await test('réveil anticipé : { ping: true } répond aussitôt, sans compte, sans rien écrire ni compter', async () => {
@@ -2784,6 +2812,67 @@ async function suiteEntrainement(test, prof, exercices) {
     assert.ok(apres.ok && apres.resultat.copie_id === ent.session_id + '_etu-02_2', 'rouvert : l\'étudiant reprend au suivant');
     await E.appeler('updateSession', { session_id: ent.session_id, action: 'fermer' }, prof.jeton);
   });
+
+  // ── Revue finale et audit du 2026-12-08 ──
+  let ent2;
+  const etu4 = await E.connexionAnonyme();
+  await test('entraînement : une note supprimée par l\'enseignant ne bloque pas l\'exercice suivant', async () => {
+    ent2 = await creerEntrainement(prof, ['01']);
+    const r1 = await suivantEnt(etu4, ent2.session_id, 'etu-04');
+    await rendreEnt(etu4, r1.resultat.copie_id);
+    const r2 = await suivantEnt(etu4, ent2.session_id, 'etu-04');
+    await rendreEnt(etu4, r2.resultat.copie_id);
+    const sup = await E.appeler('deleteGrade', { copie_id: r1.resultat.copie_id }, prof.jeton);
+    assert.ok(sup.ok, sup.message);
+    const r3 = await suivantEnt(etu4, ent2.session_id, 'etu-04');
+    assert.ok(r3.ok, r3.message);
+    assert.strictEqual(r3.resultat.copie_id, ent2.session_id + '_etu-04_3', 'rang suivant le plus haut, pas le nombre de copies');
+  });
+
+  await test('entraînement : une clé piège (constructor) dans un brouillon est refusée', async () => {
+    const id = ent2.session_id + '_etu-04_3';
+    const att = (await copie(id)).attributions[0].id;
+    // « __proto__ » n'arrive pas jusqu'à la fonction : le décodage des appels l'écarte déjà.
+    for (const cle of ['constructor', 'toString', 'valueOf']) {
+      const blocs = JSON.parse('{"' + cle + '": "x"}');
+      const r = await E.appeler('saveDraft', { copie_id: id, attribution_id: att, blocs }, etu4.jeton);
+      assert.strictEqual(r.code, 'INVALID_ARGUMENT', cle);
+    }
+  });
+
+  await test('entraînement : plafond IA propre à l\'entraînement — atteint, l\'exercice attend, les évaluations gardent le leur', async () => {
+    const jour = new Date().toISOString().slice(0, 10);
+    await E.ecrire('devoir_tentatives/ia_entrainement_' + jour, { appels: 100000 });
+    try {
+      const id = ent2.session_id + '_etu-04_3';
+      await rendreEnt(etu4, id);
+      assert.ok(await attendreQue(async () => {
+        const p = await prive(id);
+        return p && p.pre_correction && p.pre_correction.etat === 'en_pause';
+      }), 'exercice d\'entraînement mis en pause');
+      const general = await E.lire('devoir_tentatives/ia_' + jour);
+      const avant = general.ok ? general.donnees.appels || 0 : 0;
+      assert.ok(avant < 100000, 'le compteur général n\'est pas touché');
+    } finally {
+      await E.supprimer('devoir_tentatives/ia_entrainement_' + jour);
+    }
+  });
+
+  await test('entraînement : un nouvel exercice tiré sur un autre poste est journalisé (changement de poste)', async () => {
+    const posteA = await E.connexionAnonyme();
+    const r1 = await suivantEnt(posteA, ent2.session_id, 'etu-05');
+    await rendreEnt(posteA, r1.resultat.copie_id);
+    const posteB = await E.connexionAnonyme();
+    const r2 = await suivantEnt(posteB, ent2.session_id, 'etu-05');
+    assert.ok(r2.ok, r2.message);
+    const ev = (await evenements(r2.resultat.copie_id)).filter((x) => x.type === 'changement_poste');
+    assert.strictEqual(ev.length, 1, 'nouvel exercice sur un autre poste');
+    assert.strictEqual(ev[0].etudiant_id, 'etu-05');
+    await rendreEnt(posteB, r2.resultat.copie_id);
+    const r3 = await suivantEnt(posteB, ent2.session_id, 'etu-05');
+    assert.strictEqual((await evenements(r3.resultat.copie_id)).filter((x) => x.type === 'changement_poste').length, 0, 'même poste : rien');
+  });
+  await E.appeler('updateSession', { session_id: ent2.session_id, action: 'fermer' }, prof.jeton);
 
   await E.supprimer('devoir_exercices/ent-papier');
   await E.supprimer('devoir_exercices/ent-difficile');

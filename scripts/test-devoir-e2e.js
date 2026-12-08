@@ -940,7 +940,7 @@ async function suiteReveil(test, ctx) {
     await page.goto(E.URL_SITE + '/devoirs', { waitUntil: 'networkidle2' });
     await page.waitForSelector('#de-entree-evaluation', { timeout: ATTENTE });
     assert.deepStrictEqual(reveillees.slice().sort(),
-      ['joinSession', 'joinTdSpace', 'listOpenClasses', 'logEvent', 'saveDraft', 'startTdCopy', 'submitCopy', 'uploadCapture']);
+      ['joinSession', 'joinTdSpace', 'listOpenClasses', 'logEvent', 'nextTrainingExercise', 'saveDraft', 'startTdCopy', 'submitCopy', 'uploadCapture']);
     // L'accueil reste utilisable : l'écran des classes s'affiche normalement, sans erreur.
     await page.click('#de-entree-evaluation');
     await page.waitForSelector('#de-retour-accueil', { timeout: ATTENTE });
@@ -2314,6 +2314,28 @@ async function suiteEntrainement(test, ctx) {
     await prof.waitForFunction((sel) => { const tr = document.querySelector(sel); return !!tr && tr.cells[1].textContent.trim() === '2 / 6'; }, { timeout: ATTENTE }, ligne);
     assert.strictEqual(await prof.$eval(ligne, (tr) => tr.cells[0].textContent.trim()), etudiant.nom);
     assert.ok(!/minute|temps restant/i.test(await texte(prof, '.dv-ent-adm-table')), 'aucune durée affichée');
+  });
+
+  // Revue finale du 2026-12-08 : un exercice verrouillé par l'anti-triche se débloque depuis le suivi.
+  await test('entraînement : un exercice verrouillé se déverrouille depuis le suivi de l\'enseignant', async () => {
+    await etu.page.click('.dv-ent-lancer');
+    await etu.page.waitForSelector('.de-champ[data-bloc="reponse"]', { timeout: ATTENTE });
+    const enCours = (await copiesDe()).find((c) => c.statut === 'connecte' || c.statut === 'en_cours');
+    await E.majChamps('devoir_copies/' + enCours._id, { statut: 'verrouillee', statut_avant_verrou: 'en_cours' });
+    const bouton = '.dv-ent-adm-table tr[data-etudiant="' + etudiant.id + '"] .dv-ent-adm-deverrouiller';
+    await cliquerEnDirect(prof, bouton);
+    let statut = 'verrouillee';
+    for (let i = 0; i < 50 && statut !== 'en_cours'; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      statut = (await E.lire('devoir_copies/' + enCours._id)).donnees.statut;
+    }
+    assert.strictEqual(statut, 'en_cours', 'copie déverrouillée');
+    await prof.waitForFunction((sel) => !document.querySelector(sel), { timeout: ATTENTE }, bouton);
+    // L'étudiant reprend la main : il rend l'exercice et revient à la liste.
+    await etu.page.waitForSelector('#de-rendre', { timeout: ATTENTE });
+    await rendreExercice(etu.page);
+    await etu.page.click('#dv-ent-retour');
+    await etu.page.waitForSelector('.dv-ent-liste', { timeout: ATTENTE });
   });
 
   await test('entraînement : fermé par l\'enseignant, il disparaît de la liste de l\'étudiant', async () => {

@@ -46,15 +46,32 @@ function urlDeTest(): string | undefined {
   return process.env.FUNCTIONS_EMULATOR === 'true' ? (process.env.DEVOIR_IA_URL_TEST || undefined) : undefined;
 }
 
+// Part du plafond quotidien ouverte à l'entraînement (audit du 2026-12-08) : des exercices rendus
+// en boucle ne doivent pas épuiser les pré-corrections des évaluations.
+export function appelsMaxEntrainement(): number {
+  const n = parseInt(process.env.DEVOIR_IA_APPELS_MAX_ENTRAINEMENT || '', 10);
+  return n > 0 ? n : Math.floor(appelsMaxParJour() / 2);
+}
+
 // Garde-fou de dépense, en plus du plafond réglé chez Anthropic : nombre d'appels par jour.
-async function reserverAppel(): Promise<void> {
+// Un exercice d'entraînement compte aussi sur son propre compteur, plafonné plus bas.
+async function reserverAppel(entrainement: boolean): Promise<void> {
   const jour = new Date().toISOString().slice(0, 10);
   const ref = db().collection(COL.tentatives).doc('ia_' + jour);
+  const refEnt = db().collection(COL.tentatives).doc('ia_entrainement_' + jour);
   await db().runTransaction(async (tx) => {
     const d = await tx.get(ref);
+    const e = entrainement ? await tx.get(refEnt) : null;
     const n = d.exists ? ((d.data() as Donnees).appels || 0) : 0;
     if (n >= appelsMaxParJour()) {
       throw new HttpsError('resource-exhausted', 'Plafond quotidien de pré-corrections atteint (' + appelsMaxParJour() + '). Réessayez demain.');
+    }
+    if (e) {
+      const ne = e.exists ? ((e.data() as Donnees).appels || 0) : 0;
+      if (ne >= appelsMaxEntrainement()) {
+        throw new HttpsError('resource-exhausted', 'Plafond quotidien des pré-corrections d\'entraînement atteint (' + appelsMaxEntrainement() + ') : reprise demain. Les évaluations ne sont pas concernées.');
+      }
+      tx.set(refEnt, { appels: ne + 1, updated_at: FieldValue.serverTimestamp() }, { merge: true });
     }
     tx.set(ref, { appels: n + 1, updated_at: FieldValue.serverTimestamp() }, { merge: true });
   });
@@ -431,7 +448,7 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
     } else {
       if (quota) return;
       try {
-        const r = await preCorriger(demande, async (dd) => { await reserverAppel(); return appelerModele(reglages, dd); });
+        const r = await preCorriger(demande, async (dd) => { await reserverAppel(copie.type === 'entrainement'); return appelerModele(reglages, dd); });
         proposition = r.correction; erreur = r.erreur; essais = r.essais;
       } catch (e) {
         if ((e as Donnees).code !== 'resource-exhausted') throw e;
