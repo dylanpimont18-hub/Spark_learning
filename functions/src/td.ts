@@ -10,6 +10,7 @@ import {
 } from './commun';
 import { idCopie, figer, normaliserCode, clesTentatives, verifierTentatives, noterEchec, lireCopieDe, enregistrerVersion } from './session';
 import { accesPermis, poserAcces, refAcces } from './retour';
+import { ligneEspace } from './entrainement';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const DevoirTd: any = require('../vendor/devoirTd.js');
@@ -101,7 +102,11 @@ export const joinTdSpace = onCall(OPTIONS, async (req) => {
     tds.push(ligne);
   }
   tds.sort((a, b) => String(a.titre).localeCompare(String(b.titre), 'fr', { numeric: true }));
-  return { etape: 'tds', classe_nom: classe.nom || '', etudiant: { id: etudiant.id, nom: etudiant.nom }, tds, maintenant: Date.now() };
+  // Entraînements ouverts de la classe (entrainement.ts) : avancement de cet étudiant.
+  const entrainements = await Promise.all(ouvertes.docs.filter((doc) => doc.data().type === 'entrainement')
+    .map((doc) => ligneEspace(doc.id, doc.data(), etudiantId)));
+  entrainements.sort((a, b) => String(a.titre).localeCompare(String(b.titre), 'fr', { numeric: true }));
+  return { etape: 'tds', classe_nom: classe.nom || '', etudiant: { id: etudiant.id, nom: etudiant.nom }, tds, entrainements, maintenant: Date.now() };
 });
 
 // ── Étudiant : clic sur « Commencer » ────────────────────────────────────────

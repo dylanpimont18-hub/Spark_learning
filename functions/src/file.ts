@@ -43,7 +43,11 @@ function estRendue(c: Donnees): boolean { return RENDUES.indexOf(c.statut) !== -
 // - Séance fermée ou temps écoulé : les copies rendues et les copies verrouillées.
 // Une copie en salle d'attente (jamais démarrée) ne compte pas.
 export function copiesADeclencher(session: Donnees, copies: Donnees[], maintenant: number): Donnees[] {
-  if (!session || session.type === 'td' || session.pre_correction_auto !== true || !session.lancee_a) return [];
+  if (!session || session.type === 'td' || session.pre_correction_auto !== true) return [];
+  // Entraînement : chaque exercice rendu part seul (onCopieEcrite) ; ici, à la fermeture ou au
+  // balayage, toutes les copies rendues ou verrouillées qui n'y sont pas encore.
+  if (session.type === 'entrainement') return copies.filter((c) => estRendue(c) || (c.statut === 'verrouillee' && session.statut !== 'ouverte'));
+  if (!session.lancee_a) return [];
   const demarrees = copies.filter((c) => c.statut !== 'en_attente');
   const rendues = demarrees.filter(estRendue);
   const finie = session.statut === 'terminee' || session.statut === 'archivee' || maintenant > finCommune(session) + GRACE_MS;
@@ -98,6 +102,11 @@ export const onCopieEcrite = onDocumentWritten({ document: COL.copies + '/{copie
   const avant = event.data && event.data.before.exists ? event.data.before.data() as Donnees : null;
   if (!apres || !estRendue(apres) || apres.type === 'td') return;
   if (avant && avant.statut === apres.statut) return;
+  // Entraînement : seulement cet exercice (relire toute la séance à chaque rendu coûterait cher).
+  if (apres.type === 'entrainement') {
+    await mettreEnFile([{ id: event.params.copieId, session_id: apres.session_id }], 'auto');
+    return;
+  }
   await declencherSession(apres.session_id);
 });
 

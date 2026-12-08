@@ -12,6 +12,10 @@ import { chargerExercices, choisirExercices, construireAttribution, validerExerc
 import { traiterRetour } from './antitriche';
 import { refAcces } from './retour';
 import { declencherSession } from './file';
+// entrainement.ts importe ce module : chargé à l'appel, pour ne pas dépendre de l'ordre d'import.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+function entrainement(): any { return require('./entrainement'); }
+const TYPES_SANS_CODE = ['td', 'entrainement'];
 // Règles anti-triche d'une évaluation (moteur pur js/devoir/devoirAntitriche.js, copié dans functions/vendor/).
 const Antitriche: any = require('../vendor/devoirAntitriche.js');
 
@@ -276,6 +280,7 @@ export const createSession = onCall(OPTIONS, async (req) => {
   await exigerEnseignant(req);
   const d = req.data || {};
   if (d.type === 'td') return creerSessionTd(d);
+  if (d.type === 'entrainement') return entrainement().creerSessionEntrainement(d);
   const titre = texte(d.titre, 'titre', 120);
   const classeId = texte(d.classe_id, 'classe_id');
   const ids: string[] = Array.isArray(d.exercice_ids) ? Array.from(new Set(d.exercice_ids.filter((x: any) => typeof x === 'string'))) : [];
@@ -341,9 +346,9 @@ export const updateSession = onCall(OPTIONS, async (req) => {
   const ref = db().collection(COL.sessions).doc(sessionId);
 
   if (action === 'ouvrir') {
-    // TD : ouvert sans code aléatoire (l'étudiant tape le code fixe de sa classe).
+    // TD et entraînement : ouverts sans code aléatoire (l'étudiant tape le code fixe de sa classe).
     const avant = await ref.get();
-    if (avant.exists && (avant.data() as Donnees).type === 'td') {
+    if (avant.exists && TYPES_SANS_CODE.indexOf((avant.data() as Donnees).type) !== -1) {
       await db().runTransaction(async (tx) => {
         const s = await tx.get(ref);
         if ((s.data() as Donnees).statut !== 'brouillon') throw new HttpsError('failed-precondition', 'Seule une session en brouillon peut être ouverte.');
@@ -374,6 +379,7 @@ export const updateSession = onCall(OPTIONS, async (req) => {
 
   if (action === 'lancer') {
     if (s.type === 'td') throw new HttpsError('failed-precondition', MESSAGE_LANCER_TD);
+    if (s.type === 'entrainement') throw new HttpsError('failed-precondition', 'Un entraînement n\'a pas de lancement : chaque étudiant avance à son rythme.');
     // Marque d'abord la session : tout étudiant qui entre ensuite démarre directement.
     // Même heure de départ, donc même heure de fin, pour tous : ceux qui attendaient comme ceux
     // qui entreront ensuite (fin_prevue).
@@ -416,7 +422,7 @@ export const updateSession = onCall(OPTIONS, async (req) => {
     // TD fermé rouvert : les copies déjà rendues restent rendues (startTdCopy ne les relance pas),
     // les étudiants qui n'avaient pas commencé peuvent le faire. Pas pour une évaluation, dont le
     // code a été supprimé à la fermeture, ni pour une séance archivée.
-    if (s.type !== 'td' || s.statut !== 'terminee') throw new HttpsError('failed-precondition', MESSAGE_ROUVRIR);
+    if (TYPES_SANS_CODE.indexOf(s.type) === -1 || s.statut !== 'terminee') throw new HttpsError('failed-precondition', MESSAGE_ROUVRIR);
     await db().runTransaction(async (tx) => {
       const frais = (await tx.get(ref)).data() as Donnees;
       if (frais.statut !== 'terminee') throw new HttpsError('failed-precondition', MESSAGE_ROUVRIR);
@@ -428,6 +434,7 @@ export const updateSession = onCall(OPTIONS, async (req) => {
   if (action === 'prolonger') {
     // Un TD n'a pas de fin commune : chaque copie a son minuteur, prolongé une à une.
     if (s.type === 'td') throw new HttpsError('failed-precondition', 'Sur un TD, prolongez une copie (extendTdCopy).');
+    if (s.type === 'entrainement') throw new HttpsError('failed-precondition', 'Un entraînement n\'a pas de limite de temps.');
     if (s.statut !== 'ouverte') throw new HttpsError('failed-precondition', 'La session n\'est pas ouverte.');
     const minutes = entier(d.minutes, 'minutes', 1, 120);
     const copies = await db().collection(COL.copies).where('session_id', '==', sessionId).get();
@@ -522,7 +529,7 @@ export const listOpenClasses = onCall(OPTIONS, async (req) => {
   snap.docs.forEach((doc) => {
     const s = doc.data();
     // Un TD ouvert ne fait pas apparaître la classe ici : il a sa propre entrée (code de la classe).
-    if (s.type === 'td' || !s.classe_id || vues[s.classe_id]) return;
+    if (TYPES_SANS_CODE.indexOf(s.type) !== -1 || !s.classe_id || vues[s.classe_id]) return;
     vues[s.classe_id] = true;
     classes.push({ id: s.classe_id, nom: s.classe_nom || s.classe_id });
   });
@@ -567,7 +574,7 @@ export const joinSession = onCall(OPTIONS, async (req) => {
   // La classe choisie au premier écran doit être celle de la session : même refus qu'un mauvais code.
   // Une session de TD ne s'ouvre jamais par cette entrée (joinTdSpace) : même refus.
   const classeDemandee = typeof d.classe_id === 'string' ? d.classe_id : null;
-  if (!sessionId || !session || session.statut !== 'ouverte' || session.type === 'td' || (classeDemandee && session.classe_id !== classeDemandee)) {
+  if (!sessionId || !session || session.statut !== 'ouverte' || TYPES_SANS_CODE.indexOf(session.type) !== -1 || (classeDemandee && session.classe_id !== classeDemandee)) {
     await noterEchec(cles);
     throw new HttpsError('not-found', MESSAGE_CODE);
   }

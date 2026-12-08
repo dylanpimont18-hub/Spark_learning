@@ -453,7 +453,7 @@ async function suiteMvp2(test, prof, exercices, classe) {
   // Réveil anticipé (js/devoir/devoirEleve.js) : la page étudiant appelle ces fonctions avec
   // { ping: true } dès son ouverture, pour que le clic de l'étudiant ne paie pas leur démarrage.
   await test('réveil anticipé : { ping: true } répond aussitôt, sans compte, sans rien écrire ni compter', async () => {
-    const REVEILLEES = ['listOpenClasses', 'joinSession', 'saveDraft', 'submitCopy', 'logEvent', 'joinTdSpace', 'startTdCopy', 'uploadCapture'];
+    const REVEILLEES = ['listOpenClasses', 'joinSession', 'saveDraft', 'submitCopy', 'logEvent', 'joinTdSpace', 'startTdCopy', 'uploadCapture', 'nextTrainingExercise'];
     for (const nom of REVEILLEES) {
       const r = await E.appeler(nom, { ping: true });
       assert.ok(r.ok, nom + ' : ' + r.message);
@@ -2563,6 +2563,232 @@ async function suiteFile(test, prof, exercices, fausseIa) {
   });
 }
 
+
+// ── Entraînement en continu (docs/superpowers/specs/2026-12-08-entrainement-td-design.md) ──
+const MESSAGE_ENT_FERME = 'Cet entraînement est fermé.';
+
+async function creerEntrainement(prof, chapitres, options) {
+  const c = await E.appeler('createSession', Object.assign({ type: 'entrainement', classe_id: 'classe-demo', chapitres }, options || {}), prof.jeton);
+  assert.ok(c.ok, 'createSession entraînement : ' + c.message);
+  const o = await E.appeler('updateSession', { session_id: c.resultat.session_id, action: 'ouvrir' }, prof.jeton);
+  assert.ok(o.ok, 'ouverture : ' + o.message);
+  return c.resultat;
+}
+async function suivantEnt(u, sessionId, etudiantId) {
+  return E.appeler('nextTrainingExercise', { session_id: sessionId, etudiant_id: etudiantId }, u.jeton);
+}
+async function rendreEnt(u, copieId) {
+  const c = await copie(copieId);
+  const att = c.attributions[0].id;
+  const b = await E.appeler('saveDraft', { copie_id: copieId, attribution_id: att, blocs: { reponse: 'P = U x I = 230 x 5 = 1150 W' } }, u.jeton);
+  assert.ok(b.ok, b.message);
+  const r = await E.appeler('submitCopy', { copie_id: copieId }, u.jeton);
+  assert.strictEqual(r.resultat.statut, 'rendue');
+}
+async function exercicesFaits(sessionId, etudiantId) {
+  const copies = (await E.chercher('devoir_copies', 'session_id', sessionId)).docs.filter((c) => c.etudiant_id === etudiantId);
+  const ids = [];
+  for (const c of copies) {
+    const p = await prive(c._id);
+    Object.keys(p.attributions || {}).forEach((k) => ids.push(p.attributions[k].exercice_id));
+  }
+  return ids;
+}
+
+async function suiteEntrainement(test, prof, exercices) {
+  console.log('Entraînement — exercices enchaînés, sans minuteur, dans l\'espace TD');
+  // Exercice « sur papier » et exercice trop difficile du chapitre 01 : jamais dans la liste.
+  const base = (await E.lire('devoir_exercices/demo-loi-ohm')).donnees;
+  await E.ecrire('devoir_exercices/ent-papier', Object.assign({}, base, { titre: 'Papier', enonce_modele: base.enonce_modele + ' Le diagramme est fourni sur papier.' }));
+  await E.ecrire('devoir_exercices/ent-difficile', Object.assign({}, base, { titre: 'Difficile', difficulte: 4 }));
+  let ent;
+  const ids01 = exercices.map((x) => x.id).sort();
+
+  await test('entraînement : seul l\'enseignant le crée ; une classe sans code des TD est refusée', async () => {
+    const u = await E.connexionAnonyme();
+    assert.strictEqual((await E.appeler('createSession', { type: 'entrainement', classe_id: 'classe-demo', chapitres: ['01'] }, u.jeton)).code, 'PERMISSION_DENIED');
+    await E.ecrire('devoir_classes/classe-sans-code', { nom: 'Sans code', etudiants: [{ id: 'x1', nom: 'X', actif: true }] });
+    const r = await E.appeler('createSession', { type: 'entrainement', classe_id: 'classe-sans-code', chapitres: ['01'] }, prof.jeton);
+    assert.strictEqual(r.code, 'FAILED_PRECONDITION');
+    const vide = await E.appeler('createSession', { type: 'entrainement', classe_id: 'classe-demo', chapitres: ['99'] }, prof.jeton);
+    assert.strictEqual(vide.code, 'FAILED_PRECONDITION');
+  });
+
+  await test('entraînement : liste figée = chapitre choisi, difficulté 1 à 3, hors papier ; ouvert sans code ni minuteur', async () => {
+    ent = await creerEntrainement(prof, ['01']);
+    const s = (await E.lire('devoir_sessions/' + ent.session_id)).donnees;
+    assert.strictEqual(s.type, 'entrainement');
+    assert.deepStrictEqual(s.exercice_ids.slice().sort(), ids01);
+    assert.strictEqual(ent.total, ids01.length);
+    assert.strictEqual(s.code, null);
+    assert.strictEqual(s.statut, 'ouverte');
+    assert.strictEqual(s.pre_correction_auto, true);
+    assert.strictEqual(s.format_reponse, 'unique');
+    assert.strictEqual(s.titre, 'Entraînement — chapitre 01');
+    assert.strictEqual(s.regles.sorties, 'libres', 'anti-triche désactivé par défaut');
+    assert.strictEqual(s.regles.collage, 'permis');
+  });
+
+  await test('entraînement : il n\'apparaît ni dans les classes des évaluations ni par joinSession', async () => {
+    const u = await E.connexionAnonyme();
+    const classes = (await E.appeler('listOpenClasses', {}, u.jeton)).resultat.classes;
+    const autres = (await E.chercher('devoir_sessions', 'statut', 'ouverte')).docs.filter((x) => x.type !== 'td' && x.type !== 'entrainement');
+    if (!autres.some((x) => x.classe_id === 'classe-demo')) assert.ok(!classes.some((c) => c.id === 'classe-demo'));
+  });
+
+  let alice, copie1;
+  await test('entraînement : l\'espace TD le liste avec l\'avancement', async () => {
+    alice = await E.connexionAnonyme();
+    const r = await espace(alice, 'etu-01');
+    const ligne = (r.entrainements || []).find((x) => x.session_id === ent.session_id);
+    assert.ok(ligne, 'entraînement listé');
+    assert.deepStrictEqual([ligne.faits, ligne.total, ligne.en_cours, ligne.termine], [0, ids01.length, null, false]);
+    assert.strictEqual(ligne.titre, 'Entraînement — chapitre 01');
+  });
+
+  await test('entraînement : le premier exercice est tiré dans la liste, une copie sans minuteur visible', async () => {
+    const r = await suivantEnt(alice, ent.session_id, 'etu-01');
+    assert.ok(r.ok, r.message);
+    copie1 = r.resultat.copie_id;
+    assert.strictEqual(copie1, ent.session_id + '_etu-01_1');
+    assert.deepStrictEqual([r.resultat.rang, r.resultat.faits, r.resultat.total], [1, 0, ids01.length]);
+    const c = await copie(copie1);
+    assert.strictEqual(c.type, 'entrainement');
+    assert.strictEqual(c.statut, 'connecte');
+    assert.strictEqual(c.attributions.length, 1);
+    assert.ok(c.attributions[0].blocs.some((b) => b.id === 'reponse'), 'bloc de réponse unique');
+    assert.ok(new Date(c.fin).getTime() > Date.now() + 300 * 86400000, 'aucune limite de temps');
+    const ex = (await prive(copie1)).attributions[c.attributions[0].id].exercice_id;
+    assert.ok(ids01.indexOf(ex) !== -1, 'exercice de la liste : ' + ex);
+  });
+
+  await test('entraînement : redemander sans rendre renvoie le même exercice', async () => {
+    const r = await suivantEnt(alice, ent.session_id, 'etu-01');
+    assert.strictEqual(r.resultat.copie_id, copie1);
+    assert.strictEqual((await E.chercher('devoir_copies', 'session_id', ent.session_id)).docs.length, 1);
+  });
+
+  await test('entraînement : deux demandes simultanées ne créent qu\'une copie', async () => {
+    const bilal = await E.connexionAnonyme();
+    const [a, b] = await Promise.all([suivantEnt(bilal, ent.session_id, 'etu-02'), suivantEnt(bilal, ent.session_id, 'etu-02')]);
+    assert.ok(a.ok && b.ok, (a.message || '') + (b.message || ''));
+    assert.strictEqual(a.resultat.copie_id, b.resultat.copie_id);
+    const siennes = (await E.chercher('devoir_copies', 'session_id', ent.session_id)).docs.filter((c) => c.etudiant_id === 'etu-02');
+    assert.strictEqual(siennes.length, 1);
+  });
+
+  await test('entraînement : rendu, l\'exercice suivant est un autre ; l\'exercice fait entre dans l\'historique', async () => {
+    await rendreEnt(Object.assign(alice, {}), copie1);
+    const r = await suivantEnt(alice, ent.session_id, 'etu-01');
+    assert.ok(r.ok, r.message);
+    assert.strictEqual(r.resultat.copie_id, ent.session_id + '_etu-01_2');
+    assert.strictEqual(r.resultat.faits, 1);
+    const faits = await exercicesFaits(ent.session_id, 'etu-01');
+    assert.strictEqual(new Set(faits).size, 2, 'deux exercices différents');
+    const hist = (await E.lire('devoir_historique/etu-01')).donnees.exercice_ids;
+    faits.forEach((id) => assert.ok(hist.indexOf(id) !== -1, 'historique : ' + id));
+    const ligne = (await espace(alice, 'etu-01')).entrainements.find((x) => x.session_id === ent.session_id);
+    assert.deepStrictEqual([ligne.faits, ligne.en_cours], [1, r.resultat.copie_id]);
+  });
+
+  await test('entraînement : la copie rendue part seule à la pré-correction', async () => {
+    assert.ok(await attendreQue(async () => {
+      const p = await prive(copie1);
+      return p && p.pre_correction && ['en_file', 'en_cours', 'faite'].indexOf(p.pre_correction.etat) !== -1;
+    }), 'copie déposée dans la file');
+  });
+
+  await test('entraînement : autre poste, même nom — l\'exercice en cours suit, l\'ancien poste perd la main', async () => {
+    const enCours = ent.session_id + '_etu-01_2';
+    const autrePoste = await E.connexionAnonyme();
+    const r = await suivantEnt(autrePoste, ent.session_id, 'etu-01');
+    assert.ok(r.ok, r.message);
+    assert.strictEqual(r.resultat.copie_id, enCours);
+    assert.strictEqual((await copie(enCours)).uid, autrePoste.uid);
+    const ev = (await evenements(enCours)).filter((x) => x.type === 'changement_poste');
+    assert.strictEqual(ev.length, 1);
+    const att = (await copie(enCours)).attributions[0].id;
+    const refus = await E.appeler('saveDraft', { copie_id: enCours, attribution_id: att, blocs: { reponse: 'x' } }, alice.jeton);
+    assert.strictEqual(refus.code, 'PERMISSION_DENIED');
+    // Même poste qui redemande : aucun nouvel événement.
+    await suivantEnt(autrePoste, ent.session_id, 'etu-01');
+    assert.strictEqual((await evenements(enCours)).filter((x) => x.type === 'changement_poste').length, 1);
+    alice = autrePoste;
+  });
+
+  await test('entraînement : un exercice désactivé après l\'ouverture n\'est plus jamais tiré', async () => {
+    const faits = await exercicesFaits(ent.session_id, 'etu-01');
+    const desactive = ids01.find((id) => faits.indexOf(id) === -1);
+    await E.majChamps('devoir_exercices/' + desactive, { actif: false });
+    try {
+      let n = 0;
+      for (;;) {
+        const r = await suivantEnt(alice, ent.session_id, 'etu-01');
+        assert.ok(r.ok, r.message);
+        if (r.resultat.termine) {
+          assert.deepStrictEqual([r.resultat.faits, r.resultat.total], [ids01.length - 1, ids01.length - 1]);
+          break;
+        }
+        await rendreEnt(alice, r.resultat.copie_id);
+        assert.ok(++n < 20, 'boucle bornée');
+      }
+      const tous = await exercicesFaits(ent.session_id, 'etu-01');
+      assert.ok(tous.indexOf(desactive) === -1, 'jamais tiré');
+      assert.strictEqual(new Set(tous).size, tous.length, 'chaque exercice une seule fois');
+      const ligne = (await espace(alice, 'etu-01')).entrainements.find((x) => x.session_id === ent.session_id);
+      assert.strictEqual(ligne.termine, true);
+    } finally {
+      await E.majChamps('devoir_exercices/' + desactive, { actif: true });
+    }
+  });
+
+  await test('entraînement : un étudiant ajouté à la classe après l\'ouverture peut entrer', async () => {
+    const classe = (await E.lire('devoir_classes/classe-demo')).donnees;
+    const etudiants = classe.etudiants.concat([{ id: 'etu-nouveau', nom: 'Nouvel Arrivant', mode_dys: false, actif: true }]);
+    await E.majChamps('devoir_classes/classe-demo', { etudiants });
+    try {
+      const u = await E.connexionAnonyme();
+      const r = await suivantEnt(u, ent.session_id, 'etu-nouveau');
+      assert.ok(r.ok, r.message);
+      assert.strictEqual((await copie(r.resultat.copie_id)).nom, 'Nouvel Arrivant');
+    } finally {
+      await E.majChamps('devoir_classes/classe-demo', { etudiants: classe.etudiants });
+    }
+  });
+
+  await test('entraînement : les règles se changent pendant l\'entraînement et s\'appliquent aux copies', async () => {
+    const r = await E.appeler('updateSession', { session_id: ent.session_id, action: 'regles', regles: { sorties: 'notees', collage: 'bloque' } }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    const c = await copie(ent.session_id + '_etu-02_1');
+    assert.strictEqual(c.regles.sorties, 'notees');
+    // Une copie créée ensuite reçoit les nouvelles règles.
+    const u = await E.connexionAnonyme();
+    const n = await suivantEnt(u, ent.session_id, 'etu-03');
+    assert.strictEqual((await copie(n.resultat.copie_id)).regles.collage, 'bloque');
+  });
+
+  await test('entraînement : la fermeture rend l\'exercice en cours ; ensuite, plus d\'exercice suivant', async () => {
+    const enCours = ent.session_id + '_etu-02_1';
+    const bilal = await E.connexionAnonyme();
+    const f = await E.appeler('updateSession', { session_id: ent.session_id, action: 'fermer' }, prof.jeton);
+    assert.ok(f.ok, f.message);
+    assert.strictEqual((await copie(enCours)).statut, 'rendue_auto');
+    const r = await suivantEnt(bilal, ent.session_id, 'etu-02');
+    assert.strictEqual(r.code, 'FAILED_PRECONDITION');
+    assert.strictEqual(r.message, MESSAGE_ENT_FERME);
+    const liste = (await espace(bilal, 'etu-02')).entrainements || [];
+    assert.ok(!liste.some((x) => x.session_id === ent.session_id), 'un entraînement fermé disparaît de la liste');
+    const ro = await E.appeler('updateSession', { session_id: ent.session_id, action: 'rouvrir' }, prof.jeton);
+    assert.ok(ro.ok, ro.message);
+    const apres = await suivantEnt(bilal, ent.session_id, 'etu-02');
+    assert.ok(apres.ok && apres.resultat.copie_id === ent.session_id + '_etu-02_2', 'rouvert : l\'étudiant reprend au suivant');
+    await E.appeler('updateSession', { session_id: ent.session_id, action: 'fermer' }, prof.jeton);
+  });
+
+  await E.supprimer('devoir_exercices/ent-papier');
+  await E.supprimer('devoir_exercices/ent-difficile');
+}
+
 async function lancer() {
   const { test, etat } = E.cadre();
   await E.toutEffacer();
@@ -2580,6 +2806,7 @@ async function lancer() {
     await suiteTd(test, prof, exercices, td);
     await suiteTdCorrection(test, prof, fausseIa);
     await suiteTdPublication(test, prof, exercices);
+    await suiteEntrainement(test, prof, exercices);
     await suiteAttente(test, prof, exercices);   // ses tirages s'ajoutent à l'historique des étudiants
     await suiteNotes(test, prof);                // en dernier : efface les notes de la classe de démonstration
   } finally {

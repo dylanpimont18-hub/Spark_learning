@@ -1,0 +1,213 @@
+// Entraînement en continu (docs/superpowers/specs/2026-12-08-entrainement-td-design.md).
+// L'étudiant entre dans l'espace TD (code fixe de sa classe, puis son nom), voit l'entraînement
+// ouvert pour sa classe et enchaîne les exercices un à un, sans minuteur : chaque exercice est une
+// copie à part (id <séance>_<étudiant>_<rang>), rendue, pré-corrigée et relue comme une copie
+// d'évaluation. Le moteur pur js/devoir/devoirEntrainement.js (copié dans functions/vendor/)
+// décide de la liste et de l'exercice suivant.
+import { onCall } from 'firebase-functions/v2/https';
+import {
+  db, COL, OPTIONS, Donnees, HttpsError, Timestamp, FieldValue, uidDe, texte, estActive,
+  refNouvelEvenement, donneesEvenement, estReveil, REVEIL
+} from './commun';
+import { chargerExercices, construireAttribution, validerExercice } from './tirage';
+import { idCopie } from './session';
+import { traiterRetour } from './antitriche';
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const Entrainement: any = require('../vendor/devoirEntrainement.js');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const Antitriche: any = require('../vendor/devoirAntitriche.js');
+
+export const TYPE_ENTRAINEMENT = 'entrainement';
+const MESSAGE_FERME = 'Cet entraînement est fermé.';
+const MESSAGE_INTROUVABLE = 'Entraînement introuvable.';
+const MESSAGE_NOM = 'Nom introuvable dans la liste de la classe.';
+// Pas de minuteur : la fin d'une copie d'entraînement est repoussée d'un an (les contrôles de
+// temps des brouillons et du rendu restent ceux d'une copie ordinaire).
+const SANS_LIMITE_MS = 365 * 24 * 3600 * 1000;
+// Copie qui compte comme « en cours » : l'étudiant ne reçoit pas d'autre exercice tant qu'elle dure
+// (une copie verrouillée par l'anti-triche attend l'enseignant).
+function enCours(c: Donnees): boolean { return estActive(c) || c.statut === 'verrouillee'; }
+
+function etudiantsActifs(classe: Donnees): Donnees[] {
+  return (classe.etudiants || []).filter((s: Donnees) => s.actif !== false);
+}
+
+// ── Enseignant : création (appelée par createSession, type « entrainement ») ─────
+export async function creerSessionEntrainement(d: Donnees): Promise<Donnees> {
+  const classeId = texte(d.classe_id, 'classe_id');
+  const chapitres: string[] = Array.isArray(d.chapitres)
+    ? Array.from(new Set(d.chapitres.filter((c: any) => typeof c === 'string' && c.trim() && c.length <= 20).map((c: string) => c.trim())))
+    : [];
+  if (!chapitres.length || chapitres.length > 30) throw new HttpsError('invalid-argument', 'Choisissez au moins un chapitre.');
+  const classe = await db().collection(COL.classes).doc(classeId).get();
+  if (!classe.exists) throw new HttpsError('not-found', 'Classe introuvable.');
+  const cl = classe.data() as Donnees;
+  if (!cl.code_td) throw new HttpsError('failed-precondition', 'Donnez d\'abord un code des TD à cette classe : les étudiants entrent avec ce code.');
+  const etudiants = etudiantsActifs(cl).map((s: Donnees) => ({ id: s.id, nom: s.nom }));
+  if (!etudiants.length) throw new HttpsError('failed-precondition', 'La classe ne contient aucun étudiant actif.');
+
+  // Liste figée à l'ouverture : la banque peut changer ensuite sans changer cet entraînement.
+  const banque = await db().collection(COL.exercices).where('chapitre', 'in', chapitres.slice(0, 30)).get();
+  const exercices = Entrainement.candidats(banque.docs.map((doc) => Object.assign({}, doc.data(), { id: doc.id })), chapitres);
+  if (!exercices.length) throw new HttpsError('failed-precondition', 'Aucun exercice facile ou moyen dans ce chapitre.');
+  const charges = await chargerExercices(exercices.map((x: Donnees) => x.id));
+  for (const ex of charges) {
+    const erreurs = validerExercice(ex);
+    if (erreurs.length) throw new HttpsError('failed-precondition', 'L\'exercice « ' + ex.id + ' » ne passe pas la validation : ' + erreurs[0]);
+  }
+  // Par défaut, le modèle « Entraînement » : sorties libres, collage permis.
+  const regles = Antitriche.normaliser(d.regles && typeof d.regles === 'object' ? d.regles : Antitriche.MODELES.entrainement.regles);
+  const ref = db().collection(COL.sessions).doc();
+  await ref.set({
+    type: TYPE_ENTRAINEMENT,
+    titre: Entrainement.titre(chapitres),
+    classe_id: classeId, classe_nom: cl.nom || '', etudiants, chapitres,
+    exercice_ids: charges.map((ex) => ex.id),
+    exercices: charges.map((ex) => ({ id: ex.id, titre: ex.titre, chapitre: ex.chapitre || null, difficulte: ex.difficulte || 1 })),
+    code: null, statut: 'brouillon', lancee_a: null,
+    duree_minutes: null, exercices_par_etudiant: 1,
+    regles, quota_remplacements: regles.quota_remplacements, delai_perte_focus_ms: regles.delai_perte_focus_ms,
+    format_reponse: 'unique',
+    // Chaque exercice rendu part aussitôt à la pré-correction (file.ts, onCopieEcrite).
+    pre_correction_auto: true,
+    ouverte_a: null, fermee_a: null,
+    created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp()
+  });
+  return { session_id: ref.id, total: charges.length, avertissement: null };
+}
+
+// ── Avancement d'un étudiant ─────────────────────────────────────────────────
+// Copies de cet étudiant pour cet entraînement, et exercices déjà faits (lus dans les parties
+// privées : un exercice remplacé par l'anti-triche compte aussi comme vu).
+async function lireCopiesEtudiant(sessionId: string, etudiantId: string, tx?: FirebaseFirestore.Transaction) {
+  const q = db().collection(COL.copies).where('session_id', '==', sessionId).where('etudiant_id', '==', etudiantId);
+  const snap = tx ? await tx.get(q) : await q.get();
+  const refsPrives = snap.docs.map((doc) => db().collection(COL.prive).doc(doc.id));
+  const prives = refsPrives.length ? (tx ? await tx.getAll(...refsPrives) : await db().getAll(...refsPrives)) : [];
+  const faits: string[] = [];
+  prives.forEach((p) => {
+    const atts = ((p.data() || {}) as Donnees).attributions || {};
+    Object.keys(atts).forEach((k) => { if (atts[k] && atts[k].exercice_id && faits.indexOf(atts[k].exercice_id) === -1) faits.push(atts[k].exercice_id); });
+  });
+  return { docs: snap.docs, faits };
+}
+
+async function idsActifs(session: Donnees): Promise<string[]> {
+  return (await chargerExercices(session.exercice_ids || [])).filter((ex) => ex.actif !== false).map((ex) => ex.id);
+}
+
+// Ligne de l'espace TD (joinTdSpace) pour un entraînement ouvert.
+export async function ligneEspace(sessionId: string, session: Donnees, etudiantId: string): Promise<Donnees> {
+  const [lu, actifs] = await Promise.all([lireCopiesEtudiant(sessionId, etudiantId), idsActifs(session)]);
+  const courante = lu.docs.find((doc) => enCours(doc.data()));
+  const av = Entrainement.avancement(session.exercice_ids || [], lu.faits, actifs);
+  // Exercice en cours compté comme « fait » dans les parties privées : on ne compte que les rendus.
+  const faits = Math.max(0, av.faits - (courante ? 1 : 0));
+  return {
+    session_id: sessionId, titre: session.titre, statut: session.statut,
+    faits, total: av.total, en_cours: courante ? courante.id : null,
+    termine: !courante && Entrainement.suivant(session.exercice_ids || [], lu.faits, actifs, () => 0) === null
+  };
+}
+
+// ── Étudiant : « Commencer », « Continuer » ou « Exercice suivant » ──────────
+// Renvoie l'exercice en cours de l'étudiant (rattaché à ce poste, même s'il l'a commencé ailleurs)
+// ou, s'il n'en a pas, en tire un nouveau parmi ceux qu'il n'a pas encore faits.
+export const nextTrainingExercise = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;
+  const uid = uidDe(req);
+  const d = req.data || {};
+  const sessionId = texte(d.session_id, 'session_id');
+  const etudiantId = texte(d.etudiant_id, 'etudiant_id');
+  const sessionRef = db().collection(COL.sessions).doc(sessionId);
+  const ss = await sessionRef.get();
+  if (!ss.exists || (ss.data() as Donnees).type !== TYPE_ENTRAINEMENT) throw new HttpsError('not-found', MESSAGE_INTROUVABLE);
+  const session0 = ss.data() as Donnees;
+  // Liste de la classe à jour : un étudiant ajouté après l'ouverture peut entrer.
+  const classe = await db().collection(COL.classes).doc(session0.classe_id).get();
+  const etudiants: Donnees[] = classe.exists ? etudiantsActifs(classe.data() as Donnees) : (session0.etudiants || []);
+  const etudiant = etudiants.find((s) => s.id === etudiantId);
+  if (!etudiant) throw new HttpsError('not-found', MESSAGE_NOM);
+
+  const exercices = (await chargerExercices(session0.exercice_ids || [])).filter((ex) => ex.actif !== false);
+  const actifs = exercices.map((ex) => ex.id);
+  const copies = db().collection(COL.copies);
+
+  const essai = () => db().runTransaction(async (tx) => {
+    const session = ((await tx.get(sessionRef)).data() || session0) as Donnees;
+    const lu = await lireCopiesEtudiant(sessionId, etudiantId, tx);
+    const liste: string[] = session.exercice_ids || [];
+    const courante = lu.docs.find((doc) => enCours(doc.data()));
+    if (courante) {
+      const c = courante.data();
+      const av = Entrainement.avancement(liste, lu.faits, actifs);
+      if (c.uid !== uid) {
+        // Changement de poste : l'exercice suit l'étudiant, l'ancien poste perd la main.
+        tx.update(courante.ref, { uid, updated_at: FieldValue.serverTimestamp() });
+        tx.set(refNouvelEvenement(), donneesEvenement({
+          session_id: sessionId, copie_id: courante.id, etudiant_id: etudiantId, type: 'changement_poste', detail: 'reprise sur un autre poste'
+        }));
+      }
+      return { copie_id: courante.id, rang: c.rang || lu.docs.length, faits: Math.max(0, av.faits - 1), total: av.total, reprise: true } as Donnees;
+    }
+    if (session.statut !== 'ouverte') throw new HttpsError('failed-precondition', MESSAGE_FERME);
+    const id = Entrainement.suivant(liste, lu.faits, actifs, Math.random);
+    const av = Entrainement.avancement(liste, lu.faits, actifs);
+    if (!id) return { termine: true, faits: av.faits, total: av.total } as Donnees;
+    const ex = exercices.find((x) => x.id === id) as Donnees;
+    const rang = lu.docs.length + 1;
+    const copieId = idCopie(sessionId, etudiantId) + '_' + rang;
+    const a = construireAttribution(ex, 1, null, session.format_reponse === 'unique');
+    const maintenant = Date.now();
+    // tx.create : deux demandes simultanées ne créent pas deux fois le même rang ; la seconde
+    // échoue, est rejouée et retrouve alors l'exercice en cours.
+    tx.create(copies.doc(copieId), {
+      type: TYPE_ENTRAINEMENT, session_id: sessionId, etudiant_id: etudiantId, nom: etudiant.nom, uid, rang,
+      titre: session.titre,
+      statut: 'connecte',
+      debut: Timestamp.fromMillis(maintenant),
+      fin: Timestamp.fromMillis(maintenant + SANS_LIMITE_MS),
+      rendue_a: null,
+      attributions: [a.publique],
+      reponses: {},
+      exercice_courant: a.publique.id,
+      changements_utilises: 0,
+      collages_bloques: 0,
+      quota_remplacements: session.quota_remplacements,
+      delai_perte_focus_ms: session.delai_perte_focus_ms,
+      regles: Antitriche.deCopie(session),
+      message: null,
+      absence_depuis: null,
+      created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp()
+    });
+    tx.set(db().collection(COL.prive).doc(copieId), {
+      session_id: sessionId, etudiant_id: etudiantId,
+      attributions: { [a.publique.id]: a.privee }, historique: {}, absence: null,
+      created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp()
+    });
+    // Historique de l'étudiant : une évaluation suivante préférera les exercices jamais vus.
+    tx.set(db().collection(COL.historique).doc(etudiantId), { exercice_ids: FieldValue.arrayUnion(id), updated_at: FieldValue.serverTimestamp() }, { merge: true });
+    tx.set(refNouvelEvenement(), donneesEvenement({
+      session_id: sessionId, copie_id: copieId, etudiant_id: etudiantId, type: 'depart', detail: 'exercice ' + rang + ' de l\'entraînement'
+    }));
+    return { copie_id: copieId, rang, faits: av.faits, total: av.total } as Donnees;
+  });
+  // Deux demandes simultanées (double clic, deux onglets) : la seconde trouve le rang déjà créé
+  // et, rejouée, renvoie l'exercice en cours au lieu d'en créer un autre.
+  let r: Donnees | null = null;
+  for (let i = 0; !r; i++) {
+    try { r = await essai(); } catch (e) {
+      const code = (e as Donnees).code;
+      if (i < 3 && (code === 6 || code === 'already-exists' || code === 10 || code === 'aborted')) continue;
+      throw e;
+    }
+  }
+  // Reprise (rafraîchissement, autre poste) : une absence restée ouverte est soldée maintenant.
+  const fini = r as Donnees;
+  if (fini.reprise) {
+    try { await traiterRetour(fini.copie_id, uid, { detail: 'constaté à la reprise de l\'entraînement' }); } catch (e) { /* copie verrouillée ou déjà rendue */ }
+    delete fini.reprise;
+  }
+  return Object.assign(fini, { maintenant: Date.now() });
+});

@@ -8,4 +8,5 @@ export { onCopieEcrite, traiterFile, balayerDevoirs, queuePreCorrection } from '
 export { correctionPrompts } from './consignes';
 export { joinTdSpace, startTdCopy, extendTdCopy, resetTdCopy, uploadCapture } from './td';
 export { publishFeedback } from './retour';
+export { nextTrainingExercise } from './entrainement';
 export { deleteGrade, resetClassGrades, deleteSession } from './notes';
