@@ -73,6 +73,11 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | functions/src/notes.ts | Cloud Functions de suppression : une note (copie, correction, captures), les notes d'une classe, un devoir entier |
 | storage.rules | Règles Firebase Storage : captures de TD (`devoir_td/`) et PDF corrigés (`devoir_td_corriges/`) |
 | scripts/test-devoir-td.js, scripts/test-devoir-td-extract.js | Tests du moteur TD et de l'extraction Typst |
+| js/devoir/devoirEntrainement.js | Moteur pur de l'entraînement en continu (copié dans `functions/vendor/`) : liste (difficulté 1 à 3, hors papier), exercice suivant, avancement |
+| js/devoir/devoirEleveEntrainement.js | Écran étudiant de l'entraînement (espace TD) : liste, « Exercice suivant », écran de fin d'exercice, sans minuteur |
+| js/devoir/devoirEntrainementAdmin.js | Entraînement côté enseignant (sous-onglet TD) : ouverture (chapitres, règles), suivi par étudiant, fermeture, correction |
+| functions/src/entrainement.ts | Cloud Functions de l'entraînement : création de la séance, `nextTrainingExercise` (exercice en cours ou suivant, changement de poste) |
+| scripts/test-devoir-entrainement.js | Tests du moteur de l'entraînement |
 | docs/evaluation/RAPPORT-TD.md | Rubrique TD : état, tests, choix, gestes de mise en production |
 | docs/evaluation/RAPPORT-MVP-2-4.md | État, décisions, gestes de mise en service, essai local |
 

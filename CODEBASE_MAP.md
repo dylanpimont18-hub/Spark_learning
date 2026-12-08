@@ -7,7 +7,7 @@ SPA Vanilla JS sans bundler. Chargement des scripts via `index.html` (ordre crit
 ## index.html
 Point d'entrée unique. Déclare l'ordre de chargement de tous les scripts.
 - Chargement : `<script defer src="...">` dans l'ordre exact requis (Firebase → authService → views (authView, adminPanel) → data → engines → components → app) ; `defer` sur toutes les balises locales/externes pour ne plus bloquer le parsing HTML — l'ordre relatif d'exécution est préservé par la spec `defer`
-- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirCorrectionTd.js`, `devoirConsignes.js` avant `devoirAdmin.js` ; cache `?v=107`
+- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirEntrainement.js`, `devoirEntrainementAdmin.js`, `devoirCorrectionTd.js`, `devoirConsignes.js` avant `devoirAdmin.js` ; cache `?v=108`
 - `preconnect` posés pour les 4 origines externes utilisées (`fonts.googleapis.com`/`fonts.gstatic.com`, `www.gstatic.com` Firebase, `cdn.jsdelivr.net` KaTeX)
 - Aucun bouton de connexion dans l'interface (retiré le 2026-11-22) : les comptes existants se connectent via l'adresse non listée `/connexion` (vue `connexion` → `AuthView.render(true)`, noindex, absente du sitemap)
 - Barre du haut (2026-11-23) : `#nav-parcours` renommé « Modules pré-bac » (bouton, vers `/subjects`) et `#nav-btsfed` « BTS FED » (vrai lien `<a href="/bts-fed">`, crawlable, navigation SPA au clic) ; sous 600 px, libellés courts en texte (`.nav-short-text`) : « Pré-bac » / « BTS FED », tient à 360 px
@@ -652,11 +652,11 @@ Tirage serveur avec le moteur partagé (`functions/vendor/devoirEngine.js`, copi
 ## functions/src/session.ts
 MVP-2 : sessions, entrée, brouillon, rendu.
 - `createSession` lit `pre_correction_auto` (absent = non) ; `fermer` et `syncSession` appellent `declencherSession` (`file.ts`)
-- `createSession` / `updateSession` — crée, ouvre (code), ferme, prolonge, archive ; une nouvelle évaluation porte `format_reponse: 'unique'` (bloc de réponse unique au tirage, `demarrerCopie` ; les séances plus anciennes gardent leurs quatre blocs) ; `type: 'td'` → `creerSessionTd(d)` (un TD, sans code aléatoire, `lancer` refusé ; refusé s'il existe déjà une séance non archivée du même TD pour la classe : « Ce TD existe déjà pour cette classe : rouvrez-le. »)
-- `updateSession` action `rouvrir` — TD `terminee` → `ouverte` (même séance ; copies rendues inchangées) ; refusée pour une évaluation ou une séance archivée
+- `createSession` / `updateSession` — crée, ouvre (code), ferme, prolonge, archive ; une nouvelle évaluation porte `format_reponse: 'unique'` (bloc de réponse unique au tirage, `demarrerCopie` ; les séances plus anciennes gardent leurs quatre blocs) ; `type: 'td'` → `creerSessionTd(d)` (un TD, sans code aléatoire, `lancer` refusé ; refusé s'il existe déjà une séance non archivée du même TD pour la classe : « Ce TD existe déjà pour cette classe : rouvrez-le. ») ; `type: 'entrainement'` → `creerSessionEntrainement` (entrainement.ts ; ouvert sans code, `lancer` et `prolonger` refusés, `regles` permis)
+- `updateSession` action `rouvrir` — TD ou entraînement `terminee` → `ouverte` (même séance ; copies rendues inchangées) ; refusée pour une évaluation ou une séance archivée
 - Règles anti-triche (`functions/vendor/devoirAntitriche.js`) : `createSession` lit `regles` (sinon anciens `delai_perte_focus_ms`/`quota_remplacements`) et les pose sur la session ; `joinSession` les recopie sur la copie et les renvoie dans `session.regles` ; action `regles` (évaluation brouillon ou ouverte, enseignant) : session + toutes ses copies par lots de 400, événement `regles` (`copie_id: ''`)
-- `listOpenClasses` — classes ayant un devoir ouvert (premier écran étudiant), sessions TD exclues
-- `joinSession` — classe, code puis nom ; copie `en_attente` tant que l'épreuve n'est pas lancée ; `reste_minutes` si déjà lancée ; refuse une session TD
+- `listOpenClasses` — classes ayant un devoir ouvert (premier écran étudiant), sessions TD et entraînements exclus
+- `joinSession` — classe, code puis nom ; copie `en_attente` tant que l'épreuve n'est pas lancée ; `reste_minutes` si déjà lancée ; refuse une session TD ou un entraînement
 - `normaliserCode` / `clesTentatives` / `verifierTentatives` / `noterEchec` — limiteur de codes, partagé avec `td.ts` (5 échecs par poste, 300 par adresse IP, sur 10 min)
 - `echecsApres(echecs, maintenant, max)` / `estBloque(...)` — calcul pur du blocage (testé par `scripts/test-devoir-tentatives.js`)
 - `appliquerBrouillon(...)` — brouillon d'une attribution ; ignore la valeur cliente d'un bloc `capture`
@@ -676,9 +676,15 @@ MVP-3 : perte de focus, remplacement, collage, annulation.
 - `traiterRetour(copieId, uid, o)` — mesure l'absence, remplace ou verrouille ; `notees` → événement `effet: 'tolere'` (ou `bref` sous le délai), sans remplacement, verrou ni message ; `libres` → absence en cours soldée sans rien journaliser (règle changée pendant l'absence)
 - `replaceAssignment` / `cancelIncident` / `unlockCopy` — actions de l'enseignant (`replaceAssignment` sans effet sur un TD ; le remplaçant suit le format de réponse de la séance)
 
+## functions/src/entrainement.ts
+Entraînement en continu (spec `docs/superpowers/specs/2026-12-08-entrainement-td-design.md`) : séance `type: 'entrainement'`, une copie par exercice (id `<séance>_<étudiant>_<rang>`, `type: 'entrainement'`, `fin` à un an : pas de minuteur), moteur `functions/vendor/devoirEntrainement.js`.
+- `creerSessionEntrainement(d)` — appelée par `createSession` (`type: 'entrainement'`, `chapitres`, `regles`) : classe avec `code_td` exigée, liste figée (`DevoirEntrainement.candidats`), règles par défaut = modèle « Entraînement », `format_reponse: 'unique'`, `pre_correction_auto: true`
+- `ligneEspace(sessionId, session, etudiantId)` — ligne de `joinTdSpace.entrainements` : `{session_id, titre, statut, faits, total, en_cours, termine}`
+- `nextTrainingExercise({session_id, etudiant_id})` — exercice en cours (rattaché à l'appelant ; autre uid → événement `changement_poste`, absence soldée par `traiterRetour`) ou nouvel exercice parmi les non faits (`tx.create`, rejoué si deux demandes simultanées) ; `{termine}` quand la liste est épuisée ; séance fermée → « Cet entraînement est fermé. » ; exercice inscrit dans `devoir_historique`
+
 ## functions/src/td.ts
 Rubrique TD : entrée par code fixe de classe, minuteur propre à chaque copie, attributions = parties (`functions/vendor/devoirTd.js`).
-- `joinTdSpace` — code de classe → noms ; nom → TD ouverts (et TD fermés dont la copie a un `retour` publié) et état de la copie
+- `joinTdSpace` — code de classe → noms ; nom → TD ouverts (et TD fermés dont la copie a un `retour` publié) et état de la copie ; `entrainements` : entraînements ouverts de la classe (`ligneEspace`)
 - `startTdCopy` — « Commencer » : crée la copie, fin = clic + durée ; rappel sur sa copie : la renvoie telle quelle avec `maintenant` (recalage d'horloge au rechargement) ; reprise après nom libéré : accès au corrigé ouvert seulement pour une copie publiée (`accesPermis`), retiré pour une copie en cours ou non publiée ; nouvelle copie : retire l'accès du poste à ce TD ; ligne `libre` (nom libéré) dans `joinTdSpace`
 - `reprendreCopiePubliee(...)` — TD fermé (`terminee` seulement, pas `archivee`) : reprise d'une copie publiée au nom libéré, minuteur inchangé
 - **Invariant d'accès au corrigé** : un poste (uid) n'a `devoir_td_acces/<uid>_<td>` que s'il ne tient aucune copie de ce TD sans retour publié. Tout rattachement d'un uid à une copie non publiée retire l'accès. Effet de bord assumé : sur un poste partagé, l'accès d'une autre copie déjà publiée peut être retiré ; on le récupère par « Libérer le nom » puis reprise depuis un poste.
@@ -739,9 +745,9 @@ MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.corre
 
 ## functions/src/file.ts
 File d'attente de la pré-correction (2026-12-08) : le serveur pré-corrige sans navigateur ouvert. Collection serveur seule `devoir_file` (`{copie_id, session_id, etat: en_file|en_pause|echec, origine, essais}`) ; état recopié dans `devoir_copies_prive.pre_correction` pour le panneau.
-- `copiesADeclencher(session, copies, maintenant)` — pure : évaluation à `pre_correction_auto`, toutes les copies démarrées rendues ; séance fermée ou temps écoulé : rendues + verrouillées ; jamais un TD
+- `copiesADeclencher(session, copies, maintenant)` — pure : évaluation à `pre_correction_auto`, toutes les copies démarrées rendues ; séance fermée ou temps écoulé : rendues + verrouillées ; jamais un TD ; entraînement : toutes les rendues (et verrouillées une fois fermé)
 - `declencherSession(sessionId)` / `mettreEnFile(copies, origine)` — dépose les copies (auto : saute toute copie déjà corrigée ou déjà en file)
-- `onCopieEcrite` — déclencheur Firestore : une copie passe à rendue → `declencherSession`
+- `onCopieEcrite` — déclencheur Firestore : une copie passe à rendue → `declencherSession` ; copie d'entraînement : seulement elle (`mettreEnFile`)
 - `traiterFile` — déclencheur à la création d'un document de file : `preCorrigerCopie`, puis suppression ; plafond du jour → `en_pause` ; autre panne → `echec`
 - `balayer()` / `balayerDevoirs` — toutes les 5 min : fige les copies au temps écoulé, relance les pauses (si le plafond le permet) et les documents en plan (3 essais)
 - `queuePreCorrection({copie_ids})` — appelable enseignant (200 copies max) : boutons « Lancer la pré-correction » et « Tout pré-corriger »
@@ -753,7 +759,7 @@ Consignes de la pré-correction modifiables par l'enseignant (2026-12-04). Docum
 - `etat(doc)` / `verifierDemande(d)` / `enVigueurDepuis(doc)` — réponse de lecture, contrôle des entrées
 
 ## devoir.html
-Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`. Cache `?v=107`.
+Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`, `devoirEleveEntrainement.js`. Cache `?v=108`.
 
 ## js/devoir/devoirEquation.js
 Mode équation, module pur (sans DOM) ; global `DevoirEquation` + `module.exports`, chargé par `devoir.html` et `index.html`. Une réponse reste une chaîne ; équations au fil du texte entre `$…$` (`\$` = dollar écrit), anciennes lignes entières `$$<latex>$$` toujours lues.
@@ -784,10 +790,10 @@ Appel des Cloud Functions et bascule sur les émulateurs (uniquement sur `localh
 - `preparer()` / `brancher(app)` — avant et après `initializeApp` (appelés par `AuthService.init`) ; en émulateur : seau `demo-spark-devoir.appspot.com` et Storage sur le port 9199 (si le SDK Storage est chargé)
 - `stockage()` — promesse de l'instance Storage ; SDK `firebase-storage-compat` injecté une seule fois à la demande (panneau enseignant), émulateur branché après chargement
 - `appeler(nom, donnees)` — charge le SDK Functions à la demande, appelle
-- `FONCTIONS_ETUDIANT` / `reveiller(noms)` — réveil anticipé : `{ ping: true }` en arrière-plan, erreurs ignorées
+- `FONCTIONS_ETUDIANT` / `reveiller(noms)` — réveil anticipé (dont `nextTrainingExercise`) : `{ ping: true }` en arrière-plan, erreurs ignorées
 
 ## js/devoir/devoirEleve.js
-Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée `devoir` (identité anonyme séparée du site). Copie de TD (`type: 'td'`) déléguée à `DevoirEleveTd` pour l'affichage, sans anti-triche.
+Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée `devoir` (identité anonyme séparée du site). Copie de TD (`type: 'td'`) déléguée à `DevoirEleveTd` pour l'affichage, sans anti-triche. Copie d'entraînement (`type: 'entrainement'`) : `_estEntrainement`, pas de minuteur (`reste = Infinity`), bouton « Rendre l'exercice », onglet « Exercice <rang> », écran de fin délégué à `DevoirEleveEntrainement.ecranFin` ; reprise par `nextTrainingExercise`.
 - `init()` / `_reprendre()` — connexion anonyme (et réveil des 8 fonctions de l'étudiant en parallèle), reprise de la copie mémorisée (évaluation ou TD) ; recalage de l'horloge par `joinSession` (évaluation) ou `startTdCopy` (TD)
 - `_ecranAccueil()` — premier écran : « Évaluation » ou « TD »
 - `_ecranClasse()` / `_ecranCode()` — choix de la classe, puis code
@@ -825,7 +831,7 @@ Surligneur de l'énoncé (page étudiant, évaluation et TD) ; global `DevoirSur
 ## js/devoir/devoirEleveTd.js
 Écran étudiant de la rubrique TD : code de classe, nom, liste, démarrage, composition dans le fil du sujet, captures ; global `DevoirEleveTd` + `module.exports` (fonction pure).
 - reduireImage(largeur, hauteur, max) — largeur ramenée à 1600 px, hauteur proportionnelle
-- ecranCode() / ecranNoms() / ecranListe(tds) — entrée par joinTdSpace, un TD par ligne ; « Voir la correction » (TD corrigé, sur ce poste ou nom libéré) ; `_reprendreIci(td)` : startTdCopy puis ouverture (nom libéré)
+- ecranCode() / ecranNoms() / ecranListe(tds) — entrée par joinTdSpace (`_entrainements` : section « Entraînement » de `DevoirEleveEntrainement` sous les TD), un TD par ligne ; « Voir la correction » (TD corrigé, sur ce poste ou nom libéré) ; `_reprendreIci(td)` : startTdCopy puis ouverture (nom libéré)
 - ecranDemarrage(td) / _commencer(td) — annonce 3 h, confirmation, startTdCopy
 - surCopie(copie) / ecranComposition(copie, zone) — énoncé construit une seule fois ; bouton « Surligneur » dans l'en-tête, marques par partie (`copieId_attId`)
 - majCopie(copie) / afficherPartie(attId) — sommaire, captures, message ; changement de partie
@@ -843,7 +849,8 @@ Surligneur de l'énoncé (page étudiant, évaluation et TD) ; global `DevoirSur
 
 ## js/devoir/devoirSessions.js
 Sous-onglet « Évaluations » : liste, création, tableau de bord en direct (les séances de TD n'y figurent pas).
-- `render(zone)` / `quitter()` — entrée (sessions `type: 'td'` écartées), arrêt des écoutes
+- `render(zone)` / `quitter()` — entrée (sessions `type: 'td'` et `entrainement` écartées), arrêt des écoutes
+- `_surRegles` / `_choisirModele` — préfixe `den` : délégués à `DevoirEntrainementAdmin`
 - `_htmlCreation()` / `_htmlResume()` — parcours court « Nouveau devoir » : chapitre, difficulté (`NIVEAUX`), nombre d'exercices, temps imparti, bloc « Règles de l'épreuve » ; réglages avancés repliés ; `_prefill` (devoir dupliqué)
 - `_htmlRegles(regles, prefixe)` — bloc règles : modèles (`DevoirAntitriche.MODELES`), sortie interdite/tolérée/libre, délai (s) et remplacements (si interdite), collage, copie de l'énoncé, phrase lue par l'étudiant ; `dsr` = création (`_reglesCreation`, `_poserReglesCreation`), `dsd` = tableau de bord et salle d'attente (`_enregistrerRegles` → `updateSession('regles')` à chaque changement)
 - `_lireRegles(prefixe, avant)` / `_surRegles(prefixe)` / `_choisirModele(prefixe, cle)` — lecture du bloc, changement, modèle
@@ -869,7 +876,7 @@ Relecture des copies : liste triée (confiance basse en tête), copie par copie,
 - `_sansDoute()` / `_validerSansDoute()` — TD : « Valider les copies sans point à voir » (aucune fiche prioritaire, en erreur IA ou avec une réponse à voir), après confirmation, `validateCorrection` une à une
 - `_lancer(aLaMain)` — pré-correction : `queuePreCorrection` (file du serveur, la page peut être fermée) ; « Corriger à la main » : `runPreCorrection` copie par copie
 - `_etat(c)` / `_enFile(c)` — état d'une copie, dont `en_file` (pré-correction en cours), pause du plafond, `estimee` ; parties privées écoutées en direct (`DevoirStore.ecouterPrives`)
-- Liste : colonnes Étudiant, Copie, Correction, Note estimée (`≈ 12,5 / 20`), Note finale ; plus de colonne « À regarder » (les signalements restent dans la copie)
+- Liste : colonnes Étudiant, Copie (entraînement : titre de l'exercice devant l'état), Correction, Note estimée (`≈ 12,5 / 20`), Note finale ; plus de colonne « À regarder » (les signalements restent dans la copie)
 - Téléphone (≤ 700 px, `_mobile()`) : liste en cartes (`.dc-table`, `data-label`), boutons − / + (`_pas`), corrigé replié, barre fixe `.dc-barre-mobile` (précédente, valider, suivante)
 - `_htmlCopie()` / `_htmlFiche(a, fiche, pa)` — réponse à gauche, correction à droite ; élément attendu, passage cité, doute de l'IA
 - `_surligner(texte, extraits)` / `_ecartCitation(t)` — passages cités surlignés dans la copie ; écart de citation ou de points
@@ -884,9 +891,31 @@ Rapport détaillé d'un devoir (évaluation ou TD) à enregistrer en PDF par l'e
 - `surtitre(session)` / `parExercice(copies, fiches, prives)` — bandeau « BTS FED · … · Chapitre NN » ; taux de réussite par rang
 - Tests : `node scripts/test-devoir-rapport.js`
 
+## js/devoir/devoirEntrainement.js
+Moteur pur de l'entraînement en continu ; global `DevoirEntrainement` + `module.exports`, copié dans `functions/vendor/`. Tests : `node scripts/test-devoir-entrainement.js`.
+- `DIFFICULTE_MAX` (3) / `surPapier(ex)` — limite facile + moyen ; énoncé « fourni sur papier »
+- `candidats(exercices, chapitres)` — actifs, chapitres choisis, difficulté 1 à 3 (absente = 1), hors papier, triés par id
+- `suivant(listeIds, faitsIds, actifsIds, rng)` — au hasard parmi les non faits encore actifs, `null` si épuisé
+- `avancement(listeIds, faitsIds, actifsIds)` — `{faits, total}` (un exercice fait puis retiré reste compté)
+- `titre(chapitres)` — « Entraînement — chapitre(s) … »
+
+## js/devoir/devoirEleveEntrainement.js
+Écran étudiant de l'entraînement (dans l'espace TD) ; global `DevoirEleveEntrainement`. La composition est celle de `DevoirEleve` (copie `type: 'entrainement'` : pas de minuteur, « Rendre l'exercice », onglet « Exercice <rang> »).
+- `htmlSection(entrainements)` / `brancher(racine)` — section « Entraînement » sous les TD (`ecranListe`), « Commencer » / « Continuer » / « Terminé », « N exercices faits sur T »
+- `lancer(sessionId, bouton, zoneErreur)` — `nextTrainingExercise`, puis `_ouvrir` (mémoire locale `type: 'entrainement'`) ou `ecranTermine`
+- `ecranFin(copie)` — « Exercice rendu » + « Exercice suivant » (absent si fermé par l'enseignant : `rendue_auto`) + « Retour à la liste »
+
+## js/devoir/devoirEntrainementAdmin.js
+Entraînement côté enseignant, dans la zone du sous-onglet TD (`DevoirTdAdmin._vue = 'entrainement'`) ; global `DevoirEntrainementAdmin`. Aucune durée affichée.
+- `htmlBloc(seances)` — section « Entraînements » en tête de la liste TD : « Ouvrir un entraînement », cartes (Suivi, Corriger, Supprimer)
+- `preparer()` / `_htmlCreer()` / `_surChapitre()` / `_ouvrir()` — classe à code des TD, chapitres (nombre d'exercices éligibles), bloc « Règles de l'épreuve » (préfixe `den`, modèle « Entraînement » par défaut), `createSession` + `ouvrir`
+- `surRegles()` / `choisirModele(cle)` / `_poserRegles(regles)` — création : gardées ; suivi : `updateSession('regles')`
+- `ouvrirSuivi(id)` / `_htmlSuivi()` / `lignes(...)` (pure) — par étudiant : faits / total, exercice en cours (verrouillé), à relire, validés, changements de poste (événements `changement_poste`) ; Fermer / Rouvrir / Corriger
+- `_corriger(id)` — `DevoirCorrection.ouvrir`, retour « ← TD »
+
 ## js/devoir/devoirTdAdmin.js
 Sous-onglet « TD » : import d'un lot + PDF du corrigé, TD importés, séances, ouverture pour une classe, suivi en direct.
-- `render(zone)` / `quitter()` — entrée, arrêt des écoutes
+- `render(zone)` / `quitter()` — entrée, arrêt des écoutes (entraînements : `_entrainements`, bloc `DevoirEntrainementAdmin.htmlBloc` en tête de liste ; `_vue === 'entrainement'` : zone tenue par DevoirEntrainementAdmin)
 - `_importer()` — `DevoirStore.saveLotTd`, erreurs du lot affichées, remplacement de version après confirmation
 - `_preparerOuverture(tdId)` / `_ouvrirPourClasse()` — classe (avec code des TD), durée (180 min par défaut) ; `createSession({type:'td'})` + `updateSession('ouvrir')` ; séance non archivée du même TD pour la classe : brouillon ouvert, TD fermé rouvert (`_rouvrir`)
 - `_rouvrir(id)` — « Rouvrir » (liste des séances, tableau d'un TD fermé) : `updateSession('rouvrir')`
@@ -911,7 +940,7 @@ Relecture d'une copie de TD (appelée par DevoirCorrection).
 
 ## js/devoir/devoirSuivi.js
 Sous-onglet « Suivi », enseignant seul : corrections validées, suppression d'une note ou de toutes celles d'une classe (Cloud Functions `notes.ts`). Aucun appel à l'IA.
-- `agreger(fiches, copies, sessions, exercices)` — pure : par étudiant, devoirs, chapitres, critères, démarche (étapes de l’IA), erreurs ; `td:[{td_id,copie_id,titre,note,date}]` + `moyenneTd` (copies TD validées, note via `DevoirTd.noteTd`, hors chapitres et moyennes)
+- `agreger(fiches, copies, sessions, exercices)` — pure : par étudiant, devoirs, chapitres, critères, démarche (étapes de l’IA), erreurs ; `td:[{td_id,copie_id,titre,note,date}]` + `moyenneTd` (copies TD validées, note via `DevoirTd.noteTd`, hors chapitres et moyennes) ; `entrainement:[{session_id,copie_id,session_titre,titre,note,date}]` (séances `type: 'entrainement'`, hors devoirs, moyenne, chapitres, erreurs et export Pronote ; bloc « Entraînement » du détail étudiant)
 - `cleErreur(etiquette)` / `frequentes(donnees, ids)` — étiquette comparable ; erreurs partagées dans la classe
 - `render(zone)` / `_ouvrir(id)` / `_htmlEtudiant(id)` — tableau étudiants × chapitres (colonne « TD (moy.) »), détail d'un étudiant (bloc TD)
 - `_nbNotes(etudiants)` / `_celluleSupprimer(copieId)` — nombre de notes affichées ; bouton « Supprimer » par note (devoirs et TD, `data-copie`)
