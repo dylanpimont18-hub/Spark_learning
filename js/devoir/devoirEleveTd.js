@@ -23,6 +23,7 @@ var DevoirEleveTd = {
   _apercus: {},          // 'attribution/bloc' → adresse locale de la dernière image déposée d'ici
   _envoisCapture: {},    // 'attribution/bloc' → dépôt en cours
   _edites: {},           // 'attribution/bloc' → dernière image validée dans l'éditeur (« Modifier »)
+  _entrainements: [],    // entraînements ouverts de la classe (joinTdSpace), sous les TD
   _collageBranche: false,
   _glisserBranche: false,
 
@@ -116,6 +117,7 @@ var DevoirEleveTd = {
       D._caler(r.maintenant);
       T._classeNom = r.classe_nom || T._classeNom;
       if (r.etudiant) T._etudiant = r.etudiant;
+      T._entrainements = r.entrainements || [];
       T.ecranListe(r.tds || []);
     }).catch(function (err) { T.ecranCode(D._messageErreur(err)); });
   },
@@ -138,6 +140,7 @@ var DevoirEleveTd = {
     var D = DevoirEleve;
     var T = DevoirEleveTd;
     var e = D._esc;
+    var entrainements = window.DevoirEleveEntrainement ? T._entrainements : [];
     var lignes = tds.map(function (td) {
       var action = '';
       if (td.etat === 'a_faire') action = '<button class="de-btn dv-td-commencer" data-session="' + e(td.session_id) + '">Commencer</button>';
@@ -156,11 +159,13 @@ var DevoirEleveTd = {
         '<p class="de-erreur" role="alert">' + e(erreur || '') + '</p>' +
         (tds.length
           ? '<ul class="dv-td-liste">' + lignes + '</ul>'
-          : '<p class="de-info dv-td-liste">Aucun TD n\'est ouvert pour le moment. Attendez le signal de votre enseignant.</p>') +
+          : entrainements.length ? '' : '<p class="de-info dv-td-liste">Aucun TD n\'est ouvert pour le moment. Attendez le signal de votre enseignant.</p>') +
+        (entrainements.length ? DevoirEleveEntrainement.htmlSection(entrainements) : '') +
         '<div class="de-actions"><button class="de-btn de-btn--secondaire" id="dv-td-actualiser">Actualiser</button></div>' +
         '<button class="de-lien" id="dv-td-pas-moi">Ce n\'est pas mon nom</button>' +
       '</div></main>';
     document.getElementById('dv-td-actualiser').addEventListener('click', function () { T._chargerListe(); });
+    if (entrainements.length) DevoirEleveEntrainement.brancher(D._racine);
     document.getElementById('dv-td-pas-moi').addEventListener('click', function () {
       T._etudiant = null;
       if (T._etudiants.length) T.ecranNoms(); else T.ecranCode();

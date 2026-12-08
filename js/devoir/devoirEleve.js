@@ -122,7 +122,7 @@ var DevoirEleve = {
     var D = DevoirEleve;
     var m = D._memoire(D.CLE);
     if (!m || !m.copie_id) return D._ecranAccueil();
-    if (m.type === 'td' && window.DevoirEleveTd) DevoirEleveTd.restaurer(m);
+    if ((m.type === 'td' || m.type === 'entrainement') && window.DevoirEleveTd) DevoirEleveTd.restaurer(m);
     D._code = m.code || '';
     D._app.firestore().collection('devoir_copies').doc(m.copie_id).get().then(function (doc) {
       if (!doc.exists) throw new Error('copie absente');
@@ -130,7 +130,11 @@ var DevoirEleve = {
       D._ouvrirCopie(m.copie_id);
       // TD : startTdCopy rappelé sur sa propre copie la renvoie telle quelle (le minuteur n'est
       // jamais relancé, un temps écoulé la rend) avec l'heure du serveur : l'horloge est recalée.
-      if (D._active(lue) && D._estTd(lue) && m.etudiant_id) {
+      if (D._active(lue) && D._estEntrainement(lue) && m.etudiant_id) {
+        // Entraînement : nextTrainingExercise rappelé sur l'exercice en cours le renvoie tel quel
+        // (absence restée ouverte soldée) avec l'heure du serveur.
+        DevoirFirebase.appeler('nextTrainingExercise', { session_id: lue.session_id, etudiant_id: m.etudiant_id }).then(function (r) { D._caler(r.maintenant); }).catch(function () {});
+      } else if (D._active(lue) && D._estTd(lue) && m.etudiant_id) {
         DevoirFirebase.appeler('startTdCopy', { session_id: lue.session_id, etudiant_id: m.etudiant_id }).then(function (r) { D._caler(r.maintenant); }).catch(function () {});
       } else if (D._active(lue) && D._code) {
         // Fait constater la reconnexion au serveur (journal, temps écoulé) et recale l'horloge.
@@ -407,6 +411,8 @@ var DevoirEleve = {
   },
 
   _estTd: function (copie) { return !!copie && copie.type === 'td'; },
+  // Entraînement en continu : une copie par exercice, sans minuteur (DevoirEleveEntrainement).
+  _estEntrainement: function (copie) { return !!copie && copie.type === 'entrainement'; },
 
   _initialiserBrouillons: function (copie) {
     var D = DevoirEleve;
@@ -453,7 +459,7 @@ var DevoirEleve = {
     var onglets = visibles.map(function (a, i) {
       var rempli = Object.keys(D._brouillons[a.id] || {}).some(function (k) { return (D._brouillons[a.id][k] || '').trim(); });
       return '<button class="de-onglet' + (a.id === D._courant ? ' active' : '') + '" data-att="' + e(a.id) + '" role="tab" aria-selected="' + (a.id === D._courant) + '">' +
-        'Exercice ' + (i + 1) + (rempli ? '<span class="de-onglet-puce" aria-label="commencé"></span>' : '') + '</button>';
+        'Exercice ' + (D._estEntrainement(copie) && copie.rang ? copie.rang : i + 1) + (rempli ? '<span class="de-onglet-puce" aria-label="commencé"></span>' : '') + '</button>';
     }).join('');
     var corps = '';
     if (att) {
@@ -498,8 +504,9 @@ var DevoirEleve = {
       '<header class="de-entete">' +
         '<div class="de-entete-titre"><strong>' + e(copie.titre || 'Devoir') + '</strong><span>' + e(copie.nom) + '</span></div>' +
         '<div class="de-etat" id="de-etat" aria-live="polite"></div>' +
-        '<div class="de-minuteur" id="de-minuteur" role="timer" aria-label="Temps restant"></div>' +
-        '<button class="de-btn" id="de-rendre">Rendre ma copie</button>' +
+        // Entraînement : aucun minuteur, l'étudiant avance à son rythme.
+        (D._estEntrainement(copie) ? '' : '<div class="de-minuteur" id="de-minuteur" role="timer" aria-label="Temps restant"></div>') +
+        '<button class="de-btn" id="de-rendre">' + (D._estEntrainement(copie) ? 'Rendre l\'exercice' : 'Rendre ma copie') + '</button>' +
       '</header>' +
       '<div class="de-bandeau" id="de-bandeau" role="status"></div>' +
       (copie.message && copie.message.texte ? '<div class="de-message" role="alert">' + e(copie.message.texte) + '</div>' : '') +
@@ -780,7 +787,7 @@ var DevoirEleve = {
   _battement: function () {
     var D = DevoirEleve;
     if (!D._active(D._copie)) return;
-    var reste = D._ms(D._copie.fin) - D._maintenant();
+    var reste = D._estEntrainement(D._copie) ? Infinity : D._ms(D._copie.fin) - D._maintenant();
     var m = document.getElementById('de-minuteur');
     if (m) {
       var s = Math.max(0, Math.ceil(reste / 1000));
@@ -802,11 +809,12 @@ var DevoirEleve = {
     var zone = document.getElementById('de-modale');
     if (!zone) return;
     var td = D._estTd(D._copie);
+    var ent = D._estEntrainement(D._copie);
     zone.innerHTML =
       '<div class="de-voile"><div class="de-carte" role="dialog" aria-modal="true" aria-labelledby="de-modale-titre">' +
-        '<h2 class="de-h2" id="de-modale-titre">' + (td ? 'Rendre le TD ?' : 'Rendre votre copie ?') + '</h2>' +
+        '<h2 class="de-h2" id="de-modale-titre">' + (td ? 'Rendre le TD ?' : ent ? 'Rendre l\'exercice ?' : 'Rendre votre copie ?') + '</h2>' +
         '<p class="de-info">Après le rendu, vous ne pourrez plus rien modifier.</p>' +
-        '<div class="de-actions"><button class="de-btn" id="de-confirmer-rendu">' + (td ? 'Oui, rendre le TD' : 'Oui, rendre ma copie') + '</button>' +
+        '<div class="de-actions"><button class="de-btn" id="de-confirmer-rendu">' + (td ? 'Oui, rendre le TD' : ent ? 'Oui, rendre l\'exercice' : 'Oui, rendre ma copie') + '</button>' +
         '<button class="de-btn de-btn--secondaire" id="de-annuler-rendu">Continuer à composer</button></div>' +
       '</div></div>';
     document.getElementById('de-confirmer-rendu').addEventListener('click', function () { D._rendre(false); });
@@ -867,6 +875,7 @@ var DevoirEleve = {
     if (window.DevoirSurligneur && D._copieId) DevoirSurligneur.effacer(D._copieId);
     if (D._estTd(copie)) return DevoirEleveTd.ecranFin(copie);
     var verrouillee = copie.statut === 'verrouillee';
+    if (!verrouillee && D._estEntrainement(copie) && window.DevoirEleveEntrainement) return DevoirEleveEntrainement.ecranFin(copie);
     // Copie rendue : elle n'est plus gardée sur le poste (un rafraîchissement ramène au premier
     // écran, plus à cet écran de fin). Copie verrouillée : l'enseignant peut la rouvrir, la page
     // reste donc à l'écoute, sans bouton de sortie.

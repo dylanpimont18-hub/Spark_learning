@@ -5401,3 +5401,8 @@ textarea.dv-td-champ + .de-eq-zone, .de-eq-zone.dv-td-champ { margin: 0.3rem 0 v
 .dv-consignes-historique summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
 .dv-consignes-historique ul { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
 .dv-consignes-historique li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; font-size: 0.88rem; }
+
+/* ── Entraînement en continu (espace TD, js/devoir/devoirEleveEntrainement.js et devoirEntrainementAdmin.js) ── */
+.dv-ent-titre { margin: var(--space-lg) 0 0.25rem; }
+.dv-ent-aide { margin: 0 0 var(--space-sm); }
+.dv-ent-termine { font-size: 0.9rem; color: var(--success); font-weight: 600; }
