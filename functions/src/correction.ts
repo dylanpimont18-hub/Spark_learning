@@ -5,7 +5,7 @@
 import { onCall } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import {
-  db, COL, REGION, Donnees, HttpsError, Timestamp, FieldValue, exigerEnseignant, texte, estActive, stockage
+  db, COL, REGION, Donnees, HttpsError, Timestamp, FieldValue, exigerEnseignant, texte, estActive, stockage, millis
 } from './commun';
 import { finaliserExpirees } from './session';
 import { consignesEnVigueur } from './consignes';
@@ -27,7 +27,7 @@ const CLE_IA = defineSecret('ANTHROPIC_API_KEY');
 function modeleIa(): string {
   return (process.env.DEVOIR_MODELE_IA || '').trim() || MODELE_PAR_DEFAUT;
 }
-function appelsMaxParJour(): number {
+export function appelsMaxParJour(): number {
   const n = parseInt(process.env.DEVOIR_IA_APPELS_MAX_PAR_JOUR || '', 10);
   return n > 0 ? n : 300;
 }
@@ -36,6 +36,9 @@ const NOTE_SUR = 20;
 const ARRONDI_NOTE = 0.5;
 const PARALLELE = 3;
 const MODIFICATIONS_GARDEES = 20;
+// Une copie en cours de pré-correction est réservée : une seconde exécution (déclencheur et
+// bouton en même temps) la saute au lieu de payer deux fois. Au-delà, la réservation est caduque.
+const RESERVATION_MS = 10 * 60000;
 
 // Dans l'émulateur uniquement, l'appel est dirigé vers un faux serveur local : les tests ne
 // font aucun appel réel et n'ont besoin d'aucune clé. Hors émulateur, la variable est ignorée.
@@ -273,9 +276,45 @@ function estNotable(copie: Donnees, a: Donnees): boolean {
 export const runPreCorrection = onCall({ region: REGION, secrets: [CLE_IA], timeoutSeconds: 540, memory: '512MiB', maxInstances: 5 }, async (req) => {
   await exigerEnseignant(req);
   const d = req.data || {};
-  const copieId = texte(d.copie_id, 'copie_id');
-  const sansIa = d.sans_ia === true;
-  const forcer = d.forcer === true;
+  return preCorrigerCopie(texte(d.copie_id, 'copie_id'), { sansIa: d.sans_ia === true, forcer: d.forcer === true });
+});
+
+// Note sur 20 que donnerait la validation dans l'état actuel des fiches (même calcul que
+// validateCorrection). Écrite dans la partie privée : jamais montrée à l'étudiant.
+export async function ecrireNoteEstimee(copieId: string): Promise<number | null> {
+  const fiches = (await db().collection(COL.corrections).where('copie_id', '==', copieId).get()).docs.map((doc) => doc.data());
+  if (!fiches.length) return null;
+  let note: number;
+  if (fiches.some((f) => f.type === 'td')) {
+    note = DevoirTd.noteTd(fiches).note;
+  } else {
+    let points = 0;
+    let max = 0;
+    fiches.forEach((f) => { if (f.compte_dans_note) { points += f.finale.note; max += f.finale.note_max; } });
+    note = noteSur20(points, max);
+  }
+  await db().collection(COL.prive).doc(copieId).set({ correction: { note_estimee: note } }, { merge: true });
+  return note;
+}
+
+// Réserve la copie pour une pré-correction avec appels au modèle. false : une autre exécution
+// la tient déjà.
+async function reserverCopie(copieId: string): Promise<boolean> {
+  const ref = db().collection(COL.prive).doc(copieId);
+  return db().runTransaction(async (tx) => {
+    const p = ((await tx.get(ref)).data() || {}) as Donnees;
+    const pc = p.pre_correction || {};
+    if (pc.etat === 'en_cours' && Date.now() - millis(pc.depuis) < RESERVATION_MS) return false;
+    tx.set(ref, { pre_correction: { etat: 'en_cours', depuis: Timestamp.now(), message: null } }, { merge: true });
+    return true;
+  });
+}
+
+// Pré-corrige une copie. Appelée par runPreCorrection (bouton) et par la file d'attente
+// (functions/src/file.ts). La fonction appelante doit porter le secret ANTHROPIC_API_KEY.
+export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; forcer?: boolean }): Promise<Donnees> {
+  const sansIa = o.sansIa === true;
+  const forcer = o.forcer === true;
   const copieRef = db().collection(COL.copies).doc(copieId);
   let cs = await copieRef.get();
   if (!cs.exists) throw new HttpsError('not-found', 'Copie introuvable.');
@@ -298,6 +337,11 @@ export const runPreCorrection = onCall({ region: REGION, secrets: [CLE_IA], time
   const consignes = await consignesEnVigueur();
   const reglages = { cle, modele: modeleIa(), baseURL: urlDeTest(), systeme: { evaluation: consignes.evaluation.texte, td: consignes.td.texte } };
   const bilan = { corrigees: 0, erreurs: 0, vides: 0, ignorees: 0, preparees: 0 };
+  if (!sansIa && !(await reserverCopie(copieId))) return Object.assign(bilan, { deja_en_cours: true });
+  // Plafond du jour atteint en cours de copie : les exercices restants ne reçoivent pas de fiche
+  // en erreur, la copie reste « à pré-corriger » et l'appelant reçoit resource-exhausted.
+  let quota: unknown = null;
+  try {
 
   const taches = (copie.attributions || []).map((a: Donnees) => async () => {
     const pa = (prive.attributions || {})[a.id];
@@ -385,8 +429,15 @@ export const runPreCorrection = onCall({ region: REGION, secrets: [CLE_IA], time
       modele = 'aucun (réponse vide)';
       bilan.vides++;
     } else {
-      const r = await preCorriger(demande, async (dd) => { await reserverAppel(); return appelerModele(reglages, dd); });
-      proposition = r.correction; erreur = r.erreur; essais = r.essais;
+      if (quota) return;
+      try {
+        const r = await preCorriger(demande, async (dd) => { await reserverAppel(); return appelerModele(reglages, dd); });
+        proposition = r.correction; erreur = r.erreur; essais = r.essais;
+      } catch (e) {
+        if ((e as Donnees).code !== 'resource-exhausted') throw e;
+        quota = e;
+        return;
+      }
     }
     if (proposition) {
       await ref.set(Object.assign({}, base, {
@@ -406,6 +457,7 @@ export const runPreCorrection = onCall({ region: REGION, secrets: [CLE_IA], time
     }
   });
   await enParallele(taches, PARALLELE);
+  if (quota) throw quota;
   // TD : une fois toutes les parties traitées, une erreur répétée d'une partie à l'autre n'est
   // pénalisée qu'une fois.
   if (copie.type === 'td' && !sansIa) await dedoublonnerCopie(copieId, copie);
@@ -416,8 +468,15 @@ export const runPreCorrection = onCall({ region: REGION, secrets: [CLE_IA], time
       correction: { statut: 'pre_corrigee', note_finale: null, pre_corrigee_a: FieldValue.serverTimestamp() }, updated_at: FieldValue.serverTimestamp()
     }, { merge: true });
   }
+  if (!sansIa) await ecrireNoteEstimee(copieId);
+  if (!sansIa) await db().collection(COL.prive).doc(copieId).set({ pre_correction: { etat: 'faite', depuis: null, maj_a: FieldValue.serverTimestamp() } }, { merge: true });
   return bilan;
-});
+  } catch (e) {
+    // Réservation rendue : la file (ou le bouton) pourra reprendre cette copie.
+    if (!sansIa) await db().collection(COL.prive).doc(copieId).set({ pre_correction: { etat: 'interrompue', depuis: null, maj_a: FieldValue.serverTimestamp() } }, { merge: true });
+    throw e;
+  }
+}
 
 // Modification manuelle d'une fiche. La proposition de l'IA (champ « ia ») n'est jamais
 // réécrite ; chaque modification est ajoutée à l'historique avec l'état précédent.
@@ -426,10 +485,12 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
   const d = req.data || {};
   const attributionId = texte(d.attribution_id, 'attribution_id');
   const ref = db().collection(COL.corrections).doc(attributionId);
-  return db().runTransaction(async (tx) => {
+  let copieId = '';
+  const resultat = await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new HttpsError('not-found', 'Fiche de correction introuvable : lancez d\'abord la pré-correction (automatique ou à la main).');
     const c = snap.data() as Donnees;
+    copieId = c.copie_id;
     // Copie déjà publiée (TD) : l'étudiant garde l'ancien retour jusqu'à la prochaine
     // publication ; la marque « retour_obsolete » le signale à l'enseignant.
     const copieLue = await tx.get(db().collection(COL.copies).doc(c.copie_id));
@@ -476,6 +537,8 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
     if (Object.keys(correction).length) tx.set(db().collection(COL.prive).doc(c.copie_id), { correction }, { merge: true });
     return { note: finale.note, note_max: finale.note_max, statut: 'brouillon' };
   });
+  await ecrireNoteEstimee(copieId);
+  return resultat;
 });
 
 export function noteSur20(points: number, max: number): number {

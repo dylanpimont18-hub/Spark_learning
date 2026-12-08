@@ -7,7 +7,7 @@ SPA Vanilla JS sans bundler. Chargement des scripts via `index.html` (ordre crit
 ## index.html
 Point d'entrée unique. Déclare l'ordre de chargement de tous les scripts.
 - Chargement : `<script defer src="...">` dans l'ordre exact requis (Firebase → authService → views (authView, adminPanel) → data → engines → components → app) ; `defer` sur toutes les balises locales/externes pour ne plus bloquer le parsing HTML — l'ordre relatif d'exécution est préservé par la spec `defer`
-- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirCorrectionTd.js`, `devoirConsignes.js` avant `devoirAdmin.js` ; cache `?v=105`
+- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirCorrectionTd.js`, `devoirConsignes.js` avant `devoirAdmin.js` ; cache `?v=107`
 - `preconnect` posés pour les 4 origines externes utilisées (`fonts.googleapis.com`/`fonts.gstatic.com`, `www.gstatic.com` Firebase, `cdn.jsdelivr.net` KaTeX)
 - Aucun bouton de connexion dans l'interface (retiré le 2026-11-22) : les comptes existants se connectent via l'adresse non listée `/connexion` (vue `connexion` → `AuthView.render(true)`, noindex, absente du sitemap)
 - Barre du haut (2026-11-23) : `#nav-parcours` renommé « Modules pré-bac » (bouton, vers `/subjects`) et `#nav-btsfed` « BTS FED » (vrai lien `<a href="/bts-fed">`, crawlable, navigation SPA au clic) ; sous 600 px, libellés courts en texte (`.nav-short-text`) : « Pré-bac » / « BTS FED », tient à 360 px
@@ -569,6 +569,8 @@ Accès Firestore enseignant du module devoir. Collections `devoir_classes` (`{no
 - `setExerciceActif(id, actif)` / `deleteExercice(id)` — retrait du tirage, suppression
 - `nouvelId(collection)` — identifiant Firestore généré côté client
 - `trierACorriger(sessions, copies, prives)` — pure : copies rendues des séances non archivées → `{aPreCorriger:[{id, nom, session_id, titre}], aValider:[id]}` (sans correction / pré-corrigée non validée), séance la plus récente d'abord ; `module.exports` pour `node scripts/test-devoir-store.js`
+- `ecouterPrives(sessionId, …)` — parties privées en direct (état de la file, note estimée)
+- `trierACorriger` renvoie aussi `enCours` (copies déjà dans la file du serveur)
 - `listACorriger()` — sessions + copies `rendue`/`rendue_auto` + parties privées, puis `trierACorriger`
 
 ## js/devoir/devoirAntitriche.js
@@ -591,7 +593,7 @@ Onglet « Devoirs » du panneau admin (`AdminPanel._loadTab('devoirs')`). Charge
 - `_ouvrirClasse(id)` / `_ajouterEtudiants()` / `_enregistrerClasse()` — liste de noms (un par ligne), Dys, actif ; doublons refusés ; champ « Code des TD » (`[A-Z0-9]{2,12}`, en majuscules, unique parmi les classes relues à l'enregistrement)
 - `_setVue(vue)` — sous-onglets Banque, Classes, Évaluations (`sessions`, DevoirSessions), TD (`td`, DevoirTdAdmin), Suivi, Pré-correction (`consignes`, DevoirConsignes)
 - `_majACorriger()` / `_afficherACorriger()` — bandeau `#dv-a-corriger` sous les sous-onglets : « N copies à pré-corriger · M à valider » (`DevoirStore.listACorriger`), relu à chaque `_renderVue`
-- `_toutPreCorriger()` — « Tout pré-corriger (N) » : confirmation, `runPreCorrection` copie par copie toutes séances confondues, avancement ; une copie en échec n'arrête pas les autres (sauf quota/droits) ; jamais automatique (décision de Dylan)
+- `_toutPreCorriger()` — « Tout pré-corriger (N) » : confirmation, `queuePreCorrection` par paquets de 200 (file du serveur) ; bandeau « K en cours de pré-correction »
 - Styles : section `.dv-*` en fin de `css/styles.css`
 
 ## js/flashcards.js
@@ -649,6 +651,7 @@ Tirage serveur avec le moteur partagé (`functions/vendor/devoirEngine.js`, copi
 
 ## functions/src/session.ts
 MVP-2 : sessions, entrée, brouillon, rendu.
+- `createSession` lit `pre_correction_auto` (absent = non) ; `fermer` et `syncSession` appellent `declencherSession` (`file.ts`)
 - `createSession` / `updateSession` — crée, ouvre (code), ferme, prolonge, archive ; une nouvelle évaluation porte `format_reponse: 'unique'` (bloc de réponse unique au tirage, `demarrerCopie` ; les séances plus anciennes gardent leurs quatre blocs) ; `type: 'td'` → `creerSessionTd(d)` (un TD, sans code aléatoire, `lancer` refusé ; refusé s'il existe déjà une séance non archivée du même TD pour la classe : « Ce TD existe déjà pour cette classe : rouvrez-le. »)
 - `updateSession` action `rouvrir` — TD `terminee` → `ouverte` (même séance ; copies rendues inchangées) ; refusée pour une évaluation ou une séance archivée
 - Règles anti-triche (`functions/vendor/devoirAntitriche.js`) : `createSession` lit `regles` (sinon anciens `delai_perte_focus_ms`/`quota_remplacements`) et les pose sur la session ; `joinSession` les recopie sur la copie et les renvoie dans `session.regles` ; action `regles` (évaluation brouillon ou ouverte, enseignant) : session + toutes ses copies par lots de 400, événement `regles` (`copie_id: ''`)
@@ -723,6 +726,8 @@ MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, test
 
 ## functions/src/correction.ts
 MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.correction`.
+- `preCorrigerCopie(copieId, {sansIa, forcer})` — corps de la pré-correction, partagé par `runPreCorrection` et la file (`file.ts`) ; réserve la copie (`pre_correction.etat = en_cours`, 10 min) : une seconde exécution renvoie `{deja_en_cours: true}` ; plafond du jour atteint → `resource-exhausted` sans fiche en erreur
+- `ecrireNoteEstimee(copieId)` — `correction.note_estimee` (même calcul que la validation), après pré-correction et après `saveCorrection`
 - `runPreCorrection` — par copie, secret `ANTHROPIC_API_KEY`, option `sans_ia` ; consignes en vigueur lues par `consignesEnVigueur()` (version `enseignant-<ms>` si modifiées) ; TD : champs décidés par `DevoirTd.corrigerAuto` (source `auto`, y compris `sans_ia`), le reste à l'IA, puis dédoublonnage ; une fiche TD « sans IA » encore incomplète est reprise par un passage avec l'IA, une fiche entièrement auto est sautée
 - `decisionsAuto(pa, bareme, reponses)` — critères décidés gratuitement (TD)
 - `preparerTd(copieId, a, pa, bareme, reponses)` — critères auto + demande IA (captures lues dans Storage) ; champs auto joints en `reponses_deja_notees` (hors barème)
@@ -732,6 +737,15 @@ MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.corre
 - `saveCorrection` — modification manuelle, proposition IA conservée ; copie déjà publiée : `prive.correction.retour_obsolete = true`
 - `validateCorrection` / `noteSur20(points, max)` — note sur 20 au demi-point ; TD : `DevoirTd.noteTd` (bonus ajoutés aux points hors maximum, plafond 20)
 
+## functions/src/file.ts
+File d'attente de la pré-correction (2026-12-08) : le serveur pré-corrige sans navigateur ouvert. Collection serveur seule `devoir_file` (`{copie_id, session_id, etat: en_file|en_pause|echec, origine, essais}`) ; état recopié dans `devoir_copies_prive.pre_correction` pour le panneau.
+- `copiesADeclencher(session, copies, maintenant)` — pure : évaluation à `pre_correction_auto`, toutes les copies démarrées rendues ; séance fermée ou temps écoulé : rendues + verrouillées ; jamais un TD
+- `declencherSession(sessionId)` / `mettreEnFile(copies, origine)` — dépose les copies (auto : saute toute copie déjà corrigée ou déjà en file)
+- `onCopieEcrite` — déclencheur Firestore : une copie passe à rendue → `declencherSession`
+- `traiterFile` — déclencheur à la création d'un document de file : `preCorrigerCopie`, puis suppression ; plafond du jour → `en_pause` ; autre panne → `echec`
+- `balayer()` / `balayerDevoirs` — toutes les 5 min : fige les copies au temps écoulé, relance les pauses (si le plafond le permet) et les documents en plan (3 essais)
+- `queuePreCorrection({copie_ids})` — appelable enseignant (200 copies max) : boutons « Lancer la pré-correction » et « Tout pré-corriger »
+
 ## functions/src/consignes.ts
 Consignes de la pré-correction modifiables par l'enseignant (2026-12-04). Document serveur seul `devoir_config/consignes_correction` (aucune règle client).
 - `correctionPrompts` — appelable enseignant : `lire`, `enregistrer` (mode, texte de 200 à 40 000 caractères), `retablir` (texte d'origine) ; historique des 20 derniers textes remplacés
@@ -739,7 +753,7 @@ Consignes de la pré-correction modifiables par l'enseignant (2026-12-04). Docum
 - `etat(doc)` / `verifierDemande(d)` / `enVigueurDepuis(doc)` — réponse de lecture, contrôle des entrées
 
 ## devoir.html
-Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`. Cache `?v=105`.
+Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`. Cache `?v=107`.
 
 ## js/devoir/devoirEquation.js
 Mode équation, module pur (sans DOM) ; global `DevoirEquation` + `module.exports`, chargé par `devoir.html` et `index.html`. Une réponse reste une chaîne ; équations au fil du texte entre `$…$` (`\$` = dollar écrit), anciennes lignes entières `$$<latex>$$` toujours lues.
@@ -783,7 +797,7 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - `_surCopie(copie)` / `_ecranCopie()` — état serveur en direct, écran d'épreuve
 - `_majBloc(attId, blocId, valeur)` — saisie d'un bloc : brouillon, copie locale, envoi programmé (évaluation et TD)
 - `_ecranCopie()` — en-tête d'énoncé `.de-enonce-tete` (titre + surligneur, `DevoirSurligneur.appliquer` sur `.de-enonce-texte`) ; bloc `reponse` (format unique) : grand cadre, aide et texte indicatif propres ; blocs libres (`DevoirEquation.estBlocEquation`) en cadre texte + équations (`DevoirEditeurEquation.htmlPile`, `<div class="de-bloc">`, barre affichée), les autres en textarea ; palette `.de-symboles` seulement s'il reste un champ simple ; `_brancherTexte(t)` (focus, collage bloqué), `_signalerLimite()` (bandeau de longueur maximale) ; `_insererSymbole` passe d'abord par `DevoirEditeurEquation.inserer` ; `_collageBloque(type, champ|blocId)`
-- `_envoyer(attId, force)` / `_toutEnvoyer()` — brouillon automatique, reprise hors ligne ; minuterie `AUTOSAVE_MS` = 3 min (filet de sécurité : envoi immédiat en quittant une case, en changeant d'exercice, en quittant la page, au rendu)
+- `_envoyer(attId, force)` / `_toutEnvoyer()` — brouillon automatique, reprise hors ligne ; minuterie `AUTOSAVE_MS` = 3 min (filet de sécurité : envoi immédiat en quittant une case, en changeant d'exercice, en quittant la page, au rendu) ; une saisie faite pendant un envoi en cours repart dès son retour (`_aRenvoyer`)
 - `_majEtat()` — indicateur « Enregistré sur ce poste » (pas encore envoyé) / « Enregistré » / « Hors connexion »
 - `_battement()` / `_rendre(auto, apresAttente)` — minuteur, rendu anticipé ou automatique ; TD : attend au plus 10 s une capture en route
 - `_surFocus()` / `_collageBloque(type, champ)` — signale sorties de page et collages (jamais en TD, ni sorties si règles `libres`)
@@ -836,6 +850,7 @@ Sous-onglet « Évaluations » : liste, création, tableau de bord en direct (le
 - `_afficher()` — en tableau de bord, garde valeur et focus d'un champ du bloc règles pendant les reconstructions
 - `_dupliquer(id)` — « Dupliquer » sur chaque carte : formulaire prérempli (exercices encore actifs, chapitre, classe, nombre, durée, titre, règles)
 - Tableau de bord : sorties tolérées (`effet: 'tolere'`) « N sorties tolérées, durée hors de la page » ; journal : `regles` (« Enseignant »), « tolérée par les règles du devoir » ; carte et en-tête : `DevoirAntitriche.resume`
+- Création : case `#ds-auto` « Pré-corriger automatiquement quand tout le monde a rendu », cochée par défaut (`pre_correction_auto`), reprise par « Dupliquer »
 - `_creer()` — crée la session, l'ouvre aussitôt et affiche le tableau de bord avec le code ; `_ouvrir(id)` pour un brouillon
 - `_ouvrirDirect(id)` / `_htmlDirect()` — tableau de bord temps réel, incidents
 - `_htmlAttente()` / `_lancer()` — salle d'attente (tuiles prêt/en attente), lancement
@@ -852,7 +867,10 @@ Relecture des copies : liste triée (confiance basse en tête), copie par copie,
 - `ouvrir(zone, session, {retour, libelle})` — écoute copies et fiches ; lien de retour vers Évaluations (défaut) ou TD
 - `_htmlExercice(...)` — copie de TD : délègue à `DevoirCorrectionTd.htmlCarte`
 - `_sansDoute()` / `_validerSansDoute()` — TD : « Valider les copies sans point à voir » (aucune fiche prioritaire, en erreur IA ou avec une réponse à voir), après confirmation, `validateCorrection` une à une
-- `_lancer(sansIa)` — pré-correction copie par copie, avec avancement
+- `_lancer(aLaMain)` — pré-correction : `queuePreCorrection` (file du serveur, la page peut être fermée) ; « Corriger à la main » : `runPreCorrection` copie par copie
+- `_etat(c)` / `_enFile(c)` — état d'une copie, dont `en_file` (pré-correction en cours), pause du plafond, `estimee` ; parties privées écoutées en direct (`DevoirStore.ecouterPrives`)
+- Liste : colonnes Étudiant, Copie, Correction, Note estimée (`≈ 12,5 / 20`), Note finale ; plus de colonne « À regarder » (les signalements restent dans la copie)
+- Téléphone (≤ 700 px, `_mobile()`) : liste en cartes (`.dc-table`, `data-label`), boutons − / + (`_pas`), corrigé replié, barre fixe `.dc-barre-mobile` (précédente, valider, suivante)
 - `_htmlCopie()` / `_htmlFiche(a, fiche, pa)` — réponse à gauche, correction à droite ; élément attendu, passage cité, doute de l'IA
 - `_surligner(texte, extraits)` / `_ecartCitation(t)` — passages cités surlignés dans la copie ; écart de citation ou de points
 - `_htmlReponse(b, texte, extraits)` / `_htmlCitation(extrait, texteCopie)` / `_texteCopie(reponses)` — équations rendues par KaTeX via `DevoirEquation`, jamais de LaTeX brut ; passages cités (texte et équations) surlignés dans un bloc long seulement

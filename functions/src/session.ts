@@ -11,6 +11,7 @@ import {
 import { chargerExercices, choisirExercices, construireAttribution, validerExercice } from './tirage';
 import { traiterRetour } from './antitriche';
 import { refAcces } from './retour';
+import { declencherSession } from './file';
 // Règles anti-triche d'une évaluation (moteur pur js/devoir/devoirAntitriche.js, copié dans functions/vendor/).
 const Antitriche: any = require('../vendor/devoirAntitriche.js');
 
@@ -318,6 +319,9 @@ export const createSession = onCall(OPTIONS, async (req) => {
     // Bloc réponse unique (2026-12-04) : les exercices de calcul de cette évaluation se rédigent dans
     // un seul bloc. Une évaluation créée avant ce champ garde ses quatre blocs.
     format_reponse: 'unique',
+    // Pré-correction lancée par le serveur quand toute la classe a rendu (functions/src/file.ts).
+    // Absent ou false : lancement par le bouton seulement.
+    pre_correction_auto: d.pre_correction_auto === true,
     ouverte_a: null, fermee_a: null,
     created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp()
   });
@@ -404,6 +408,7 @@ export const updateSession = onCall(OPTIONS, async (req) => {
     lot.update(ref, { statut: 'terminee', fermee_a: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp() });
     await lot.commit();
     const rendues = await finaliserExpirees(sessionId, true, 'fermeture de la session');
+    await declencherSession(sessionId);
     return { statut: 'terminee', copies_rendues_auto: rendues };
   }
 
@@ -482,7 +487,9 @@ export const updateSession = onCall(OPTIONS, async (req) => {
 export const syncSession = onCall(OPTIONS, async (req) => {
   await exigerEnseignant(req);
   const sessionId = texte((req.data || {}).session_id, 'session_id');
-  return { copies_rendues_auto: await finaliserExpirees(sessionId, false, 'temps écoulé') };
+  const rendues = await finaliserExpirees(sessionId, false, 'temps écoulé');
+  await declencherSession(sessionId);
+  return { copies_rendues_auto: rendues };
 });
 
 // Libère un nom (§5) : l'étudiant dont le poste a planté peut reprendre sa copie depuis un autre

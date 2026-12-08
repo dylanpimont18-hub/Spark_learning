@@ -505,6 +505,8 @@ export async function preCorriger(d: Demande, appel: (d: Demande) => Promise<str
     try {
       brut = await appel(d);
     } catch (e) {
+      // Plafond quotidien du module (reserverAppel) : ce n'est pas une panne, l'appelant décide.
+      if ((e as { code?: string }).code === 'resource-exhausted') throw e;
       // Panne d'API (après les reprises du SDK) : inutile d'insister, l'enseignant relancera.
       return { ok: false, correction: null, essais: essai, erreur: messageErreurApi(e) };
     }

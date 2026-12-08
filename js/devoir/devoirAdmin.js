@@ -77,17 +77,18 @@ var DevoirAdmin = {
     if (!zone || !A._aCorriger) return;
     var n = A._aCorriger.aPreCorriger.length;
     var m = A._aCorriger.aValider.length;
-    if (!n && !m && !A._preCorrection) { zone.hidden = true; return; }
+    var k = (A._aCorriger.enCours || []).length;
+    if (!n && !m && !k && !A._preCorrection) { zone.hidden = true; return; }
     zone.hidden = false;
     zone.innerHTML =
-      '<span><strong>' + n + '</strong> copie' + (n > 1 ? 's' : '') + ' à pré-corriger · <strong>' + m + '</strong> à valider</span>' +
+      '<span><strong>' + n + '</strong> copie' + (n > 1 ? 's' : '') + ' à pré-corriger · ' + (k ? '<strong>' + k + '</strong> en cours de pré-correction · ' : '') + '<strong>' + m + '</strong> à valider</span>' +
       (n && !A._preCorrection ? '<button class="ap-save-btn" onclick="DevoirAdmin._toutPreCorriger()">Tout pré-corriger (' + n + ')</button>' : '') +
       (A._preCorrection ? '<span class="dv-a-corriger-avancement" role="status">' + A._esc(A._preCorrection) + '</span>' : '');
   },
 
   // Pré-correction de toutes les copies rendues non pré-corrigées, toutes séances confondues,
-  // seulement après confirmation. Une copie en échec n'arrête pas les autres, sauf refus général
-  // (quota, droits) : inutile d'insister.
+  // seulement après confirmation : elles partent dans la file d'attente du serveur (par paquets
+  // de 200), la page peut être fermée.
   _toutPreCorriger: async function () {
     var A = DevoirAdmin;
     if (A._preCorrection || !A._aCorriger) return;
@@ -95,27 +96,21 @@ var DevoirAdmin = {
     if (!cibles.length) return;
     var seances = cibles.map(function (c) { return c.session_id; }).filter(function (x, i, t) { return t.indexOf(x) === i; }).length;
     if (!confirm('Lancer la pré-correction pour ' + cibles.length + ' copie(s) rendue(s), sur ' + seances + ' séance(s) ?\n\n' +
-      'Cela peut prendre quelques minutes : gardez cet onglet ouvert.')) return;
-    var bilan = { faites: 0, erreurs: 0, echecs: 0 };
-    for (var i = 0; i < cibles.length; i++) {
-      A._preCorrection = 'Pré-correction : copie ' + (i + 1) + ' / ' + cibles.length + ' (' + cibles[i].titre + ', ' + cibles[i].nom + ')…';
-      A._afficherACorriger();
-      try {
-        var r = await DevoirFirebase.appeler('runPreCorrection', { copie_id: cibles[i].id, sans_ia: false });
-        bilan.faites++;
-        bilan.erreurs += r.erreurs || 0;
-      } catch (err) {
-        console.error('[DevoirAdmin] runPreCorrection :', err);
-        bilan.echecs++;
-        if (/resource-exhausted|failed-precondition|unauthenticated|permission-denied/.test(err.code || '')) {
-          A._toast('Pré-correction arrêtée : ' + (err.message || err.code) + '.', 'error');
-          break;
-        }
+      'Elle se poursuit même si vous fermez cette page.')) return;
+    A._preCorrection = 'Envoi de ' + cibles.length + ' copie(s)…';
+    A._afficherACorriger();
+    var envoyees = 0;
+    try {
+      for (var i = 0; i < cibles.length; i += 200) {
+        var r = await DevoirFirebase.appeler('queuePreCorrection', { copie_ids: cibles.slice(i, i + 200).map(function (c) { return c.id; }) });
+        envoyees += r.en_file || 0;
       }
+      A._toast('Pré-correction lancée pour ' + envoyees + ' copie(s). Vous pouvez fermer cette page ; il restera à les relire et les valider.', 'success');
+    } catch (err) {
+      console.error('[DevoirAdmin] queuePreCorrection :', err);
+      A._toast('Pré-correction non lancée : ' + (err.message || err.code) + '.', 'error');
     }
     A._preCorrection = null;
-    A._toast(bilan.faites + ' copie(s) pré-corrigée(s)' + (bilan.erreurs ? ', ' + bilan.erreurs + ' exercice(s) en erreur (à corriger à la main)' : '') +
-      (bilan.echecs ? ', ' + bilan.echecs + ' copie(s) en échec' : '') + '. Il reste à les relire et les valider.', bilan.erreurs || bilan.echecs ? 'error' : 'success');
     await A._majACorriger();
   },
 

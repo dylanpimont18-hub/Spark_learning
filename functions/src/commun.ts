@@ -55,7 +55,9 @@ export const COL = {
   tdCorriges: 'devoir_td_corriges',
   tdAcces: 'devoir_td_acces',
   // Réglages de l'enseignant (consignes de la pré-correction) : serveur seulement.
-  config: 'devoir_config'
+  config: 'devoir_config',
+  // File d'attente de la pré-correction (functions/src/file.ts) : serveur seul.
+  file: 'devoir_file'
 };
 
 // Valeurs par défaut du cahier des charges (§11).

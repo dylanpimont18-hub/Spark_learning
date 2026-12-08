@@ -17,9 +17,9 @@ const charge = (motif) => modulesCharges().some((f) => motif.test(f));
 
 const index = require(path.join(LIB, 'index.js'));
 
-test('les 26 fonctions sont toujours exportées', () => {
+test('les 30 fonctions sont toujours exportées', () => {
   const noms = Object.keys(index).sort();
-  assert.strictEqual(noms.length, 26, noms.join());
+  assert.strictEqual(noms.length, 30, noms.join());
   ['listOpenClasses', 'joinSession', 'joinTdSpace', 'startTdCopy', 'uploadCapture', 'runPreCorrection', 'correctionPrompts', 'deleteGrade']
     .forEach((n) => assert.ok(noms.indexOf(n) !== -1, n));
 });

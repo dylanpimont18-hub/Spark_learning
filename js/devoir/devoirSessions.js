@@ -216,7 +216,7 @@ var DevoirSessions = {
     ids.forEach(function (x) { S._selection[x] = true; });
     S._papier = ids.some(function (x) { return S._surPapier(actifs[x]); });
     S._titreAuto = false;
-    S._prefill = { titre: s.titre || '', classe_id: s.classe_id, n: s.exercices_par_etudiant, duree: s.duree_minutes };
+    S._prefill = { titre: s.titre || '', classe_id: s.classe_id, n: s.exercices_par_etudiant, duree: s.duree_minutes, pre_correction_auto: s.pre_correction_auto !== false };
     S._reglesCreation = DevoirAntitriche.deCopie(s);
     S._afficher();
     var perdus = (s.exercice_ids || []).length - ids.length;
@@ -384,6 +384,8 @@ var DevoirSessions = {
       '<div id="ds-resume">' + S._htmlResume() + '</div>' +
       '<label class="dv-label">Titre du devoir<input class="dv-input" id="ds-titre" maxlength="120" placeholder="Devoir — Bilan thermique" value="' + e(p.titre || '') + '" oninput="DevoirSessions._titreAuto = false" /></label>' +
       S._htmlRegles(S._reglesCreation, 'dsr') +
+      '<label class="ap-toggle-row"><span>Pré-corriger automatiquement quand tout le monde a rendu <span class="dv-aide">(ou à la fin du temps ; sans garder cette page ouverte)</span></span>' +
+        '<input type="checkbox" id="ds-auto"' + (p.pre_correction_auto === false ? '' : ' checked') + ' /></label>' +
       '<details class="ds-avance">' +
         '<summary>Réglages avancés : choisir les exercices un par un</summary>' +
         '<div class="dv-champs">' +
@@ -479,7 +481,8 @@ var DevoirSessions = {
       exercice_ids: ids,
       duree_minutes: parseInt(document.getElementById('ds-duree').value, 10),
       exercices_par_etudiant: n,
-      regles: S._lireRegles('dsr', S._reglesCreation)
+      regles: S._lireRegles('dsr', S._reglesCreation),
+      pre_correction_auto: document.getElementById('ds-auto').checked
     });
     if (!r) { btn.disabled = false; return; }
     if (r.avertissement) alert(r.avertissement);

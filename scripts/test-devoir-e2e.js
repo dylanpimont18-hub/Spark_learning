@@ -54,6 +54,12 @@ async function creerEtOuvrirSession(page, titre, lancer, options) {
   // Parcours court : chapitre, puis « Créer le devoir et afficher le code » (création et ouverture enchaînées).
   await cliquerTexte(page, '#dv-sessions button', '+ Nouveau devoir');
   await page.waitForSelector('#ds-chapitre', { timeout: ATTENTE });
+  // Après la rubrique TD, une seconde classe existe : { classe: 'nom' } choisit la bonne.
+  if (opt.classe) {
+    const id = await page.$eval('#ds-classe', (el, nom) => { const o = Array.from(el.options).find((x) => x.text.indexOf(nom) === 0); return o ? o.value : ''; }, opt.classe);
+    assert.ok(id, 'classe proposée : ' + opt.classe);
+    await page.select('#ds-classe', id);
+  }
   await page.select('#ds-chapitre', opt.chapitre);
   if (opt.n) {
     await page.$eval('#ds-n', (el) => { el.focus(); el.select(); });
@@ -62,8 +68,14 @@ async function creerEtOuvrirSession(page, titre, lancer, options) {
   await capture(page, 'creation-devoir-' + opt.chapitre);
   await page.$eval('#ds-titre', (el) => { el.value = ''; });
   await page.type('#ds-titre', titre);
+  // Pré-correction automatique : cochée par défaut. Les parcours écrits avant (lancement par le
+  // bouton) la décochent ; { auto: true } la garde.
+  assert.ok(await page.$eval('#ds-auto', (el) => el.checked), 'pré-correction automatique cochée par défaut');
+  if (!opt.auto) await page.click('#ds-auto');
   await page.click('#ds-creer');
-  await page.waitForSelector('#ds-code', { timeout: ATTENTE });
+  try { await page.waitForSelector('#ds-code', { timeout: ATTENTE }); } catch (e) {
+    throw new Error('devoir non créé — ' + await page.evaluate(() => { const c = document.getElementById('ds-classe'); return 'classe : ' + (c ? c.options[c.selectedIndex].text : 'écran quitté') + ' ; écran : ' + document.getElementById('dv-sessions').innerText.slice(-400); }));
+  }
   const code = await texte(page, '#ds-code');
   // Depuis le 2026-12-04, une nouvelle évaluation a un seul bloc de réponse. Les parcours écrits
   // avant gardent leurs quatre blocs (comme les séances déjà ouvertes à la mise en ligne) ;
@@ -351,7 +363,13 @@ async function suiteMvp2(test, ctx) {
     assert.strictEqual(copies.length, 1, 'une seule copie pour Bilal');
     const rep = copies[0].reponses[copies[0].attributions[0].id];
     assert.strictEqual(rep.blocs.methode, 'Formule de Bilal K. + suite');
-    assert.ok((await E.chercher('devoir_evenements', 'copie_id', copies[0]._id)).docs.some((e) => e.type === 'reconnect'), 'reconnexion journalisée');
+    // La page signale sa reprise en arrière-plan (joinSession) : le journal peut suivre l'enregistrement.
+    let journalisee = false;
+    for (let i = 0; i < 40 && !journalisee; i++) {
+      journalisee = (await E.chercher('devoir_evenements', 'copie_id', copies[0]._id)).docs.some((e) => e.type === 'reconnect');
+      if (!journalisee) await E.attendre(250);
+    }
+    assert.ok(journalisee, 'reconnexion journalisée');
   });
   await test('rendu anticipé : écran de confirmation seul, sans note ni corrigé', async () => {
     for (const etu of ctx.etudiants.slice(0, 10)) await rendre(etu.page);
@@ -572,7 +590,7 @@ async function suiteMvp4(test, ctx) {
   await test('la copie à confiance basse est en tête de la liste de relecture', async () => {
     const premiere = await prof.$eval('.ds-table tbody tr', (r) => Array.from(r.cells).map((c) => c.textContent.trim()));
     assert.strictEqual(premiere[0], 'Farid B.');
-    assert.ok(/confiance basse/.test(premiere[3]) && /incohérence/.test(premiere[3]), premiere[3]);
+    assert.ok(/^≈ /.test(premiere[3]), 'note estimée dans la liste : ' + premiere[3]);
     await capture(prof, 'mvp4-liste-copies');
   });
   await test('écran de relecture : réponse de l\'étudiant à gauche, proposition de l\'IA modifiable à droite', async () => {
@@ -783,8 +801,9 @@ async function suiteRedige(test, ctx) {
     const lignes = await prof.$$eval('.ds-table tbody tr', (l) => l.map((r) => Array.from(r.cells).map((c) => c.textContent.trim())));
     const ligneBilal = lignes.find((r) => r[0] === 'Bilal K.');
     const ligneAlice = lignes.find((r) => r[0] === 'Alice M.');
-    assert.ok(/citation à vérifier/.test(ligneBilal[3]), 'citation introuvable signalée dans la liste : ' + ligneBilal[3]);
-    assert.ok(/proposition incertaine/.test(ligneAlice[3]), 'doute de l\'IA signalé dans la liste : ' + ligneAlice[3]);
+    // Les signalements ne sont plus dans la liste (colonne « À regarder » retirée) : ils restent
+    // dans l'écran de la copie. La liste donne la note estimée.
+    assert.ok(/^≈ /.test(ligneBilal[3]) && /^≈ /.test(ligneAlice[3]), 'note estimée : ' + ligneBilal[3] + ' / ' + ligneAlice[3]);
     await capture(prof, 'redige-liste-copies');
   });
   await test('relecture : élément attendu, texte du corrigé, passage cité surligné dans la copie, doute affiché', async () => {
@@ -1674,6 +1693,7 @@ async function suiteTdEnseignant(test, ctx) {
   await test('td : code des TD de la classe : affiché, mis en majuscules, unique', async () => {
     // Suite complète : l'enseignant est déjà connecté dans ce navigateur (page des suites précédentes).
     prof = ctx.prof || await ouvrirPanneauDevoirs(ctx.navigateur);
+    ctx.prof = prof;
     prof.on('dialog', (d) => dialogues.push(d.message()));
     await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
     await prof.waitForSelector('#dv-sessions .dv-toolbar', { timeout: ATTENTE });
@@ -2044,6 +2064,7 @@ async function suiteRegles(test, ctx) {
     await capture(prof, 'regles-creation-cours-ouvert');
     await prof.$eval('#ds-titre', (el) => { el.value = ''; });
     await prof.type('#ds-titre', 'Devoir cours ouvert');
+    await prof.click('#ds-auto');
     await prof.click('#ds-creer');
     await prof.waitForSelector('#ds-code', { timeout: ATTENTE });
     code = await texte(prof, '#ds-code');
@@ -2116,6 +2137,98 @@ async function suiteRegles(test, ctx) {
   });
 }
 
+// ── Pré-correction automatique et relecture sur téléphone (2026-12-08) ──────────────────
+async function suiteAuto(test, ctx) {
+  console.log('Pré-correction automatique — toute la classe a rendu ; relecture sur téléphone');
+  if (!ctx.prof) ctx.prof = await ouvrirPanneauDevoirs(ctx.navigateur);
+  const prof = ctx.prof;
+  // Chaîne vide si la page tient dans la largeur ; sinon les éléments qui dépassent.
+  const debordement = () => prof.evaluate(() => {
+    if (document.documentElement.scrollWidth <= window.innerWidth + 1) return '';
+    const rogne = (el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { if (getComputedStyle(p).overflowX !== 'visible') return true; } return false; };
+    return Array.from(document.querySelectorAll('body *')).filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1 && el.offsetParent !== null && !rogne(el))
+      .slice(0, 12).map((el) => el.tagName.toLowerCase() + '.' + String(el.className).split(' ').join('.') + '(' + Math.round(el.getBoundingClientRect().right) + ')').join(' ');
+  });
+  let sessionId;
+  await test('auto : la case est cochée par défaut ; la dernière copie rendue lance la pré-correction sans aucun clic', async () => {
+    await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
+    const code = await creerEtOuvrirSession(prof, 'Devoir automatique', true, { auto: true, classe: ctx.classe.nom });
+    sessionId = (await E.lister('devoir_sessions')).docs.find((s) => s.titre === 'Devoir automatique')._id;
+    assert.strictEqual((await E.lire('devoir_sessions/' + sessionId)).donnees.pre_correction_auto, true);
+    const avant = ctx.fausseIa.journal.length;
+    const alice = await entrer(ctx.navigateur, code, ctx.classe.etudiants[0]);
+    const bilal = await entrer(ctx.navigateur, code, ctx.classe.etudiants[1]);
+    await composer(alice.page, { methode: 'P = U x I' });
+    await rendre(alice.page);
+    await E.attendre(2500);
+    assert.strictEqual(ctx.fausseIa.journal.length, avant, 'rien ne part tant qu\'un étudiant compose');
+    await composer(bilal.page, { methode: 'Formule seule' });
+    await rendre(bilal.page);
+    await alice.contexte.close();
+    await bilal.contexte.close();
+    // L'enseignant n'a rien ouvert : le serveur a travaillé seul.
+    for (let i = 0; i < 100 && (await E.chercher('devoir_corrections', 'session_id', sessionId)).docs.length < 6; i++) await E.attendre(300);
+    assert.strictEqual((await E.chercher('devoir_corrections', 'session_id', sessionId)).docs.length, 6);
+    assert.strictEqual(ctx.fausseIa.journal.length, avant + 2, 'un appel par exercice rempli');
+  });
+  await test('auto : la liste montre la note estimée, sans colonne « À regarder », et rien à lancer', async () => {
+    await cliquerTexte(prof, '#dv-sessions button', '← Évaluations');
+    await prof.waitForSelector('#dv-sessions .dv-carte', { timeout: ATTENTE });
+    await prof.evaluate(() => {
+      const carte = Array.from(document.querySelectorAll('#dv-sessions .dv-carte')).find((c) => c.querySelector('.dv-carte-titre').textContent.indexOf('Devoir automatique') === 0);
+      Array.from(carte.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Corriger').click();
+    });
+    await prof.waitForFunction(() => Array.from(document.querySelectorAll('.dc-table tbody tr')).filter((r) => /pré-corrigée, à relire/.test(r.cells[2].textContent)).length === 2, { timeout: ATTENTE });
+    const entetes = await prof.$$eval('.dc-table thead th', (l) => l.map((x) => x.textContent.trim()));
+    assert.deepStrictEqual(entetes, ['Étudiant', 'Copie', 'Correction', 'Note estimée', 'Note finale', '']);
+    const lignes = await prof.$$eval('.dc-table tbody tr', (l) => l.map((r) => Array.from(r.cells).map((c) => c.textContent.trim())));
+    const alice = lignes.find((r) => r[0] === ctx.classe.etudiants[0].nom);
+    assert.strictEqual(alice[3], '≈ 2,5 / 20', '40 points sur 300 → 2,67, arrondi au demi-point');
+    assert.strictEqual(alice[4], '—', 'pas de note finale avant validation');
+    assert.ok(await prof.$eval('#dc-lancer', (b) => b.disabled), 'plus rien à lancer');
+    const html = await prof.$eval('#dv-sessions', (el) => el.textContent);
+    assert.ok(!/À regarder/.test(html) && !/\bIA\b/.test(html), 'ni « À regarder » ni « IA » à l\'écran');
+    assert.ok(/part seule dès que toute la classe a rendu/.test(html));
+    await capture(prof, 'auto-liste-copies');
+  });
+  await test('téléphone (402 px) : liste en cartes, sans défilement horizontal', async () => {
+    await prof.setViewport({ width: 402, height: 874, deviceScaleFactor: 3 });
+    await E.attendre(300);
+    await capture(prof, 'auto-telephone-liste-brut');
+    assert.strictEqual(await debordement(), '', 'la liste déborde en largeur');
+    assert.strictEqual(await prof.$eval('.dc-table thead', (el) => getComputedStyle(el).display), 'none');
+    assert.strictEqual(await prof.$eval('.dc-table tbody tr', (el) => getComputedStyle(el).display), 'grid');
+    await capture(prof, 'auto-telephone-liste');
+  });
+  await test('téléphone : boutons − / +, corrigé replié, validation depuis la barre fixe', async () => {
+    const aliceId = (await E.chercher('devoir_copies', 'session_id', sessionId)).docs.find((c) => c.etudiant_id === ctx.classe.etudiants[0].id)._id;
+    await cliquerEnDirect(prof, '.dc-table tr[data-copie="' + aliceId + '"] button');
+    await prof.waitForSelector('.dc-barre-mobile .dc-barre-valider', { timeout: ATTENTE });
+    await capture(prof, 'auto-telephone-copie-brut');
+    assert.strictEqual(await debordement(), '', 'la copie déborde en largeur');
+    assert.strictEqual(await prof.$eval('.dc-barre-mobile', (el) => getComputedStyle(el).position), 'fixed');
+    assert.ok(await prof.$$eval('.dc-corrige', (l) => l.every((d) => !d.open)), 'corrigé replié sur téléphone');
+    assert.strictEqual(await prof.$eval('.dc-points', (i) => i.getAttribute('inputmode')), 'decimal');
+    assert.ok(await prof.$eval('.dc-points', (i) => parseFloat(getComputedStyle(i).fontSize) >= 16), 'champ à 16 px : pas de zoom Safari');
+    const carte = await prof.$eval('.dc-exercice', (el) => el.getAttribute('data-att'));
+    const total = async () => texte(prof, '#dc-total-' + carte);
+    const avant = parseFloat((await total()).replace(',', '.'));
+    await prof.$eval('.dc-exercice .dc-pas[aria-label="Retirer un demi-point"]', (b) => b.click());
+    assert.strictEqual(parseFloat((await total()).replace(',', '.')), avant - 0.5);
+    await capture(prof, 'auto-telephone-copie');
+    await prof.$eval('.dc-barre-valider', (b) => b.click());
+    await attendreTexte(prof, '.dc-barre-etat', /^Validée : /, 'copie validée depuis la barre');
+    const p = (await E.lire('devoir_copies_prive/' + aliceId)).donnees;
+    assert.strictEqual(p.correction.statut, 'validee');
+    assert.strictEqual(typeof p.correction.note_estimee, 'number', 'la note estimée reste à côté de la note finale');
+    await prof.setViewport({ width: 1400, height: 900 });
+    await prof.evaluate(() => DevoirCorrection._relire(null));
+    await prof.waitForSelector('.dc-table', { timeout: ATTENTE });
+    await cliquerTexte(prof, '#dv-sessions button', '← Évaluations');
+    await E.appeler('updateSession', { session_id: sessionId, action: 'fermer' }, ctx.profCompte.jeton);
+  });
+}
+
 async function lancer() {
   const cadre = E.cadre();
   const etat = cadre.etat;
@@ -2137,22 +2250,27 @@ async function lancer() {
     // DEVOIR_E2E_SEULE=equation : le seul mode équation des évaluations.
     // DEVOIR_E2E_SEULE=reveil : le seul réveil anticipé des fonctions de l'étudiant.
     // DEVOIR_E2E_SEULE=regles : les seules règles anti-triche par devoir.
-    const seule = process.env.DEVOIR_E2E_SEULE;
-    if (!seule || seule === 'reveil') await suiteReveil(test, ctx);
+    // DEVOIR_E2E_SEULE=auto : la seule pré-correction automatique et la relecture sur téléphone.
+    // Plusieurs rubriques : DEVOIR_E2E_SEULE=td,auto
+    const seules = (process.env.DEVOIR_E2E_SEULE || '').split(',').filter(Boolean);
+    const seule = seules.length > 0;
+    const veut = (nom) => !seules.length || seules.indexOf(nom) !== -1;
+    if (veut('reveil')) await suiteReveil(test, ctx);
     if (!seule) {
       await suiteMvp2(test, ctx);
       await suiteMvp3(test, ctx);
     }
-    if (!seule || seule === 'regles') await suiteRegles(test, ctx);
+    if (veut('regles')) await suiteRegles(test, ctx);
     if (!seule) {
       await suiteMvp4(test, ctx);
       await suiteRedige(test, ctx);
     }
-    if (!seule || seule === 'equation') await suiteEquation(test, ctx);
-    if (!seule || seule === 'td') {
+    if (veut('equation')) await suiteEquation(test, ctx);
+    if (veut('td')) {
       await suiteTd(test, ctx);
       await suiteTdEnseignant(test, ctx);
     }
+    if (veut('auto')) await suiteAuto(test, ctx);
   } finally {
     await navigateur.close();
     serveurIa.close();

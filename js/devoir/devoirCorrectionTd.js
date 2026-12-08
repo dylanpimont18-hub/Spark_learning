@@ -87,7 +87,7 @@ var DevoirCorrectionTd = {
       contenu = '<span class="dv-td-corr-texte' + (t.trim() ? '' : ' dv-td-corr-texte--vide') + '">' + (t.trim() ? html : 'vide') + '</span>';
     }
     var points = fiche
-      ? '<span class="dc-critere-points dv-td-corr-points"><input class="dv-input dc-points" type="number" min="0" max="' + e(c.points_max) + '" step="0.5" value="' + e(c.points_obtenus) +
+      ? '<span class="dc-critere-points dv-td-corr-points"><input class="dv-input dc-points" type="number" inputmode="decimal" min="0" max="' + e(c.points_max) + '" step="0.5" value="' + e(c.points_obtenus) +
         '" data-critere="' + e(c.critere_id) + '" aria-label="Points : ' + e(c.label) + '" oninput="DevoirCorrection._touche(\'' + e(fiche.id) + '\')" /> / ' + e(T._fr(c.points_max)) + '</span>'
       : '';
     var badge = '<span class="dv-etat dv-etat--' + v.classe + ' dv-td-corr-badge">' + e(v.libelle) + '</span>';

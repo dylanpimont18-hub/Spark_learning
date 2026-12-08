@@ -1,0 +1,202 @@
+// File d'attente de la pré-correction (2026-12-08) : le serveur pré-corrige sans navigateur ouvert.
+//
+//   devoir_file/{id} : { copie_id, session_id, etat, origine, essais, message, created_at, maj_a }
+//     etat : en_file (à traiter) · en_pause (plafond du jour atteint) · echec (abandonnée)
+//
+// - onCopieEcrite : une copie vient d'être rendue → si la séance est une évaluation à
+//   pré-correction automatique et que toute la classe a rendu, ses copies entrent dans la file.
+// - traiterFile : chaque document créé dans la file pré-corrige une copie (une exécution par copie).
+// - balayerDevoirs : toutes les 5 minutes, fige les copies au temps écoulé (personne n'a d'écran
+//   ouvert), relance les copies en pause ou restées en plan.
+// - queuePreCorrection : les boutons de l'enseignant déposent des copies dans la même file.
+//
+// Collection serveur seule : aucune règle Firestore ne l'ouvre. L'état lisible par le panneau
+// enseignant est recopié dans devoir_copies_prive.pre_correction.
+import { onDocumentWritten, onDocumentCreated } from 'firebase-functions/v2/firestore';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { onCall } from 'firebase-functions/v2/https';
+import { defineSecret } from 'firebase-functions/params';
+import {
+  db, COL, REGION, OPTIONS, GRACE_MS, Donnees, HttpsError, FieldValue, exigerEnseignant, estActive, millis
+} from './commun';
+import { finaliserExpirees, finCommune } from './session';
+
+// Même secret que runPreCorrection (correction.ts), déclaré ici pour ne pas charger correction.ts
+// au démarrage de ce module (import circulaire avec session.ts).
+const CLE_IA = defineSecret('ANTHROPIC_API_KEY');
+
+const RENDUES = ['rendue', 'rendue_auto'];
+const COPIES_MAX_PAR_APPEL = 200;
+const ESSAIS_MAX = 3;
+// Un document resté « en_file » plus longtemps que le délai d'une exécution (540 s) est en plan.
+const EN_PLAN_MS = 15 * 60000;
+
+// Chargé au premier usage : correction.ts importe session.ts, qui importe ce module.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+function correction(): any { return require('./correction'); }
+
+function estRendue(c: Donnees): boolean { return RENDUES.indexOf(c.statut) !== -1; }
+
+// Pure. Copies à pré-corriger maintenant pour une évaluation à pré-correction automatique.
+// - Tant que le temps court et que la séance est ouverte : rien, sauf si toutes les copies
+//   démarrées sont rendues (une copie verrouillée peut encore être déverrouillée : on attend).
+// - Séance fermée ou temps écoulé : les copies rendues et les copies verrouillées.
+// Une copie en salle d'attente (jamais démarrée) ne compte pas.
+export function copiesADeclencher(session: Donnees, copies: Donnees[], maintenant: number): Donnees[] {
+  if (!session || session.type === 'td' || session.pre_correction_auto !== true || !session.lancee_a) return [];
+  const demarrees = copies.filter((c) => c.statut !== 'en_attente');
+  const rendues = demarrees.filter(estRendue);
+  const finie = session.statut === 'terminee' || session.statut === 'archivee' || maintenant > finCommune(session) + GRACE_MS;
+  if (finie) return demarrees.filter((c) => estRendue(c) || c.statut === 'verrouillee');
+  return rendues.length > 0 && rendues.length === demarrees.length ? rendues : [];
+}
+
+function etatPrive(etat: string, message: string | null): Donnees {
+  return { pre_correction: { etat, message, depuis: null, maj_a: FieldValue.serverTimestamp() } };
+}
+
+// Dépose des copies dans la file. Sautées : copie déjà dans la file, copie validée ; en mode
+// automatique, toute copie qui a déjà une correction (pré-corrigée ou préparée à la main).
+export async function mettreEnFile(copies: { id: string; session_id: string }[], origine: 'auto' | 'manuel'): Promise<number> {
+  let n = 0;
+  for (const c of copies) {
+    const prive = ((await db().collection(COL.prive).doc(c.id).get()).data() || {}) as Donnees;
+    const corr = prive.correction || null;
+    if (corr && (origine === 'auto' || corr.statut === 'validee')) continue;
+    const dans = await db().collection(COL.file).where('copie_id', '==', c.id).get();
+    // Automatique : un document en échec ou en pause est repris par le balayage, pas ici.
+    if (dans.docs.some((doc) => origine === 'auto' || doc.data().etat === 'en_file')) continue;
+    const lot = db().batch();
+    dans.docs.forEach((doc) => lot.delete(doc.ref));
+    lot.set(db().collection(COL.file).doc(), {
+      copie_id: c.id, session_id: c.session_id, etat: 'en_file', origine, essais: 1, message: null,
+      created_at: FieldValue.serverTimestamp(), maj_a: FieldValue.serverTimestamp()
+    });
+    lot.set(db().collection(COL.prive).doc(c.id), etatPrive('en_file', null), { merge: true });
+    await lot.commit();
+    n++;
+  }
+  return n;
+}
+
+// Regarde si la séance est prête et dépose ses copies. Sans effet pour un TD, une séance sans
+// pré-correction automatique, ou une classe qui compose encore.
+export async function declencherSession(sessionId: string): Promise<number> {
+  const s = await db().collection(COL.sessions).doc(sessionId).get();
+  if (!s.exists) return 0;
+  const session = s.data() as Donnees;
+  if (session.type === 'td' || session.pre_correction_auto !== true) return 0;
+  const snap = await db().collection(COL.copies).where('session_id', '==', sessionId).get();
+  const copies = snap.docs.map((doc) => Object.assign({ id: doc.id }, doc.data()) as Donnees);
+  const cibles = copiesADeclencher(session, copies, Date.now());
+  return mettreEnFile(cibles.map((c) => ({ id: c.id, session_id: sessionId })), 'auto');
+}
+
+// Une copie passe à « rendue » : la classe a-t-elle fini ?
+export const onCopieEcrite = onDocumentWritten({ document: COL.copies + '/{copieId}', region: REGION, maxInstances: 5 }, async (event) => {
+  const apres = event.data && event.data.after.exists ? event.data.after.data() as Donnees : null;
+  const avant = event.data && event.data.before.exists ? event.data.before.data() as Donnees : null;
+  if (!apres || !estRendue(apres) || apres.type === 'td') return;
+  if (avant && avant.statut === apres.statut) return;
+  await declencherSession(apres.session_id);
+});
+
+// Pré-corrige la copie d'un document de la file. Aucune reprise automatique par la plateforme :
+// le balayage relance ce qui est resté en plan, trois essais au plus.
+export const traiterFile = onDocumentCreated({
+  document: COL.file + '/{id}', region: REGION, secrets: [CLE_IA], timeoutSeconds: 540, memory: '512MiB', maxInstances: 2
+}, async (event) => {
+  if (!event.data) return;
+  const d = event.data.data() as Donnees;
+  const ref = event.data.ref;
+  if (d.etat !== 'en_file' || !d.copie_id) return;
+  try {
+    await correction().preCorrigerCopie(d.copie_id, {});
+    await ref.delete();
+  } catch (e) {
+    const err = e as Donnees;
+    const pause = err.code === 'resource-exhausted';
+    const etat = pause ? 'en_pause' : 'echec';
+    const message = pause ? 'Plafond du jour atteint : reprise demain.' : String(err.message || 'Échec de la pré-correction.').slice(0, 300);
+    if (!pause) console.error('[devoir] pré-correction en échec, copie ' + d.copie_id + ' :', err);
+    await ref.set({ etat, message, maj_a: FieldValue.serverTimestamp() }, { merge: true });
+    await db().collection(COL.prive).doc(d.copie_id).set(etatPrive(etat, message), { merge: true });
+  }
+});
+
+async function appelsDuJour(): Promise<number> {
+  const jour = new Date().toISOString().slice(0, 10);
+  const doc = await db().collection(COL.tentatives).doc('ia_' + jour).get();
+  return doc.exists ? ((doc.data() as Donnees).appels || 0) : 0;
+}
+
+// Remet un document en tête de file : supprimé puis recréé, pour que traiterFile reparte.
+async function relancer(doc: FirebaseFirestore.QueryDocumentSnapshot, essais: number): Promise<void> {
+  const d = doc.data();
+  const lot = db().batch();
+  lot.delete(doc.ref);
+  lot.set(db().collection(COL.file).doc(), {
+    copie_id: d.copie_id, session_id: d.session_id, etat: 'en_file', origine: d.origine || 'auto', essais, message: null,
+    created_at: FieldValue.serverTimestamp(), maj_a: FieldValue.serverTimestamp()
+  });
+  lot.set(db().collection(COL.prive).doc(d.copie_id), etatPrive('en_file', null), { merge: true });
+  await lot.commit();
+}
+
+// Passage régulier : ce qui doit arriver même si personne n'a d'écran ouvert.
+export async function balayer(): Promise<{ sessions: number; relancees: number }> {
+  let sessions = 0;
+  let relancees = 0;
+  // 1. Évaluations ouvertes dont le temps est écoulé : copies figées, puis file.
+  const ouvertes = await db().collection(COL.sessions).where('statut', '==', 'ouverte').get();
+  for (const doc of ouvertes.docs) {
+    const s = doc.data();
+    if (s.type === 'td' || s.pre_correction_auto !== true || !s.lancee_a) continue;
+    if (Date.now() <= finCommune(s) + GRACE_MS) continue;
+    await finaliserExpirees(doc.id, false, 'temps écoulé');
+    if (await declencherSession(doc.id)) sessions++;
+  }
+  // 2. Copies en pause (plafond du jour) ou restées en plan.
+  const file = await db().collection(COL.file).get();
+  const reste = correction().appelsMaxParJour() - (await appelsDuJour());
+  for (const doc of file.docs) {
+    const d = doc.data();
+    if (d.etat === 'en_pause') {
+      if (reste > 0) { await relancer(doc, d.essais || 1); relancees++; }
+    } else if (d.etat === 'en_file' && Date.now() - millis(d.created_at) > EN_PLAN_MS) {
+      if ((d.essais || 1) >= ESSAIS_MAX) {
+        const message = 'Pré-correction interrompue trois fois : relancez-la ou corrigez à la main.';
+        await doc.ref.set({ etat: 'echec', message, maj_a: FieldValue.serverTimestamp() }, { merge: true });
+        await db().collection(COL.prive).doc(d.copie_id).set(etatPrive('echec', message), { merge: true });
+      } else { await relancer(doc, (d.essais || 1) + 1); relancees++; }
+    }
+  }
+  return { sessions, relancees };
+}
+
+export const balayerDevoirs = onSchedule({ schedule: 'every 5 minutes', region: REGION, timeoutSeconds: 300, maxInstances: 1 }, async () => {
+  await balayer();
+});
+
+// Boutons « Lancer la pré-correction » et « Tout pré-corriger » : les copies entrent dans la file
+// et l'enseignant peut fermer la page.
+export const queuePreCorrection = onCall(OPTIONS, async (req) => {
+  await exigerEnseignant(req);
+  const ids: string[] = Array.isArray((req.data || {}).copie_ids)
+    ? Array.from(new Set(((req.data || {}).copie_ids as unknown[]).filter((x): x is string => typeof x === 'string' && !!x)))
+    : [];
+  if (!ids.length || ids.length > COPIES_MAX_PAR_APPEL) {
+    throw new HttpsError('invalid-argument', 'copie_ids : de 1 à ' + COPIES_MAX_PAR_APPEL + ' copies.');
+  }
+  const snaps = await db().getAll(...ids.map((id) => db().collection(COL.copies).doc(id)));
+  const cibles: { id: string; session_id: string }[] = [];
+  let refusees = 0;
+  snaps.forEach((s) => {
+    const c = s.exists ? s.data() as Donnees : null;
+    // Copie en cours ou en salle d'attente : rien à pré-corriger.
+    if (!c || estActive(c) || c.statut === 'en_attente') { refusees++; return; }
+    cibles.push({ id: s.id, session_id: c.session_id });
+  });
+  const enFile = await mettreEnFile(cibles, 'manuel');
+  return { en_file: enFile, refusees, ignorees: cibles.length - enFile };
+});

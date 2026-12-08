@@ -40,6 +40,7 @@ var DevoirEleve = {
   _desabonner: null,
   _tic: null,
   _dernierEnvoi: 0,
+  _aRenvoyer: {},
   _champActif: null,
   _absence: null,        // { debut, source, attribution } tant que la page n'est plus au premier plan
   _dechargement: 0,      // heure du dernier beforeunload (rafraîchissement ou fermeture en cours)
@@ -714,7 +715,8 @@ var DevoirEleve = {
     var D = DevoirEleve;
     if (!attId || !D._active(D._copie) || D._renduEnCours) return Promise.resolve();
     if (!D._sales[attId] && !force) return Promise.resolve();
-    if (D._envois[attId]) return D._envois[attId];
+    // Un envoi est déjà parti : ce qui a été saisi depuis repartira dès son retour (sans attendre la minuterie).
+    if (D._envois[attId]) { D._aRenvoyer[attId] = true; return D._envois[attId]; }
     var envoye = JSON.stringify(D._brouillons[attId] || {});
     D._dernierEnvoi = Date.now();
     D._envois[attId] = DevoirFirebase.appeler('saveDraft', {
@@ -725,10 +727,14 @@ var DevoirEleve = {
       D._horsLigne = false;
       // Rien n'a été tapé pendant l'envoi : l'exercice est à jour sur le serveur.
       if (JSON.stringify(D._brouillons[attId] || {}) === envoye) delete D._sales[attId];
+      var encore = D._aRenvoyer[attId] && D._sales[attId];
+      delete D._aRenvoyer[attId];
+      if (encore) D._envoyer(attId);
       D._memoire(D.CLE_BROUILLON + D._copieId, Object.keys(D._sales).length ? { brouillons: D._brouillons, sales: D._sales } : null);
       D._majEtat();
     }).catch(function (err) {
       delete D._envois[attId];
+      delete D._aRenvoyer[attId];
       var code = (err && err.code) || '';
       if (/invalid-argument|permission-denied|not-found/.test(code)) {
         console.error('[DevoirEleve] enregistrement refusé :', err);

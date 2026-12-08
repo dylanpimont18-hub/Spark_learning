@@ -4942,6 +4942,7 @@ main { flex: 1; }
 /* Compteur « à corriger » en tête de l'onglet Devoirs */
 .dv-a-corriger { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); margin: var(--space-sm) 0; padding: 0.5rem 0.8rem; border: 1px solid var(--border); border-radius: 10px; font-size: 0.9rem; }
 .dv-a-corriger-avancement { color: var(--text-muted); }
+.dv-a-corriger[hidden] { display: none; }
 .ds-direct { display: flex; flex-direction: column; gap: var(--space-md); }
 .ds-entete { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-lg); flex-wrap: wrap; }
 .ds-retour { color: var(--primary); padding: 0; margin-bottom: 0.3rem; }
@@ -5074,6 +5075,45 @@ main { flex: 1; }
 .dc-liste { margin: 0; padding-left: 1.1rem; font-size: 0.85rem; display: flex; flex-direction: column; gap: 0.2rem; }
 .dc-validee { background: color-mix(in srgb, var(--success) 12%, var(--bg-card)); border: 1px solid var(--success); border-radius: var(--radius); padding: var(--space-md) var(--space-lg); font-size: 1.05rem; display: flex; flex-direction: column; gap: 0.2rem; }
 @media (max-width: 900px) { .dc-grille { grid-template-columns: 1fr; } }
+
+/* ══ Module devoir — note estimée et relecture sur téléphone (2026-12-08) ══ */
+.dc-note-estimee { color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dc-pas, .dc-barre-mobile { display: none; }
+@media (max-width: 700px) {
+  /* Onglets du panneau et sous-onglets Devoirs : une ligne qui défile, jamais la page entière. */
+  .ap-tabs, .dv-subtabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .dv-subtabs { padding-bottom: 0.2rem; }
+  .ap-tab, .dv-subtab { flex: 0 0 auto; white-space: nowrap; }
+  /* Liste des copies : une carte par étudiant au lieu d'un tableau. */
+  .dc-table, .dc-table tbody { display: block; }
+  .dc-table thead { display: none; }
+  .dc-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem var(--space-md); padding: var(--space-md); margin-bottom: var(--space-sm); border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-card); }
+  .dc-table td { display: block; border: 0; padding: 0; white-space: normal; min-width: 0; }
+  .dc-table td[data-label]::before { content: attr(data-label); display: block; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+  .dc-table .dc-cel-nom { grid-column: 1 / -1; font-weight: 700; font-size: 1.05rem; white-space: normal; }
+  .dc-table td[data-label="Copie"], .dc-table td[data-label="Correction"], .dc-table .dv-carte-actions { grid-column: 1 / -1; }
+  .dc-table .dv-etat { white-space: normal; display: inline-block; }
+  .dc-table .dv-carte-actions:empty { display: none; }
+  .dc-table .dv-carte-actions button { width: 100%; min-height: 44px; }
+  .dc-liste-copies > .dv-boutons > button { flex: 1 1 100%; min-height: 44px; }
+  /* Une copie : champs lisibles sans zoom, boutons au doigt, validation dans la barre fixe. */
+  .dc-copie { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+  .dc-exercice { padding: var(--space-md); }
+  .dc-copie .dv-input, .dc-copie .dv-textarea { font-size: 16px; }
+  .dc-critere { grid-template-columns: minmax(0, 1fr); }
+  .dc-critere-points { display: flex; align-items: center; gap: 0.4rem; }
+  .dc-pas { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex: 0 0 auto; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card); color: var(--text); font-size: 1.3rem; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+  .dc-copie .dc-points { width: 5rem; height: 44px; text-align: center; }
+  .dc-copie .dv-enonce, .dc-copie .dc-bloc-texte, .dc-copie .katex-display, .dc-copie .dc-critere-attendu { overflow-x: auto; max-width: 100%; }
+  .dc-copie img { max-width: 100%; height: auto; }
+  .dc-copie > .dv-boutons--fin { display: none; }
+  .dc-barre-mobile { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; gap: var(--space-sm); align-items: center; padding: 0.5rem var(--space-md) calc(0.5rem + env(safe-area-inset-bottom)); background: var(--bg-card); border-top: 1px solid var(--border); }
+  .dc-barre-mobile button { min-height: 48px; min-width: 48px; }
+  /* Les bulles flottantes du site (contact, retour en haut) recouvriraient « Suivante ». */
+  body:has(.dc-barre-mobile) .contact-btn, body:has(.dc-barre-mobile) .scroll-top-btn { display: none; }
+  .dc-barre-valider, .dc-barre-etat { flex: 1 1 auto; text-align: center; }
+  .dc-barre-etat { font-size: 0.85rem; color: var(--text-muted); }
+}
 
 /* ══ Module devoir — questions rédigées (saisie, relecture) et suivi dans le temps ══ */
 .de-bloc-aide { font-size: 0.82rem; color: var(--text-muted); }

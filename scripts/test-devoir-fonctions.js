@@ -2448,6 +2448,121 @@ async function suiteReponseUnique(test, prof, exercices, rediges, fausseIa) {
   await E.appeler('updateSession', { session_id: s.sessionId, action: 'fermer' }, prof.jeton);
 }
 
+// ── File d'attente : pré-correction lancée par le serveur (functions/src/file.ts) ──────────
+// Attend qu'une condition devienne vraie (les déclencheurs Firestore sont asynchrones).
+async function attendreQue(fn, ms) {
+  const fin = Date.now() + (ms || 30000);
+  for (;;) {
+    const v = await fn();
+    if (v) return v;
+    if (Date.now() > fin) return null;
+    await E.attendre(400);
+  }
+}
+async function preCorrigee(copieId) {
+  return attendreQue(async () => {
+    const p = await prive(copieId);
+    return p && p.correction && p.correction.statut === 'pre_corrigee' && p.pre_correction && p.pre_correction.etat === 'faite' ? p : null;
+  });
+}
+async function fileVide() {
+  return attendreQue(async () => (await E.lister('devoir_file')).docs.length === 0);
+}
+
+async function suiteFile(test, prof, exercices, fausseIa) {
+  console.log('File — pré-correction automatique quand toute la classe a rendu');
+  const s = await ouvrirSession(prof, exercices, { pre_correction_auto: true, delai_perte_focus_ms: DELAI });
+  const alice = await entrer(s.code, 'etu-01');
+  const bilal = await entrer(s.code, 'etu-02');
+  await E.appeler('joinSession', { ping: true });
+
+  await test('file : tant qu\'un étudiant compose, rien ne part', async () => {
+    assert.strictEqual((await E.lire('devoir_sessions/' + s.sessionId)).donnees.pre_correction_auto, true);
+    await composerEtRendre(alice, [COMPLET, COMPLET, COMPLET]);
+    await E.attendre(3000);
+    assert.strictEqual((await fiches(alice.copieId)).length, 0);
+    assert.strictEqual((await E.lister('devoir_file')).docs.length, 0);
+  });
+  await test('file : la dernière copie rendue lance la pré-correction de toute la classe, sans appel de l\'enseignant', async () => {
+    await composerEtRendre(bilal, [COMPLET, null, null]);
+    const pa = await preCorrigee(alice.copieId);
+    const pb = await preCorrigee(bilal.copieId);
+    assert.ok(pa && pb, 'les deux copies sont pré-corrigées');
+    assert.strictEqual((await fiches(alice.copieId)).length, 3);
+    assert.strictEqual((await fiches(bilal.copieId)).length, 3);
+    assert.strictEqual(pa.correction.note_estimee, 20);
+    assert.strictEqual(pb.correction.note_estimee, 6.5, '100 / 300 → 6,67 arrondi au demi-point');
+    assert.strictEqual(pa.correction.note_finale, null, 'une note estimée n\'est pas une note finale');
+    assert.ok(await fileVide(), 'la file est vide une fois le travail fait');
+  });
+  await test('file : seul l\'enseignant dépose des copies ; relancer ne rappelle pas le modèle', async () => {
+    assert.strictEqual((await E.appeler('queuePreCorrection', { copie_ids: [alice.copieId] }, alice.jeton)).code, 'PERMISSION_DENIED');
+    assert.strictEqual((await E.appeler('queuePreCorrection', { copie_ids: [] }, prof.jeton)).code, 'INVALID_ARGUMENT');
+    const avant = fausseIa.journal.length;
+    const r = await E.appeler('queuePreCorrection', { copie_ids: [alice.copieId, bilal.copieId] }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual(r.resultat.en_file, 2);
+    assert.ok(await fileVide());
+    assert.strictEqual(fausseIa.journal.length, avant, 'aucun nouvel appel pour des exercices déjà pré-corrigés');
+    assert.strictEqual((await prive(alice.copieId)).correction.note_estimee, 20);
+  });
+  await test('file : une modification de l\'enseignant met la note estimée à jour', async () => {
+    const f = await fiches(alice.copieId);
+    const r = await E.appeler('saveCorrection', { attribution_id: f[0]._id, criteres: [{ critere_id: 'methode', points_obtenus: 0 }] }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual((await prive(alice.copieId)).correction.note_estimee, 17.5, '260 / 300 → 17,33 arrondi');
+  });
+  await test('file : deux exécutions sur la même copie, une seule travaille', async () => {
+    await E.majChamps('devoir_copies_prive/' + bilal.copieId, { pre_correction: { etat: 'en_cours', depuis: new Date() } });
+    const r = await E.appeler('runPreCorrection', { copie_id: bilal.copieId, forcer: true }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual(r.resultat.deja_en_cours, true);
+    await E.majChamps('devoir_copies_prive/' + bilal.copieId, { pre_correction: { etat: 'faite' } });
+  });
+  await E.appeler('updateSession', { session_id: s.sessionId, action: 'fermer' }, prof.jeton);
+
+  await test('file : une séance sans pré-correction automatique attend le bouton', async () => {
+    const s2 = await ouvrirSession(prof, exercices, {});
+    const chloe = await entrer(s2.code, 'etu-03');
+    await composerEtRendre(chloe, [COMPLET, COMPLET, COMPLET]);
+    await E.appeler('updateSession', { session_id: s2.sessionId, action: 'fermer' }, prof.jeton);
+    await E.attendre(3000);
+    assert.strictEqual((await fiches(chloe.copieId)).length, 0);
+    const r = await E.appeler('queuePreCorrection', { copie_ids: [chloe.copieId] }, prof.jeton);
+    assert.strictEqual(r.resultat.en_file, 1);
+    assert.ok(await preCorrigee(chloe.copieId), 'le bouton passe par la même file');
+  });
+  await test('file : une copie verrouillée fait attendre la classe ; la fermeture pré-corrige tout le monde', async () => {
+    const s3 = await ouvrirSession(prof, exercices, { pre_correction_auto: true, delai_perte_focus_ms: DELAI, quota_remplacements: 0 });
+    const dimitri = await entrer(s3.code, 'etu-04');
+    const emma = await entrer(s3.code, 'etu-05');
+    const att = (await copie(dimitri.copieId)).attributions[0].id;
+    await E.appeler('saveDraft', { copie_id: dimitri.copieId, attribution_id: att, blocs: COMPLET }, dimitri.jeton);
+    await sortir(dimitri, DELAI + 200);
+    assert.strictEqual((await copie(dimitri.copieId)).statut, 'verrouillee');
+    await composerEtRendre(emma, [COMPLET, COMPLET, COMPLET]);
+    await E.attendre(3000);
+    assert.strictEqual((await fiches(emma.copieId)).length, 0, 'la copie verrouillée peut encore être déverrouillée');
+    await E.appeler('updateSession', { session_id: s3.sessionId, action: 'fermer' }, prof.jeton);
+    assert.ok(await preCorrigee(emma.copieId));
+    assert.ok(await preCorrigee(dimitri.copieId), 'copie verrouillée pré-corrigée à la fermeture');
+    assert.strictEqual((await fiches(dimitri.copieId)).length, 3);
+  });
+  await test('file : temps écoulé, étudiant parti sans rendre — le passage du serveur fige et pré-corrige', async () => {
+    const s4 = await ouvrirSession(prof, exercices, { pre_correction_auto: true });
+    const farid = await entrer(s4.code, 'etu-06');
+    const att = (await copie(farid.copieId)).attributions[0].id;
+    await E.appeler('saveDraft', { copie_id: farid.copieId, attribution_id: att, blocs: COMPLET }, farid.jeton);
+    await E.majChamps('devoir_copies/' + farid.copieId, { fin: new Date(Date.now() - 60000) });
+    await E.majChamps('devoir_sessions/' + s4.sessionId, { fin_prevue: new Date(Date.now() - 60000) });
+    await E.appeler('syncSession', { session_id: s4.sessionId }, prof.jeton);
+    const p = await preCorrigee(farid.copieId);
+    assert.ok(p, 'copie rendue au temps écoulé puis pré-corrigée');
+    assert.strictEqual(p.correction.note_estimee, 6.5);
+    await E.appeler('updateSession', { session_id: s4.sessionId, action: 'fermer' }, prof.jeton);
+  });
+}
+
 async function lancer() {
   const { test, etat } = E.cadre();
   await E.toutEffacer();
@@ -2459,6 +2574,7 @@ async function lancer() {
     await suiteMvp3(test, prof, exercices);
     await suiteRegles(test, prof, exercices);
     await suiteMvp4(test, prof, exercices, fausseIa);
+    await suiteFile(test, prof, exercices, fausseIa);
     await suiteRedige(test, prof, rediges, fausseIa);
     await suiteReponseUnique(test, prof, exercices, rediges, fausseIa);
     await suiteTd(test, prof, exercices, td);

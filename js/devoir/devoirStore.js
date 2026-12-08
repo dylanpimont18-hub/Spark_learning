@@ -157,6 +157,15 @@ var DevoirStore = {
     }, surErreur);
   },
 
+  // Parties privées en direct : état de la pré-correction (file d'attente du serveur), note
+  // estimée, note finale.
+  ecouterPrives: function (sessionId, surDonnees, surErreur) {
+    var self = this;
+    return this._db().collection('devoir_copies_prive').where('session_id', '==', sessionId).onSnapshot(function (snap) {
+      surDonnees(snap.docs.map(self._avecId));
+    }, surErreur);
+  },
+
   // Parties privées de toutes les copies d'une session (corrigés, barèmes, notes finales).
   listPrives: async function (sessionId) {
     var snap = await this._db().collection('devoir_copies_prive').where('session_id', '==', sessionId).get();
@@ -183,14 +192,20 @@ var DevoirStore = {
   },
 
   // ── Copies à corriger (bandeau de l'onglet Devoirs), toutes séances non archivées ──
-  // Pure : une copie rendue sans correction est « à pré-corriger » ; pré-corrigée mais pas
+  // Pure : une copie rendue sans correction est « à pré-corriger » (« en cours » si elle attend
+  // déjà dans la file du serveur) ; pré-corrigée mais pas
   // validée, « à valider ». Séance la plus récente d'abord, puis ordre alphabétique.
   trierACorriger: function (sessions, copies, prives) {
     var ms = function (ts) { return ts && ts.toMillis ? ts.toMillis() : (typeof ts === 'number' ? ts : 0); };
     var parSession = {};
     (sessions || []).forEach(function (s) { if (s.statut !== 'archivee') parSession[s.id] = s; });
     var correction = {};
-    (prives || []).forEach(function (p) { correction[p.id] = p.correction || null; });
+    var enFile = {};
+    (prives || []).forEach(function (p) {
+      correction[p.id] = p.correction || null;
+      // Copie déjà dans la file d'attente du serveur : plus rien à lancer pour elle.
+      enFile[p.id] = !!p.pre_correction && (p.pre_correction.etat === 'en_file' || p.pre_correction.etat === 'en_cours');
+    });
     var rendues = (copies || []).filter(function (c) {
       return parSession[c.session_id] && (c.statut === 'rendue' || c.statut === 'rendue_auto');
     }).sort(function (a, b) {
@@ -198,12 +213,14 @@ var DevoirStore = {
     });
     var aPreCorriger = [];
     var aValider = [];
+    var enCours = [];
     rendues.forEach(function (c) {
       var corr = correction[c.id];
-      if (!corr) aPreCorriger.push({ id: c.id, nom: c.nom || '', session_id: c.session_id, titre: parSession[c.session_id].titre || '' });
+      if (!corr && enFile[c.id]) enCours.push(c.id);
+      else if (!corr) aPreCorriger.push({ id: c.id, nom: c.nom || '', session_id: c.session_id, titre: parSession[c.session_id].titre || '' });
       else if (corr.statut !== 'validee') aValider.push(c.id);
     });
-    return { aPreCorriger: aPreCorriger, aValider: aValider };
+    return { aPreCorriger: aPreCorriger, aValider: aValider, enCours: enCours };
   },
 
   listACorriger: async function () {
