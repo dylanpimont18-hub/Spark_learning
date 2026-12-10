@@ -980,7 +980,7 @@ async function suiteEquation(test, ctx) {
     await lancerEpreuve(prof);
     await alice.page.waitForSelector('.de-champ[data-bloc="reponse"]', { timeout: ATTENTE });
     assert.deepStrictEqual(await alice.page.$$eval('.de-champ', (l) => l.map((t) => [t.getAttribute('data-bloc'), t.isContentEditable])), [['reponse', true]]);
-    assert.ok(/analyse critique/.test(await texte(alice.page, '#de-consigne')), 'consigne : analyse critique demandée');
+    assert.ok(!/analyse critique/.test(await texte(alice.page, '#de-consigne')), 'consigne : plus d\'analyse critique demandée (2026-12-10)');
     assert.strictEqual(await alice.page.$('.de-symboles'), null, 'pas d\'ancienne palette : la barre à onglets la remplace');
     await alice.page.waitForSelector('.de-eq-barre:not([hidden])', { timeout: ATTENTE });
     assert.deepStrictEqual(await alice.page.$$eval('.de-eq-onglet', (l) => l.map((o) => o.getAttribute('data-onglet'))), ['structures', 'grec', 'operateurs', 'fonctions']);
@@ -1186,7 +1186,7 @@ async function suiteEquation(test, ctx) {
     await cliquerTexte(prof, '.dv-subtab', 'Pré-correction');
     await prof.waitForSelector('#dvc-texte', { timeout: ATTENTE });
     const origine = await prof.$eval('#dvc-texte', (t) => t.value);
-    assert.ok(origine.length > 1000 && /analyse/.test(origine), 'consignes d\'évaluation affichées : ' + origine.length + ' caractères');
+    assert.ok(origine.length > 1000 && /Critère « unite »/.test(origine), 'consignes d\'évaluation affichées : ' + origine.length + ' caractères');
     const corps = await prof.$eval('body', (b) => b.innerText);
     const mention = /.{0,60}(\bIA\b|Anthropic|claude).{0,60}/.exec(corps);
     assert.ok(!mention, 'mention de l\'IA sur la page enseignant : ' + (mention && mention[0]));

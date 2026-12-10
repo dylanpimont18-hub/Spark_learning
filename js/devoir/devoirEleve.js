@@ -307,8 +307,9 @@ var DevoirEleve = {
 
   // Consigne générale de l'épreuve (décision de Dylan, 2026-11-27) : la démarche du technicien.
   // Elle dit à l'étudiant ce que la correction regarde ; elle ne révèle ni corrigé ni barème.
+  // Analyse critique retirée du barème le 2026-12-10 : elle n'est plus demandée.
   CONSIGNE: 'Travaillez comme un technicien : <strong>expliquez tout</strong>. Écrivez toujours la <strong>formule en lettres, avec les unités</strong>, avant le calcul. ' +
-    'Contrôlez votre résultat, puis <strong>terminez toujours par une analyse critique</strong> : est-il vraisemblable ? que signifie-t-il pour l\'installation ? ' +
+    'Contrôlez votre résultat : est-il vraisemblable ? ' +
     'Un résultat seul, sans explication, compte très peu.',
 
   _confirmerNom: function (etu) {
@@ -478,7 +479,7 @@ var DevoirEleve = {
             // Bloc réponse unique (2026-12-04) : tout le calcul, rédigé comme sur une copie.
             var unique = b.id === 'reponse';
             var aide = unique
-              ? '<span class="de-bloc-aide">Écrivez comme sur une copie : le texte et les équations se suivent (« + Équation dans le texte » ou la barre sous le cadre). Terminez par votre analyse critique.</span>'
+              ? '<span class="de-bloc-aide">Écrivez comme sur une copie : le texte et les équations se suivent (« + Équation dans le texte » ou la barre sous le cadre).</span>'
               : b.long ? '<span class="de-bloc-aide">Rédigez des phrases complètes : chaque idée juste compte, même formulée simplement.</span>' : '';
             // Bloc libre : un cadre où texte et équations se suivent (éditeur visuel). Un <div>, pas
             // un <label> : un clic sur une équation ne doit pas renvoyer le focus ailleurs.
@@ -486,7 +487,7 @@ var DevoirEleve = {
               return '<div class="de-bloc' + (b.long ? ' de-bloc--long' : '') + '" role="group" aria-label="' + e(b.label) + '"><span class="de-bloc-label">' + e(b.label) + '</span>' + aide +
                 DevoirEditeurEquation.htmlPile(b.id, valeurs[b.id] || '', {
                   classes: 'de-champ' + (b.long ? ' de-champ--long' : ''), rows: unique ? 10 : b.long ? 8 : 3, maxLength: b.long ? 6000 : 2000, etiquette: b.label,
-                  placeholder: unique ? 'Données, formule en lettres avec les unités, application numérique, résultat, puis analyse critique.' : ''
+                  placeholder: unique ? 'Données, formule en lettres avec les unités, application numérique, résultat avec son unité.' : ''
                 }) +
               '</div>';
             }

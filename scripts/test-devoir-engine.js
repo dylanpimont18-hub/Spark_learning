@@ -377,23 +377,26 @@ test('stockage : un exercice rédigé traverse pourStockage / depuisStockage san
 });
 
 console.log('Bloc réponse unique (2026-12-04)');
-test('exercice chiffré : un seul bloc « Votre réponse », critères 40/20/15/15/10 lus dans ce bloc', () => {
+test('exercice chiffré : un seul bloc « Votre réponse », critères 40/20/15/25 lus dans ce bloc, sans analyse critique', () => {
   const u = E.versReponseUnique(exerciceOhm());
   assert.strictEqual(u.format_reponse, 'unique');
   assert.deepStrictEqual(u.blocs_reponse, [{ id: 'reponse', label: 'Votre réponse', points: 0, long: true }]);
   const v = E.instancier(u, calc, { rng: E.rngGraine(7) });
   assert.deepStrictEqual(v.bareme.map((c) => [c.id, c.points, c.nature]), [
-    ['methode', 40, 'element'], ['calcul', 20, 'element'], ['resultat', 15, 'element'], ['unite', 15, 'element'], ['analyse', 10, 'element']
+    ['methode', 40, 'element'], ['calcul', 20, 'element'], ['resultat', 15, 'element'], ['unite', 25, 'element']
   ]);
   assert.ok(v.bareme[2].attendu.indexOf(v.corrige.valeur_affichee + ' Ω') !== -1, 'résultat attendu de la variante');
   assert.ok(/: Ω\.$/.test(v.bareme[3].attendu), 'unité attendue');
-  assert.ok(/analyse critique/i.test(v.bareme[4].attendu));
+  // Un oubli d'unité ne coûte qu'une fois (2026-12-10) : les unités, celles des grandeurs comme
+  // celle du résultat, ne sont jugées que dans « unite » ; la formule n'en dépend pas.
+  assert.ok(!/unité/i.test(v.bareme[0].label) && /unités sont jugées à part/.test(v.bareme[0].attendu), 'formule jugée sans les unités : ' + v.bareme[0].attendu);
+  assert.ok(/chaque grandeur/.test(v.bareme[3].attendu) && /résultat/.test(v.bareme[3].attendu), 'unités des grandeurs et du résultat : ' + v.bareme[3].attendu);
 });
 test('exercice mixte : bloc unique + conclusion rédigée, le calcul garde sa part des points', () => {
   const u = E.versReponseUnique(exerciceMixte());
   assert.deepStrictEqual(u.blocs_reponse.map((b) => [b.id, b.points, b.long]), [['reponse', 0, true], ['redaction', 0, true]]);
   const v = E.instancier(u, calc, { rng: E.rngGraine(5) });
-  assert.deepStrictEqual(v.bareme.map((c) => [c.id, c.points]), [['methode', 24], ['calcul', 12], ['resultat', 9], ['unite', 9], ['analyse', 6], ['conclusion', 40]]);
+  assert.deepStrictEqual(v.bareme.map((c) => [c.id, c.points]), [['methode', 24], ['calcul', 12], ['resultat', 9], ['unite', 15], ['conclusion', 40]]);
   assert.strictEqual(v.bareme.reduce((s, c) => s + c.points, 0), 100);
 });
 test('un barème propre (lecture de diagramme), une question rédigée ou un exercice déjà converti ne changent pas', () => {

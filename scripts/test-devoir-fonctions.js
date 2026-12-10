@@ -2509,16 +2509,16 @@ async function suiteReponseUnique(test, prof, exercices, rediges, fausseIa) {
     c.attributions.forEach((a) => {
       const pa = p.attributions[a.id];
       assert.deepStrictEqual(a.blocs[0], { id: 'reponse', label: 'Votre réponse', long: true });
-      const calcul = pa.bareme.slice(0, 5);
-      assert.deepStrictEqual(calcul.map((k) => k.id), ['methode', 'calcul', 'resultat', 'unite', 'analyse']);
+      const calcul = pa.bareme.slice(0, 4);
+      assert.deepStrictEqual(calcul.map((k) => k.id), ['methode', 'calcul', 'resultat', 'unite']);
       assert.ok(calcul.every((k) => k.nature === 'element' && k.attendu), 'critères lus dans le bloc, avec ce qui est attendu');
       if (pa.type === 'mixte') {
         assert.deepStrictEqual(a.blocs.map((b) => b.id), ['reponse', 'redaction']);
-        assert.deepStrictEqual(calcul.map((k) => k.points), [24, 12, 9, 9, 6]);
-        assert.strictEqual(pa.bareme[5].id, 'conclusion');
+        assert.deepStrictEqual(calcul.map((k) => k.points), [24, 12, 9, 15]);
+        assert.strictEqual(pa.bareme[4].id, 'conclusion');
       } else {
         assert.strictEqual(a.blocs.length, 1);
-        assert.deepStrictEqual(calcul.map((k) => k.points), [40, 20, 15, 15, 10]);
+        assert.deepStrictEqual(calcul.map((k) => k.points), [40, 20, 15, 25]);
       }
       assert.strictEqual(pa.bareme.reduce((t, k) => t + k.points, 0), 100);
     });
@@ -2539,9 +2539,9 @@ async function suiteReponseUnique(test, prof, exercices, rediges, fausseIa) {
     const req = fausseIa.journal.filter((x) => ids.some((id) => x.message.indexOf('"attribution_id": "' + id + '"') !== -1));
     assert.strictEqual(req.length, 3);
     req.forEach((x) => {
-      assert.ok(/"critere_id": "analyse"/.test(x.message) && /"nature": "element"/.test(x.message), 'analyse critique au barème');
+      assert.ok(!/"critere_id": "analyse"/.test(x.message) && /"critere_id": "unite"/.test(x.message) && /"nature": "element"/.test(x.message), 'plus d\'analyse critique au barème');
       assert.ok(x.message.indexOf(JSON.stringify(REPONSE).slice(1, 40)) !== -1, 'réponse unique transmise');
-      assert.ok(/\n15\. Critère « analyse »/.test(x.systeme), 'consignes d\'origine');
+      assert.ok(/\n13\. Critère « unite »/.test(x.systeme) && !/Critère « analyse »/.test(x.systeme), 'consignes d\'origine');
     });
     const f = await fiches(gael.copieId);
     f.forEach((x) => assert.strictEqual(x.finale.note, 100));

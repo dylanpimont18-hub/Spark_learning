@@ -119,7 +119,7 @@ async function lancer() {
     const prive = await E.lire('devoir_copies_prive/' + copieAlice, prof.jeton);
     assert.strictEqual(prive.statut, 200);
     const att = prive.donnees.attributions[maCopie.attributions[0].id];
-    assert.ok(att.corrige && typeof att.corrige.valeur === 'number' && att.bareme.length === 5, 'corrigé et barème (bloc unique : 5 critères) attendus côté enseignant');
+    assert.ok(att.corrige && typeof att.corrige.valeur === 'number' && att.bareme.length === 4, 'corrigé et barème (bloc unique : 4 critères, sans analyse critique) attendus côté enseignant');
     assert.ok((await E.chercher('devoir_evenements', 'session_id', sessionId, prof.jeton)).docs.length >= 2);
     assert.strictEqual((await E.lire('devoir_corrections/' + maCopie.attributions[0].id, prof.jeton)).statut, 200);
     assert.strictEqual((await E.lister('devoir_exercices', prof.jeton)).docs.length, exercices.length + rediges.length);

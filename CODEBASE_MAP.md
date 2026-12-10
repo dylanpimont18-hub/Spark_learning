@@ -544,7 +544,7 @@ Moteur de variantes du module devoir en classe (MVP-1, 2026-11-26). Pur, sans DO
 - `instancier(ex, calc, {rng})` — tire valeurs, calcule données, rend énoncé/corrigé
 - `variantesDistinctes(ex, calc, n, {rng})` — n variantes aux valeurs différentes
 - `versReponseUnique(ex)` / `estDemarcheStandard(blocs)` — copie de l'exercice au format « bloc de réponse unique » (`format_reponse: 'unique'`, bloc `reponse` long) si ses quatre blocs suivent un barème par défaut (40/20/15/25 ou ancien 40/30/20/10) ; la banque n'est jamais modifiée
-- `baremeUnique(ex, corrige)` / `criteresReponseUnique(total, corrige)` / `PARTS_REPONSE_UNIQUE` — critères `element` lus dans le bloc `reponse` : methode 40 %, calcul 20 %, resultat 15 %, unite 15 %, analyse (analyse critique) le reste, 10 % ; utilisé par `construireVariante` quand `ex.format_reponse === 'unique'`
+- `baremeUnique(ex, corrige)` / `criteresReponseUnique(total, corrige)` / `PARTS_REPONSE_UNIQUE` — critères `element` lus dans le bloc `reponse` : methode « Formule littérale » 40 % (sans les unités), calcul 20 %, resultat 15 %, unite « Unités » le reste, 25 % (unités des grandeurs et du résultat, jugées une seule fois) ; plus d'analyse critique depuis le 2026-12-10 ; utilisé par `construireVariante` quand `ex.format_reponse === 'unique'`
 - `nombreVariantes(ex)` — produit des choix par paramètre
 - `formaterNombre(x, dec, enMaths)` — `{,}` en KaTeX, `,` hors maths ; arrondi d'affichage par `arrondiFixe(x, d)` (la moitié s'éloigne de zéro, bruit flottant effacé : 9,45 → « 9,5 », pas le « 9,4 » de `toFixed`)
 - `rendreGabarit(gabarit, valeurs, defs)` — `{{nom}}` selon le mode maths
@@ -730,9 +730,9 @@ MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, test
 - `ETAPES_DEMARCHE` — cinq étapes imposées dans `etapes` (Analyser, Choisir la méthode, Calculer, Contrôler, Conclure) ; règles 12 à 14 du prompt
 - `citationPresente(extrait, d)` — le passage cité par l'IA figure-t-il dans la copie (morceau LaTeX : comparé aussi sans espaces)
 - `REGLE_EQUATIONS` — règle 16 (évaluations, `VERSION_PROMPT` 2026-12-04.1) et 18 (TD, `td-2026-12-04.1`) : équations en ligne `$…$` (`\$` = dollar) et anciennes lignes `$$…$$` lues comme des formules, commentaires sans LaTeX
-- Règles 13 et 15 (évaluations) — une même erreur ne coûte qu'une fois ; critère « analyse » (analyse critique : vraisemblance, sens pour l'installation)
+- Règles 12, 13 et 15 (évaluations, `VERSION_PROMPT` 2026-12-10.2) — « methode » jugée sans les unités ; « unite » seul critère des unités (grandeurs + résultat, moitié si l'une manque), une même erreur ne coûte qu'une fois, conversion fausse au seul « calcul » ; 15 : « résultat non justifié » / « ordre de grandeur non contrôlé » relevés sans point en plus (analyse critique retirée le 2026-12-10)
 - `Reglages.systeme` `{evaluation?, td?}` — consignes de l'enseignant à la place de `PROMPT_SYSTEME` / `PROMPT_SYSTEME_TD` (schéma de sortie et contrôles inchangés)
-- Règle 17 (évaluations et entraînement, `VERSION_PROMPT` 2026-12-10.1) — `ecarts_corrige[{critere_id, dans_la_copie, attendu, manque}]` : « l'étudiant a écrit A, il fallait A + B, il manque B », pour l'enseignant seul, sans effet sur les points ; absent du schéma TD
+- Règle 17 (évaluations et entraînement, depuis `VERSION_PROMPT` 2026-12-10.1) — `ecarts_corrige[{critere_id, dans_la_copie, attendu, manque}]` : « l'étudiant a écrit A, il fallait A + B, il manque B », pour l'enseignant seul, sans effet sur les points ; absent du schéma TD
 - `ecartsDansOrdre(ecarts, bareme)` — écarts triés dans l'ordre du barème, `label` ajouté, textes bornés à 600 caractères ; ancienne sortie sans le champ → `[]`
 - `validerSortie(brut, d)` / `controler(o, d)` — schéma, points bornés, note recalculée ; `consigneGlissee(d)` (réponse qui s'adresse à la correction : « ignore les consignes », « 20/20 », balise) → écart, copie prioritaire
 - `preCorriger(d, appel)` — un nouvel essai au plus, puis erreur IA
@@ -814,7 +814,7 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - `_ecranClasse()` / `_ecranCode()` — choix de la classe, puis code
 - `_entrer(etudiantId)` — joinSession, liste des noms puis copie
 - `_ecranAttente(copie)` — nom en grand jusqu'au lancement
-- `CONSIGNE` — consigne générale « expliquez tout, formule en lettres avec les unités », « terminez toujours par une analyse critique » (attente et copie)
+- `CONSIGNE` — consigne générale « expliquez tout, formule en lettres avec les unités », « contrôlez votre résultat » (attente et copie) ; l'analyse critique n'est plus demandée (2026-12-10)
 - `_surCopie(copie)` / `_ecranCopie()` — état serveur en direct, écran d'épreuve
 - `_majBloc(attId, blocId, valeur)` — saisie d'un bloc : brouillon, copie locale, envoi programmé (évaluation et TD)
 - `_ecranCopie()` — en-tête d'énoncé `.de-enonce-tete` (titre + surligneur, `DevoirSurligneur.appliquer` sur `.de-enonce-texte`) ; bloc `reponse` (format unique) : grand cadre, aide et texte indicatif propres ; blocs libres (`DevoirEquation.estBlocEquation`) en cadre texte + équations (`DevoirEditeurEquation.htmlPile`, `<div class="de-bloc">`, barre affichée), les autres en textarea ; palette `.de-symboles` seulement s'il reste un champ simple ; `_brancherTexte(t)` (focus, collage bloqué), `_signalerLimite()` (bandeau de longueur maximale) ; `_insererSymbole` passe d'abord par `DevoirEditeurEquation.inserer` ; `_collageBloque(type, champ|blocId)`

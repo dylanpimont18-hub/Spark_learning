@@ -696,12 +696,15 @@ var DevoirEngine = (function () {
   // ── Bloc réponse unique (décision de Dylan, 2026-12-04) ────────────────────
   // L'étudiant rédige son calcul dans un seul bloc « Votre réponse », texte et équations mêlés ;
   // le barème garde des critères distincts, tous lus dans ce bloc (nature « element ») :
-  // formule 40, application numérique 20, résultat 15, unité 15, analyse critique 10 (le reste).
+  // formule 40, application numérique 20, résultat 15, unités 25 (le reste).
+  // 2026-12-10 (Dylan) : analyse critique retirée du barème (ses 10 points reviennent aux unités,
+  // comme dans la banque), et un oubli d'unité ne coûte qu'une fois : la formule est jugée sans
+  // les unités, « unite » juge celles des grandeurs et celle du résultat.
   // Conversion faite au tirage, pour les évaluations créées depuis (session.format_reponse) : la
   // banque garde ses quatre blocs, et un exercice qui a son propre barème (lecture de diagramme)
   // n'est pas converti.
   var IDS_DEMARCHE = ['methode', 'calcul', 'resultat', 'unite'];
-  var PARTS_REPONSE_UNIQUE = { methode: 0.40, calcul: 0.20, resultat: 0.15, unite: 0.15 };   // analyse : le reste (0,10)
+  var PARTS_REPONSE_UNIQUE = { methode: 0.40, calcul: 0.20, resultat: 0.15 };   // unités : le reste (0,25)
   var BLOC_REPONSE_UNIQUE = { id: 'reponse', label: 'Votre réponse', points: 0, long: true };
 
   // Les quatre blocs de calcul d'un barème par défaut, dans l'ordre : l'actuel (40/20/15/25) ou
@@ -739,19 +742,17 @@ var DevoirEngine = (function () {
     var c = corrige || {};
     var p = {};
     var somme = 0;
-    IDS_DEMARCHE.forEach(function (id) { p[id] = Math.round(total * PARTS_REPONSE_UNIQUE[id]); somme += p[id]; });
+    ['methode', 'calcul', 'resultat'].forEach(function (id) { p[id] = Math.round(total * PARTS_REPONSE_UNIQUE[id]); somme += p[id]; });
     var resultat = c.valeur_affichee ? c.valeur_affichee + (c.unite ? ' ' + c.unite : '') : 'la valeur du corrigé';
     return [
-      { id: 'methode', label: LIBELLES_BLOCS.methode, points: p.methode, nature: 'element',
-        attendu: 'La relation écrite en lettres, avec le symbole et l\'unité de chaque grandeur, avant toute valeur numérique.' },
+      { id: 'methode', label: 'Formule littérale', points: p.methode, nature: 'element',
+        attendu: 'La relation écrite en lettres, avec le symbole de chaque grandeur, avant toute valeur numérique (les unités sont jugées à part).' },
       { id: 'calcul', label: LIBELLES_BLOCS.calcul, points: p.calcul, nature: 'element',
         attendu: 'Les valeurs de l\'énoncé remplacées dans la relation, cohérentes entre elles (conversions faites).' },
       { id: 'resultat', label: LIBELLES_BLOCS.resultat, points: p.resultat, nature: 'element',
         attendu: 'Le résultat final juste : ' + resultat + ' (arrondi raisonnable toléré).' },
-      { id: 'unite', label: LIBELLES_BLOCS.unite, points: p.unite, nature: 'element',
-        attendu: 'L\'unité juste du résultat final' + (c.unite ? ' : ' + c.unite : '') + '.' },
-      { id: 'analyse', label: 'Analyse critique', points: total - somme, nature: 'element',
-        attendu: 'Une analyse critique du résultat : ordre de grandeur contrôlé, comparaison à une valeur usuelle ou à l\'énoncé, conclusion technique pour l\'installation.' }
+      { id: 'unite', label: 'Unités', points: total - somme, nature: 'element',
+        attendu: 'L\'unité de chaque grandeur utilisée (dans la formule, une légende ou l\'application numérique) et l\'unité juste du résultat final' + (c.unite ? ' : ' + c.unite : '') + '.' }
     ];
   }
 
