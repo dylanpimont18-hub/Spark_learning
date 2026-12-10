@@ -321,7 +321,8 @@ const SITE_DEFAULT_DESCRIPTION = 'Plateforme de rémédiation scientifique : Mat
 const SITE_DEFAULT_OG_IMAGE = SITE_BASE_URL + '/images/Logo_noir.jpeg';
 // Vues privées/éphémères sans intérêt pour l'indexation (comptes ou liens à usage unique)
 const NOINDEX_VIEWS = ['admin', 'connexion'];
-const BTS_FED_SUFFIX = 'BTS FED';
+// Libellé de la section « Génie climatique » dans les titres (adresses /bts-fed inchangées).
+const BTS_FED_SUFFIX = 'Génie climatique';
 
 function _setMetaTag(attr, key, content) {
   let el = document.head.querySelector(`meta[${attr}="${key}"]`);
@@ -390,8 +391,8 @@ function updatePageMeta() {
     case 'modules': {
       const s = getSubjectDef(state.subject || 'maths');
       if (s.section) {
-        title = `Cours du ${s.label} — ${base}`;
-        description = `${s.label}, génie climatique : cours, quiz et exercices interactifs, classés par thème.`;
+        title = `Cours — ${s.label} — ${base}`;
+        description = `${s.label}${s.keywords ? ` (${s.keywords})` : ''} : cours, quiz et exercices interactifs, classés par thème.`;
         break;
       }
       const levelLabel = state.level === 'all' ? 'Tous niveaux' : (LEVEL_NAMES[state.level] || '');
@@ -441,7 +442,7 @@ function updatePageMeta() {
     case 'btsfed': {
       if (isBtsFedClosedForViewer()) {
         title = `Page en maintenance — ${BTS_FED_SUFFIX} — ${base}`;
-        description = 'Les TD Revit et ArchiWIZARD du BTS FED sont en maintenance et reviennent très bientôt.';
+        description = 'Les TD Revit et ArchiWIZARD de génie climatique (BTS FED, BTS GCB) sont en maintenance et reviennent très bientôt.';
         break;
       }
       // Tant que js/data/bts-fed.js n'est pas chargé, le titre reste générique : le pré-rendu
@@ -449,14 +450,14 @@ function updatePageMeta() {
       if (!window.BTS_FED) break;
       if (!state.btsTd) {
         title = `TD Revit et ArchiWIZARD — ${BTS_FED_SUFFIX} — ${base}`;
-        description = `BTS FED, génie climatique : ${window.BTS_FED.tds.length} TD Revit 2026 et ArchiWIZARD sur le projet L'Escale, avec énoncés, corrigés, maquettes de départ et corrections en vidéo, et les cours de la formation en modules interactifs.`;
+        description = `Génie climatique (BTS FED, BTS GCB) : ${window.BTS_FED.tds.length} TD Revit 2026 et ArchiWIZARD sur le projet L'Escale, avec énoncés, corrigés, maquettes de départ et corrections en vidéo, et les cours de la formation en modules interactifs.`;
         break;
       }
       const td = getBtsFedTd(state.btsTd);
       if (!td) { title = `TD introuvable — ${BTS_FED_SUFFIX} — ${base}`; break; }
       const nb = td.videos.length;
       title = `TD ${td.num} · ${td.titre} — ${BTS_FED_SUFFIX} — ${base}`;
-      description = `TD ${td.num} ${td.logiciel} du projet L'Escale (BTS FED) : ${nb} vidéo${nb > 1 ? 's' : ''} de correction pas à pas, énoncé et corrigé en PDF` +
+      description = `TD ${td.num} ${td.logiciel} du projet L'Escale (génie climatique, BTS FED et BTS GCB) : ${nb} vidéo${nb > 1 ? 's' : ''} de correction pas à pas, énoncé et corrigé en PDF` +
         (td.maquette ? ', maquette Revit de départ.' : '.');
       break;
     }

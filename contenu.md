@@ -100,7 +100,7 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | js/components/contactPanel.js | Panneau de contact flottant (signalement erreur/remarque/question), lien de pont vers la page dédiée /contact |
 | js/views/contact.js | Page de contact dédiée /contact (question, erreur, proposition commerciale, partenariat, presse) |
 | js/components/globalSearch.js | Recherche globale de modules (Ctrl/Cmd+K) |
-| js/views/btsFed.js | Page BTS FED : sommaire `/bts-fed` et pages `/bts-fed/td0` à `/td6` (vidéos, énoncé, corrigé, maquette de départ) ; entrée « BTS FED » de la barre du haut |
+| js/views/btsFed.js | Page « Génie climatique » (ex-BTS FED, adresses /bts-fed inchangées) : sommaire `/bts-fed` et pages `/bts-fed/td0` à `/td6` (vidéos, énoncé, corrigé, maquette de départ) ; entrée « BTS FED » de la barre du haut |
 
 ## Données Scolaires (js/data/)
 | Fichier | Rôle |

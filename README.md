@@ -31,7 +31,7 @@ git push
 - **Vidéo avec voix prête** : la déposer sous `<id>-AVEC-VOIX.mp4` dans le dossier de la vidéo, puis relancer la commande. Elle remplace la version muette sous le même nom public ; le bandeau « Vidéos sans voix » disparaît de lui-même quand plus aucune vidéo du TD n'est muette (niveau sonore mesuré par ffmpeg).
 - **Nouveau TD** : ajouter son numéro à `TD_NUMBERS` en tête du script ; dossiers `TD{n}-NN-...` et PDF sont détectés seuls, le sitemap suit.
 - Outils requis dans le PATH : `ffprobe`, `ffmpeg`, `pdftotext`. Aucun fichier au-delà de 50 Mio (limite GitHub ; pas de Git LFS, que Firebase ne sait pas lire).
-- **Ouvrir ou fermer la page au public** : panneau admin (`/connexion`), rubrique Paramètres, case « Page BTS FED ouverte au public », puis Enregistrer. Effet immédiat, sans déploiement. Fermée par défaut : tant que la case n'a jamais été cochée, les étudiants voient « Page en maintenance » ; un admin connecté voit toujours la page, avec un bandeau.
+- **Ouvrir ou fermer la page au public** : panneau admin (`/connexion`), rubrique Paramètres, case « Page Génie climatique (/bts-fed) ouverte au public », puis Enregistrer. Effet immédiat, sans déploiement. Fermée par défaut : tant que la case n'a jamais été cochée, les étudiants voient « Page en maintenance » ; un admin connecté voit toujours la page, avec un bandeau.
 - **Réglages** dans [`scripts/bts-fed.config.json`](scripts/bts-fed.config.json), puis relancer le script :
   - `presentation` : dossier vidéo du film de présentation, affiché en tête du sommaire ;
   - `fichiersComplementaires` : fichiers à télécharger en plus de la maquette (ex. TD4 : `Normes_CVC.rvt` et les familles `TD_*.rfa`), chemins relatifs au dossier `BTS FED` ;

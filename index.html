@@ -50,7 +50,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.css" />
 
   <!-- App CSS -->
-  <link rel="stylesheet" href="css/styles.css?v=109" />
+  <link rel="stylesheet" href="css/styles.css?v=110" />
 
   <!-- Firebase SDK (doit être le premier script) -->
   <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -58,27 +58,27 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
   <!-- Firebase Config -->
-  <script defer src="js/auth/firebase-config.js?v=109"></script>
-  <script defer src="js/devoir/devoirFirebase.js?v=109"></script>
-  <script defer src="js/auth/authService.js?v=109"></script>
-  <script defer src="js/auth/authGuard.js?v=109"></script>
-  <script defer src="js/views/authView.js?v=109"></script>
-  <script defer src="js/views/adminPanel.js?v=109"></script>
-  <script defer src="js/devoir/devoirEngine.js?v=109"></script>
-  <script defer src="js/devoir/devoirAntitriche.js?v=109"></script>
-  <script defer src="js/devoir/devoirSessions.js?v=109"></script>
-  <script defer src="js/devoir/devoirEquation.js?v=109"></script>
-  <script defer src="js/devoir/devoirCorrection.js?v=109"></script>
-  <script defer src="js/devoir/devoirSuivi.js?v=109"></script>
-  <script defer src="js/devoir/devoirStore.js?v=109"></script>
-  <script defer src="js/devoir/devoirTd.js?v=109"></script>
-  <script defer src="js/devoir/devoirTdAdmin.js?v=109"></script>
-  <script defer src="js/devoir/devoirEntrainement.js?v=109"></script>
-  <script defer src="js/devoir/devoirEntrainementAdmin.js?v=109"></script>
-  <script defer src="js/devoir/devoirCorrectionTd.js?v=109"></script>
-  <script defer src="js/devoir/devoirRapport.js?v=109"></script>
-  <script defer src="js/devoir/devoirConsignes.js?v=109"></script>
-  <script defer src="js/devoir/devoirAdmin.js?v=109"></script>
+  <script defer src="js/auth/firebase-config.js?v=110"></script>
+  <script defer src="js/devoir/devoirFirebase.js?v=110"></script>
+  <script defer src="js/auth/authService.js?v=110"></script>
+  <script defer src="js/auth/authGuard.js?v=110"></script>
+  <script defer src="js/views/authView.js?v=110"></script>
+  <script defer src="js/views/adminPanel.js?v=110"></script>
+  <script defer src="js/devoir/devoirEngine.js?v=110"></script>
+  <script defer src="js/devoir/devoirAntitriche.js?v=110"></script>
+  <script defer src="js/devoir/devoirSessions.js?v=110"></script>
+  <script defer src="js/devoir/devoirEquation.js?v=110"></script>
+  <script defer src="js/devoir/devoirCorrection.js?v=110"></script>
+  <script defer src="js/devoir/devoirSuivi.js?v=110"></script>
+  <script defer src="js/devoir/devoirStore.js?v=110"></script>
+  <script defer src="js/devoir/devoirTd.js?v=110"></script>
+  <script defer src="js/devoir/devoirTdAdmin.js?v=110"></script>
+  <script defer src="js/devoir/devoirEntrainement.js?v=110"></script>
+  <script defer src="js/devoir/devoirEntrainementAdmin.js?v=110"></script>
+  <script defer src="js/devoir/devoirCorrectionTd.js?v=110"></script>
+  <script defer src="js/devoir/devoirRapport.js?v=110"></script>
+  <script defer src="js/devoir/devoirConsignes.js?v=110"></script>
+  <script defer src="js/devoir/devoirAdmin.js?v=110"></script>
 </head>
 <body>
 
@@ -95,7 +95,7 @@
       </a>
       <nav class="nav" aria-label="Navigation principale">
         <button class="nav-link" id="nav-parcours" aria-label="Modules pré-bac"><span class="nav-full">Modules pré-bac</span><span class="nav-short nav-short-text" aria-hidden="true">Pré-bac</span></button>
-        <a class="nav-link" id="nav-btsfed" href="/bts-fed" aria-label="BTS FED"><span class="nav-full">BTS FED</span><span class="nav-short nav-short-text" aria-hidden="true">BTS FED</span></a>
+        <a class="nav-link" id="nav-btsfed" href="/bts-fed" aria-label="Génie climatique"><span class="nav-full">Génie climatique</span><span class="nav-short nav-short-text" aria-hidden="true">Génie clim.</span></a>
         <button class="nav-link" id="nav-teacher" aria-label="Administration" style="display:none;"><span class="nav-full">Admin</span><span class="nav-short" aria-hidden="true">⚙️</span></button>
       </nav>
       <div class="header-actions">
@@ -179,43 +179,43 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/contrib/auto-render.min.js"></script>
 
   <!-- Données : helpers (initialise MODULES[]) + lazy loader -->
-  <script defer src="js/data/helpers.js?v=109"></script>
+  <script defer src="js/data/helpers.js?v=110"></script>
   <!-- Figures paramétriques d'exercice : après helpers.js (utilise fr()) et avant les modules de js/data/, qui les appellent depuis leur exercice.generate(). -->
-  <script defer src="js/data/figures-exercices.js?v=109"></script>
-  <script defer src="js/loader.js?v=109"></script>
+  <script defer src="js/data/figures-exercices.js?v=110"></script>
+  <script defer src="js/loader.js?v=110"></script>
 
   <!-- App scripts (ordre de chargement important) -->
-  <script defer src="js/storage.js?v=109"></script>
-  <script defer src="js/state.js?v=109"></script>
-  <script defer src="js/engines/shared.js?v=109"></script>
-  <script defer src="js/engines/quizEngine.js?v=109"></script>
-  <script defer src="js/engines/exerciceEngine.js?v=109"></script>
-  <script defer src="js/engines/evaluationEngine.js?v=109"></script>
-  <script defer src="js/engines/problemeEngine.js?v=109"></script>
-  <script defer src="js/engines/companionEngine.js?v=109"></script>
-  <script defer src="js/utils/ui-helpers.js?v=109"></script>
-  <script defer src="js/views/home.js?v=109"></script>
-  <script defer src="js/views/confidentialite.js?v=109"></script>
-  <script defer src="js/views/contact.js?v=109"></script>
-  <script defer src="js/views/btsFed.js?v=109"></script>
-  <script defer src="js/components/moduleTabs.js?v=109"></script>
-  <script defer src="js/components/renderCours.js?v=109"></script>
-  <script defer src="js/components/quiz.js?v=109"></script>
-  <script defer src="js/components/exercice.js?v=109"></script>
-  <script defer src="js/components/probleme.js?v=109"></script>
-  <script defer src="js/components/evaluation.js?v=109"></script>
-  <script defer src="js/components/companion.js?v=109"></script>
-  <script defer src="js/components/celebration.js?v=109"></script>
-  <script defer src="js/components/contactPanel.js?v=109"></script>
-  <script defer src="js/components/globalSearch.js?v=109"></script>
-  <script defer src="js/consent.js?v=109"></script>
-  <script defer src="js/analyticsConfig.js?v=109"></script>
-  <script defer src="js/analytics.js?v=109"></script>
-  <script defer src="js/flashcards.js?v=109"></script>
-  <script defer src="js/chrono.js?v=109"></script>
-  <script defer src="js/recommendations.js?v=109"></script>
-  <script defer src="js/hero3d.js?v=109"></script>
-  <script defer src="js/app.js?v=109"></script>
+  <script defer src="js/storage.js?v=110"></script>
+  <script defer src="js/state.js?v=110"></script>
+  <script defer src="js/engines/shared.js?v=110"></script>
+  <script defer src="js/engines/quizEngine.js?v=110"></script>
+  <script defer src="js/engines/exerciceEngine.js?v=110"></script>
+  <script defer src="js/engines/evaluationEngine.js?v=110"></script>
+  <script defer src="js/engines/problemeEngine.js?v=110"></script>
+  <script defer src="js/engines/companionEngine.js?v=110"></script>
+  <script defer src="js/utils/ui-helpers.js?v=110"></script>
+  <script defer src="js/views/home.js?v=110"></script>
+  <script defer src="js/views/confidentialite.js?v=110"></script>
+  <script defer src="js/views/contact.js?v=110"></script>
+  <script defer src="js/views/btsFed.js?v=110"></script>
+  <script defer src="js/components/moduleTabs.js?v=110"></script>
+  <script defer src="js/components/renderCours.js?v=110"></script>
+  <script defer src="js/components/quiz.js?v=110"></script>
+  <script defer src="js/components/exercice.js?v=110"></script>
+  <script defer src="js/components/probleme.js?v=110"></script>
+  <script defer src="js/components/evaluation.js?v=110"></script>
+  <script defer src="js/components/companion.js?v=110"></script>
+  <script defer src="js/components/celebration.js?v=110"></script>
+  <script defer src="js/components/contactPanel.js?v=110"></script>
+  <script defer src="js/components/globalSearch.js?v=110"></script>
+  <script defer src="js/consent.js?v=110"></script>
+  <script defer src="js/analyticsConfig.js?v=110"></script>
+  <script defer src="js/analytics.js?v=110"></script>
+  <script defer src="js/flashcards.js?v=110"></script>
+  <script defer src="js/chrono.js?v=110"></script>
+  <script defer src="js/recommendations.js?v=110"></script>
+  <script defer src="js/hero3d.js?v=110"></script>
+  <script defer src="js/app.js?v=110"></script>
 
 </body>
 </html>

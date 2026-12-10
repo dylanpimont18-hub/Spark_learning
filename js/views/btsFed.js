@@ -1,6 +1,6 @@
 /* =========================================================
    Spark Learning – js/views/btsFed.js
-   Page « BTS FED » : sommaire des TD du projet L'Escale (/bts-fed) et page
+   Page « Génie climatique » (ex-« BTS FED », renommée le 2026-12-10) : sommaire des TD du projet L'Escale (/bts-fed) et page
    d'un TD (/bts-fed/tdN). Données : window.BTS_FED, écrit par
    scripts/build-bts-fed.js dans js/data/bts-fed.js et chargé à la demande
    par ensureBtsFedData() (js/loader.js). Réglages : scripts/bts-fed.config.json.
@@ -28,7 +28,7 @@ function renderBtsFedMaintenance() {
   return `
     <div class="container bts-page">
       <div class="page-header">
-        <p class="bts-kicker">BTS FED · Génie climatique et fluidique</p>
+        <p class="bts-kicker">Génie climatique · BTS FED et BTS GCB</p>
         <h1 class="page-title">Page en maintenance</h1>
         <p class="page-subtitle">Les TD Revit et ArchiWIZARD du projet « L'Escale » reviennent très bientôt.</p>
       </div>
@@ -159,7 +159,7 @@ function _btsUnavailable() {
   return `
     <div class="container bts-page">
       <div class="page-header">
-        <h1 class="page-title">BTS FED</h1>
+        <h1 class="page-title">Génie climatique</h1>
         <p class="page-subtitle">Les TD sont momentanément indisponibles. Rechargez la page dans un instant.</p>
       </div>
     </div>`;
@@ -388,7 +388,7 @@ function renderBtsFedHome() {
     <div class="container bts-page">
       ${_btsAdminBanner()}
       <div class="page-header">
-        <p class="bts-kicker">BTS FED · Génie climatique et fluidique</p>
+        <p class="bts-kicker">Génie climatique · BTS FED et BTS GCB</p>
         <h1 class="page-title">TD Revit et ArchiWIZARD</h1>
         <p class="page-subtitle">Projet « ${escapeHtml(data.projet)} »</p>
       </div>
@@ -469,7 +469,7 @@ function renderBtsFedTd(id) {
       ${_btsAdminBanner()}
       ${adminDate}
       <nav class="module-breadcrumb bts-breadcrumb" aria-label="Fil d'Ariane">
-        ${_btsLink(null, 'BTS FED', 'breadcrumb-link')}
+        ${_btsLink(null, 'Génie climatique', 'breadcrumb-link')}
         <span class="breadcrumb-sep">›</span>
         <span>TD ${td.num}</span>
       </nav>
@@ -519,7 +519,7 @@ function btsPrintMemo(tdId) {
   const ul = items => items.length ? `<ul>${items.map(x => `<li>${_btsTexte(x)}</li>`).join('')}</ul>` : '';
   box.innerHTML = `
     <h1>TD ${td.num} · ${escapeHtml(td.titre)}</h1>
-    <p class="memo-sub">BTS FED · Projet L'Escale · ${escapeHtml(td.logiciel)} · sparklearning.fr/bts-fed/${td.id}</p>
+    <p class="memo-sub">Génie climatique · Projet L'Escale · ${escapeHtml(td.logiciel)} · sparklearning.fr/bts-fed/${td.id}</p>
     ${td.controles.length ? `<h2>Valeurs de contrôle</h2>${ul(td.controles.map(c => c.texte))}` : ''}
     <div class="memo-cols">
       ${td.videos.map((v, i) => `

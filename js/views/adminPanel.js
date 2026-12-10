@@ -89,7 +89,7 @@ var AdminPanel = {
             '<input type="checkbox" id="ap-maintenance"' + (settings.maintenanceMode ? ' checked' : '') + ' />' +
           '</label>' +
           '<label class="ap-toggle-row">' +
-            '<span>Page BTS FED ouverte au public (décochée : page en maintenance, visible des seuls admins)</span>' +
+            '<span>Page Génie climatique (/bts-fed) ouverte au public (décochée : page en maintenance, visible des seuls admins)</span>' +
             '<input type="checkbox" id="ap-btsfed-open"' + (settings.btsFedOpen ? ' checked' : '') + ' />' +
           '</label>' +
           '<div class="ap-settings-save-row">' +
@@ -499,7 +499,7 @@ async function setSubjectAccessMode(subjectId, mode) {
 
   Storage.setAllModuleStatuses(nextAccess);
   state.moduleAccess = nextAccess;
-  const subjectLabel = { maths: 'Mathématiques', physique: 'Physique-Chimie', si: 'Sciences de l\'Ingénieur', fed: 'BTS FED' }[subjectId] || subjectId;
+  const subjectLabel = { maths: 'Mathématiques', physique: 'Physique-Chimie', si: 'Sciences de l\'Ingénieur', fed: 'Génie climatique' }[subjectId] || subjectId;
   const modeLabel = { open: 'activée', locked: 'verrouillée', maintenance: 'en maintenance' }[mode] || mode;
   showToast(`Matière « ${subjectLabel} » ${modeLabel} (${modules.length} modules)`, 'info');
   render();

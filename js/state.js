@@ -125,10 +125,15 @@ const SUBJECT_DEFS = [
     formulasIcon: '📏'
   },
   {
-    id: 'fed', icon: '🌡️', label: 'BTS FED',
+    // Section « Génie climatique » (renommée le 2026-12-10 : le BTS FED devient le BTS GCB) :
+    // l'identifiant 'fed', la vue 'btsfed' et les adresses /bts-fed et /module/fed-bts-… restent
+    // (déjà indexées). Seuls les libellés affichés changent ; `keywords` garde les deux noms
+    // de diplôme dans les descriptions SEO.
+    id: 'fed', icon: '🌡️', label: 'Génie climatique',
+    keywords: 'BTS FED, BTS GCB',
     color: 'var(--fed)',
-    // Matière rattachée à la section « BTS FED » (/bts-fed) et non aux modules pré-bac :
-    // absente de /subjects, ses cours sont listés sur la page BTS FED (js/views/btsFed.js).
+    // Matière rattachée à la section « Génie climatique » (/bts-fed) et non aux modules pré-bac :
+    // absente de /subjects, ses cours sont listés sur la page de la section (js/views/btsFed.js).
     section: 'btsfed',
     themeGroups: [
       { id: 'fed-s8a', prefix: 'fed-bts-a', label: 'S8-A · Connaissances fondamentales' },
@@ -136,7 +141,7 @@ const SUBJECT_DEFS = [
       { id: 'fed-s8c', prefix: 'fed-bts-c', label: 'S8-C · Énergie électrique' },
       { id: 'fed-s8d', prefix: 'fed-bts-d', label: 'S8-D · Communication et réseaux' }
     ],
-    description: 'Thermique, fluides, systèmes CVC — les savoirs techniques du BTS Fluides Énergies Domotique, option Génie Climatique et Fluidique.',
+    description: 'Thermique, fluides, systèmes CVC — les savoirs techniques du génie climatique, pour le BTS FED (option génie climatique et fluidique) et le BTS GCB qui lui succède.',
     availableLevels: [3],
     applicationLabel: 'Application chantier',
     applicationIcon: '🏗️',
