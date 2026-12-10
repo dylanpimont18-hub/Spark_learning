@@ -299,7 +299,22 @@ Lancé avant chaque séance de travail sur la migration, il donne **un chiffre q
 
 ---
 
-## 8. Décisions à prendre (par ordre d'importance)
+## 8. Décisions
+
+### Réponses de Dylan (10/12/2026)
+
+1. **Un seul utilisateur** : Dylan seul se sert du module devoirs. La section 5 suffit ; les règles Firestore et le compte enseignant unique ne changent pas.
+2. **Pas de numérotation pour les chapitres GCB : le nom suffit.**
+   - L'identifiant interne d'un chapitre GCB est tiré de son nom (`gcb-chauffage`, `gcb-froid-pac`…). Il reste permanent, mais il n'est jamais affiché.
+   - Les écrans, le tableau des notes et le rapport montrent le **titre du chapitre**, sans numéro.
+   - Pour les nouveaux DS, le tag suit la même idée : « DS GCB · Chauffage », au lieu d'un numéro.
+3. **Partie publique renommée « Génie climatique »**, fait le jour même (commit 86d06df). C'est l'option A de la section 7 :
+   - les libellés changent ;
+   - les adresses `/bts-fed` et `/module/fed-bts-…` restent ;
+   - les descriptions SEO citent « BTS FED, BTS GCB ».
+4. **Données des étudiants FED : Dylan veut pouvoir les supprimer au fur et à mesure, quand il le souhaite.** Il n'y a donc pas de purge automatique à date fixe. Les outils de suppression du panneau doivent couvrir tous les cas (état des lieux le 10/12/2026 ; voir la mémoire du projet).
+
+### Questions posées dans l'audit (pour mémoire)
 
 1. **D'autres enseignants utiliseront-ils le module devoirs ?** La répartition GCB confie plusieurs chapitres à d'autres collègues, dont le bilan thermique, qui est le plus fourni de la banque.
    - Si **non**, la section 5 suffit.
