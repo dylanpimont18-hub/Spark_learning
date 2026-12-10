@@ -62,8 +62,9 @@ var DevoirEleve = {
     try {
       renderMathInElement(DevoirEleve._racine, {
         delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }],
-        // Cadres de réponse : un « $ » tapé par l'étudiant reste du texte (équations déjà rendues).
-        ignoredClasses: ['de-eq-pile'],
+        // Cadres de réponse, et réponse relue à côté du corrigé d'entraînement : un « $ » tapé par
+        // l'étudiant reste du texte (équations déjà rendues).
+        ignoredClasses: ['de-eq-pile', 'de-ent-reponse'],
         macros: { '\\cdotp': '⋅' },
         throwOnError: false
       });
@@ -459,7 +460,9 @@ var DevoirEleve = {
     var onglets = visibles.map(function (a, i) {
       var rempli = Object.keys(D._brouillons[a.id] || {}).some(function (k) { return (D._brouillons[a.id][k] || '').trim(); });
       return '<button class="de-onglet' + (a.id === D._courant ? ' active' : '') + '" data-att="' + e(a.id) + '" role="tab" aria-selected="' + (a.id === D._courant) + '">' +
-        'Exercice ' + (D._estEntrainement(copie) && copie.rang ? copie.rang : i + 1) + (rempli ? '<span class="de-onglet-puce" aria-label="commencé"></span>' : '') + '</button>';
+        // Entraînement : numéro fixe de l'exercice dans la liste (le même que dans le tableau des
+        // notes de l'enseignant), le rang de tirage pour une copie plus ancienne.
+        'Exercice ' + (D._estEntrainement(copie) && (copie.numero || copie.rang) ? (copie.numero || copie.rang) : i + 1) + (rempli ? '<span class="de-onglet-puce" aria-label="commencé"></span>' : '') + '</button>';
     }).join('');
     var corps = '';
     if (att) {

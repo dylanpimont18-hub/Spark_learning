@@ -1,10 +1,16 @@
 // Vue étudiant de l'entraînement en continu (page devoir.html, dans l'espace TD).
-// Après le code de la classe et le nom, la liste des TD montre aussi les entraînements ouverts
-// pour la classe : l'étudiant enchaîne les exercices un à un, sans minuteur, à son rythme.
+// Après le code de la classe et le nom, la liste des TD montre aussi les entraînements de la
+// classe : l'étudiant enchaîne les exercices un à un, sans minuteur, à son rythme.
 // Chaque exercice est une copie ordinaire (brouillon, rendu, règles de l'épreuve : DevoirEleve) ;
-// ce fichier ne fait que la liste, le passage à l'exercice suivant et l'écran de fin d'exercice.
-// Serveur : functions/src/entrainement.ts (nextTrainingExercise). Aucune note n'est montrée.
+// ce fichier fait la liste, le passage à l'exercice suivant et, une fois l'exercice rendu, la
+// comparaison entre la réponse de l'étudiant et le corrigé détaillé de sa variante (spec
+// docs/superpowers/specs/2026-12-10-entrainement-corrige-design.md). Aucune note, aucune liste
+// d'erreurs n'est montrée : c'est l'enseignant qui note, ensuite.
+// Serveur : functions/src/entrainement.ts (nextTrainingExercise, getTrainingCorrection).
 var DevoirEleveEntrainement = {
+  // Mes corrigés : séance dont la liste est affichée (retour depuis un corrigé).
+  _sessionCorriges: null,
+
   estEntrainement: function (copie) { return !!copie && copie.type === 'entrainement'; },
 
   // « 4 exercices faits sur 17 ».
@@ -14,27 +20,44 @@ var DevoirEleveEntrainement = {
     return f + ' exercice' + (f > 1 ? 's' : '') + ' fait' + (f > 1 ? 's' : '') + ' sur ' + t;
   },
 
-  // Section de la liste de l'espace TD (vide s'il n'y a aucun entraînement ouvert).
+  // « Exercice 12 » : numéro fixe dans la liste de l'entraînement (le rang de tirage à défaut,
+  // pour les copies créées avant la numérotation).
+  libelleExercice: function (x) {
+    var n = x && (x.numero || x.rang);
+    return n ? 'Exercice ' + n : 'Exercice';
+  },
+
+  // Section de la liste de l'espace TD (vide s'il n'y a aucun entraînement).
   htmlSection: function (entrainements) {
     var D = DevoirEleve;
     var E = DevoirEleveEntrainement;
     var e = D._esc;
     if (!entrainements || !entrainements.length) return '';
     return '<h2 class="de-h2 dv-ent-titre">Entraînement</h2>' +
-      '<p class="de-info dv-ent-aide">Les exercices s\'enchaînent un par un, à votre rythme, sans limite de temps.</p>' +
+      '<p class="de-info dv-ent-aide">Les exercices s\'enchaînent un par un, à votre rythme, sans limite de temps. Après chaque exercice rendu, vous comparez votre réponse au corrigé détaillé.</p>' +
       '<ul class="dv-td-liste dv-ent-liste">' + entrainements.map(function (x) {
-        var action = x.termine
-          ? '<span class="dv-ent-termine">Terminé</span>'
-          : '<button class="de-btn dv-ent-lancer" data-session="' + e(x.session_id) + '">' + (x.en_cours || x.faits ? 'Continuer' : 'Commencer') + '</button>';
+        var ouvert = x.statut === 'ouverte';
+        var action = !ouvert
+          ? '<span class="dv-ent-ferme">Fermé</span>'
+          : x.termine
+            ? '<span class="dv-ent-termine">Terminé</span>'
+            : '<button class="de-btn dv-ent-lancer" data-session="' + e(x.session_id) + '">' + (x.en_cours || x.faits ? 'Continuer' : 'Commencer') + '</button>';
+        var corriges = x.rendus
+          ? '<button class="de-btn de-btn--secondaire dv-ent-corriges" data-session="' + e(x.session_id) + '">Mes corrigés (' + Number(x.rendus) + ')</button>'
+          : '';
         return '<li class="dv-td-ligne" data-session="' + e(x.session_id) + '">' +
           '<span class="dv-td-ligne-texte"><strong class="dv-td-ligne-titre">' + e(x.titre) + '</strong>' +
-          '<span class="dv-td-ligne-etat">' + e(E.avancement(x.faits, x.total)) + '</span></span>' + action + '</li>';
+          '<span class="dv-td-ligne-etat">' + e(E.avancement(x.faits, x.total)) + '</span></span>' +
+          '<span class="dv-ent-actions">' + corriges + action + '</span></li>';
       }).join('') + '</ul>';
   },
 
   brancher: function (racine) {
     Array.prototype.forEach.call(racine.querySelectorAll('.dv-ent-lancer'), function (b) {
       b.addEventListener('click', function () { DevoirEleveEntrainement.lancer(b.getAttribute('data-session'), b); });
+    });
+    Array.prototype.forEach.call(racine.querySelectorAll('.dv-ent-corriges'), function (b) {
+      b.addEventListener('click', function () { DevoirEleveEntrainement.ecranCorriges(b.getAttribute('data-session')); });
     });
   },
 
@@ -83,32 +106,200 @@ var DevoirEleveEntrainement = {
     document.getElementById('dv-ent-retour-liste').addEventListener('click', DevoirEleveTd._retourListe);
   },
 
-  // Exercice rendu (par l'étudiant, ou à la fermeture de l'entraînement par l'enseignant).
+  // ── Comparaison « Votre réponse » / « Corrigé détaillé » ──────────────────────
+  // Pure (testée en Node) : r = réponse de getTrainingCorrection ; outils = { esc, reponse(texte) }
+  // (reponse : HTML d'une réponse d'étudiant, équations rendues). L'énoncé, les étapes et la
+  // réponse modèle sont écrits par l'enseignant (HTML et formules) : insérés tels quels, comme
+  // l'énoncé pendant l'épreuve. La réponse de l'étudiant, les intitulés et titres sont échappés.
+  htmlComparaison: function (r, outils) {
+    var e = outils.esc;
+    var E = DevoirEleveEntrainement;
+    var exercices = (r && r.exercices) || [];
+    if (!exercices.length) return '<p class="de-info">Le corrigé de cet exercice n\'est pas disponible.</p>';
+    return exercices.map(function (x) {
+      var c = x.corrige || {};
+      var blocs = (x.blocs || []).map(function (b) {
+        var texte = String((x.reponse || {})[b.id] || '');
+        return '<div class="de-ent-bloc">' +
+          ((x.blocs || []).length > 1 || b.label ? '<div class="de-ent-bloc-label">' + e(b.label || '') + '</div>' : '') +
+          (texte.trim()
+            ? '<div class="de-ent-reponse">' + outils.reponse(texte) + '</div>'
+            : '<div class="de-ent-reponse de-ent-reponse--vide">Vous n\'avez rien écrit ici.</div>') +
+        '</div>';
+      }).join('');
+      var etapes = (c.etapes || []).length
+        ? '<ol class="de-ent-etapes">' + c.etapes.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' : '';
+      var resultat = c.resultat && c.valeur_affichee
+        ? '<p class="de-ent-resultat">Résultat attendu : <strong>' + e(c.valeur_affichee) + (c.unite ? ' ' + e(c.unite) : '') + '</strong></p>' : '';
+      var modele = c.reponse_modele
+        ? '<h3 class="de-ent-h3">Réponse rédigée attendue</h3><div class="de-ent-modele">' + c.reponse_modele + '</div>' : '';
+      var idees = (c.elements || []).length
+        ? '<h3 class="de-ent-h3">Les idées à retrouver dans votre réponse</h3><ul class="de-ent-idees">' + c.elements.map(function (el) {
+          return '<li>' + e(el.label || el.attendu || '') + '</li>';
+        }).join('') + '</ul>' : '';
+      var corrige = etapes + resultat + modele + idees || '<p class="de-info">Ce corrigé ne contient pas encore de détail.</p>';
+      return '<article class="de-ent-exercice">' +
+        (exercices.length > 1 ? '<h2 class="de-h2">' + e(x.titre) + '</h2>' : '') +
+        '<details class="de-ent-enonce"><summary>Revoir l\'énoncé</summary><div class="de-enonce-texte">' + (x.enonce || '') + '</div>' + (outils.medias ? outils.medias(x) : '') + '</details>' +
+        '<div class="de-ent-comparaison">' +
+          '<section class="de-ent-colonne" aria-labelledby="de-ent-votre-' + e(x.id) + '">' +
+            '<h2 class="de-ent-colonne-titre" id="de-ent-votre-' + e(x.id) + '">Votre réponse</h2>' + blocs +
+          '</section>' +
+          '<section class="de-ent-colonne de-ent-colonne--corrige" aria-labelledby="de-ent-corrige-' + e(x.id) + '">' +
+            '<h2 class="de-ent-colonne-titre" id="de-ent-corrige-' + e(x.id) + '">Corrigé détaillé</h2>' + corrige +
+          '</section>' +
+        '</div>' +
+      '</article>';
+    }).join('');
+  },
+
+  _outils: function () {
+    var D = DevoirEleve;
+    return {
+      esc: D._esc,
+      reponse: function (texte) { return typeof DevoirEquation !== 'undefined' ? DevoirEquation.htmlReponse(texte, {}) : D._esc(texte); },
+      medias: function (x) { return D._htmlMedias(x); }
+    };
+  },
+
+  // Page de comparaison : en-tête (message), comparaison, puis les boutons. opts : { titre,
+  // message, apres: HTML des boutons, brancher(racine) }.
+  _afficherComparaison: function (r, opts) {
+    var D = DevoirEleve;
+    var E = DevoirEleveEntrainement;
+    var e = D._esc;
+    D._racine.innerHTML =
+      '<main class="de-ent-page">' +
+        '<header class="de-ent-entete">' +
+          '<h1 class="de-titre">' + e(opts.titre) + '</h1>' +
+          (opts.message ? '<p class="de-info de-ent-message">' + opts.message + '</p>' : '') +
+          '<p class="de-ent-consigne">Comparez votre démarche au corrigé, étape par étape : <strong>formule</strong>, <strong>conversions</strong>, <strong>calcul</strong>, <strong>unité</strong> et <strong>résultat</strong>. Repérez ce qui vous a manqué : votre enseignant notera l\'exercice.</p>' +
+        '</header>' +
+        E.htmlComparaison(r, E._outils()) +
+        '<p class="de-erreur" id="dv-ent-erreur" role="alert"></p>' +
+        '<div class="de-actions de-ent-pied">' + opts.apres + '</div>' +
+      '</main>';
+    D._katex();
+    if (opts.brancher) opts.brancher(D._racine);
+    window.scrollTo(0, 0);
+  },
+
+  // Exercice rendu (par l'étudiant, ou à la fermeture de l'entraînement par l'enseignant) :
+  // confirmation, puis la comparaison avec le corrigé de sa variante.
   ecranFin: function (copie) {
     var D = DevoirEleve;
     var E = DevoirEleveEntrainement;
     var e = D._esc;
+    // Exercice rendu : plus rien à suivre sur cette copie. Sans cet arrêt, chaque écriture du
+    // serveur (pré-correction, validation) redessinerait l'écran pendant que l'étudiant lit son
+    // corrigé.
+    var copieId = copie.id || D._copieId;
+    D._arreter();
     DevoirEleveTd._oublierCopie();
     var ferme = copie.statut === 'rendue_auto';
+    var message = ferme
+      ? 'Votre enseignant a fermé l\'entraînement : votre exercice a été rendu avec ce que vous aviez écrit.'
+      : 'Votre exercice a bien été rendu, ' + e(copie.nom || '') + '.';
+    var boutons = (ferme ? '' : '<button class="de-btn" id="dv-ent-suivant">Exercice suivant</button>') +
+      '<button class="de-btn de-btn--secondaire" id="dv-ent-retour">Retour à la liste</button>';
+    var brancher = function () {
+      var suivant = document.getElementById('dv-ent-suivant');
+      if (suivant) suivant.addEventListener('click', function () { E.lancer(copie.session_id, suivant, document.getElementById('dv-ent-erreur')); });
+      document.getElementById('dv-ent-retour').addEventListener('click', DevoirEleveTd._retourListe);
+    };
+    var titre = 'Exercice rendu';
     D._racine.innerHTML =
       '<main class="de-centre"><div class="de-carte">' +
-        '<h1 class="de-titre">Exercice rendu</h1>' +
-        '<p class="de-info" id="dv-ent-fin">' + (ferme
-          ? 'Votre enseignant a fermé l\'entraînement : votre exercice a été rendu avec ce que vous aviez écrit.'
-          : 'Votre exercice a bien été rendu. Votre enseignant le corrigera.') + '</p>' +
-        '<p class="de-nom-final">' + e(copie.nom) + '</p>' +
-        '<p class="de-erreur" id="dv-ent-erreur" role="alert"></p>' +
-        '<div class="de-actions">' +
-          (ferme ? '' : '<button class="de-btn" id="dv-ent-suivant">Exercice suivant</button>') +
-          '<button class="de-btn de-btn--secondaire" id="dv-ent-retour">Retour à la liste</button>' +
-        '</div>' +
+        '<h1 class="de-titre">' + titre + '</h1>' +
+        '<p class="de-info" id="dv-ent-fin">' + message + '</p>' +
+        '<p class="de-info">Chargement du corrigé…</p>' +
       '</div></main>';
-    var suivant = document.getElementById('dv-ent-suivant');
-    if (suivant) {
-      suivant.addEventListener('click', function () { E.lancer(copie.session_id, suivant, document.getElementById('dv-ent-erreur')); });
-      suivant.focus();
-    }
-    document.getElementById('dv-ent-retour').addEventListener('click', DevoirEleveTd._retourListe);
+    E._charger(copie.session_id, copie.etudiant_id, copieId).then(function (r) {
+      E._afficherComparaison(r, {
+        titre: titre + ' — ' + E.libelleExercice(r) + ' : ' + (r.titre || ''),
+        message: '<span id="dv-ent-fin">' + message + '</span>',
+        apres: boutons,
+        brancher: brancher
+      });
+      var suivant = document.getElementById('dv-ent-suivant');
+      if (suivant) suivant.focus();
+    }).catch(function (err) {
+      D._racine.innerHTML =
+        '<main class="de-centre"><div class="de-carte">' +
+          '<h1 class="de-titre">' + titre + '</h1>' +
+          '<p class="de-info" id="dv-ent-fin">' + message + '</p>' +
+          '<p class="de-erreur" id="dv-ent-erreur" role="alert">Le corrigé n\'a pas pu être chargé : ' + e(D._messageErreur(err)) + '</p>' +
+          '<div class="de-actions"><button class="de-btn de-btn--secondaire" id="dv-ent-reessayer">Afficher le corrigé</button>' + boutons + '</div>' +
+        '</div></main>';
+      document.getElementById('dv-ent-reessayer').addEventListener('click', function () { E.ecranFin(copie); });
+      brancher();
+    });
+  },
+
+  _charger: function (sessionId, etudiantId, copieId) {
+    var donnees = { session_id: sessionId, etudiant_id: etudiantId };
+    if (copieId) donnees.copie_id = copieId;
+    return DevoirFirebase.appeler('getTrainingCorrection', donnees).then(function (r) {
+      DevoirEleve._caler(r.maintenant);
+      return r;
+    });
+  },
+
+  // « Mes corrigés » : les exercices rendus de cet entraînement, du plus récent au plus ancien.
+  ecranCorriges: function (sessionId) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var E = DevoirEleveEntrainement;
+    var e = D._esc;
+    if (!T._etudiant) return T.ecranCode();
+    E._sessionCorriges = sessionId;
+    D._ecranMessage('Chargement de vos corrigés…');
+    E._charger(sessionId, T._etudiant.id, null).then(function (r) {
+      var lignes = (r.rendus || []).map(function (x) {
+        var date = x.rendue_a ? new Date(x.rendue_a).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '';
+        return '<li class="dv-td-ligne">' +
+          '<span class="dv-td-ligne-texte"><strong class="dv-td-ligne-titre">' + e(E.libelleExercice(x)) + ' — ' + e(x.titre) + '</strong>' +
+          (date ? '<span class="dv-td-ligne-etat">Rendu le ' + e(date) + '</span>' : '') + '</span>' +
+          '<button class="de-btn de-btn--secondaire dv-ent-voir" data-copie="' + e(x.copie_id) + '">Voir le corrigé</button></li>';
+      }).join('');
+      D._racine.innerHTML =
+        '<main class="de-centre"><div class="de-carte de-carte--large">' +
+          '<h1 class="de-titre">Mes corrigés</h1>' +
+          '<p class="de-info">' + e(r.titre || '') + ' · ' + e(T._etudiant.nom) + '</p>' +
+          '<p class="de-erreur" role="alert"></p>' +
+          (lignes ? '<ul class="dv-td-liste">' + lignes + '</ul>' : '<p class="de-info">Vous n\'avez encore rendu aucun exercice dans cet entraînement.</p>') +
+          '<div class="de-actions"><button class="de-btn de-btn--secondaire" id="dv-ent-retour-liste">Retour à la liste</button></div>' +
+        '</div></main>';
+      document.getElementById('dv-ent-retour-liste').addEventListener('click', DevoirEleveTd._retourListe);
+      Array.prototype.forEach.call(D._racine.querySelectorAll('.dv-ent-voir'), function (b) {
+        b.addEventListener('click', function () { E.ecranCorrige(sessionId, b.getAttribute('data-copie'), b); });
+      });
+    }).catch(function (err) { T._chargerListe(); setTimeout(function () { var z = document.querySelector('.de-erreur'); if (z) z.textContent = D._messageErreur(err); }, 400); });
+  },
+
+  // Un corrigé revu depuis « Mes corrigés ».
+  ecranCorrige: function (sessionId, copieId, bouton) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var E = DevoirEleveEntrainement;
+    if (!T._etudiant) return T.ecranCode();
+    if (bouton) bouton.disabled = true;
+    E._charger(sessionId, T._etudiant.id, copieId).then(function (r) {
+      E._afficherComparaison(r, {
+        titre: E.libelleExercice(r) + ' : ' + (r.titre || ''),
+        message: r.rendue_a ? 'Rendu le ' + D._esc(new Date(r.rendue_a).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })) + '.' : '',
+        apres: '<button class="de-btn de-btn--secondaire" id="dv-ent-mes-corriges">Mes corrigés</button>' +
+          '<button class="de-btn de-btn--secondaire" id="dv-ent-retour">Retour à la liste</button>',
+        brancher: function () {
+          document.getElementById('dv-ent-mes-corriges').addEventListener('click', function () { E.ecranCorriges(sessionId); });
+          document.getElementById('dv-ent-retour').addEventListener('click', DevoirEleveTd._retourListe);
+        }
+      });
+    }).catch(function (err) {
+      if (bouton) bouton.disabled = false;
+      var zone = document.querySelector('.de-erreur');
+      if (zone) zone.textContent = D._messageErreur(err);
+    });
   }
 };
 

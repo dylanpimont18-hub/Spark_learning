@@ -95,6 +95,16 @@ function corriger(message) {
       return e;
     })(),
     axes_progression: [{ axe: 'Rédaction', action_concrete: 'Refaire l\'exercice en écrivant chaque étape du calcul.' }],
+    // Écarts avec le corrigé (règle 17 des évaluations, absente des TD) : un écart simulé par
+    // critère qui n'a pas tous ses points.
+    ...(td ? {} : {
+      ecarts_corrige: criteres.filter((c) => c.points_obtenus < c.points_max).map((c) => ({
+        critere_id: c.critere_id,
+        dans_la_copie: c.statut === 'absent' ? 'rien' : 'réponse partielle (simulée)',
+        attendu: 'ce que demande le corrigé (simulé)',
+        manque: 'écart simulé sur « ' + c.critere_id + ' »'
+      }))
+    }),
     commentaire_pour_etudiant: 'Correction simulée : le raisonnement est présent.',
     note_pour_enseignant: 'Proposition simulée des tests.',
     confiance: basse ? 0.3 : 0.9,

@@ -107,6 +107,8 @@ export async function ligneEspace(sessionId: string, session: Donnees, etudiantI
   return {
     session_id: sessionId, titre: session.titre, statut: session.statut,
     faits, total: av.total, en_cours: courante ? courante.id : null,
+    // Exercices rendus, dont l'étudiant peut relire le corrigé (getTrainingCorrection).
+    rendus: lu.docs.filter((doc) => ['rendue', 'rendue_auto'].indexOf(doc.data().statut) !== -1).length,
     termine: !courante && Entrainement.suivant(session.exercice_ids || [], lu.faits, actifs, () => 0) === null
   };
 }
@@ -149,7 +151,7 @@ export const nextTrainingExercise = onCall(OPTIONS, async (req) => {
           session_id: sessionId, copie_id: courante.id, etudiant_id: etudiantId, type: 'changement_poste', detail: 'reprise sur un autre poste'
         }));
       }
-      return { copie_id: courante.id, rang: c.rang || lu.docs.length, faits: Math.max(0, av.faits - 1), total: av.total, reprise: true } as Donnees;
+      return { copie_id: courante.id, rang: c.rang || lu.docs.length, numero: c.numero || null, faits: Math.max(0, av.faits - 1), total: av.total, reprise: true } as Donnees;
     }
     if (session.statut !== 'ouverte') throw new HttpsError('failed-precondition', MESSAGE_FERME);
     const id = Entrainement.suivant(liste, lu.faits, actifs, Math.random);
@@ -161,12 +163,15 @@ export const nextTrainingExercise = onCall(OPTIONS, async (req) => {
     const precedente = lu.docs.reduce((m: Donnees | null, doc) => (!m || (doc.data().rang || 0) > (m.rang || 0)) ? doc.data() : m, null);
     const rang = (precedente ? (precedente.rang || 0) : 0) + 1;
     const copieId = idCopie(sessionId, etudiantId) + '_' + rang;
+    // Numéro fixe de l'exercice dans la liste de l'entraînement (Ex. 1 à N) : le même pour
+    // l'enseignant (tableau des notes) et pour l'étudiant, quel que soit l'ordre du tirage.
+    const numero = Entrainement.numero(liste, id);
     const a = construireAttribution(ex, 1, null, session.format_reponse === 'unique');
     const maintenant = Date.now();
     // tx.create : deux demandes simultanées ne créent pas deux fois le même rang ; la seconde
     // échoue, est rejouée et retrouve alors l'exercice en cours.
     tx.create(copies.doc(copieId), {
-      type: TYPE_ENTRAINEMENT, session_id: sessionId, etudiant_id: etudiantId, nom: etudiant.nom, uid, rang,
+      type: TYPE_ENTRAINEMENT, session_id: sessionId, etudiant_id: etudiantId, nom: etudiant.nom, uid, rang, numero,
       titre: session.titre,
       statut: 'connecte',
       debut: Timestamp.fromMillis(maintenant),
@@ -201,7 +206,7 @@ export const nextTrainingExercise = onCall(OPTIONS, async (req) => {
         session_id: sessionId, copie_id: copieId, etudiant_id: etudiantId, type: 'changement_poste', detail: 'nouvel exercice sur un autre poste'
       }));
     }
-    return { copie_id: copieId, rang, faits: av.faits, total: av.total } as Donnees;
+    return { copie_id: copieId, rang, numero, faits: av.faits, total: av.total } as Donnees;
   });
   // Deux demandes simultanées (double clic, deux onglets) : la seconde trouve le rang déjà créé
   // et, rejouée, renvoie l'exercice en cours au lieu d'en créer un autre.
@@ -220,4 +225,92 @@ export const nextTrainingExercise = onCall(OPTIONS, async (req) => {
     delete fini.reprise;
   }
   return Object.assign(fini, { maintenant: Date.now() });
+});
+
+// ── Étudiant : corrigé détaillé d'un exercice rendu ─────────────────────────────
+// Spec : docs/superpowers/specs/2026-12-10-entrainement-corrige-design.md. Dès qu'un exercice est
+// rendu, l'étudiant compare sa réponse au corrigé de SA variante. Il ne reçoit jamais la note, le
+// barème, la fiche de correction ni la liste de ses erreurs : seulement l'énoncé, sa réponse et le
+// corrigé (étapes, résultat, réponse rédigée modèle, éléments attendus sans leurs points).
+// Identification : celle de l'espace TD (séance d'entraînement + étudiant de la classe), sans lien
+// au poste : l'étudiant revoit ses corrigés depuis n'importe quel poste, comme il reprend son
+// exercice en cours depuis n'importe quel poste (décision du 2026-12-08).
+const STATUTS_RENDUS = ['rendue', 'rendue_auto'];
+const ATTRIBUTIONS_ECARTEES = ['invalidee', 'remplacement_annule'];
+const MESSAGE_CORRIGE_INTROUVABLE = 'Corrigé introuvable.';
+
+function millis(ts: any): number | null { return ts && typeof ts.toMillis === 'function' ? ts.toMillis() : null; }
+
+// Titre affiché d'une copie : celui de l'exercice retenu (pas celui d'un exercice écarté).
+function titreCopie(c: Donnees): string {
+  const atts: Donnees[] = (c.attributions || []).filter((a: Donnees) => a && ATTRIBUTIONS_ECARTEES.indexOf(a.statut) === -1);
+  return (atts[atts.length - 1] || (c.attributions || [])[0] || {}).titre || 'Exercice';
+}
+
+// Corrigé montré à l'étudiant : jamais de points, de barème ni de valeurs brutes de la variante.
+export function corrigePourEtudiant(corrige: Donnees | null | undefined): Donnees {
+  const c = corrige || {};
+  const sortie: Donnees = {
+    resultat: typeof c.resultat === 'string' ? c.resultat : null,
+    valeur_affichee: typeof c.valeur_affichee === 'string' ? c.valeur_affichee : '',
+    unite: typeof c.unite === 'string' ? c.unite : '',
+    etapes: Array.isArray(c.etapes) ? c.etapes.filter((x: any) => typeof x === 'string') : [],
+    elements: Array.isArray(c.elements) ? c.elements.filter((el: any) => el && typeof el.attendu === 'string')
+      .map((el: Donnees) => ({ label: typeof el.label === 'string' ? el.label : '', attendu: el.attendu })) : []
+  };
+  if (typeof c.reponse_modele === 'string' && c.reponse_modele) sortie.reponse_modele = c.reponse_modele;
+  return sortie;
+}
+
+export const getTrainingCorrection = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;
+  uidDe(req);
+  const d = req.data || {};
+  const sessionId = texte(d.session_id, 'session_id');
+  const etudiantId = texte(d.etudiant_id, 'etudiant_id');
+  const ss = await db().collection(COL.sessions).doc(sessionId).get();
+  if (!ss.exists || (ss.data() as Donnees).type !== TYPE_ENTRAINEMENT) throw new HttpsError('not-found', MESSAGE_INTROUVABLE);
+  const session = ss.data() as Donnees;
+  const classe = await db().collection(COL.classes).doc(session.classe_id).get();
+  const etudiants: Donnees[] = classe.exists ? etudiantsActifs(classe.data() as Donnees) : (session.etudiants || []);
+  if (!etudiants.some((s) => s.id === etudiantId)) throw new HttpsError('not-found', MESSAGE_NOM);
+
+  // Sans copie : la liste des exercices rendus, du plus récent au plus ancien.
+  if (d.copie_id === undefined || d.copie_id === null) {
+    const snap = await db().collection(COL.copies).where('session_id', '==', sessionId).where('etudiant_id', '==', etudiantId).get();
+    const rendus = snap.docs.map((doc) => ({ id: doc.id, c: doc.data() as Donnees }))
+      .filter((x) => STATUTS_RENDUS.indexOf(x.c.statut) !== -1)
+      .map((x) => ({ copie_id: x.id, numero: x.c.numero || null, rang: x.c.rang || null, titre: titreCopie(x.c), rendue_a: millis(x.c.rendue_a) }))
+      .sort((a, b) => (b.rang || 0) - (a.rang || 0));
+    return { session_id: sessionId, titre: session.titre, statut: session.statut, rendus, maintenant: Date.now() };
+  }
+
+  const copieId = texte(d.copie_id, 'copie_id');
+  const [cs, ps] = await db().getAll(db().collection(COL.copies).doc(copieId), db().collection(COL.prive).doc(copieId));
+  const c = cs.exists ? cs.data() as Donnees : null;
+  // Même réponse pour une copie inexistante ou celle d'un autre : rien à deviner.
+  if (!c || c.type !== TYPE_ENTRAINEMENT || c.session_id !== sessionId || c.etudiant_id !== etudiantId) {
+    throw new HttpsError('not-found', MESSAGE_CORRIGE_INTROUVABLE);
+  }
+  if (STATUTS_RENDUS.indexOf(c.statut) === -1) {
+    throw new HttpsError('failed-precondition', 'Le corrigé s\'affiche une fois l\'exercice rendu.');
+  }
+  const privees: Donnees = (ps.exists ? (ps.data() as Donnees).attributions : null) || {};
+  const exercices = (c.attributions || [])
+    .filter((a: Donnees) => a && ATTRIBUTIONS_ECARTEES.indexOf(a.statut) === -1 && privees[a.id])
+    .map((a: Donnees) => ({
+      id: a.id,
+      titre: a.titre || '',
+      enonce: a.enonce || '',
+      blocs: (a.blocs || []).map((b: Donnees) => (b.long === true ? { id: b.id, label: b.label, long: true } : { id: b.id, label: b.label })),
+      medias: a.medias || [],
+      reponse: (((c.reponses || {})[a.id] || {}).blocs) || {},
+      type: privees[a.id].type || null,
+      corrige: corrigePourEtudiant(privees[a.id].corrige)
+    }));
+  return {
+    copie_id: copieId, session_id: sessionId, titre: titreCopie(c),
+    numero: c.numero || null, rang: c.rang || null, statut: c.statut, rendue_a: millis(c.rendue_a),
+    exercices, maintenant: Date.now()
+  };
 });

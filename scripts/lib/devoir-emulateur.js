@@ -55,9 +55,18 @@ function entetes(jeton) {
 }
 // Modifie quelques champs sans remplacer le document (accès propriétaire : sert aux tests à
 // simuler le temps qui passe, par exemple en reculant l'heure de fin d'une copie).
+// Un chemin pointé (« correction.statut ») ne modifie que ce sous-champ : le masque le nomme, et
+// le corps doit porter la valeur imbriquée (une clé « a.b » à plat serait lue comme absente, donc effacée).
 async function majChamps(chemin, donnees) {
   const masque = Object.keys(donnees).map((k) => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
-  const r = await fetch(FS + '/' + chemin + '?' + masque, { method: 'PATCH', headers: entetes(null), body: JSON.stringify({ fields: encoderChamps(donnees) }) });
+  const imbrique = {};
+  Object.keys(donnees).forEach((k) => {
+    const parties = k.split('.');
+    let o = imbrique;
+    parties.slice(0, -1).forEach((p) => { if (!o[p] || typeof o[p] !== 'object') o[p] = {}; o = o[p]; });
+    o[parties[parties.length - 1]] = donnees[k];
+  });
+  const r = await fetch(FS + '/' + chemin + '?' + masque, { method: 'PATCH', headers: entetes(null), body: JSON.stringify({ fields: encoderChamps(imbrique) }) });
   return { statut: r.status, ok: r.ok };
 }
 async function ecrire(chemin, donnees, jeton) {

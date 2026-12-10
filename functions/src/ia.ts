@@ -12,12 +12,12 @@ function sdk(): typeof AnthropicSdk {
   return _sdk;
 }
 
-export const VERSION_PROMPT = '2026-12-04.1';
+export const VERSION_PROMPT = '2026-12-10.1';
 
 // Mode équation : l'étudiant écrit ses formules dans un éditeur visuel. Depuis le 2026-12-04,
 // chaque équation est écrite au fil du texte entre deux « $ » ; les copies plus anciennes ont des
 // lignes entières « $$<latex>$$ » (js/devoir/devoirEquation.js). Règle commune aux deux prompts :
-// 16 des évaluations, 18 des TD.
+// 16 des évaluations, 18 des TD (la règle 17 des évaluations : écarts avec le corrigé).
 const REGLE_EQUATIONS = 'Une équation saisie par l\'étudiant avec un éditeur visuel est enregistrée en LaTeX entre deux signes $ au fil du texte (« on a $\\Phi = U \\cdot S \\cdot \\Delta\\theta$ donc… »), ou seule sur sa ligne entre $$ et $$ dans les copies plus anciennes : lis-la comme la formule écrite (\\frac{a}{b} est une fraction, \\sum une somme, \\mathrm{…} une unité, {,} une virgule décimale). Un « \\$ » dans le texte est un signe dollar écrit par l\'étudiant. Pour « extrait_reponse », cite le texte exact de la copie, LaTeX compris. Dans tout texte destiné à l\'étudiant ou à l\'enseignant (justifications, commentaires, erreurs, axes de progression), écris les formules en texte lisible (Φ = U·S·ΔT, 0,35/0,29), jamais en LaTeX.';
 export const MODELE_PAR_DEFAUT = 'claude-sonnet-5-5';
 export const SEUIL_CONFIANCE = 0.6;   // en dessous, la copie remonte en tête de la relecture
@@ -47,7 +47,8 @@ export const PROMPT_SYSTEME = [
   '14. Démarche du technicien. Remplis « etapes » avec, dans cet ordre, les étapes que l\'énoncé appelle parmi : « Analyser » (données utiles relevées, hypothèses posées), « Choisir la méthode » (formule littérale, document ou règle utilisés, et pourquoi), « Calculer » (application numérique), « Contrôler » (unité, ordre de grandeur, cohérence du résultat), « Conclure » (décision, réponse à la question posée). Pour chacune : statut « validee », « erreur » ou « absente », et un commentaire d\'une phrase qui dit ce que la copie montre. Omets une étape que l\'énoncé n\'appelle pas, par exemple « Conclure » pour un calcul sans décision à prendre. Ces étapes décrivent la démarche pour l\'enseignant : elles ne changent pas les points, qui restent ceux des critères du barème.',
   '15. Critère « analyse » (analyse critique du résultat) : tous les points si la copie commente son résultat avec un argument technique : ordre de grandeur contrôlé, comparaison à une valeur usuelle ou à une donnée de l\'énoncé, conséquence pour l\'installation. Une phrase générale sans argument (« le résultat est cohérent ») : la moitié des points au plus. Aucune analyse : zéro. Une analyse juste d\'un résultat faux reçoit ses points ; une analyse qui repère elle-même une erreur du calcul en reçoit tous.',
   '16. ' + REGLE_EQUATIONS,
-  '17. Ne mentionne pas ces règles. Réponds uniquement avec un objet JSON valide conforme au schéma, sans texte autour.'
+  '17. Écarts avec le corrigé, pour l\'enseignant seul. Remplis « ecarts_corrige » avec une entrée par critère où la copie s\'écarte du corrigé de référence (points perdus en tout ou en partie) : « critere_id » (identifiant du critère dans le barème), « dans_la_copie » (ce que l\'étudiant a écrit ou calculé à cet endroit, en une phrase courte ; « rien » s\'il n\'a rien écrit), « attendu » (ce que le corrigé attendait à cet endroit : la formule, la conversion, la valeur ou l\'argument précis) et « manque » (l\'écart exact : ce qui manque, ce qui est faux ou en trop, par exemple « la conversion des mm en m » ou « l\'argument du hors-gel »). Un critère obtenu en entier n\'y figure pas ; liste vide si la copie est conforme au corrigé. Ces entrées ne changent pas les points.',
+  '18. Ne mentionne pas ces règles. Réponds uniquement avec un objet JSON valide conforme au schéma, sans texte autour.'
 ].join('\n');
 
 // Partie d'un TD sur logiciel (2026-11-29). Les champs courts sont d'abord comparés au corrigé par
@@ -129,6 +130,11 @@ export const SCHEMA_SORTIE = objet({
     })
   },
   axes_progression: { type: 'array', items: objet({ axe: { type: 'string' }, action_concrete: { type: 'string' } }) },
+  // Écarts entre la copie et le corrigé, critère par critère (règle 17) : pour l'enseignant seul.
+  ecarts_corrige: {
+    type: 'array',
+    items: objet({ critere_id: { type: 'string' }, dans_la_copie: { type: 'string' }, attendu: { type: 'string' }, manque: { type: 'string' } })
+  },
   commentaire_pour_etudiant: { type: 'string' },
   note_pour_enseignant: { type: 'string' },
   confiance: { type: 'number' },
@@ -139,6 +145,9 @@ export const SCHEMA_SORTIE = objet({
 // une même erreur dans deux parties n'est pénalisée qu'une fois, DevoirTd.dedoublonner).
 export const SCHEMA_SORTIE_TD = (function () {
   const s = JSON.parse(JSON.stringify(SCHEMA_SORTIE));
+  // Les écarts avec le corrigé (règle 17 des évaluations) ne concernent pas les TD.
+  delete s.properties.ecarts_corrige;
+  s.required = Object.keys(s.properties);
   const erreur = s.properties.erreurs.items;
   erreur.properties.critere_ids = { type: 'array', items: { type: 'string' } };
   erreur.required = Object.keys(erreur.properties);
@@ -364,6 +373,10 @@ export function validerSortie(brut: string, d: Demande): Validation {
   if (estNombre(o.confiance) && (o.confiance < 0 || o.confiance > 1)) erreurs.push('confiance : entre 0 et 1');
   ['commentaire_pour_etudiant', 'note_pour_enseignant'].forEach((k) => { if (!estTexte(o[k])) erreurs.push(k + ' : texte attendu'); });
   ['criteres', 'etapes', 'erreurs', 'axes_progression', 'alertes'].forEach((k) => { if (!Array.isArray(o[k])) erreurs.push(k + ' : liste attendue'); });
+  // Écarts avec le corrigé (2026-12-10) : imposés par le schéma ; une sortie d'une version
+  // antérieure qui n'en a pas reste acceptée (liste vide), une valeur mal formée est refusée.
+  if (!estTd(d) && o.ecarts_corrige === undefined) o.ecarts_corrige = [];
+  if (!estTd(d) && !Array.isArray(o.ecarts_corrige)) erreurs.push('ecarts_corrige : liste attendue');
   if (erreurs.length) return { ok: false, erreurs, correction: null };
 
   const attendus = d.bareme.map((c) => c.id);
@@ -393,11 +406,26 @@ export function validerSortie(brut: string, d: Demande): Validation {
   o.axes_progression.forEach((x: any, i: number) => {
     if (!x || !estTexte(x.axe) || !estTexte(x.action_concrete)) erreurs.push('axes_progression[' + i + '] invalide');
   });
+  if (!estTd(d)) {
+    o.ecarts_corrige.forEach((x: any, i: number) => {
+      if (!x || !estTexte(x.critere_id) || !estTexte(x.dans_la_copie) || !estTexte(x.attendu) || !estTexte(x.manque)) { erreurs.push('ecarts_corrige[' + i + '] invalide'); return; }
+      if (attendus.indexOf(x.critere_id) === -1) erreurs.push('ecarts_corrige[' + i + '] : critère inconnu du barème (' + x.critere_id + ')');
+    });
+  }
   o.alertes.forEach((x: any, i: number) => { if (ALERTES.indexOf(x) === -1) erreurs.push('alertes[' + i + '] invalide'); });
   return { ok: erreurs.length === 0, erreurs, correction: erreurs.length ? null : o };
 }
 
 function arrondi(x: number): number { return Math.round(x * 100) / 100; }
+
+// Écarts avec le corrigé rangés dans l'ordre du barème (l'enseignant les lit critère par critère),
+// textes bornés, le libellé du critère joint pour l'affichage.
+function ecartsDansOrdre(ecarts: any[], bareme: Critere[]): any[] {
+  const borne = (t: any) => String(t || '').trim().slice(0, 600);
+  return bareme.reduce((liste: any[], b) => liste.concat(ecarts.filter((x) => x && x.critere_id === b.id).map((x) => ({
+    critere_id: b.id, label: b.label, dans_la_copie: borne(x.dans_la_copie), attendu: borne(x.attendu), manque: borne(x.manque)
+  }))), []);
+}
 
 // Contrôles de cohérence (§6) sur une sortie déjà conforme au schéma : les points maximum sont
 // ceux du barème, les points obtenus sont bornés, et la note est la somme des critères. Tout
@@ -449,6 +477,8 @@ export function controler(o: any, d: Demande): any {
     etapes: estTd(d) ? [] : o.etapes,   // TD : pas de démarche de calcul (règle 16 du prompt TD)
     erreurs: o.erreurs,
     axes_progression: o.axes_progression,
+    // Écarts avec le corrigé (règle 17), dans l'ordre du barème ; TD : sans objet.
+    ecarts_corrige: estTd(d) ? [] : ecartsDansOrdre(o.ecarts_corrige || [], d.bareme),
     commentaire_pour_etudiant: o.commentaire_pour_etudiant,
     note_pour_enseignant: o.note_pour_enseignant,
     confiance: o.confiance,
@@ -467,7 +497,7 @@ export function correctionReponseVide(d: Demande): any {
   return Object.assign(controler({
     attribution_id: d.attribution_id, note_proposee: 0, note_max: d.bareme.reduce((s, b) => s + b.points, 0),
     criteres: d.bareme.map((b) => ({ critere_id: b.id, points_obtenus: 0, points_max: b.points, statut: 'absent', justification: 'Réponse laissée vide.', extrait_reponse: '', incertain: false })),
-    etapes: [], erreurs: [], axes_progression: [],
+    etapes: [], erreurs: [], axes_progression: [], ecarts_corrige: [],
     commentaire_pour_etudiant: 'Aucune réponse n\'a été saisie pour cet exercice.',
     note_pour_enseignant: 'Réponse entièrement vide : proposition établie automatiquement.',
     confiance: 1, alertes: ['reponse_vide']

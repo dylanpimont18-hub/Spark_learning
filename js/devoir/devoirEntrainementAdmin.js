@@ -8,6 +8,7 @@ var DevoirEntrainementAdmin = {
   PREFIXE: 'den',          // identifiants du bloc « Règles de l'épreuve » (DevoirSessions._htmlRegles)
   _zone: null,
   _vue: 'creer',           // 'creer' | 'suivi'
+  _onglet: 'suivi',        // suivi d'un entraînement : 'suivi' (avancement) | 'notes' (tableau des notes)
   _classes: [],
   _exercices: [],
   _chapitres: {},          // chapitre → coché
@@ -306,9 +307,82 @@ var DevoirEntrainementAdmin = {
         (s.statut === 'terminee' ? '<button class="dv-btn-secondaire" id="dv-ent-adm-rouvrir" onclick="DevoirEntrainementAdmin._rouvrir()">Rouvrir l\'entraînement</button>' : '') +
         '<button class="ap-save-btn" id="dv-ent-adm-corriger" onclick="DevoirEntrainementAdmin._corriger(\'' + e(s.id) + '\')">Corriger</button>' +
       '</div>' +
-      (modifiables ? DevoirSessions._htmlRegles(DevoirAntitriche.deCopie(s), A.PREFIXE) : '') +
-      '<table class="dv-table ds-table dv-ent-adm-table"><thead><tr><th>Étudiant</th><th>Faits</th><th>Exercice en cours</th><th>À relire</th><th>Validés</th><th>Changements de poste</th></tr></thead><tbody>' + corps + '</tbody></table>' +
+      '<div class="dv-ent-adm-onglets" role="tablist" aria-label="Vue du suivi">' +
+        '<button role="tab" class="dv-ent-adm-onglet' + (A._onglet === 'suivi' ? ' active' : '') + '" id="dv-ent-adm-onglet-suivi" aria-selected="' + (A._onglet === 'suivi') + '" onclick="DevoirEntrainementAdmin._choisirOnglet(\'suivi\')">Avancement</button>' +
+        '<button role="tab" class="dv-ent-adm-onglet' + (A._onglet === 'notes' ? ' active' : '') + '" id="dv-ent-adm-onglet-notes" aria-selected="' + (A._onglet === 'notes') + '" onclick="DevoirEntrainementAdmin._choisirOnglet(\'notes\')">Notes</button>' +
+      '</div>' +
+      (A._onglet === 'notes'
+        ? A._htmlNotes(s, etudiants)
+        : (modifiables ? DevoirSessions._htmlRegles(DevoirAntitriche.deCopie(s), A.PREFIXE) : '') +
+          '<table class="dv-table ds-table dv-ent-adm-table"><thead><tr><th>Étudiant</th><th>Faits</th><th>Exercice en cours</th><th>À relire</th><th>Validés</th><th>Changements de poste</th></tr></thead><tbody>' + corps + '</tbody></table>') +
     '</div>';
+  },
+
+  _choisirOnglet: function (onglet) {
+    var A = DevoirEntrainementAdmin;
+    A._onglet = onglet === 'notes' ? 'notes' : 'suivi';
+    A._afficher();
+  },
+
+  // Exercices de la liste figée, dans l'ordre (numéro = position + 1), avec titre et chapitre.
+  _exercicesNumerotes: function (s) {
+    var infos = {};
+    (s.exercices || []).forEach(function (x) { infos[x.id] = x; });
+    return (s.exercice_ids || []).map(function (id, i) {
+      var x = infos[id] || {};
+      return { id: id, numero: i + 1, titre: x.titre || id, chapitre: x.chapitre || '', difficulte: x.difficulte || null };
+    });
+  },
+
+  // ── Tableau des notes : une ligne par étudiant, une colonne par exercice numéroté ──
+  _htmlNotes: function (s, etudiants) {
+    var A = DevoirEntrainementAdmin;
+    var e = A._esc;
+    var exos = A._exercicesNumerotes(s);
+    var lignes = DevoirEntrainement.grille(etudiants, A._copies, A._prives, s.exercice_ids || []);
+    var LIBELLES = { a_relire: 'à relire', en_cours: 'en cours', ecarte: 'écarté' };
+    var tete = '<tr><th scope="col" class="dv-ent-adm-nom">Étudiant</th>' + exos.map(function (x) {
+      return '<th scope="col" class="dv-ent-adm-ex" title="' + e('Ex. ' + x.numero + ' — ' + x.titre) + '">' + x.numero + '</th>';
+    }).join('') + '<th scope="col">Notés</th><th scope="col">Moyenne</th></tr>';
+    var corps = lignes.map(function (l) {
+      return '<tr data-etudiant="' + e(l.etudiant.id) + '"><th scope="row" class="dv-ent-adm-nom">' + e(l.etudiant.nom) + (l.etudiant.parti ? ' <span class="dv-carte-meta">(parti)</span>' : '') + '</th>' +
+        l.cases.map(function (k, i) {
+          var titre = e('Ex. ' + exos[i].numero + ' — ' + exos[i].titre);
+          if (k.etat === 'note') {
+            return '<td class="dv-ent-adm-case dv-ent-adm-case--note"><button class="dv-ent-adm-case-btn" title="' + titre + ' : ouvrir la correction" onclick="DevoirEntrainementAdmin._ouvrirCopie(\'' + e(k.copie_id) + '\')">' + e(DevoirEntrainement.noteFr(k.note)) + '</button></td>';
+          }
+          if (k.etat === 'a_relire') {
+            return '<td class="dv-ent-adm-case dv-ent-adm-case--a-relire"><button class="dv-ent-adm-case-btn" title="' + titre + ' : à relire" onclick="DevoirEntrainementAdmin._ouvrirCopie(\'' + e(k.copie_id) + '\')">' + LIBELLES.a_relire + '</button></td>';
+          }
+          if (k.etat === 'en_cours' || k.etat === 'ecarte') return '<td class="dv-ent-adm-case dv-ent-adm-case--' + (k.etat === 'en_cours' ? 'en-cours' : 'ecarte') + '" title="' + titre + '">' + LIBELLES[k.etat] + '</td>';
+          return '<td class="dv-ent-adm-case" title="' + titre + '"></td>';
+        }).join('') +
+        '<td class="dv-ent-adm-total">' + l.notees + '</td>' +
+        '<td class="dv-ent-adm-total">' + (l.moyenne === null ? '—' : e(DevoirEntrainement.noteFr(l.moyenne))) + '</td>' +
+      '</tr>';
+    }).join('');
+    var legende = exos.map(function (x) {
+      return '<li><strong>Ex. ' + x.numero + '</strong> — ' + e(x.titre) + (x.chapitre ? ' <span class="dv-carte-meta">(chapitre ' + e(x.chapitre) + (x.difficulte ? ', difficulté ' + e(x.difficulte) : '') + ')</span>' : '') + '</li>';
+    }).join('');
+    return '<div class="dv-ent-adm-notes">' +
+      '<p class="dv-aide">Notes sur 20 des exercices validés. « à relire » : exercice rendu, pas encore validé (cliquez pour le corriger). La moyenne est donnée à titre indicatif : à vous de choisir les exercices qui comptent.</p>' +
+      '<div class="dv-ent-adm-grille-boite" tabindex="0" aria-label="Tableau des notes, défilement horizontal">' +
+        '<table class="dv-table dv-ent-adm-grille"><thead>' + tete + '</thead><tbody>' + corps + '</tbody></table>' +
+      '</div>' +
+      '<details class="dv-details dv-ent-adm-legende" open><summary>Exercices de l\'entraînement (' + exos.length + ')</summary><ol class="dv-ent-adm-legende-liste">' + legende + '</ol></details>' +
+    '</div>';
+  },
+
+  // Case du tableau des notes : relecture de cette copie ; « ← Notes » ramène au tableau.
+  _ouvrirCopie: function (copieId) {
+    var A = DevoirEntrainementAdmin;
+    var session = A._session;
+    if (!session || !session.titre) return;
+    A._onglet = 'notes';
+    A._prendreZone();
+    DevoirTdAdmin._vue = 'correction';
+    DevoirCorrection.ouvrir(A._zone, session, { retour: 'DevoirEntrainementAdmin.ouvrirSuivi(\'' + session.id + '\')', libelle: '← Notes' });
+    DevoirCorrection._relire(copieId);
   },
 
   _fermer: async function () {

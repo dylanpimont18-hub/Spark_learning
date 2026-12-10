@@ -102,10 +102,13 @@ export const joinTdSpace = onCall(OPTIONS, async (req) => {
     tds.push(ligne);
   }
   tds.sort((a, b) => String(a.titre).localeCompare(String(b.titre), 'fr', { numeric: true }));
-  // Entraînements ouverts de la classe (entrainement.ts) : avancement de cet étudiant.
-  const entrainements = await Promise.all(ouvertes.docs.filter((doc) => doc.data().type === 'entrainement')
+  // Entraînements de la classe (entrainement.ts) : avancement de cet étudiant. Un entraînement fermé
+  // reste dans la liste tant que l'étudiant y a rendu un exercice, pour en relire les corrigés.
+  const lignesEnt = await Promise.all(ouvertes.docs.concat(fermees.docs).filter((doc) => doc.data().type === 'entrainement')
     .map((doc) => ligneEspace(doc.id, doc.data(), etudiantId)));
-  entrainements.sort((a, b) => String(a.titre).localeCompare(String(b.titre), 'fr', { numeric: true }));
+  const entrainements = lignesEnt.filter((x) => x.statut === 'ouverte' || x.rendus > 0);
+  entrainements.sort((a, b) => (a.statut === 'ouverte' ? 0 : 1) - (b.statut === 'ouverte' ? 0 : 1) ||
+    String(a.titre).localeCompare(String(b.titre), 'fr', { numeric: true }));
   return { etape: 'tds', classe_nom: classe.nom || '', etudiant: { id: etudiant.id, nom: etudiant.nom }, tds, entrainements, maintenant: Date.now() };
 });
 

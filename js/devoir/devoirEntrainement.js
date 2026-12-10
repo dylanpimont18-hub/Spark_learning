@@ -48,6 +48,80 @@ var DevoirEntrainement = (function () {
     return { faits: faits.length, total: total.length };
   }
 
+  // Numéro fixe d'un exercice dans la liste figée de l'entraînement (1 à N), partagé par le tableau
+  // des notes de l'enseignant et l'écran de l'étudiant ; null s'il n'y figure pas.
+  function numero(listeIds, id) {
+    var i = (listeIds || []).indexOf(id);
+    return i === -1 ? null : i + 1;
+  }
+
+  // Exercice d'une copie d'entraînement : celui de la dernière attribution qui n'a pas été écartée
+  // (une attribution « invalidee » a été remplacée par l'anti-triche ; « remplacement_annule » :
+  // le remplaçant d'un incident annulé, l'exercice d'origine est rétabli). attributions : liste
+  // publique de la copie ; privees : attributions de la partie privée (id → { exercice_id }).
+  // Renvoie { attribution_id, exercice_id, ecartes: [exercice_id…] } ou null.
+  function exerciceDeCopie(attributions, privees) {
+    var atts = Array.isArray(attributions) ? attributions : [];
+    var pv = privees || {};
+    var retenue = null;
+    var ecartes = [];
+    atts.forEach(function (a) {
+      if (!a) return;
+      var exId = pv[a.id] && pv[a.id].exercice_id;
+      if (a.statut === 'invalidee' || a.statut === 'remplacement_annule') { if (exId) ecartes.push(exId); return; }
+      retenue = { attribution_id: a.id, exercice_id: exId || null };
+    });
+    if (!retenue) return ecartes.length ? { attribution_id: null, exercice_id: null, ecartes: ecartes } : null;
+    retenue.ecartes = ecartes.filter(function (x) { return x !== retenue.exercice_id; });
+    return retenue;
+  }
+
+  // Tableau des notes d'un entraînement (pur) : une ligne par étudiant, une case par exercice de la
+  // liste figée. etudiants : [{id, nom}] (ordre de la classe) ; copies : copies de l'entraînement ;
+  // prives : copieId → partie privée ; listeIds : exercice_ids de la séance.
+  // Case : { etat: 'note' | 'a_relire' | 'en_cours' | 'ecarte' | 'vide', note, copie_id }.
+  // Une note est celle de la correction validée (partie privée : correction.note_finale, sur 20).
+  function grille(etudiants, copies, prives, listeIds) {
+    var liste = listeIds || [];
+    var vus = {};
+    var lignes = (etudiants || []).map(function (x) { vus[x.id] = true; return { id: x.id, nom: x.nom }; });
+    (copies || []).forEach(function (c) {
+      if (c && !vus[c.etudiant_id]) { vus[c.etudiant_id] = true; lignes.push({ id: c.etudiant_id, nom: c.nom || c.etudiant_id, parti: true }); }
+    });
+    var actif = function (c) { return c.statut === 'connecte' || c.statut === 'en_cours' || c.statut === 'verrouillee'; };
+    return lignes.map(function (x) {
+      var cases = liste.map(function () { return { etat: 'vide', note: null, copie_id: null }; });
+      var siennes = (copies || []).filter(function (c) { return c && c.etudiant_id === x.id; })
+        .sort(function (a, b) { return (a.rang || 0) - (b.rang || 0); });
+      siennes.forEach(function (c) {
+        var ex = exerciceDeCopie(c.attributions, ((prives || {})[c.id] || {}).attributions);
+        if (!ex) return;
+        ex.ecartes.forEach(function (id) {
+          var j = liste.indexOf(id);
+          if (j !== -1 && cases[j].etat === 'vide') cases[j] = { etat: 'ecarte', note: null, copie_id: c.id };
+        });
+        var i = ex.exercice_id ? liste.indexOf(ex.exercice_id) : -1;
+        if (i === -1) return;
+        // La correction (statut, note sur 20) est tenue dans la partie privée de la copie.
+        var corr = ((prives || {})[c.id] || {}).correction || c.correction;
+        if (actif(c)) cases[i] = { etat: 'en_cours', note: null, copie_id: c.id };
+        else if (corr && corr.statut === 'validee' && typeof corr.note_finale === 'number') cases[i] = { etat: 'note', note: corr.note_finale, copie_id: c.id };
+        else cases[i] = { etat: 'a_relire', note: null, copie_id: c.id };
+      });
+      var notes = cases.filter(function (k) { return k.etat === 'note'; }).map(function (k) { return k.note; });
+      var faits = cases.filter(function (k) { return k.etat === 'note' || k.etat === 'a_relire'; }).length;
+      return {
+        etudiant: x, cases: cases, faits: faits, notees: notes.length,
+        moyenne: notes.length ? Math.round(notes.reduce(function (s, n) { return s + n; }, 0) / notes.length * 100) / 100 : null
+      };
+    });
+  }
+
+  // Note à la française pour le tableau des notes : « 12,5 », vide sans note.
+  function noteFr(n) {
+    return typeof n === 'number' && isFinite(n) ? String(Math.round(n * 100) / 100).replace('.', ',') : '';
+  }
+
   function titre(chapitres) {
     var ch = (Array.isArray(chapitres) ? chapitres : []).slice().sort();
     if (!ch.length) return 'Entraînement';
@@ -60,6 +134,10 @@ var DevoirEntrainement = (function () {
     candidats: candidats,
     suivant: suivant,
     avancement: avancement,
+    numero: numero,
+    exerciceDeCopie: exerciceDeCopie,
+    grille: grille,
+    noteFr: noteFr,
     titre: titre
   };
 })();

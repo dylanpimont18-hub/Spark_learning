@@ -70,4 +70,92 @@ test('titre : un ou plusieurs chapitres, dans l\'ordre', () => {
   eq(M.titre([]), 'Entraînement');
 });
 
+// ── Corrigé après le rendu, tableau des notes (2026-12-10) ─────────────────────
+test('numero : position fixe dans la liste figée (1 à N), null hors liste', () => {
+  eq(M.numero(['a', 'b', 'c'], 'a'), 1);
+  eq(M.numero(['a', 'b', 'c'], 'c'), 3);
+  eq(M.numero(['a', 'b', 'c'], 'z'), null);
+  eq(M.numero(null, 'a'), null);
+});
+
+test('exerciceDeCopie : l\'exercice retenu, les exercices écartés par l\'anti-triche à part', () => {
+  const pv = { a1: { exercice_id: 'ex-1' }, a2: { exercice_id: 'ex-2' }, a3: { exercice_id: 'ex-3' } };
+  eq(M.exerciceDeCopie([{ id: 'a1', statut: 'active' }], pv), { attribution_id: 'a1', exercice_id: 'ex-1', ecartes: [] });
+  // Remplacé par l'anti-triche : le remplaçant est retenu, l'exercice d'origine est écarté.
+  eq(M.exerciceDeCopie([{ id: 'a1', statut: 'invalidee' }, { id: 'a2', statut: 'active' }], pv), { attribution_id: 'a2', exercice_id: 'ex-2', ecartes: ['ex-1'] });
+  // Incident annulé : l'exercice d'origine est rétabli, le remplaçant est écarté.
+  eq(M.exerciceDeCopie([{ id: 'a1', statut: 'rendue' }, { id: 'a3', statut: 'remplacement_annule' }], pv), { attribution_id: 'a1', exercice_id: 'ex-1', ecartes: ['ex-3'] });
+  eq(M.exerciceDeCopie([], pv), null);
+  eq(M.exerciceDeCopie([{ id: 'a1' }], {}), { attribution_id: 'a1', exercice_id: null, ecartes: [] });
+});
+
+test('grille : une ligne par étudiant (ordre de la classe, puis partis), une case par exercice numéroté', () => {
+  const liste = ['ex-1', 'ex-2', 'ex-3'];
+  const etudiants = [{ id: 'durand', nom: 'Durand' }, { id: 'martin', nom: 'Martin' }];
+  const copies = [
+    { id: 's_martin_1', etudiant_id: 'martin', rang: 1, statut: 'rendue', attributions: [{ id: 'm1', statut: 'rendue' }] },
+    { id: 's_martin_2', etudiant_id: 'martin', rang: 2, statut: 'rendue', attributions: [{ id: 'm2', statut: 'rendue' }] },
+    { id: 's_durand_1', etudiant_id: 'durand', rang: 1, statut: 'rendue_auto', attributions: [{ id: 'd1', statut: 'rendue' }] },
+    { id: 's_durand_2', etudiant_id: 'durand', rang: 2, statut: 'en_cours', attributions: [{ id: 'd2', statut: 'active' }] },
+    { id: 's_parti_1', etudiant_id: 'parti', nom: 'Ancien', rang: 1, statut: 'rendue', attributions: [{ id: 'p1', statut: 'invalidee' }, { id: 'p2', statut: 'active' }] }
+  ];
+  const prives = {
+    s_martin_1: { attributions: { m1: { exercice_id: 'ex-1' } }, correction: { statut: 'validee', note_finale: 14 } },
+    s_martin_2: { attributions: { m2: { exercice_id: 'ex-3' } }, correction: { statut: 'validee', note_finale: 11.5 } },
+    s_durand_1: { attributions: { d1: { exercice_id: 'ex-1' } }, correction: { statut: 'pre_corrigee', note_finale: null } },
+    s_durand_2: { attributions: { d2: { exercice_id: 'ex-2' } } },
+    s_parti_1: { attributions: { p1: { exercice_id: 'ex-2' }, p2: { exercice_id: 'ex-3' } }, correction: { statut: 'validee', note_finale: 9 } }
+  };
+  const g = M.grille(etudiants, copies, prives, liste);
+  eq(g.map((l) => l.etudiant.nom), ['Durand', 'Martin', 'Ancien']);
+  eq(g[0].cases.map((k) => k.etat), ['a_relire', 'en_cours', 'vide']);
+  eq([g[0].faits, g[0].notees, g[0].moyenne], [1, 0, null]);
+  eq(g[1].cases.map((k) => [k.etat, k.note]), [['note', 14], ['vide', null], ['note', 11.5]]);
+  eq(g[1].cases[2].copie_id, 's_martin_2');
+  eq([g[1].faits, g[1].notees, g[1].moyenne], [2, 2, 12.75]);
+  // Étudiant parti de la classe : gardé, exercice d'origine marqué « écarté ».
+  eq(g[2].etudiant.parti, true);
+  eq(g[2].cases.map((k) => k.etat), ['vide', 'ecarte', 'note']);
+  // Une copie sans partie privée lue (pas encore chargée) n'est placée nulle part.
+  eq(M.grille([{ id: 'x', nom: 'X' }], [{ id: 'c', etudiant_id: 'x', statut: 'rendue', attributions: [{ id: 'q', statut: 'rendue' }] }], {}, liste)[0].cases.map((k) => k.etat), ['vide', 'vide', 'vide']);
+});
+
+test('noteFr : virgule française, vide sans note', () => {
+  eq(M.noteFr(12.5), '12,5');
+  eq(M.noteFr(14), '14');
+  eq(M.noteFr(9.256), '9,26');
+  eq(M.noteFr(null), '');
+});
+
+test('htmlComparaison (écran étudiant) : sa réponse échappée, le corrigé détaillé, jamais de points', () => {
+  const E = require('../js/devoir/devoirEleveEntrainement.js');
+  const esc = (s) => String(s === undefined || s === null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const outils = { esc, reponse: (t) => '<span class="rendu">' + esc(t) + '</span>' };
+  const html = E.htmlComparaison({
+    exercices: [{
+      id: 'a1', titre: 'U', enonce: 'Calculer $U$.', blocs: [{ id: 'reponse', label: 'Réponse' }],
+      reponse: { reponse: '<script>U = 5</script>' },
+      corrige: {
+        resultat: 'U', valeur_affichee: '5,78', unite: 'W/(m²·K)',
+        etapes: ['<strong>Formule littérale</strong> : $R_T = R_{si} + e/\\lambda + R_{se}$'],
+        reponse_modele: 'On retient <strong>12 °C</strong>.',
+        elements: [{ label: 'Cas le plus défavorable', attendu: 'On retient 12 °C.' }]
+      }
+    }]
+  }, outils);
+  assert.ok(html.indexOf('&lt;script&gt;U = 5&lt;/script&gt;') !== -1, 'réponse de l\'étudiant échappée');
+  assert.ok(html.indexOf('<script>') === -1);
+  assert.ok(/Votre réponse/.test(html) && /Corrigé détaillé/.test(html));
+  assert.ok(html.indexOf('<strong>Formule littérale</strong>') !== -1, 'étapes du corrigé (HTML de l\'enseignant)');
+  assert.ok(/Résultat attendu : <strong>5,78 W\/\(m²·K\)<\/strong>/.test(html));
+  assert.ok(/Réponse rédigée attendue/.test(html) && /Les idées à retrouver/.test(html) && /Cas le plus défavorable/.test(html));
+  assert.ok(!/pts|points|barème|note/i.test(html.replace(/de-ent-[a-z-]+/g, '')), 'ni points, ni barème, ni note');
+  // Bloc vide : signalé sans reproche ; corrigé vide : message neutre.
+  const vide = E.htmlComparaison({ exercices: [{ id: 'a2', titre: 'T', enonce: '', blocs: [{ id: 'r', label: 'R' }], reponse: {}, corrige: {} }] }, outils);
+  assert.ok(/Vous n'avez rien écrit ici/.test(vide) && /ne contient pas encore de détail/.test(vide));
+  assert.ok(/n'est pas disponible/.test(E.htmlComparaison({ exercices: [] }, outils)));
+  eq(E.libelleExercice({ numero: 12, rang: 3 }), 'Exercice 12');
+  eq(E.libelleExercice({ rang: 3 }), 'Exercice 3');
+});
+
 console.log('\n' + passes + ' tests passés');

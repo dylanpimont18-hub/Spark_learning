@@ -775,7 +775,7 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
     f.forEach((x) => {
       assert.deepStrictEqual([x.statut, x.source, x.compte_dans_note, x.prioritaire], ['brouillon', 'ia', true, false]);
       assert.deepStrictEqual(Object.keys(x.ia).filter((k) => ['modele', 'version_prompt', 'essais', 'cree_a', 'ecarts', 'prioritaire', 'incertains'].indexOf(k) === -1).sort(),
-        ['alertes', 'attribution_id', 'axes_progression', 'commentaire_pour_etudiant', 'confiance', 'criteres', 'erreurs', 'etapes', 'note_max', 'note_pour_enseignant', 'note_proposee'].sort());
+        ['alertes', 'attribution_id', 'axes_progression', 'commentaire_pour_etudiant', 'confiance', 'criteres', 'ecarts_corrige', 'erreurs', 'etapes', 'note_max', 'note_pour_enseignant', 'note_proposee'].sort());
       assert.deepStrictEqual([x.ia.note_proposee, x.ia.note_max, x.ia.modele, x.ia.essais], [100, 100, 'claude-sonnet-5-5', 1]);
       assert.ok(/^\d{4}-\d{2}-\d{2}\.\d+$/.test(x.ia.version_prompt), 'version du prompt enregistrée');
       assert.strictEqual(x.finale.note, 100, 'la correction finale part de la proposition de l\'IA');
@@ -2442,11 +2442,18 @@ async function suiteReponseUnique(test, prof, exercices, rediges, fausseIa) {
     assert.ok(/^Tu es un assistant de pré-correction/.test(l.resultat.td.texte));
     assert.strictEqual((await E.appeler('correctionPrompts', { action: 'enregistrer', mode: 'evaluation', texte: 'trop court' }, prof.jeton)).code, 'INVALID_ARGUMENT');
     assert.strictEqual((await E.appeler('correctionPrompts', { action: 'enregistrer', mode: 'autre', texte: 'x'.repeat(300) }, prof.jeton)).code, 'INVALID_ARGUMENT');
-    const perso = l.resultat.evaluation.texte + '\n18. Consigne ajoutée par l\'enseignant pour le test.';
+    const perso = l.resultat.evaluation.texte + '\n19. Consigne ajoutée par l\'enseignant pour le test.';
     const e = await E.appeler('correctionPrompts', { action: 'enregistrer', mode: 'evaluation', texte: perso }, prof.jeton);
     assert.ok(e.ok, e.message);
     assert.deepStrictEqual([e.resultat.evaluation.modifie, e.resultat.evaluation.texte, e.resultat.td.modifie], [true, perso, false]);
     assert.ok(e.resultat.evaluation.modifie_le > 0);
+    assert.deepStrictEqual([e.resultat.evaluation.perime, e.resultat.td.perime], [false, false], 'écrit sur le texte d\'origine actuel');
+    // Texte enregistré avant une évolution du texte d'origine (ou sans version retenue) : signalé.
+    const cfg = (await E.lire('devoir_config/consignes_correction')).donnees;
+    assert.ok(cfg.evaluation.base_version, 'version du texte d\'origine retenue');
+    await E.majChamps('devoir_config/consignes_correction', { 'evaluation.base_version': '2026-12-04.1' });
+    assert.strictEqual((await E.appeler('correctionPrompts', { action: 'lire' }, prof.jeton)).resultat.evaluation.perime, true, 'texte d\'origine plus récent');
+    await E.majChamps('devoir_config/consignes_correction', { 'evaluation.base_version': cfg.evaluation.base_version });
     assert.deepStrictEqual(e.resultat.historique.map((h) => [h.mode, h.origine]), [['evaluation', true]], 'le texte remplacé reste disponible');
     // Pré-correction suivante : les consignes modifiées sont envoyées, et leur version notée.
     const c = await copie(hugo.copieId);
@@ -2470,7 +2477,7 @@ async function suiteReponseUnique(test, prof, exercices, rediges, fausseIa) {
     await E.appeler('submitCopy', { copie_id: ines.copieId }, ines.jeton);
     assert.ok((await E.appeler('runPreCorrection', { copie_id: ines.copieId }, prof.jeton)).ok);
     const req = fausseIa.journal.filter((x) => c.attributions.some((a) => x.message.indexOf('"attribution_id": "' + a.id + '"') !== -1));
-    req.forEach((x) => assert.ok(/\n17\. Ne mentionne pas ces règles/.test(x.systeme) && !/Consigne ajoutée par l'enseignant/.test(x.systeme)));
+    req.forEach((x) => assert.ok(/\n18\. Ne mentionne pas ces règles/.test(x.systeme) && !/Consigne ajoutée par l'enseignant/.test(x.systeme)));
   });
 
   await E.appeler('updateSession', { session_id: s.sessionId, action: 'fermer' }, prof.jeton);
@@ -2688,6 +2695,10 @@ async function suiteEntrainement(test, prof, exercices) {
     assert.ok(new Date(c.fin).getTime() > Date.now() + 300 * 86400000, 'aucune limite de temps');
     const ex = (await prive(copie1)).attributions[c.attributions[0].id].exercice_id;
     assert.ok(ids01.indexOf(ex) !== -1, 'exercice de la liste : ' + ex);
+    // Numéro fixe (2026-12-10) : position de l'exercice dans la liste figée, sur la copie et dans la réponse.
+    const s = (await E.lire('devoir_sessions/' + ent.session_id)).donnees;
+    assert.strictEqual(c.numero, s.exercice_ids.indexOf(ex) + 1);
+    assert.strictEqual(r.resultat.numero, c.numero);
   });
 
   await test('entraînement : redemander sans rendre renvoie le même exercice', async () => {
@@ -2724,6 +2735,55 @@ async function suiteEntrainement(test, prof, exercices) {
       const p = await prive(copie1);
       return p && p.pre_correction && ['en_file', 'en_cours', 'faite'].indexOf(p.pre_correction.etat) !== -1;
     }), 'copie déposée dans la file');
+  });
+
+  // ── Corrigé détaillé après le rendu (docs/superpowers/specs/2026-12-10-entrainement-corrige-design.md) ──
+  const corrigeEnt = (u, d) => E.appeler('getTrainingCorrection', Object.assign({ session_id: ent.session_id, etudiant_id: 'etu-01' }, d || {}), u.jeton);
+  await test('corrigé : exercice rendu → sa réponse et le corrigé de sa variante, sans note, barème ni points', async () => {
+    const r = await corrigeEnt(alice, { copie_id: copie1 });
+    assert.ok(r.ok, r.message);
+    const c = await copie(copie1);
+    const pa = (await prive(copie1)).attributions[c.attributions[0].id];
+    assert.deepStrictEqual([r.resultat.copie_id, r.resultat.statut, r.resultat.numero], [copie1, 'rendue', c.numero]);
+    assert.strictEqual(r.resultat.exercices.length, 1);
+    const x = r.resultat.exercices[0];
+    assert.strictEqual(x.enonce, c.attributions[0].enonce, 'énoncé de sa variante');
+    assert.strictEqual(x.reponse.reponse, 'P = U x I = 230 x 5 = 1150 W', 'sa réponse');
+    assert.deepStrictEqual(x.corrige.etapes, pa.corrige.etapes, 'étapes du corrigé de sa variante');
+    assert.strictEqual(x.corrige.valeur_affichee, pa.corrige.valeur_affichee);
+    assert.strictEqual(x.corrige.unite, pa.corrige.unite);
+    const brut = JSON.stringify(r.resultat);
+    ['"points', '"bareme', '"note', '"criteres', '"valeurs', '"donnees', '"erreurs', '"commentaire', '"correction', '"uid'].forEach((mot) => assert.ok(brut.indexOf(mot) === -1, 'le corrigé expose « ' + mot + ' »'));
+  });
+
+  await test('corrigé : refusé tant que l\'exercice n\'est pas rendu', async () => {
+    const enCours = ent.session_id + '_etu-01_2';
+    const r = await corrigeEnt(alice, { copie_id: enCours });
+    assert.strictEqual(r.code, 'FAILED_PRECONDITION');
+    assert.strictEqual(r.message, 'Le corrigé s\'affiche une fois l\'exercice rendu.');
+  });
+
+  await test('corrigé : la copie d\'un autre étudiant, d\'une autre séance ou un nom inconnu sont refusés', async () => {
+    const autre = ent.session_id + '_etu-02_1';
+    assert.strictEqual((await corrigeEnt(alice, { copie_id: autre })).code, 'NOT_FOUND', 'copie d\'un camarade');
+    assert.strictEqual((await corrigeEnt(alice, { copie_id: copie1, etudiant_id: 'etu-02' })).code, 'NOT_FOUND', 'autre nom');
+    assert.strictEqual((await corrigeEnt(alice, { copie_id: 'inexistante' })).code, 'NOT_FOUND');
+    assert.strictEqual((await corrigeEnt(alice, { etudiant_id: 'etu-inconnu' })).code, 'NOT_FOUND');
+    assert.strictEqual((await E.appeler('getTrainingCorrection', { session_id: 'td-ou-autre', etudiant_id: 'etu-01' }, alice.jeton)).code, 'NOT_FOUND');
+    const sansJeton = await E.appeler('getTrainingCorrection', { session_id: ent.session_id, etudiant_id: 'etu-01', copie_id: copie1 });
+    assert.ok(!sansJeton.ok, 'appel sans identité refusé');
+  });
+
+  await test('corrigé : « Mes corrigés » liste les exercices rendus (numéro, titre, date), depuis n\'importe quel poste', async () => {
+    const autrePoste = await E.connexionAnonyme();
+    const r = await corrigeEnt(autrePoste);
+    assert.ok(r.ok, r.message);
+    const c = await copie(copie1);
+    assert.deepStrictEqual(r.resultat.rendus.map((x) => [x.copie_id, x.numero, x.titre]), [[copie1, c.numero, c.attributions[0].titre]]);
+    assert.ok(r.resultat.rendus[0].rendue_a > 0, 'date du rendu');
+    assert.ok((await corrigeEnt(autrePoste, { copie_id: copie1 })).ok, 'corrigé relu depuis un autre poste');
+    const ligne = (await espace(alice, 'etu-01')).entrainements.find((x) => x.session_id === ent.session_id);
+    assert.strictEqual(ligne.rendus, 1, 'l\'espace TD compte les exercices rendus');
   });
 
   await test('entraînement : autre poste, même nom — l\'exercice en cours suit, l\'ancien poste perd la main', async () => {
@@ -2804,8 +2864,17 @@ async function suiteEntrainement(test, prof, exercices) {
     const r = await suivantEnt(bilal, ent.session_id, 'etu-02');
     assert.strictEqual(r.code, 'FAILED_PRECONDITION');
     assert.strictEqual(r.message, MESSAGE_ENT_FERME);
+    // Fermé : reste listé (pour relire ses corrigés) chez qui y a rendu un exercice, disparaît chez les autres.
     const liste = (await espace(bilal, 'etu-02')).entrainements || [];
-    assert.ok(!liste.some((x) => x.session_id === ent.session_id), 'un entraînement fermé disparaît de la liste');
+    const ferme = liste.find((x) => x.session_id === ent.session_id);
+    assert.ok(ferme, 'un entraînement fermé reste listé pour l\'étudiant qui y a rendu un exercice');
+    assert.deepStrictEqual([ferme.statut, ferme.rendus], ['terminee', 1]);
+    const rc = await E.appeler('getTrainingCorrection', { session_id: ent.session_id, etudiant_id: 'etu-02', copie_id: enCours }, bilal.jeton);
+    assert.ok(rc.ok, 'corrigé de l\'exercice rendu à la fermeture : ' + rc.message);
+    assert.strictEqual(rc.resultat.statut, 'rendue_auto');
+    const sansRendu = await E.connexionAnonyme();
+    const autres = (await espace(sansRendu, 'etu-06')).entrainements || [];
+    assert.ok(!autres.some((x) => x.session_id === ent.session_id), 'fermé et rien rendu : disparaît de la liste');
     const ro = await E.appeler('updateSession', { session_id: ent.session_id, action: 'rouvrir' }, prof.jeton);
     assert.ok(ro.ok, ro.message);
     const apres = await suivantEnt(bilal, ent.session_id, 'etu-02');

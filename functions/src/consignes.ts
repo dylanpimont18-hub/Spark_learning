@@ -1,7 +1,10 @@
 // Consignes de la pré-correction, lisibles et modifiables par l'enseignant (panneau « Pré-correction »,
 // js/devoir/devoirConsignes.js ; demande de Dylan, 2026-12-04). Un document serveur seulement
 // (aucune règle Firestore : le client passe par cette fonction) : devoir_config/consignes_correction
-//   { evaluation: { texte, version, modifie_le } | absent, td: idem, historique: [{ mode, texte, version, modifie_le }] }
+//   { evaluation: { texte, version, base_version, modifie_le } | absent, td: idem, historique: [{ mode, texte, version, modifie_le }] }
+// base_version : version du texte d'origine au moment de l'enregistrement. Si le texte d'origine
+// évolue ensuite (nouvelle règle, ex. 17 « écarts avec le corrigé » du 2026-12-10), l'état le
+// signale (perime) : les consignes de l'enseignant n'ont pas la nouveauté tant qu'il ne l'a pas reprise.
 // Mode absent = consignes d'origine (ia.ts). Seul le texte des consignes change : les données de
 // chaque exercice et le format de la réponse restent ajoutés et imposés par le serveur.
 import { onCall } from 'firebase-functions/v2/https';
@@ -45,7 +48,10 @@ function etat(doc: Donnees | undefined): Donnees {
       origine: ORIGINE[m].texte,
       texte: perso ? p.texte : ORIGINE[m].texte,
       modifie: perso,
-      modifie_le: perso && p.modifie_le ? p.modifie_le.toMillis() : null
+      modifie_le: perso && p.modifie_le ? p.modifie_le.toMillis() : null,
+      // Texte personnalisé écrit sur une version plus ancienne du texte d'origine (ou avant que
+      // la version soit retenue : enregistrements antérieurs au 2026-12-10).
+      perime: perso && p.base_version !== ORIGINE[m].version
     };
   });
   r.historique = (d.historique || []).map((h: Donnees) => ({
@@ -84,7 +90,7 @@ export const correctionPrompts = onCall(OPTIONS, async (req) => {
     const remplace = precedent && typeof precedent.texte === 'string' && precedent.texte.trim()
       ? { mode: d.mode, texte: precedent.texte, origine: false, modifie_le: precedent.modifie_le || maintenant }
       : { mode: d.mode, texte: ORIGINE[d.mode].texte, origine: true, modifie_le: maintenant };
-    const nouveau = d.action === 'retablir' ? null : { texte: d.texte, version: 'enseignant-' + maintenant.toMillis(), modifie_le: maintenant };
+    const nouveau = d.action === 'retablir' ? null : { texte: d.texte, version: 'enseignant-' + maintenant.toMillis(), base_version: ORIGINE[d.mode].version, modifie_le: maintenant };
     if ((nouveau ? nouveau.texte : ORIGINE[d.mode].texte) === remplace.texte) return;   // rien ne change
     const historique = [remplace].concat(avant.historique || []).slice(0, HISTORIQUE_MAX);
     const maj: Donnees = { historique };

@@ -81,6 +81,11 @@ var DevoirConsignes = {
         '<section class="dv-consignes-carte">' +
           '<p class="dv-carte-meta">' + e(mode.aide) + ' ' +
             (info.modifie ? '<strong>Consignes modifiées le ' + e(C._date(info.modifie_le)) + '.</strong>' : '<strong>Texte d\'origine.</strong>') + '</p>' +
+          (info.perime
+            ? '<div class="dv-msg dv-msg--avert" id="dvc-perime" role="status">Le texte d\'origine a évolué depuis votre modification' +
+              (m === 'evaluation' ? ' (règle 17 : « écarts avec le corrigé », la liste de ce qui manque dans chaque réponse, affichée à la relecture)' : '') +
+              ' : vos consignes ne l\'ont pas. Comparez-les au texte d\'origine (« Revenir au texte d\'origine » garde votre version dans les versions précédentes), puis reportez vos ajouts.</div>'
+            : '') +
           '<label class="dv-consignes-label" for="dvc-texte">Consignes (' + e(mode.titre) + ')</label>' +
           '<textarea class="dv-json dv-consignes-texte" id="dvc-texte" spellcheck="true">' + e(texte) + '</textarea>' +
           '<div class="dv-consignes-pied">' +

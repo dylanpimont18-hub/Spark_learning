@@ -420,7 +420,8 @@ var DevoirCorrection = {
         '</details>' +
       '</div>';
     return '<article class="dc-exercice' + (marque ? ' dc-exercice--ecarte' : '') + '" data-att="' + e(a.id) + '">' +
-      '<div class="dc-exercice-titre">Exercice ' + e(a.rang) + ' — ' + e(a.titre) +
+      // Entraînement : numéro fixe de l'exercice dans la liste (celui du tableau des notes).
+      '<div class="dc-exercice-titre">Exercice ' + e(copie.type === 'entrainement' && copie.numero ? copie.numero : a.rang) + ' — ' + e(a.titre) +
         (marque ? ' <span class="dv-etat dv-etat--avert">' + e(marque) + (a.motif ? ' : ' + e(a.motif) : '') + '</span>' : '') + '</div>' +
       '<div class="dc-grille">' + gauche + '<div class="dc-colonne">' + C._htmlFiche(a, fiche, pa, C._texteCopie(reponses)) + '</div></div>' +
     '</article>';
@@ -475,6 +476,14 @@ var DevoirCorrection = {
       var lib = { validee: 'faite', erreur: 'en erreur', absente: 'absente' }[x.statut] || x.statut;
       return '<li data-etape="' + e(x.libelle) + '"><span class="dv-etat dv-etat--' + (x.statut === 'validee' ? 'ok' : x.statut === 'erreur' ? 'ko' : 'avert') + '">' + e(lib) + '</span> <strong>' + e(x.libelle) + '</strong>' + (x.commentaire ? ' — ' + e(x.commentaire) : '') + '</li>';
     }).join('') + '</ul>' : '';
+    // Écarts entre la copie et le corrigé, critère par critère (pré-correction, depuis le
+    // 2026-12-10) : « dans la copie », « attendu », « ce qui manque ». Pour l'enseignant seul.
+    var ecartsCorrige = ia && (ia.ecarts_corrige || []).length ? '<div class="dc-sous-titre">Écarts avec le corrigé</div><ul class="dc-liste dc-ecarts-corrige">' + ia.ecarts_corrige.map(function (x) {
+      return '<li class="dc-ecart" data-critere="' + e(x.critere_id) + '"><strong>' + e(x.label || x.critere_id) + '</strong>' +
+        '<span class="dc-ecart-ligne"><span class="dc-ecart-cle">Dans la copie</span> ' + e(x.dans_la_copie) + '</span>' +
+        '<span class="dc-ecart-ligne"><span class="dc-ecart-cle">Attendu</span> ' + e(x.attendu) + '</span>' +
+        '<span class="dc-ecart-ligne dc-ecart-ligne--manque"><span class="dc-ecart-cle">Manque</span> ' + e(x.manque) + '</span></li>';
+    }).join('') + '</ul>' : '';
     var erreurs = ia && (ia.erreurs || []).length ? '<div class="dc-sous-titre">Erreurs relevées</div><ul class="dc-liste">' + ia.erreurs.map(function (x) {
       return '<li><strong>' + e(x.etiquette) + '</strong> (' + e(x.gravite) + (x.propagee ? ', propagée' : '') + ') — ' + e(x.description) + (x.extrait_reponse ? ' <span class="dv-carte-meta">« ' + C._htmlCitation(x.extrait_reponse, texteCopie) + ' »</span>' : '') + '</li>';
     }).join('') + '</ul>' : '';
@@ -483,7 +492,7 @@ var DevoirCorrection = {
         (fiche.statut === 'validee' ? ' <span class="dv-etat dv-etat--ok">validée</span>' : '') + '</div>' +
       entete + criteres +
       '<div class="dc-total">Note de l\'exercice : <strong id="dc-total-' + e(fiche.id) + '">' + e(C._fr(fiche.finale.note)) + '</strong> / ' + e(C._fr(fiche.finale.note_max)) + '</div>' +
-      etapes + erreurs +
+      ecartsCorrige + etapes + erreurs +
       '<label class="dv-label">Commentaire pour l\'étudiant<textarea class="dv-textarea dc-commentaire" rows="3" oninput="DevoirCorrection._touche(\'' + e(fiche.id) + '\')">' + e(fiche.finale.commentaire_pour_etudiant) + '</textarea></label>' +
       '<label class="dv-label">Axes de progression (un par ligne, « axe : action concrète »)<textarea class="dv-textarea dc-axes" rows="2" oninput="DevoirCorrection._touche(\'' + e(fiche.id) + '\')">' + e(axes) + '</textarea></label>' +
       (ia && ia.note_pour_enseignant ? '<p class="dv-aide"><strong>Remarque pour vous :</strong> ' + e(ia.note_pour_enseignant) + '</p>' : '') +

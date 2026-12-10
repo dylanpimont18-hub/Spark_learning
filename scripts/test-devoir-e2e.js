@@ -940,7 +940,7 @@ async function suiteReveil(test, ctx) {
     await page.goto(E.URL_SITE + '/devoirs', { waitUntil: 'networkidle2' });
     await page.waitForSelector('#de-entree-evaluation', { timeout: ATTENTE });
     assert.deepStrictEqual(reveillees.slice().sort(),
-      ['joinSession', 'joinTdSpace', 'listOpenClasses', 'logEvent', 'nextTrainingExercise', 'saveDraft', 'startTdCopy', 'submitCopy', 'uploadCapture']);
+      ['getTrainingCorrection', 'joinSession', 'joinTdSpace', 'listOpenClasses', 'logEvent', 'nextTrainingExercise', 'saveDraft', 'startTdCopy', 'submitCopy', 'uploadCapture']);
     // L'accueil reste utilisable : l'écran des classes s'affiche normalement, sans erreur.
     await page.click('#de-entree-evaluation');
     await page.waitForSelector('#de-retour-accueil', { timeout: ATTENTE });
@@ -2235,7 +2235,9 @@ async function rendreExercice(page) {
   await page.click('#de-rendre');
   await page.waitForSelector('#de-confirmer-rendu', { timeout: ATTENTE });
   await page.click('#de-confirmer-rendu');
-  await page.waitForFunction(() => { const t = document.querySelector('.de-titre'); return t && t.textContent === 'Exercice rendu'; }, { timeout: ATTENTE });
+  await page.waitForFunction(() => { const t = document.querySelector('.de-titre'); return t && /^Exercice rendu/.test(t.textContent); }, { timeout: ATTENTE });
+  // Puis la comparaison avec le corrigé de sa variante (2026-12-10).
+  await page.waitForSelector('.de-ent-comparaison', { timeout: ATTENTE });
 }
 
 async function suiteEntrainement(test, ctx) {
@@ -2289,15 +2291,29 @@ async function suiteEntrainement(test, ctx) {
     assert.ok(/P = U x I/.test(await etu.page.$eval('.de-champ[data-bloc="reponse"]', (t) => t.textContent)), 'saisie retrouvée');
   });
 
-  await test('entraînement : rendu, « Exercice suivant » ouvre un autre exercice', async () => {
+  await test('entraînement : rendu, l\'étudiant compare sa réponse au corrigé détaillé de sa variante, sans note', async () => {
     await rendreExercice(etu.page);
     const premier = (await copiesDe())[0];
     assert.strictEqual(premier.statut, 'rendue');
+    assert.deepStrictEqual(await etu.page.$$eval('.de-ent-colonne-titre', (l) => l.map((x) => x.textContent)), ['Votre réponse', 'Corrigé détaillé']);
+    assert.ok(new RegExp('^Exercice rendu — Exercice ' + premier.numero + ' : ').test(await texte(etu.page, '.de-titre')), 'titre avec le numéro fixe');
+    assert.ok(/P = U x I/.test(await texte(etu.page, '.de-ent-reponse')), 'sa réponse, telle qu\'il l\'a écrite');
+    assert.ok(await etu.page.$$eval('.de-ent-etapes li', (l) => l.length) >= 1, 'étapes du corrigé');
+    assert.ok(await etu.page.$('.de-ent-colonne--corrige .katex'), 'formules du corrigé rendues');
+    assert.ok(/Comparez votre démarche/.test(await texte(etu.page, '.de-ent-consigne')));
+    const page = await texte(etu.page, '.de-ent-page');
+    assert.ok(!/\/\s*20|\bpoints?\b|\bnote\b|barème/i.test(page.replace(/votre enseignant notera/i, '')), 'ni note, ni points, ni barème : ' + page.slice(0, 200));
+    await capture(etu.page, 'entrainement-corrige');
+  });
+
+  await test('entraînement : « Exercice suivant » ouvre un autre exercice', async () => {
     await etu.page.click('#dv-ent-suivant');
     await etu.page.waitForSelector('.de-champ[data-bloc="reponse"]', { timeout: ATTENTE });
     const copies = await copiesDe();
     assert.strictEqual(copies.length, 2);
-    assert.ok(/Exercice 2/.test(await texte(etu.page, '.de-onglet')), 'numéro de l\'exercice dans l\'entraînement');
+    const second = copies.find((c) => c.rang === 2);
+    assert.ok(second.numero >= 1 && second.numero <= 6);
+    assert.ok(new RegExp('Exercice ' + second.numero + '\\b').test(await texte(etu.page, '.de-onglet')), 'numéro fixe de l\'exercice dans la liste de l\'entraînement');
   });
 
   await test('entraînement : retour à la liste, l\'avancement compte l\'exercice rendu', async () => {
@@ -2307,6 +2323,23 @@ async function suiteEntrainement(test, ctx) {
     const ligne = await etu.page.$eval('.dv-ent-liste .dv-td-ligne', (l) => l.textContent);
     assert.ok(/2 exercices faits sur 6/.test(ligne), ligne);
     assert.strictEqual(await texte(etu.page, '.dv-ent-lancer'), 'Continuer');
+  });
+
+  await test('entraînement : « Mes corrigés » liste les exercices rendus et rouvre chaque corrigé', async () => {
+    assert.strictEqual(await texte(etu.page, '.dv-ent-corriges'), 'Mes corrigés (2)');
+    await etu.page.click('.dv-ent-corriges');
+    await etu.page.waitForSelector('.dv-ent-voir', { timeout: ATTENTE });
+    assert.strictEqual(await etu.page.$$eval('.dv-ent-voir', (l) => l.length), 2);
+    const rendues = (await copiesDe()).filter((c) => c.statut === 'rendue').sort((a, b) => b.rang - a.rang);
+    assert.deepStrictEqual(await etu.page.$$eval('.dv-ent-voir', (l) => l.map((b) => b.getAttribute('data-copie'))), rendues.map((c) => c._id), 'du plus récent au plus ancien');
+    await etu.page.click('.dv-ent-voir[data-copie="' + rendues[1]._id + '"]');
+    await etu.page.waitForSelector('.de-ent-comparaison', { timeout: ATTENTE });
+    assert.ok(new RegExp('^Exercice ' + rendues[1].numero + ' : ').test(await texte(etu.page, '.de-titre')));
+    assert.ok(/P = U x I/.test(await texte(etu.page, '.de-ent-reponse')), 'la réponse du premier exercice');
+    await etu.page.click('#dv-ent-mes-corriges');
+    await etu.page.waitForSelector('.dv-ent-voir', { timeout: ATTENTE });
+    await etu.page.click('#dv-ent-retour-liste');
+    await etu.page.waitForSelector('.dv-ent-liste', { timeout: ATTENTE });
   });
 
   await test('entraînement : le suivi de l\'enseignant compte les exercices faits, sans aucune durée', async () => {
@@ -2338,12 +2371,40 @@ async function suiteEntrainement(test, ctx) {
     await etu.page.waitForSelector('.dv-ent-liste', { timeout: ATTENTE });
   });
 
-  await test('entraînement : fermé par l\'enseignant, il disparaît de la liste de l\'étudiant', async () => {
+  await test('entraînement : onglet Notes — une ligne par étudiant, une colonne par exercice numéroté, note validée', async () => {
+    await cliquerEnDirect(prof, '#dv-ent-adm-onglet-notes');
+    await prof.waitForSelector('.dv-ent-adm-grille', { timeout: ATTENTE });
+    assert.deepStrictEqual(await prof.$$eval('.dv-ent-adm-grille thead th', (l) => l.map((x) => x.textContent.trim())),
+      ['Étudiant', '1', '2', '3', '4', '5', '6', 'Notés', 'Moyenne']);
+    const ligne = '.dv-ent-adm-grille tr[data-etudiant="' + etudiant.id + '"]';
+    const rendues = (await copiesDe()).filter((c) => c.statut === 'rendue');
+    assert.strictEqual(rendues.length, 3);
+    await prof.waitForFunction((sel) => document.querySelectorAll(sel + ' .dv-ent-adm-case--a-relire, ' + sel + ' .dv-ent-adm-case--note').length === 3, { timeout: ATTENTE }, ligne);
+    // L'enseignant valide une note : elle apparaît dans la colonne du numéro de l'exercice.
+    const choisie = rendues[0];
+    await E.majChamps('devoir_copies_prive/' + choisie._id, { 'correction.statut': 'validee', 'correction.note_finale': 14.5 });
+    await prof.waitForFunction((sel, n) => { const tr = document.querySelector(sel); return !!tr && tr.cells[n].textContent.trim() === '14,5'; }, { timeout: ATTENTE }, ligne, choisie.numero);
+    const cellules = await prof.$eval(ligne, (tr) => Array.from(tr.cells).map((c) => c.textContent.trim()));
+    assert.deepStrictEqual(cellules.slice(-2), ['1', '14,5'], 'notés et moyenne');
+    assert.strictEqual(await prof.$('#dv-ent-adm-csv'), null, 'pas d\'export : le tableau reste sur le site');
+    assert.strictEqual(await prof.$$eval('.dv-ent-adm-legende-liste li', (l) => l.length), 6, 'légende des 6 exercices');
+    await capture(prof, 'entrainement-notes');
+    // Une case ouvre la correction de cette copie ; « ← Notes » ramène au tableau.
+    await prof.$eval(ligne + ' .dv-ent-adm-case--a-relire .dv-ent-adm-case-btn', (b) => b.click());
+    await prof.waitForFunction(() => Array.from(document.querySelectorAll('button')).some((b) => b.textContent.trim() === '← Notes'), { timeout: ATTENTE });
+    await cliquerTexte(prof, 'button', '← Notes');
+    await prof.waitForSelector('.dv-ent-adm-grille', { timeout: ATTENTE });
+    await cliquerEnDirect(prof, '#dv-ent-adm-onglet-suivi');
+    await prof.waitForSelector('.dv-ent-adm-table', { timeout: ATTENTE });
+  });
+
+  await test('entraînement : fermé par l\'enseignant, il reste listé (Fermé) pour relire ses corrigés', async () => {
     await cliquerEnDirect(prof, '#dv-ent-adm-fermer');
     await prof.waitForSelector('#dv-ent-adm-rouvrir', { timeout: ATTENTE });
     assert.strictEqual((await E.lire('devoir_sessions/' + sessionId)).donnees.statut, 'terminee');
     await etu.page.click('#dv-td-actualiser');
-    await etu.page.waitForFunction(() => !document.querySelector('.dv-ent-liste') && !!document.querySelector('#dv-td-actualiser'), { timeout: ATTENTE });
+    await etu.page.waitForFunction(() => { const f = document.querySelector('.dv-ent-liste .dv-ent-ferme'); return !!f && !document.querySelector('.dv-ent-lancer'); }, { timeout: ATTENTE });
+    assert.strictEqual(await texte(etu.page, '.dv-ent-corriges'), 'Mes corrigés (3)');
     await etu.contexte.close();
   });
 
