@@ -12,10 +12,10 @@ window.MODULES.push({
     title: 'Eaux usées et eaux vannes',
     subtitle: 'Réseaux d\'évacuation, séparation EU/EV, récupération d\'énergie sur eaux grises',
     keywords: ['Eaux usées', 'Eaux vannes', 'Récupérateur', 'Eaux grises', 'Ventilation primaire'],
-    physics: 'L\'eau qui part à l\'égout après une douche est encore <strong>chaude</strong> — et cette chaleur, si rien ne la récupère, part directement au tout-à-l\'égout. Un <strong>récupérateur de chaleur sur eaux grises</strong> intercepte une partie de cette énergie pour préchauffer l\'eau froide entrante, avant même qu\'elle n\'atteigne le générateur ECS (module B3-2).',
+    physics: 'L\'eau qui part à l\'égout après une douche est encore <strong>chaude</strong> — et cette chaleur, si rien ne la récupère, part directement au tout-à-l\'égout. Un <strong>récupérateur de chaleur sur eaux grises</strong> intercepte une partie de cette énergie pour préchauffer l\'eau froide entrante, avant même qu\'elle n\'atteigne le générateur ECS (module « Production et distribution ECS »).',
 
     cours: {
-      intro: 'On distingue deux familles d\'eaux évacuées d\'un bâtiment : les <strong>eaux usées (EU)</strong>, ou eaux ménagères, issues des lavabos, éviers, douches et baignoires (peu chargées, souvent tièdes) ; et les <strong>eaux vannes (EV)</strong>, issues des WC (chargées en matières organiques). Selon la conception du réseau, elles sont évacuées séparément (réseau <strong>séparatif</strong>) ou ensemble (réseau <strong>unitaire</strong>), avant raccordement au collecteur public.<br/><br/>Chaque réseau d\'évacuation doit respecter une <strong>pente d\'écoulement</strong> minimale (de l\'ordre de $1$ à $3\\,\\%$ selon le DTU 60.11) pour garantir un écoulement gravitaire correct, et être équipé d\'une <strong>ventilation primaire</strong> (colonne prolongée en toiture) qui évite l\'effet de siphon lors des chasses, lequel viderait les siphons des appareils et laisserait remonter les odeurs.<br/><br/>Parmi les eaux usées, celles issues des <strong>douches</strong> sortent encore relativement chaudes ($30$ à $38\\,°C$) : un <strong>récupérateur de chaleur sur eaux grises</strong>, placé sous le receveur ou sur la colonne d\'évacuation, permet de préchauffer l\'eau froide sanitaire entrante avant sa production ECS, réduisant d\'autant le besoin en énergie calculé au module B3-2.',
+      intro: 'On distingue deux familles d\'eaux évacuées d\'un bâtiment : les <strong>eaux usées (EU)</strong>, ou eaux ménagères, issues des lavabos, éviers, douches et baignoires (peu chargées, souvent tièdes) ; et les <strong>eaux vannes (EV)</strong>, issues des WC (chargées en matières organiques). Selon la conception du réseau, elles sont évacuées séparément (réseau <strong>séparatif</strong>) ou ensemble (réseau <strong>unitaire</strong>), avant raccordement au collecteur public.<br/><br/>Chaque réseau d\'évacuation doit respecter une <strong>pente d\'écoulement</strong> minimale (de l\'ordre de $1$ à $3\\,\\%$ selon le DTU 60.11) pour garantir un écoulement gravitaire correct, et être équipé d\'une <strong>ventilation primaire</strong> (colonne prolongée en toiture) qui évite l\'effet de siphon lors des chasses, lequel viderait les siphons des appareils et laisserait remonter les odeurs.<br/><br/>Parmi les eaux usées, celles issues des <strong>douches</strong> sortent encore relativement chaudes ($30$ à $38\\,°C$) : un <strong>récupérateur de chaleur sur eaux grises</strong>, placé sous le receveur ou sur la colonne d\'évacuation, permet de préchauffer l\'eau froide sanitaire entrante avant sa production ECS, réduisant d\'autant le besoin en énergie calculé au module « Production et distribution ECS ».',
       definitions: [
         { term: 'Eaux usées (EU)', def: 'Eaux ménagères issues des lavabos, éviers, douches, baignoires, lave-linge — peu chargées en matières organiques, souvent tièdes.' },
         { term: 'Eaux vannes (EV)', def: 'Eaux issues des WC, chargées en matières organiques — nécessitent un dimensionnement et un traitement (assainissement) spécifiques.' },
@@ -31,7 +31,7 @@ window.MODULES.push({
           '<strong>Calculer l\'échauffement obtenu</strong> : $\\theta_{\\text{préchauffée}} - \\theta_{\\text{froide}}$.',
           '<strong>Calculer l\'écart maximal disponible</strong> : $\\theta_{\\text{eaux grises}} - \\theta_{\\text{froide}}$.',
           '<strong>Calculer l\'efficacité</strong> $\\eta$ = échauffement obtenu / écart maximal disponible.',
-          '<strong>Relier au module B3-2</strong> : l\'eau entrant déjà préchauffée dans le générateur ECS, l\'écart de température $(\\theta_c - \\theta_f)$ à combler par le générateur diminue d\'autant — sans refaire ici le calcul complet d\'énergie journalière.'
+          '<strong>Relier au module « Production et distribution ECS »</strong> : l\'eau entrant déjà préchauffée dans le générateur ECS, l\'écart de température $(\\theta_c - \\theta_f)$ à combler par le générateur diminue d\'autant — sans refaire ici le calcul complet d\'énergie journalière.'
         ]
       },
       example: {
@@ -87,7 +87,7 @@ window.MODULES.push({
           'Les eaux grises de la douche (haut droite) entrent aussi dans le récupérateur et en ressortent <strong>refroidies</strong> (bas droite), vers l\'évacuation.',
           'Les deux flux ne se mélangent <strong>jamais</strong> : seule la chaleur traverse la paroi de l\'échangeur.'
         ],
-        reading: 'Suis le flux de gauche (eau froide → préchauffée, il se réchauffe) puis celui de droite (eaux grises → refroidies, il se refroidit) : les deux traversent le même récupérateur sans se mélanger, comme pour une VMC double flux (module B2-1).',
+        reading: 'Suis le flux de gauche (eau froide → préchauffée, il se réchauffe) puis celui de droite (eaux grises → refroidies, il se refroidit) : les deux traversent le même récupérateur sans se mélanger, comme pour une VMC double flux (module « Ventilation »).',
         caption: 'Principe d\'un récupérateur de chaleur sur eaux grises : préchauffage indirect de l\'eau froide sanitaire.'
       },
       recap: [
@@ -95,9 +95,9 @@ window.MODULES.push({
         'La <strong>ventilation primaire</strong>, prolongement de colonne en toiture, évite l\'effet de siphon qui viderait les siphons des appareils.',
         'Un <strong>récupérateur de chaleur sur eaux grises</strong> préchauffe l\'eau froide entrante au contact indirect des eaux grises évacuées, sans les mélanger.',
         'Efficacité : $\\eta = (\\theta_{\\text{préchauffée}}-\\theta_{\\text{froide}})/(\\theta_{\\text{eaux grises}}-\\theta_{\\text{froide}})$, jusqu\'à $60$-$66\\,\\%$ pour un modèle performant.',
-        'Ce préchauffage réduit directement l\'énergie journalière que le générateur ECS (module B3-2) doit encore fournir.'
+        'Ce préchauffage réduit directement l\'énergie journalière que le générateur ECS (module « Production et distribution ECS ») doit encore fournir.'
       ],
-      piege: 'Le piège classique est de confondre eaux usées et eaux vannes dans le vocabulaire réglementaire : ce ne sont pas des synonymes, et un réseau séparatif les distingue précisément parce que leur charge organique et leur traitement diffèrent. Autre confusion fréquente : l\'efficacité $\\eta$ d\'un récupérateur sur eaux grises se calcule exactement comme celle d\'un récupérateur de VMC double flux (module B2-1), mais les deux appareils <strong>ne sont pas interchangeables</strong> — l\'un récupère sur un flux d\'air, l\'autre sur un flux d\'eau, avec des technologies et des débits très différents.'
+      piege: 'Le piège classique est de confondre eaux usées et eaux vannes dans le vocabulaire réglementaire : ce ne sont pas des synonymes, et un réseau séparatif les distingue précisément parce que leur charge organique et leur traitement diffèrent. Autre confusion fréquente : l\'efficacité $\\eta$ d\'un récupérateur sur eaux grises se calcule exactement comme celle d\'un récupérateur de VMC double flux (module « Ventilation »), mais les deux appareils <strong>ne sont pas interchangeables</strong> — l\'un récupère sur un flux d\'air, l\'autre sur un flux d\'eau, avec des technologies et des débits très différents.'
     },
 
     quiz: [
@@ -239,7 +239,7 @@ window.MODULES.push({
           ],
           answer: 1,
           points: 2,
-          correction: 'L\'eau entrant déjà préchauffée dans le générateur ECS, l\'écart de température restant à combler (donc l\'énergie journalière nécessaire, module B3-2) est réduit d\'autant.'
+          correction: 'L\'eau entrant déjà préchauffée dans le générateur ECS, l\'écart de température restant à combler (donc l\'énergie journalière nécessaire, module « Production et distribution ECS ») est réduit d\'autant.'
         }
       ]
     }

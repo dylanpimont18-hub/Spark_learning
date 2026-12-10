@@ -15,7 +15,7 @@ window.MODULES.push({
     physics: 'Une centrale électrique classique <strong>rejette</strong> l\'essentiel de sa chaleur de combustion dans l\'atmosphère (tours de refroidissement) : son rendement électrique seul dépasse rarement $40\\,\\%$. La <strong>cogénération</strong> récupère cette chaleur perdue pour l\'utiliser directement — un même combustible, <strong>deux</strong> énergies valorisées.',
 
     cours: {
-      intro: 'Une installation de <strong>cogénération</strong> produit simultanément de l\'<strong>électricité</strong> et de la <strong>chaleur</strong> à partir d\'un seul combustible (gaz naturel le plus souvent, parfois biomasse ou biogaz). Le principe repose sur un moteur thermique (moteur à combustion interne, turbine à gaz) qui entraîne un alternateur pour produire de l\'électricité, tandis que la chaleur perdue par le moteur (échappement, circuit de refroidissement, huile) est récupérée par des échangeurs pour alimenter un réseau de chauffage ou un process industriel.<br/><br/>La <strong>micro-cogénération</strong> applique le même principe à l\'échelle résidentielle ou petit tertiaire (quelques kW électriques), avec des technologies comme le moteur Stirling ou les petits moteurs à combustion, couplées à la production de chauffage et d\'ECS (module B3-2) du logement.<br/><br/>L\'intérêt majeur de la cogénération, par rapport à une production séparée (électricité achetée au réseau + chaudière indépendante), est un <strong>rendement global</strong> nettement supérieur : la chaleur qui serait perdue dans une centrale électrique classique devient ici une ressource valorisée, à condition qu\'un besoin de chaleur existe réellement à proximité (réseau de chaleur, process industriel continu).',
+      intro: 'Une installation de <strong>cogénération</strong> produit simultanément de l\'<strong>électricité</strong> et de la <strong>chaleur</strong> à partir d\'un seul combustible (gaz naturel le plus souvent, parfois biomasse ou biogaz). Le principe repose sur un moteur thermique (moteur à combustion interne, turbine à gaz) qui entraîne un alternateur pour produire de l\'électricité, tandis que la chaleur perdue par le moteur (échappement, circuit de refroidissement, huile) est récupérée par des échangeurs pour alimenter un réseau de chauffage ou un process industriel.<br/><br/>La <strong>micro-cogénération</strong> applique le même principe à l\'échelle résidentielle ou petit tertiaire (quelques kW électriques), avec des technologies comme le moteur Stirling ou les petits moteurs à combustion, couplées à la production de chauffage et d\'ECS (module « Production et distribution ECS ») du logement.<br/><br/>L\'intérêt majeur de la cogénération, par rapport à une production séparée (électricité achetée au réseau + chaudière indépendante), est un <strong>rendement global</strong> nettement supérieur : la chaleur qui serait perdue dans une centrale électrique classique devient ici une ressource valorisée, à condition qu\'un besoin de chaleur existe réellement à proximité (réseau de chaleur, process industriel continu).',
       definitions: [
         { term: 'Rendement électrique $\\eta_{\\text{élec}}$', def: 'Part de l\'énergie du combustible convertie en électricité : $\\eta_{\\text{élec}} = P_{\\text{élec}}/P_{\\text{combustible}}$ — valeur usuelle de l\'ordre de $30$ à $40\\,\\%$ pour un moteur gaz de cogénération.' },
         { term: 'Rendement thermique $\\eta_{\\text{th}}$', def: 'Part de l\'énergie du combustible récupérée sous forme de chaleur utile : $\\eta_{\\text{th}} = P_{\\text{th}}/P_{\\text{combustible}}$ — valeur usuelle de l\'ordre de $45$ à $55\\,\\%$.' },
@@ -25,7 +25,7 @@ window.MODULES.push({
       method: {
         title: 'Calculer le rendement global d\'une installation de cogénération',
         steps: [
-          '<strong>Relever la puissance du combustible consommé</strong> $P_{\\text{combustible}}$ (en kW PCI, module A8).',
+          '<strong>Relever la puissance du combustible consommé</strong> $P_{\\text{combustible}}$ (en kW PCI, module « Combustion appliquée »).',
           '<strong>Relever la puissance électrique produite</strong> $P_{\\text{élec}}$ (mesurée aux bornes de l\'alternateur).',
           '<strong>Relever la puissance thermique récupérée</strong> $P_{\\text{th}}$ (mesurée aux échangeurs de récupération).',
           '<strong>Calculer le rendement global</strong> $\\eta_{\\text{global}} = (P_{\\text{élec}}+P_{\\text{th}})/P_{\\text{combustible}}$.',
@@ -205,7 +205,7 @@ window.MODULES.push({
           ],
           answer: 1,
           points: 2,
-          correction: 'La micro-cogénération résidentielle couple production électrique et récupération de chaleur, cette dernière alimentant le chauffage et la production ECS (module B3-2) du logement.'
+          correction: 'La micro-cogénération résidentielle couple production électrique et récupération de chaleur, cette dernière alimentant le chauffage et la production ECS (module « Production et distribution ECS ») du logement.'
         },
         {
           statement: 'Un rendement global élevé en cogénération ne garantit pas, à lui seul, l\'intérêt économique du projet car :',

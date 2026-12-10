@@ -13,12 +13,12 @@ window.MODULES.push({
     physics: 'Un groupe froid industriel rejette en permanence, au condenseur, une chaleur souvent considérée comme un simple « déchet thermique » à évacuer vers l\'extérieur. Or cette chaleur est <strong>gratuite</strong> au sens où elle est déjà payée par l\'énergie électrique du compresseur : ne pas la valoriser, c\'est laisser filer une ressource déjà produite.',
 
     cours: {
-      intro: 'Sur un groupe froid ou une pompe à chaleur, la chaleur $Q_c$ cédée au condenseur (module A5) est habituellement rejetée dans l\'environnement — air extérieur soufflé par un aéroréfrigérant, ou eau de refroidissement perdue.<br/><br/>La <strong>récupération d\'énergie</strong> consiste à valoriser tout ou partie de cette chaleur avant (ou au lieu) de la rejeter, plutôt que de la perdre purement et simplement. Deux usages typiques en génie climatique : le préchauffage de l\'<strong>eau chaude sanitaire</strong> (ECS) et le préchauffage de l\'<strong>air neuf</strong> d\'une centrale de traitement d\'air.',
+      intro: 'Sur un groupe froid ou une pompe à chaleur, la chaleur $Q_c$ cédée au condenseur (module « Thermodynamique appliquée ») est habituellement rejetée dans l\'environnement — air extérieur soufflé par un aéroréfrigérant, ou eau de refroidissement perdue.<br/><br/>La <strong>récupération d\'énergie</strong> consiste à valoriser tout ou partie de cette chaleur avant (ou au lieu) de la rejeter, plutôt que de la perdre purement et simplement. Deux usages typiques en génie climatique : le préchauffage de l\'<strong>eau chaude sanitaire</strong> (ECS) et le préchauffage de l\'<strong>air neuf</strong> d\'une centrale de traitement d\'air.',
       definitions: [
         { term: 'Désurchauffeur', def: 'Échangeur thermique placé entre le <strong>compresseur</strong> et le condenseur principal, qui récupère une partie de la chaleur de la vapeur encore <strong>surchauffée</strong> avant sa condensation complète — sans perturber le fonctionnement du condenseur principal en aval.' },
-        { term: 'Puissance frigorifique utile $P_0$', def: 'Puissance absorbée à l\'évaporateur pour produire l\'effet utile de froid recherché (équivalent en puissance de la chaleur $Q_f$ du module A5).' },
-        { term: 'Puissance compresseur $P_{\\text{compresseur}}$', def: 'Puissance électrique absorbée par le compresseur pour comprimer le fluide frigorigène (équivalent en puissance du travail $W$ du module A5).' },
-        { term: 'Puissance au condenseur $P_{\\text{condenseur}}$', def: 'Puissance totale rejetée (ou valorisable) au condenseur : $P_{\\text{condenseur}} = P_0 + P_{\\text{compresseur}}$ — reformulation en puissances de la relation $Q_c = Q_f + W$ du module A5.' },
+        { term: 'Puissance frigorifique utile $P_0$', def: 'Puissance absorbée à l\'évaporateur pour produire l\'effet utile de froid recherché (équivalent en puissance de la chaleur $Q_f$ du module « Thermodynamique appliquée »).' },
+        { term: 'Puissance compresseur $P_{\\text{compresseur}}$', def: 'Puissance électrique absorbée par le compresseur pour comprimer le fluide frigorigène (équivalent en puissance du travail $W$ du module « Thermodynamique appliquée »).' },
+        { term: 'Puissance au condenseur $P_{\\text{condenseur}}$', def: 'Puissance totale rejetée (ou valorisable) au condenseur : $P_{\\text{condenseur}} = P_0 + P_{\\text{compresseur}}$ — reformulation en puissances de la relation $Q_c = Q_f + W$ du module « Thermodynamique appliquée ».' },
         { term: 'Énergie récupérable', def: 'Fraction de la puissance au condenseur effectivement captée par un désurchauffeur ou un échangeur de récupération, sur une durée donnée. Cette fraction dépend entièrement de l\'installation (taille du désurchauffeur, besoin réel à valoriser) : elle n\'a rien d\'une constante universelle et doit toujours être donnée comme une donnée propre à chaque projet.' }
       ],
       method: {
@@ -99,9 +99,9 @@ window.MODULES.push({
         caption: 'Récupération d\'énergie sur un groupe froid : le désurchauffeur capte une partie de la puissance au condenseur avant qu\'elle ne soit rejetée à l\'extérieur.'
       },
       recap: [
-        'La chaleur cédée au condenseur ($Q_c$, module A5) est habituellement rejetée dans l\'environnement — sauf si elle est <strong>récupérée</strong>.',
+        'La chaleur cédée au condenseur ($Q_c$, module « Thermodynamique appliquée ») est habituellement rejetée dans l\'environnement — sauf si elle est <strong>récupérée</strong>.',
         'Le <strong>désurchauffeur</strong> capte une partie de la chaleur de la vapeur surchauffée, en amont du condenseur principal, pour un usage valorisé (ECS, air neuf).',
-        'Bilan de puissance : $P_{\\text{condenseur}} = P_0 + P_{\\text{compresseur}}$ — reformulation en puissances de $Q_c = Q_f + W$ (module A5).',
+        'Bilan de puissance : $P_{\\text{condenseur}} = P_0 + P_{\\text{compresseur}}$ — reformulation en puissances de $Q_c = Q_f + W$ (module « Thermodynamique appliquée »).',
         'La fraction effectivement récupérable $\\tau$ dépend entièrement de l\'installation et du désurchauffeur choisi : ce n\'est jamais une valeur universelle à retenir.',
         'L\'énergie récupérée sur une durée $t$ vaut $E_{\\text{récup}} = P_{\\text{récup}} \\times t = \\tau \\times P_{\\text{condenseur}} \\times t$.'
       ],
@@ -129,7 +129,7 @@ window.MODULES.push({
           '$P_{\\text{condenseur}} = P_0$'
         ],
         answer: 1,
-        correction: 'C\'est la conservation de l\'énergie du cycle frigorifique reformulée en puissances : $P_{\\text{condenseur}} = P_0 + P_{\\text{compresseur}}$, exactement comme $Q_c = Q_f + W$ (module A5).'
+        correction: 'C\'est la conservation de l\'énergie du cycle frigorifique reformulée en puissances : $P_{\\text{condenseur}} = P_0 + P_{\\text{compresseur}}$, exactement comme $Q_c = Q_f + W$ (module « Thermodynamique appliquée »).'
       },
       {
         q: 'La fraction de puissance effectivement récupérable au condenseur d\'un groupe froid :',

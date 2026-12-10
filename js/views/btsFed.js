@@ -9,7 +9,7 @@
    ========================================================= */
 
 /* ── Ouverture au public ──
-   Pilotée depuis le panneau admin (case « Page BTS FED ouverte au public »,
+   Pilotée depuis le panneau admin (case « Page Génie climatique (/bts-fed) ouverte au public »,
    champ btsFedOpen de Firestore config/settings, lu par _checkMaintenance() dans
    js/app.js). Fermée par défaut : champ absent ou lecture impossible = maintenance.
    Un admin connecté voit toujours la page, avec un bandeau. */
@@ -28,7 +28,7 @@ function renderBtsFedMaintenance() {
   return `
     <div class="container bts-page">
       <div class="page-header">
-        <p class="bts-kicker">Génie climatique · BTS FED et BTS GCB</p>
+        <p class="bts-kicker">Génie climatique</p>
         <h1 class="page-title">Page en maintenance</h1>
         <p class="page-subtitle">Les TD Revit et ArchiWIZARD du projet « L'Escale » reviennent très bientôt.</p>
       </div>
@@ -388,7 +388,7 @@ function renderBtsFedHome() {
     <div class="container bts-page">
       ${_btsAdminBanner()}
       <div class="page-header">
-        <p class="bts-kicker">Génie climatique · BTS FED et BTS GCB</p>
+        <p class="bts-kicker">Génie climatique</p>
         <h1 class="page-title">TD Revit et ArchiWIZARD</h1>
         <p class="page-subtitle">Projet « ${escapeHtml(data.projet)} »</p>
       </div>

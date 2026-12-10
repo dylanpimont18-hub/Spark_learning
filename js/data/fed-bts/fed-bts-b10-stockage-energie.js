@@ -15,13 +15,13 @@ window.MODULES.push({
     physics: 'Un générateur de chauffage n\'a pas toujours intérêt à fonctionner exactement au rythme de la demande de chaleur des émetteurs. Un <strong>ballon tampon hydraulique</strong>, rempli d\'eau, permet de <strong>stocker temporairement</strong> de la chaleur pour découpler la production de l\'émission — un principe que l\'on retrouve, sous une forme différente, dans le stockage électrique par batteries.',
 
     cours: {
-      intro: 'Dans une installation de chauffage, le générateur (chaudière, pompe à chaleur — module B1-1) et les émetteurs (radiateurs, plancher chauffant — module B1-2) ne fonctionnent pas toujours au même rythme : les émetteurs demandent de la chaleur de façon variable, alors qu\'un générateur fonctionne souvent mieux à charge stable.<br/><br/>Le <strong>ballon tampon hydraulique</strong> est un réservoir d\'eau intercalé entre production et émission. Il stocke de la <strong>chaleur sensible</strong> (l\'eau qu\'il contient change de température, mais pas d\'état — à ne pas confondre avec le stockage de froid par glace du module B5-13, qui exploite lui la chaleur latente). Cette chaleur stockée permet de <strong>découpler</strong> dans le temps la production et l\'émission de chaleur.<br/><br/>Ce besoin de découpler le moment de la <strong>production</strong> de celui de la <strong>consommation</strong> ne concerne pas que la chaleur : on le retrouve aussi dans le stockage de l\'<strong>énergie électrique</strong>, via des piles et accumulateurs électrochimiques (pour différer la consommation d\'une production photovoltaïque, module B6-1) ou via des alimentations sans interruption (ASI, module B8-2) qui stockent de l\'électricité sur batterie pour maintenir un système opérationnel lors d\'une coupure secteur. Les technologies et les échelles de temps diffèrent totalement, mais le principe reste le même.',
+      intro: 'Dans une installation de chauffage, le générateur (chaudière, pompe à chaleur — module « Production (chauffage) ») et les émetteurs (radiateurs, plancher chauffant — module « Émission (chauffage) ») ne fonctionnent pas toujours au même rythme : les émetteurs demandent de la chaleur de façon variable, alors qu\'un générateur fonctionne souvent mieux à charge stable.<br/><br/>Le <strong>ballon tampon hydraulique</strong> est un réservoir d\'eau intercalé entre production et émission. Il stocke de la <strong>chaleur sensible</strong> (l\'eau qu\'il contient change de température, mais pas d\'état — à ne pas confondre avec le stockage de froid par glace du module « Stockage de froid par accumulation de glace », qui exploite lui la chaleur latente). Cette chaleur stockée permet de <strong>découpler</strong> dans le temps la production et l\'émission de chaleur.<br/><br/>Ce besoin de découpler le moment de la <strong>production</strong> de celui de la <strong>consommation</strong> ne concerne pas que la chaleur : on le retrouve aussi dans le stockage de l\'<strong>énergie électrique</strong>, via des piles et accumulateurs électrochimiques (pour différer la consommation d\'une production photovoltaïque, module « Photovoltaïque ») ou via des alimentations sans interruption (ASI, module « Domaines d\'applications (GTB) ») qui stockent de l\'électricité sur batterie pour maintenir un système opérationnel lors d\'une coupure secteur. Les technologies et les échelles de temps diffèrent totalement, mais le principe reste le même.',
       definitions: [
         { term: 'Ballon tampon hydraulique', def: 'Réservoir d\'eau intercalé entre un générateur de chauffage (chaudière, PAC) et les émetteurs, qui stocke de la chaleur sensible pour découpler leur fonctionnement respectif.' },
         { term: 'Chaleur sensible', def: 'Énergie échangée lors d\'une variation de <strong>température</strong> d\'un corps, sans changement d\'état : $Q = m \\times c \\times \\Delta\\theta$, avec $c$ la chaleur massique du corps (pour l\'eau, $c_{eau} = 4{,}18$ kJ/(kg·K)).' },
         { term: 'Cycles courts (marche/arrêt)', def: 'Alternance rapprochée de démarrages et d\'arrêts d\'un générateur, néfaste car elle use prématurément l\'appareil et dégrade son rendement. Un ballon tampon, en lissant la demande, permet de les limiter.' },
-        { term: 'Accumulateur électrochimique (batterie)', def: 'Dispositif de stockage de l\'énergie électrique sous forme chimique, permettant de différer dans le temps la consommation d\'une électricité produite (par exemple par des panneaux photovoltaïques, module B6-1).' },
-        { term: 'Alimentation sans interruption (ASI) / alimentation électrique de sécurité', def: 'Système stockant de l\'électricité sur batterie pour une restitution de courte durée, afin de maintenir un système opérationnel lors d\'une coupure secteur (module B8-2).' }
+        { term: 'Accumulateur électrochimique (batterie)', def: 'Dispositif de stockage de l\'énergie électrique sous forme chimique, permettant de différer dans le temps la consommation d\'une électricité produite (par exemple par des panneaux photovoltaïques, module « Photovoltaïque »).' },
+        { term: 'Alimentation sans interruption (ASI) / alimentation électrique de sécurité', def: 'Système stockant de l\'électricité sur batterie pour une restitution de courte durée, afin de maintenir un système opérationnel lors d\'une coupure secteur (module « Domaines d\'applications (GTB) »).' }
       ],
       method: {
         title: 'Calculer l\'énergie stockée dans un ballon tampon hydraulique',
@@ -78,7 +78,7 @@ window.MODULES.push({
         notes: [
           'Le ballon tampon <strong>reçoit</strong> la chaleur du générateur et la <strong>restitue</strong> à un ou plusieurs circuits d\'émission, indépendamment du rythme instantané du générateur.',
           'Il permet de limiter les <strong>cycles courts</strong> du générateur (marche/arrêt rapprochés), néfastes pour son rendement et sa durée de vie.',
-          'Sur une installation à plusieurs circuits (radiateurs + plancher chauffant, par exemple), il facilite aussi l\'<strong>équilibrage hydraulique</strong> entre circuits (module B4-1).'
+          'Sur une installation à plusieurs circuits (radiateurs + plancher chauffant, par exemple), il facilite aussi l\'<strong>équilibrage hydraulique</strong> entre circuits (module « Réseaux hydrauliques »).'
         ],
         reading: 'Suis le trajet de la chaleur depuis le générateur (gauche) vers le ballon tampon (centre), puis vers les deux circuits d\'émission (droite) : le ballon est le point de découplage entre les deux.',
         caption: 'Le ballon tampon hydraulique, positionné entre production et émission de chaleur.'
@@ -87,10 +87,10 @@ window.MODULES.push({
         'Le <strong>ballon tampon hydraulique</strong> stocke de la <strong>chaleur sensible</strong> (variation de température de l\'eau, sans changement d\'état) entre production et émission.',
         'Énergie stockée : $Q = m \\times c_{eau} \\times \\Delta\\theta$, avec $c_{eau} = 4{,}18$ kJ/(kg·K).',
         'Il limite les <strong>cycles courts</strong> du générateur et amortit les variations de charge entre plusieurs circuits d\'émission.',
-        'Le même besoin de <strong>découpler production et consommation</strong> existe pour l\'électricité : batteries (photovoltaïque, module B6-1) ou ASI (module B8-2).',
+        'Le même besoin de <strong>découpler production et consommation</strong> existe pour l\'électricité : batteries (photovoltaïque, module « Photovoltaïque ») ou ASI (module « Domaines d\'applications (GTB) »).',
         'Ces stockages électriques utilisent des technologies et des échelles de temps très différentes du ballon tampon, mais répondent au même principe général.'
       ],
-      piege: 'Ne pas confondre le ballon tampon (stockage de <strong>chaleur sensible</strong>, sur quelques heures typiquement) avec le stockage de froid par glace du module B5-13, qui exploite la <strong>chaleur latente</strong> — les deux phénomènes physiques et leurs formules ($Q=mc\\Delta\\theta$ contre $Q=mL_f$) sont différents. Ne pas confondre non plus ce stockage de <strong>courte durée</strong> (quelques heures, pour lisser la demande journalière) avec un éventuel <strong>stockage saisonnier</strong> de chaleur (stocker l\'été pour restituer l\'hiver), qui relève d\'une toute autre échelle de temps et sort du champ de ce module.'
+      piege: 'Ne pas confondre le ballon tampon (stockage de <strong>chaleur sensible</strong>, sur quelques heures typiquement) avec le stockage de froid par glace du module « Stockage de froid par accumulation de glace », qui exploite la <strong>chaleur latente</strong> — les deux phénomènes physiques et leurs formules ($Q=mc\\Delta\\theta$ contre $Q=mL_f$) sont différents. Ne pas confondre non plus ce stockage de <strong>courte durée</strong> (quelques heures, pour lisser la demande journalière) avec un éventuel <strong>stockage saisonnier</strong> de chaleur (stocker l\'été pour restituer l\'hiver), qui relève d\'une toute autre échelle de temps et sort du champ de ce module.'
     },
 
     quiz: [
@@ -188,7 +188,7 @@ window.MODULES.push({
         '$Q = 10 \\times 3\\,600 = 36\\,000$ kJ.',
         '$V = Q/(c_{eau}\\times\\Delta\\theta) = 36\\,000/(4{,}18\\times12) \\approx 717{,}7$ L.',
         '$717{,}7/500 \\approx 1{,}4$, donc il faut au minimum <strong>$2$ ballons</strong> de $500$ L (soit $1\\,000$ L) pour couvrir ce besoin.',
-        'Le ballon tampon stocke uniquement de la <strong>chaleur</strong> : si la PAC (et donc sa pompe de circulation, ses auxiliaires électriques) est privée d\'électricité par une coupure secteur, seule une <strong>ASI ou une batterie</strong> (stockage électrique, module B8-2) peut maintenir le système opérationnel — le ballon tampon n\'a aucune action sur l\'alimentation électrique de l\'installation.'
+        'Le ballon tampon stocke uniquement de la <strong>chaleur</strong> : si la PAC (et donc sa pompe de circulation, ses auxiliaires électriques) est privée d\'électricité par une coupure secteur, seule une <strong>ASI ou une batterie</strong> (stockage électrique, module « Domaines d\'applications (GTB) ») peut maintenir le système opérationnel — le ballon tampon n\'a aucune action sur l\'alimentation électrique de l\'installation.'
       ],
       finalAnswer: 'Il faut au minimum $2$ ballons de $500$ L (soit $1\\,000$ L) pour couvrir ce besoin ponctuel de $10$ kWh avec un écart de $12$ K ; mais ce stockage thermique ne protège en rien contre une coupure électrique, qui relève d\'un stockage électrique dédié (ASI/batterie).'
     },
@@ -248,7 +248,7 @@ window.MODULES.push({
           ],
           answer: 0,
           points: 3,
-          correction: 'Dans un ballon tampon classique, l\'eau reste liquide et varie seulement en température : c\'est la formule de la chaleur sensible ($Q=mc\\Delta\\theta$) qui s\'applique, pas celle de la chaleur latente (réservée à un changement d\'état, comme dans le module B5-13).'
+          correction: 'Dans un ballon tampon classique, l\'eau reste liquide et varie seulement en température : c\'est la formule de la chaleur sensible ($Q=mc\\Delta\\theta$) qui s\'applique, pas celle de la chaleur latente (réservée à un changement d\'état, comme dans le module « Stockage de froid par accumulation de glace »).'
         }
       ]
     }

@@ -10,21 +10,21 @@ window.MODULES.push({
     title: 'Climatisation',
     subtitle: 'EER, architectures DRV/VRV, PAC boucle d\'eau, CTA à batterie froide',
     keywords: ['EER', 'DRV', 'VRV', 'PAC boucle d\'eau', 'CTA', 'Climatisation'],
-    physics: 'En climatisation, la performance d\'un équipement se résume souvent à un seul chiffre : l\'<strong>EER</strong>. Ce n\'est rien d\'autre que le $\\text{COP}_{\\text{froid}}$ déjà rencontré en thermodynamique appliquée (module A5) — mais au-delà de ce calcul, le vrai enjeu d\'un projet de climatisation est de choisir la bonne <strong>architecture de distribution</strong> du froid dans le bâtiment.',
+    physics: 'En climatisation, la performance d\'un équipement se résume souvent à un seul chiffre : l\'<strong>EER</strong>. Ce n\'est rien d\'autre que le $\\text{COP}_{\\text{froid}}$ déjà rencontré en thermodynamique appliquée (module « Thermodynamique appliquée ») — mais au-delà de ce calcul, le vrai enjeu d\'un projet de climatisation est de choisir la bonne <strong>architecture de distribution</strong> du froid dans le bâtiment.',
 
     cours: {
-      intro: 'L\'<strong>EER</strong> (Energy Efficiency Ratio) mesure l\'efficacité d\'un équipement de climatisation : c\'est le rapport entre la puissance frigorifique fournie $Q_f$ et la puissance électrique absorbée $W$. Mathématiquement, $\\text{EER} = Q_f/W$ est exactement la même formule que le $\\text{COP}_{\\text{froid}}$ vu dans le cycle frigorifique (module A5) — seul le nom change selon le contexte d\'usage : on parle d\'EER pour un équipement de climatisation, de COP pour une pompe à chaleur en mode chauffage.<br/><br/>Au-delà de ce chiffre, un projet de climatisation doit surtout choisir comment <strong>distribuer</strong> le froid produit dans le bâtiment. Trois grandes familles d\'architecture coexistent : les systèmes à <strong>débit de réfrigérant variable (DRV/VRV)</strong>, les <strong>PAC sur boucle d\'eau</strong>, et les <strong>centrales de traitement d\'air (CTA) à batterie froide</strong>.',
+      intro: 'L\'<strong>EER</strong> (Energy Efficiency Ratio) mesure l\'efficacité d\'un équipement de climatisation : c\'est le rapport entre la puissance frigorifique fournie $Q_f$ et la puissance électrique absorbée $W$. Mathématiquement, $\\text{EER} = Q_f/W$ est exactement la même formule que le $\\text{COP}_{\\text{froid}}$ vu dans le cycle frigorifique (module « Thermodynamique appliquée ») — seul le nom change selon le contexte d\'usage : on parle d\'EER pour un équipement de climatisation, de COP pour une pompe à chaleur en mode chauffage.<br/><br/>Au-delà de ce chiffre, un projet de climatisation doit surtout choisir comment <strong>distribuer</strong> le froid produit dans le bâtiment. Trois grandes familles d\'architecture coexistent : les systèmes à <strong>débit de réfrigérant variable (DRV/VRV)</strong>, les <strong>PAC sur boucle d\'eau</strong>, et les <strong>centrales de traitement d\'air (CTA) à batterie froide</strong>.',
       definitions: [
-        { term: 'EER (Energy Efficiency Ratio)', def: 'Rapport entre la puissance frigorifique fournie $Q_f$ et la puissance électrique absorbée $W$ : $\\text{EER} = Q_f/W$. Identique au $\\text{COP}_{\\text{froid}}$ (module A5), mais mesuré dans des conditions d\'essai normalisées propres à la climatisation.' },
+        { term: 'EER (Energy Efficiency Ratio)', def: 'Rapport entre la puissance frigorifique fournie $Q_f$ et la puissance électrique absorbée $W$ : $\\text{EER} = Q_f/W$. Identique au $\\text{COP}_{\\text{froid}}$ (module « Thermodynamique appliquée »), mais mesuré dans des conditions d\'essai normalisées propres à la climatisation.' },
         { term: 'DRV/VRV (Débit de Réfrigérant Variable)', def: 'Une unité extérieure alimente plusieurs unités intérieures via un réseau de tuyauteries frigorifiques, avec régulation indépendante du débit de réfrigérant selon les besoins propres de chaque zone.' },
         { term: 'PAC sur boucle d\'eau', def: 'Chaque local dispose d\'une PAC individuelle raccordée à une boucle d\'eau commune tempérée : un local en demande de froid peut réinjecter sa chaleur excédentaire dans la boucle, utile à un local voisin en demande de chaud.' },
-        { term: 'CTA (Centrale de Traitement d\'Air) à batterie froide', def: 'L\'air est refroidi de façon centralisée dans une CTA équipée d\'une batterie froide (eau glacée ou détente directe), puis distribué par un réseau aéraulique — architecture souvent associée à un fort besoin de renouvellement d\'air (voir module A4).' }
+        { term: 'CTA (Centrale de Traitement d\'Air) à batterie froide', def: 'L\'air est refroidi de façon centralisée dans une CTA équipée d\'une batterie froide (eau glacée ou détente directe), puis distribué par un réseau aéraulique — architecture souvent associée à un fort besoin de renouvellement d\'air (voir module « Traitement d\'air »).' }
       ],
       method: {
         title: 'Évaluer l\'EER et choisir une architecture de climatisation',
         steps: [
           '<strong>Calculer l\'EER</strong> de l\'équipement envisagé : $\\text{EER} = Q_f/W$, à partir de la puissance frigorifique et de la puissance électrique absorbée.',
-          '<strong>Ne pas confondre</strong> avec le $\\text{COP}_{\\text{froid}}$ du module A5 : c\'est exactement le même calcul, seule l\'appellation change selon le contexte (EER en climatisation, COP en pompe à chaleur).',
+          '<strong>Ne pas confondre</strong> avec le $\\text{COP}_{\\text{froid}}$ du module « Thermodynamique appliquée » : c\'est exactement le même calcul, seule l\'appellation change selon le contexte (EER en climatisation, COP en pompe à chaleur).',
           '<strong>Comparer</strong> l\'EER obtenu aux exigences réglementaires ou à l\'étiquette énergie de l\'équipement.',
           '<strong>Choisir l\'architecture de distribution</strong> adaptée au bâtiment : DRV/VRV pour une forte modularité multi-zones, PAC boucle d\'eau pour des besoins hétérogènes (chaud et froid simultanés selon les façades), CTA à batterie froide pour un traitement d\'air centralisé avec fort renouvellement d\'air.',
           '<strong>Vérifier la cohérence</strong> entre l\'EER annoncé (souvent mesuré à pleine charge) et le fonctionnement réel de l\'installation, généralement à charge partielle une bonne partie de l\'année.'
@@ -38,8 +38,8 @@ window.MODULES.push({
         answer: '$\\text{EER} = 3{,}5$ : pour $1$ kWh électrique consommé, cet appareil fournit $3{,}5$ kWh de froid — un calcul rigoureusement identique à celui du $\\text{COP}_{\\text{froid}}$ vu en thermodynamique appliquée.'
       },
       formulas: [
-        '$\\text{EER} = \\dfrac{Q_f}{W}$ (Energy Efficiency Ratio, identique au $\\text{COP}_{\\text{froid}}$ du module A5)',
-        '$Q_c = Q_f + W$ (rappel du cycle frigorifique, module A5)'
+        '$\\text{EER} = \\dfrac{Q_f}{W}$ (Energy Efficiency Ratio, identique au $\\text{COP}_{\\text{froid}}$ du module « Thermodynamique appliquée »)',
+        '$Q_c = Q_f + W$ (rappel du cycle frigorifique, module « Thermodynamique appliquée »)'
       ],
       diagram: {
         theme: 'fed',
@@ -94,13 +94,13 @@ window.MODULES.push({
         caption: 'Architecture DRV/VRV : une unité extérieure dessert plusieurs unités intérieures régulées indépendamment.'
       },
       recap: [
-        'L\'<strong>EER</strong> $= Q_f/W$ est mathématiquement identique au $\\text{COP}_{\\text{froid}}$ du module A5 : seul le contexte d\'usage change le nom.',
+        'L\'<strong>EER</strong> $= Q_f/W$ est mathématiquement identique au $\\text{COP}_{\\text{froid}}$ du module « Thermodynamique appliquée » : seul le contexte d\'usage change le nom.',
         'Un système <strong>DRV/VRV</strong> relie une unité extérieure à plusieurs unités intérieures, régulées indépendamment selon un débit de réfrigérant variable.',
         'Une <strong>PAC sur boucle d\'eau</strong> permet des transferts de chaleur entre locaux ayant des besoins opposés (chaud d\'un côté, froid de l\'autre).',
         'Une <strong>CTA à batterie froide</strong> centralise le refroidissement de l\'air, adaptée aux bâtiments à fort besoin de renouvellement d\'air.',
         'Le choix d\'architecture dépend du bâtiment : modularité multi-zones (DRV/VRV), besoins hétérogènes chaud/froid (boucle d\'eau), ou fort renouvellement d\'air (CTA).'
       ],
-      piege: 'Ne pas confondre l\'<strong>EER</strong> et le $\\text{COP}_{\\text{PAC}}$ (chauffage, module A5) : ce sont deux usages différents de la même machine réversible, avec $\\text{COP}_{\\text{PAC}} = \\text{EER} + 1$ si $\\text{EER}$ et $\\text{COP}_{\\text{froid}}$ désignent la même installation. Attention aussi à l\'EER annoncé sur une fiche technique, souvent mesuré à <strong>pleine charge</strong> dans des conditions normalisées : le fonctionnement réel, la majeure partie de l\'année, se fait à charge partielle, où la performance réelle peut différer sensiblement (notion d\'ESEER, non développée ici).'
+      piege: 'Ne pas confondre l\'<strong>EER</strong> et le $\\text{COP}_{\\text{PAC}}$ (chauffage, module « Thermodynamique appliquée ») : ce sont deux usages différents de la même machine réversible, avec $\\text{COP}_{\\text{PAC}} = \\text{EER} + 1$ si $\\text{EER}$ et $\\text{COP}_{\\text{froid}}$ désignent la même installation. Attention aussi à l\'EER annoncé sur une fiche technique, souvent mesuré à <strong>pleine charge</strong> dans des conditions normalisées : le fonctionnement réel, la majeure partie de l\'année, se fait à charge partielle, où la performance réelle peut différer sensiblement (notion d\'ESEER, non développée ici).'
     },
 
     quiz: [
@@ -113,7 +113,7 @@ window.MODULES.push({
           'Une mesure de la puissance sonore de l\'appareil'
         ],
         answer: 1,
-        correction: 'L\'EER $= Q_f/W$ est exactement la même formule que le $\\text{COP}_{\\text{froid}}$ (module A5) : seul le nom d\'usage diffère selon qu\'on parle de climatisation ou de pompe à chaleur.'
+        correction: 'L\'EER $= Q_f/W$ est exactement la même formule que le $\\text{COP}_{\\text{froid}}$ (module « Thermodynamique appliquée ») : seul le nom d\'usage diffère selon qu\'on parle de climatisation ou de pompe à chaleur.'
       },
       {
         q: 'Un système DRV/VRV se caractérise par :',
@@ -204,7 +204,7 @@ window.MODULES.push({
           correction: '$\\text{EER} = Q_f/W \\Rightarrow W = Q_f/\\text{EER} = 7/3{,}5 = 2$ kW.'
         },
         {
-          statement: 'L\'EER d\'un équipement de climatisation et le $\\text{COP}_{\\text{froid}}$ d\'une PAC (module A5) sont :',
+          statement: 'L\'EER d\'un équipement de climatisation et le $\\text{COP}_{\\text{froid}}$ d\'une PAC (module « Thermodynamique appliquée ») sont :',
           type: 'multiple-choice',
           options: [
             'Deux grandeurs physiquement différentes, sans lien entre elles',

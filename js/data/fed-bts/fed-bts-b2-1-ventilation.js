@@ -10,7 +10,7 @@ window.MODULES.push({
     title: 'Ventilation',
     subtitle: 'VMC double flux, efficacité du récupérateur de chaleur',
     keywords: ['VMC double flux', 'Récupérateur', 'Efficacité', 'Air neuf', 'Déperditions'],
-    physics: 'Renouveler l\'air d\'un logement est indispensable pour la qualité de l\'air, mais cela coûte cher en chauffage : l\'air neuf entrant doit être réchauffé (déperditions $D_r$, module A2-3 Bilan thermique). Une <strong>VMC double flux</strong> limite ce coût en récupérant une partie de la chaleur de l\'air vicié extrait pour préchauffer l\'air neuf — l\'efficacité de cette récupération est une donnée clé pour tout projet de ventilation.',
+    physics: 'Renouveler l\'air d\'un logement est indispensable pour la qualité de l\'air, mais cela coûte cher en chauffage : l\'air neuf entrant doit être réchauffé (déperditions $D_r$, module « Bilan thermique (déperditions) »). Une <strong>VMC double flux</strong> limite ce coût en récupérant une partie de la chaleur de l\'air vicié extrait pour préchauffer l\'air neuf — l\'efficacité de cette récupération est une donnée clé pour tout projet de ventilation.',
 
     cours: {
       intro: 'Une <strong>VMC simple flux</strong> se contente d\'extraire l\'air vicié du logement ; l\'air neuf entre passivement par des entrées d\'air, sans aucun préchauffage. Toute la chaleur de l\'air extrait est perdue.<br/><br/>Une <strong>VMC double flux</strong> extrait l\'air vicié <strong>et</strong> insuffle l\'air neuf via un réseau dédié. Les deux flux d\'air se croisent dans un <strong>échangeur (récupérateur)</strong>, sans se mélanger : l\'air extrait, encore chaud, cède une partie de sa chaleur à l\'air neuf entrant, qui arrive ainsi déjà préchauffé dans le logement.<br/><br/>L\'<strong>efficacité du récupérateur</strong> mesure la part de l\'écart de température initial que l\'air neuf a effectivement récupérée avant d\'être insufflé — une donnée qui réduit directement les déperditions par renouvellement d\'air $D_r$ vues dans le bilan thermique.',
@@ -18,7 +18,7 @@ window.MODULES.push({
         { term: 'VMC simple flux', def: 'Système qui extrait uniquement l\'air vicié du logement, sans réseau de soufflage dédié ni récupération de chaleur : l\'air neuf entre par des entrées d\'air, à la température extérieure.' },
         { term: 'VMC double flux', def: 'Système qui extrait l\'air vicié et insuffle l\'air neuf via deux réseaux distincts, avec un échangeur (récupérateur) qui transfère une partie de la chaleur de l\'air extrait vers l\'air neuf soufflé.' },
         { term: 'Efficacité du récupérateur $\\eta$', def: 'Rapport entre l\'échauffement réellement obtenu par l\'air neuf et l\'écart de température maximal disponible : $\\eta = \\dfrac{T_{\\text{soufflage}} - T_{\\text{extérieur}}}{T_{\\text{extraction}} - T_{\\text{extérieur}}}$, sans unité (souvent exprimée en %).' },
-        { term: 'Déperditions résiduelles par renouvellement d\'air', def: 'Avec une VMC double flux, l\'air neuf n\'entre plus à $\\theta_e$ mais à une température déjà relevée par la récupération : $D_r = 0{,}34 \\times Q_v \\times (1-\\eta) \\times (\\theta_i-\\theta_e)$, à comparer aux déperditions d\'une VMC simple flux (module A2-3) où $\\eta = 0$.' }
+        { term: 'Déperditions résiduelles par renouvellement d\'air', def: 'Avec une VMC double flux, l\'air neuf n\'entre plus à $\\theta_e$ mais à une température déjà relevée par la récupération : $D_r = 0{,}34 \\times Q_v \\times (1-\\eta) \\times (\\theta_i-\\theta_e)$, à comparer aux déperditions d\'une VMC simple flux (module « Bilan thermique (déperditions) ») où $\\eta = 0$.' }
       ],
       method: {
         title: 'Calculer l\'efficacité d\'un récupérateur et son effet sur les déperditions',
@@ -26,7 +26,7 @@ window.MODULES.push({
           '<strong>Relever les trois températures</strong> : $T_{\\text{extérieur}}$ (air neuf avant échangeur), $T_{\\text{extraction}}$ (air vicié avant échangeur), $T_{\\text{soufflage}}$ (air neuf après échangeur, avant insufflation).',
           '<strong>Calculer l\'efficacité</strong> $\\eta = (T_{\\text{soufflage}} - T_{\\text{extérieur}})/(T_{\\text{extraction}} - T_{\\text{extérieur}})$.',
           '<strong>Situer la valeur obtenue</strong> : une VMC double flux performante atteint $\\eta \\approx 0{,}7$ à $0{,}9$ ; une VMC simple flux correspond à $\\eta = 0$.',
-          '<strong>En déduire les déperditions résiduelles</strong> par renouvellement d\'air : $D_r = 0{,}34 \\times Q_v \\times (1-\\eta) \\times (\\theta_i-\\theta_e)$, à comparer à la formule sans récupération du module A2-3.',
+          '<strong>En déduire les déperditions résiduelles</strong> par renouvellement d\'air : $D_r = 0{,}34 \\times Q_v \\times (1-\\eta) \\times (\\theta_i-\\theta_e)$, à comparer à la formule sans récupération du module « Bilan thermique (déperditions) ».',
           '<strong>Conclure sur le gain énergétique</strong> apporté par la récupération, en comparant les déperditions avec et sans double flux.'
         ]
       },
@@ -113,7 +113,7 @@ window.MODULES.push({
         'Une VMC <strong>simple flux</strong> n\'a pas de récupération : $\\eta = 0$, l\'air neuf entre à $T_{\\text{extérieur}}$.',
         'Une VMC <strong>double flux</strong> fait passer l\'air neuf et l\'air extrait dans un échangeur commun, sans les mélanger.',
         'Efficacité du récupérateur : $\\eta = (T_{\\text{soufflage}} - T_{\\text{extérieur}})/(T_{\\text{extraction}} - T_{\\text{extérieur}})$, typiquement $0{,}7$ à $0{,}9$ pour un bon récupérateur.',
-        'Les déperditions résiduelles par renouvellement d\'air deviennent $D_r = 0{,}34 \\times Q_v \\times (1-\\eta) \\times (\\theta_i-\\theta_e)$, à comparer à la formule sans récupération (module A2-3, $\\eta=0$).',
+        'Les déperditions résiduelles par renouvellement d\'air deviennent $D_r = 0{,}34 \\times Q_v \\times (1-\\eta) \\times (\\theta_i-\\theta_e)$, à comparer à la formule sans récupération (module « Bilan thermique (déperditions) », $\\eta=0$).',
         'Plus $\\eta$ est proche de $1$, plus les déperditions résiduelles $D_r$ sont faibles : c\'est tout l\'intérêt énergétique du double flux.'
       ],
       piege: 'Ne pas confondre $T_{\\text{extraction}}$ (température de l\'air vicié <strong>avant</strong> l\'échangeur, proche de la température ambiante du logement) et $T_{\\text{rejet}}$ (température de l\'air <strong>après</strong> l\'échangeur, une fois qu\'il a cédé sa chaleur). C\'est bien $T_{\\text{extraction}}$ qui sert de référence « haute » dans la formule de l\'efficacité, pas $T_{\\text{rejet}}$. Attention aussi : une efficacité $\\eta = 79\\,\\%$ ne signifie pas que les déperditions par renouvellement d\'air sont réduites de $79\\,\\%$ à elles seules — elle s\'applique à l\'écart de température, il faut ensuite reporter ce facteur $(1-\\eta)$ dans la formule complète de $D_r$.'
@@ -187,7 +187,7 @@ window.MODULES.push({
     probleme: {
       context: 'Un logement a un débit de renouvellement d\'air $Q_v = 120$ m³/h, avec une température intérieure $\\theta_i = 19\\,°C$ et une température extérieure de base $\\theta_e = -3\\,°C$. On compare deux solutions de ventilation : une VMC simple flux (sans récupération), et une VMC double flux dont le récupérateur a une efficacité $\\eta = 0{,}75$.',
       tasks: [
-        'Calculer les déperditions par renouvellement d\'air $D_r$ avec la VMC simple flux (formule du module A2-3, $\\eta=0$).',
+        'Calculer les déperditions par renouvellement d\'air $D_r$ avec la VMC simple flux (formule du module « Bilan thermique (déperditions) », $\\eta=0$).',
         'Calculer les déperditions résiduelles par renouvellement d\'air $D_r$ avec la VMC double flux ($\\eta = 0{,}75$).',
         'Calculer l\'économie de puissance apportée par la VMC double flux, en watts puis en pourcentage.',
         'Le récupérateur a en réalité $T_{\\text{extérieur}} = -3\\,°C$, $T_{\\text{extraction}} = 19\\,°C$. Calculer la température de soufflage $T_{\\text{soufflage}}$ correspondant à $\\eta = 0{,}75$.'

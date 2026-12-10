@@ -27,7 +27,7 @@ window.MODULES.push({
           '<strong>Relever la puissance nominale</strong> $P_n$ et l\'écart nominal $\\Delta T_n$ (souvent $50$ K) donnés par le fabricant.',
           '<strong>Calculer l\'écart réel</strong> $\\Delta T = T_{\\text{moy,eau}} - T_{\\text{ambiance}}$ pour le régime de fonctionnement visé.',
           '<strong>Appliquer la loi de puissance</strong> $P = P_n \\times (\\Delta T/\\Delta T_n)^n$, avec l\'exposant $n$ propre au type d\'émetteur.',
-          '<strong>Comparer</strong> la puissance obtenue au besoin réel du local (déperditions, module A2-3) pour vérifier que l\'émetteur suffit dans ce nouveau régime.',
+          '<strong>Comparer</strong> la puissance obtenue au besoin réel du local (déperditions, module « Bilan thermique (déperditions) ») pour vérifier que l\'émetteur suffit dans ce nouveau régime.',
           '<strong>Cas fréquent</strong> : en passant d\'un régime haute température (chaudière) à un régime basse température (PAC), $\\Delta T$ diminue fortement, et la puissance réelle chute bien plus vite que proportionnellement — un point de vigilance essentiel avant tout remplacement de générateur.'
         ]
       },
@@ -91,7 +91,7 @@ window.MODULES.push({
         'La puissance d\'un émetteur dépend de l\'écart de température $\\Delta T = T_{\\text{moy,eau}} - T_{\\text{ambiance}}$, pas seulement de sa taille.',
         'La loi de puissance $P = P_n \\times (\\Delta T/\\Delta T_n)^n$ n\'est <strong>pas linéaire</strong> : avec $n \\approx 1{,}3$ pour un radiateur, réduire $\\Delta T$ fait chuter $P$ plus vite que proportionnellement.',
         'Un émetteur dimensionné pour une chaudière haute température ($\\Delta T_n = 50$ K) perd une part importante de sa puissance s\'il est réalimenté en régime basse température (PAC).',
-        'Avant tout remplacement de générateur par une PAC, il faut vérifier que la puissance réduite des émetteurs existants couvre toujours les déperditions du local (bilan thermique, module A2-3).',
+        'Avant tout remplacement de générateur par une PAC, il faut vérifier que la puissance réduite des émetteurs existants couvre toujours les déperditions du local (bilan thermique, module « Bilan thermique (déperditions) »).',
         'Le plancher chauffant et le ventilo-convecteur ont des exposants $n$ différents du radiateur classique : chaque type d\'émetteur répond différemment à un changement de régime.'
       ],
       piege: 'Le piège le plus fréquent est de raisonner en <strong>proportionnalité directe</strong> : « si $\\Delta T$ est divisé par $2{,}5$, la puissance aussi ». C\'est faux à cause de l\'exposant $n > 1$ : la puissance chute toujours plus vite que l\'écart de température. Ignorer cette non-linéarité est une cause fréquente de sous-dimensionnement lors d\'un remplacement de chaudière par une PAC sur des émetteurs existants — le confort du logement peut alors ne plus être assuré par grand froid, même si la PAC elle-même est correctement dimensionnée.'

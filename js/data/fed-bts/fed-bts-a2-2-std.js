@@ -10,10 +10,10 @@ window.MODULES.push({
     title: 'Simulation dynamique thermique (STD)',
     subtitle: 'Lire et exploiter les résultats d\'une étude STD (confort d\'été)',
     keywords: ['STD', 'Confort d\'été', 'Heures d\'inconfort', 'Maquette numérique', 'Degrés-heures'],
-    physics: 'Avant de construire, on simule. Un logiciel de <strong>simulation dynamique thermique</strong> (Pléiades+COMFIE, TRNSYS...) calcule, heure par heure sur une année entière, la température de chaque pièce d\'un bâtiment à partir d\'une maquette numérique. Le technicien FED n\'a pas besoin de savoir faire tourner ce logiciel : il doit savoir <strong>lire et interpréter</strong> les résultats qu\'il produit.',
+    physics: 'Avant de construire, on simule. Un logiciel de <strong>simulation dynamique thermique</strong> (Pléiades+COMFIE, TRNSYS...) calcule, heure par heure sur une année entière, la température de chaque pièce d\'un bâtiment à partir d\'une maquette numérique. Le technicien en génie climatique n\'a pas besoin de savoir faire tourner ce logiciel : il doit savoir <strong>lire et interpréter</strong> les résultats qu\'il produit.',
 
     cours: {
-      intro: 'Une étude de <strong>simulation dynamique thermique</strong> (STD) modélise un bâtiment complet — parois, vitrages, occupation, apports solaires, équipements — puis calcule l\'évolution de la température intérieure <strong>heure par heure</strong>, sur une journée type, une semaine ou une année complète.<br/><br/>Contrairement à un bilan thermique en régime permanent (une seule condition extérieure figée), la STD tient compte de l\'<strong>inertie thermique</strong> du bâtiment : elle capture la façon dont la chaleur emmagasinée le jour peut se restituer la nuit, ou inversement. C\'est l\'outil de référence pour étudier le <strong>confort d\'été</strong>, difficile à évaluer par un calcul statique.<br/><br/>Au niveau GCF2 (application guidée), l\'enjeu n\'est pas de savoir piloter le logiciel, mais de savoir <strong>exploiter un résultat déjà produit</strong> : une série de températures horaires, ou un indicateur agrégé de confort.',
+      intro: 'Une étude de <strong>simulation dynamique thermique</strong> (STD) modélise un bâtiment complet — parois, vitrages, occupation, apports solaires, équipements — puis calcule l\'évolution de la température intérieure <strong>heure par heure</strong>, sur une journée type, une semaine ou une année complète.<br/><br/>Contrairement à un bilan thermique en régime permanent (une seule condition extérieure figée), la STD tient compte de l\'<strong>inertie thermique</strong> du bâtiment : elle capture la façon dont la chaleur emmagasinée le jour peut se restituer la nuit, ou inversement. C\'est l\'outil de référence pour étudier le <strong>confort d\'été</strong>, difficile à évaluer par un calcul statique.<br/><br/>Pour le technicien, l\'enjeu n\'est pas de savoir piloter le logiciel, mais de savoir <strong>exploiter un résultat déjà produit</strong> : une série de températures horaires, ou un indicateur agrégé de confort.',
       definitions: [
         { term: 'Maquette numérique', def: 'Modèle informatique du bâtiment (géométrie, matériaux, vitrages, occupation, équipements) utilisé comme donnée d\'entrée de la simulation STD.' },
         { term: 'Pas de temps horaire', def: 'La STD recalcule la température de chaque zone toutes les heures, sur toute la période étudiée (journée, semaine caniculaire, ou année complète) — contrairement à un bilan thermique en régime permanent, calculé pour une seule condition extérieure figée.' },
@@ -96,7 +96,7 @@ window.MODULES.push({
         'Le seuil de confort d\'été $\\theta_{\\text{confort}}$ est toujours une donnée de l\'étude (souvent entre $26$ et $28\\,°C$), jamais une valeur à deviner.',
         'Le pourcentage d\'heures d\'inconfort $= \\dfrac{\\text{heures de dépassement}}{\\text{heures totales}} \\times 100$ est l\'indicateur le plus simple à exploiter.',
         'Les degrés-heures $DH$ affinent l\'analyse en tenant compte de l\'intensité du dépassement, pas seulement de sa durée.',
-        'Au niveau GCF2, il s\'agit de <strong>lire et interpréter</strong> des résultats déjà produits, pas de faire tourner soi-même le logiciel de simulation.'
+        'Pour le technicien, il s\'agit de <strong>lire et interpréter</strong> des résultats déjà produits, pas de faire tourner soi-même le logiciel de simulation.'
       ],
       piege: 'Une étude STD n\'est <strong>pas</strong> un bilan thermique en régime permanent : elle simule l\'évolution heure par heure sur une période complète, en tenant compte de l\'inertie du bâtiment, alors que le bilan thermique (module suivant) fige une seule condition extérieure. Attention aussi à ne pas confondre le pourcentage d\'heures d\'inconfort (une <strong>durée</strong>) avec les degrés-heures $DH$ (une <strong>intensité</strong> cumulée) : deux bâtiments peuvent avoir le même nombre d\'heures d\'inconfort avec des degrés-heures très différents si l\'un dépasse le seuil de justesse et l\'autre largement.'
     },
@@ -114,7 +114,7 @@ window.MODULES.push({
         correction: 'La STD simule l\'évolution dynamique de la température, pas à pas dans le temps (souvent heure par heure sur une année), en tenant compte de l\'inertie thermique du bâtiment — c\'est ce qui la rend adaptée à l\'étude du confort d\'été, où le régime permanent n\'a pas de sens.'
       },
       {
-        q: 'Au niveau GCF2 (application guidée), la compétence attendue sur la STD est de :',
+        q: 'Pour un technicien en génie climatique, la compétence attendue sur la STD est de :',
         options: [
           'Savoir configurer entièrement le logiciel de simulation',
           'Savoir lire et exploiter des résultats de simulation déjà produits',
@@ -122,7 +122,7 @@ window.MODULES.push({
           'Ne rien connaître de la STD, réservée aux bureaux d\'études'
         ],
         answer: 1,
-        correction: 'Le référentiel BTS FED S8-A2-2 se limite à l\'analyse et l\'exploitation des résultats d\'une étude STD déjà réalisée (par exemple par un bureau d\'études) — pas à la conduite du logiciel lui-même.'
+        correction: 'On attend du technicien l\'analyse et l\'exploitation des résultats d\'une étude STD déjà réalisée (par exemple par un bureau d\'études) — pas à la conduite du logiciel lui-même.'
       },
       {
         q: 'Sur une période de $100$ heures, une étude STD indique $18$ heures de dépassement du seuil de confort. Quel est le pourcentage d\'heures d\'inconfort ?',
@@ -224,7 +224,7 @@ window.MODULES.push({
           correction: '$DH = \\sum (\\theta_h - \\theta_{\\text{confort}})$ pour chaque heure de dépassement : cet indicateur tient compte de l\'écart au seuil, pas seulement du nombre d\'heures — deux bâtiments peuvent avoir la même durée d\'inconfort avec des $DH$ très différents.'
         },
         {
-          statement: 'Au niveau GCF2 du référentiel BTS FED, l\'étude STD est abordée comme :',
+          statement: 'Pour un technicien en génie climatique, l\'étude STD est abordée comme :',
           type: 'multiple-choice',
           options: [
             'Une compétence de programmation du moteur de calcul',
@@ -234,7 +234,7 @@ window.MODULES.push({
           ],
           answer: 1,
           points: 2,
-          correction: 'Le référentiel limite l\'exigence GCF2 à l\'analyse et l\'exploitation des résultats d\'une étude STD à partir d\'une maquette numérique — pas à la conduite technique du logiciel.'
+          correction: 'L\'exigence se limite à l\'analyse et l\'exploitation des résultats d\'une étude STD à partir d\'une maquette numérique — pas à la conduite technique du logiciel.'
         },
         {
           statement: 'Sur une semaine de $168$ heures, un scénario avant travaux affiche $60$ heures de dépassement, un scénario après travaux $15$ heures. Calculer la réduction du pourcentage d\'heures d\'inconfort entre les deux scénarios (en points de %, arrondi à $0{,}1$).',

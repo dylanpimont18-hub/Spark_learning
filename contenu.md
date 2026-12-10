@@ -187,7 +187,7 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | **physique-2nde/** | Contenus Physique-Chimie 2nde — complet (10/10 sous-modules) |
 | **physique-1re/** | Contenus Physique-Chimie 1re spécialité — complet (11/11 sous-modules) |
 | **physique-tle/** | Contenus Physique-Chimie Tle spécialité — complet (11/11 sous-modules) |
-| **fed-bts/** | Contenus BTS FED (savoir S8) — **54/54 notions — S8 complet** (section A 11/11 ; section B 34/34 : ..., B10, B11 ; section C 4/4 : C1-1, C2-1, C2-2, C3 ; section D 5/5 : D1-1, D1-2, D2-1, D2-2, D2-3) |
+| **fed-bts/** | Contenus de la section « Génie climatique » (référentiel BTS FED, savoir S8 ; depuis le 2026-12-10, aucun nom de diplôme, code S8 ni niveau GCF dans les textes affichés : un renvoi à un autre module cite son titre, « module « Thermodynamique appliquée » ») — **54/54 notions — S8 complet** (section A 11/11 ; section B 34/34 : ..., B10, B11 ; section C 4/4 : C1-1, C2-1, C2-2, C3 ; section D 5/5 : D1-1, D1-2, D2-1, D2-2, D2-3) |
 
 ## Documentation (docs/)
 | Fichier | Rôle |

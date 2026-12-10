@@ -7,7 +7,7 @@ SPA Vanilla JS sans bundler. Chargement des scripts via `index.html` (ordre crit
 ## index.html
 Point d'entrée unique. Déclare l'ordre de chargement de tous les scripts.
 - Chargement : `<script defer src="...">` dans l'ordre exact requis (Firebase → authService → views (authView, adminPanel) → data → engines → components → app) ; `defer` sur toutes les balises locales/externes pour ne plus bloquer le parsing HTML — l'ordre relatif d'exécution est préservé par la spec `defer`
-- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirEntrainement.js`, `devoirEntrainementAdmin.js`, `devoirCorrectionTd.js`, `devoirConsignes.js` avant `devoirAdmin.js` ; cache `?v=110`
+- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirEntrainement.js`, `devoirEntrainementAdmin.js`, `devoirCorrectionTd.js`, `devoirConsignes.js` avant `devoirAdmin.js` ; cache `?v=111`
 - `preconnect` posés pour les 4 origines externes utilisées (`fonts.googleapis.com`/`fonts.gstatic.com`, `www.gstatic.com` Firebase, `cdn.jsdelivr.net` KaTeX)
 - Aucun bouton de connexion dans l'interface (retiré le 2026-11-22) : les comptes existants se connectent via l'adresse non listée `/connexion` (vue `connexion` → `AuthView.render(true)`, noindex, absente du sitemap)
 - Barre du haut (2026-11-23) : `#nav-parcours` renommé « Modules pré-bac » (bouton, vers `/subjects`) et `#nav-btsfed` « Génie climatique » (renommé le 2026-12-10, ex-« BTS FED » ; vrai lien `<a href="/bts-fed">`, crawlable, navigation SPA au clic) ; sous 600 px, libellés courts en texte (`.nav-short-text`) : « Pré-bac » / « Génie clim. », tient à 360 px
@@ -117,9 +117,9 @@ Règles Firebase Storage (rubrique TD du module devoir) ; le hook post-commit ne
 - `state` — objet global unique (subject, level, moduleId, tab, quizState, exerciceState, companionState…)
 - `LEVEL_DEFS`, `LEVEL_NAMES` — définitions des niveaux (Collège/Lycée/BTS)
 - `MODULE_THEME_RULES` — règles regex pour catégoriser les modules par thème
-- `getModuleThemes(mod)` — retourne les thèmes d'un module ; si la matière a des `themeGroups` (BTS FED : blocs S8-A à S8-D par préfixe d'identifiant), ils remplacent les règles regex
+- `getModuleThemes(mod)` — retourne les thèmes d'un module ; si la matière a des `themeGroups` (Génie climatique : blocs du référentiel par préfixe d'identifiant `fed-bts-a`…`d`, libellés sans code), ils remplacent les règles regex
 - `getThemeLabel(themeId)` — libellé d'un thème (règles regex ou `themeGroups`)
-- `SUBJECT_DEFS` — matières ; `fed` (libellé « Génie climatique » depuis le 2026-12-10, `keywords: 'BTS FED, BTS GCB'` repris dans les descriptions SEO ; identifiant, vue et adresses inchangés) porte `section: 'btsfed'` (rattachée à la page de la section, absente des modules pré-bac) et `themeGroups`
+- `SUBJECT_DEFS` — matières ; `fed` (libellé « Génie climatique » depuis le 2026-12-10 ; décision de Dylan : aucun nom de diplôme ni code de référentiel affiché ; identifiant, vue et adresses inchangés ; `themeGroups` libellés sans code S8 : « Connaissances fondamentales », « Systèmes et technologies »…) porte `section: 'btsfed'` (rattachée à la page de la section, absente des modules pré-bac) et `themeGroups`
 - `isSectionSubject(id)` — vrai pour une matière à section (BTS FED)
 - `getModuleSearchKeywords(mod)` — mots-clés pour la recherche
 - `defaultQuizState()` — inclut `correctStreak` (compteur de bonnes réponses consécutives dans le quiz courant, remis à 0 sur erreur, déclenche `celebrate('streak')` à 5 dans `js/engines/quizEngine.js`)
@@ -127,7 +127,7 @@ Règles Firebase Storage (rubrique TD du module devoir) ; le hook post-commit ne
 
 ## js/app.js
 Routeur SPA (pushState), init, KaTeX, confetti.
-- Matière à section (BTS FED, 2026-11-24) : `navigate('levels', {subject:'fed'})` redirige vers `btsfed` (adresse comprise) ; le sommaire `btsfed` charge aussi `ensureLevelData('fed', 3)`, même en maintenance ; `updateNavActive()` allume « BTS FED » sur les listes et modules `fed` ; titre « Cours — Génie climatique » pour `/modules/fed/3` ; `BTS_FED_SUFFIX` = « Génie climatique » dans les titres des pages `/bts-fed`, descriptions avec « BTS FED, BTS GCB »
+- Matière à section (BTS FED, 2026-11-24) : `navigate('levels', {subject:'fed'})` redirige vers `btsfed` (adresse comprise) ; le sommaire `btsfed` charge aussi `ensureLevelData('fed', 3)`, même en maintenance ; `updateNavActive()` allume « BTS FED » sur les listes et modules `fed` ; titre « Cours — Génie climatique » pour `/modules/fed/3` ; `BTS_FED_SUFFIX` = « Génie climatique » dans les titres des pages `/bts-fed` ; descriptions sans nom de diplôme
 - `buildPath(view, data)` — construit (data obligatoire, `{}` au minimum) un chemin d'URL réel `/view/data` (pushState)
 - `parsePath(pathname)` / `parseLegacyHash(hash)` — parsent respectivement une URL réelle et un ancien lien `#hash` (rétrocompat), partagent `_parseRouteParts(parts)`
 - `navigate(view, data)` — change la vue active via `history.pushState` (plus de hash routing) ; branche à chargement asynchrone (`module`/`modules`/`flashcards`/`chrono`/`companion`/`teacher`/`homework`/`admin`) : appelle `updatePageMeta()` une fois avant le chargement (titre générique) puis **de nouveau après** `render()` une fois `loadPromise` résolu — sans ce second appel (bug corrigé le 2026-08-09), le `<title>`/meta restent génériques sur toute première navigation directe vers une page module malgré un contenu réel déjà affiché ; met aussi `window.__sparkRouteReady` à `false` en entrée puis appelle `_markRouteReady(view)` juste après `render()`+`updatePageMeta()` dans les deux branches (guardé par `_navSequence !== seq` côté async) — signal de disponibilité consommé par `scripts/prerender.js` (`renderRoute()`), voir cette entrée
@@ -470,7 +470,7 @@ Page de contact dédiée (question, erreur, proposition commerciale, partenariat
 - `handleContactPageSubmit(e)` — soumet via `fetch` vers le même endpoint Formspree que la bulle (`xnjgyrjd`), inclut `name`/`email` pour activer le reply-to natif Formspree
 
 ## js/views/btsFed.js
-Page « Génie climatique » (ex-« BTS FED », renommée le 2026-12-10 ; adresses `/bts-fed` inchangées) : TD Revit / ArchiWIZARD, projet L'Escale, données `window.BTS_FED`. Bandeau « Génie climatique · BTS FED et BTS GCB », fil d'Ariane « Génie climatique ». Vouvoiement, comme les énoncés.
+Page « Génie climatique » (ex-« BTS FED », renommée le 2026-12-10 ; adresses `/bts-fed` inchangées) : TD Revit / ArchiWIZARD, projet L'Escale, données `window.BTS_FED`. Bandeau « Génie climatique », fil d'Ariane « Génie climatique ». Cartes de thèmes au surtitre « Thème » (plus de code S8). Vouvoiement, comme les énoncés.
 - `isBtsFedOpen()` / `isBtsFedAdmin()` / `isBtsFedClosedForViewer()` — ouverture au public pilotée par `config/settings.btsFedOpen` (Firestore, case du panneau admin), lu via `window.__sparkPlatformSettings` (posé par `_checkMaintenance()` de `js/app.js`). **Fermée par défaut** (champ absent ou lecture impossible) ; un admin voit toujours la page, avec bandeau. Fermée : `renderBtsFedMaintenance()` (avec la section « Les cours »), noindex, aucune donnée des TD chargée. Le pré-rendu CI capture l'état du moment du déploiement
 - `getBtsFedTd(id)` — TD par identifiant (`td0`…`td6`)
 - `renderBtsFedHome()` — sommaire : film de présentation (`BTS_FED.presentation`) puis une carte `.bts-td-card` par TD (numéro, titre, logiciel, vidéos, progression « vues », « Corrigé le … » avant la date), puis `_btsCourses()`
@@ -766,7 +766,7 @@ Consignes de la pré-correction modifiables par l'enseignant (2026-12-04). Docum
 - `base_version` (version du texte d'origine à l'enregistrement) → `perime` dans `etat` : texte de l'enseignant écrit sur un texte d'origine plus ancien (ou avant le 2026-12-10, sans version retenue)
 
 ## devoir.html
-Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`, `devoirEleveEntrainement.js`. Cache `?v=110`.
+Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`, `devoirEleveEntrainement.js`. Cache `?v=111`.
 
 ## js/devoir/devoirEquation.js
 Mode équation, module pur (sans DOM) ; global `DevoirEquation` + `module.exports`, chargé par `devoir.html` et `index.html`. Une réponse reste une chaîne ; équations au fil du texte entre `$…$` (`\$` = dollar écrit), anciennes lignes entières `$$<latex>$$` toujours lues.

@@ -10,10 +10,10 @@ window.MODULES.push({
     title: 'Compresseurs volumétriques',
     subtitle: 'Piston, scroll, vis : cylindrée, débit balayé, rendement volumétrique',
     keywords: ['Compresseur à piston', 'Scroll', 'Vis', 'Cylindrée', 'Rendement volumétrique'],
-    physics: 'Un <strong>compresseur volumétrique</strong> aspire un volume de fluide frigorigène défini par sa géométrie (module A5), puis le comprime en réduisant mécaniquement ce volume. Mais le débit réellement aspiré est toujours <strong>inférieur</strong> au débit théorique balayé par la géométrie du compresseur — un écart quantifié par le <strong>rendement volumétrique</strong>.',
+    physics: 'Un <strong>compresseur volumétrique</strong> aspire un volume de fluide frigorigène défini par sa géométrie (module « Thermodynamique appliquée »), puis le comprime en réduisant mécaniquement ce volume. Mais le débit réellement aspiré est toujours <strong>inférieur</strong> au débit théorique balayé par la géométrie du compresseur — un écart quantifié par le <strong>rendement volumétrique</strong>.',
 
     cours: {
-      intro: 'Un <strong>compresseur volumétrique</strong> comprime le fluide frigorigène en réduisant mécaniquement le volume dans lequel il est enfermé, contrairement à un compresseur centrifuge (module B5-2) qui accélère le fluide par force centrifuge. Trois technologies dominent le marché : le compresseur <strong>à piston</strong> (mouvement alternatif dans un cylindre, technologie la plus ancienne et la plus répandue sur les petites puissances), le compresseur <strong>scroll</strong> (deux spirales excentrées qui emprisonnent puis réduisent progressivement des poches de gaz, silencieux et fiable) et le compresseur à <strong>vis</strong> (deux rotors hélicoïdaux imbriqués, adapté aux fortes puissances industrielles).<br/><br/>Chacun a besoin d\'une <strong>lubrification</strong> (huile entraînée avec le fluide frigorigène, à séparer en aval) pour réduire les frottements mécaniques entre pièces en mouvement.<br/><br/>Quelle que soit la technologie, le <strong>débit théorique balayé</strong> par le compresseur (déduit de sa géométrie et de sa vitesse de rotation) est toujours supérieur au <strong>débit réellement aspiré</strong> : une partie du volume balayé ne se traduit jamais en aspiration effective de gaz neuf, notamment à cause du volume mort (l\'espace résiduel entre piston et culasse en fin de refoulement) où du gaz comprimé résiduel se ré-détend avant la course d\'aspiration suivante.',
+      intro: 'Un <strong>compresseur volumétrique</strong> comprime le fluide frigorigène en réduisant mécaniquement le volume dans lequel il est enfermé, contrairement à un compresseur centrifuge (module « Compresseurs centrifuges ») qui accélère le fluide par force centrifuge. Trois technologies dominent le marché : le compresseur <strong>à piston</strong> (mouvement alternatif dans un cylindre, technologie la plus ancienne et la plus répandue sur les petites puissances), le compresseur <strong>scroll</strong> (deux spirales excentrées qui emprisonnent puis réduisent progressivement des poches de gaz, silencieux et fiable) et le compresseur à <strong>vis</strong> (deux rotors hélicoïdaux imbriqués, adapté aux fortes puissances industrielles).<br/><br/>Chacun a besoin d\'une <strong>lubrification</strong> (huile entraînée avec le fluide frigorigène, à séparer en aval) pour réduire les frottements mécaniques entre pièces en mouvement.<br/><br/>Quelle que soit la technologie, le <strong>débit théorique balayé</strong> par le compresseur (déduit de sa géométrie et de sa vitesse de rotation) est toujours supérieur au <strong>débit réellement aspiré</strong> : une partie du volume balayé ne se traduit jamais en aspiration effective de gaz neuf, notamment à cause du volume mort (l\'espace résiduel entre piston et culasse en fin de refoulement) où du gaz comprimé résiduel se ré-détend avant la course d\'aspiration suivante.',
       definitions: [
         { term: 'Cylindrée $V_s$', def: 'Volume balayé par le compresseur en une rotation, déterminé par sa géométrie (course × section pour un piston, volume des poches pour un scroll), en cm³ ou L.' },
         { term: 'Débit théorique balayé $Q_{th}$', def: 'Débit que le compresseur balaierait si tout le volume balayé se traduisait en gaz réellement aspiré : $Q_{th} = V_s \\times N$, avec $N$ la vitesse de rotation (tr/min).' },
@@ -28,7 +28,7 @@ window.MODULES.push({
           '<strong>Relever la vitesse de rotation</strong> $N$ (tr/min).',
           '<strong>Calculer le débit théorique balayé</strong> $Q_{th} = V_s \\times N$.',
           '<strong>Relever ou estimer le rendement volumétrique</strong> $\\eta_v$ (donnée constructeur, dépend du taux de compression du point de fonctionnement).',
-          '<strong>Calculer le débit réel aspiré</strong> $Q_{\\text{réel}} = \\eta_v \\times Q_{th}$, valeur qui conditionne directement la puissance frigorifique réellement délivrée par le compresseur (module A5).'
+          '<strong>Calculer le débit réel aspiré</strong> $Q_{\\text{réel}} = \\eta_v \\times Q_{th}$, valeur qui conditionne directement la puissance frigorifique réellement délivrée par le compresseur (module « Thermodynamique appliquée »).'
         ]
       },
       example: {
@@ -71,7 +71,7 @@ window.MODULES.push({
         notes: [
           'À faible taux de compression, le rendement volumétrique reste <strong>proche de $1$</strong> : le volume mort a peu d\'effet.',
           'Quand le taux de compression augmente (par exemple par temps très froid, où la basse pression chute), le rendement volumétrique <strong>diminue</strong>.',
-          'Cette chute explique pourquoi la puissance frigorifique réelle d\'une PAC (module A5) s\'effondre par grand froid : moins de gaz est réellement aspiré à chaque tour.'
+          'Cette chute explique pourquoi la puissance frigorifique réelle d\'une PAC (module « Thermodynamique appliquée ») s\'effondre par grand froid : moins de gaz est réellement aspiré à chaque tour.'
         ],
         reading: 'Repère la décroissance de la courbe de gauche à droite : plus le taux de compression est élevé (colonne de droite), plus le rendement volumétrique chute.',
         caption: 'Le rendement volumétrique d\'un compresseur diminue lorsque le taux de compression augmente, à cause du volume mort.'
@@ -157,13 +157,13 @@ window.MODULES.push({
         'Calculer le débit théorique balayé $Q_{th}$ (en m³/h).',
         'Calculer le débit réel aspiré $Q_{\\text{réel}}$ en intersaison ($\\eta_v=0{,}85$).',
         'Calculer le débit réel aspiré $Q_{\\text{réel}}$ en grand froid ($\\eta_v=0{,}68$).',
-        'Exprimer, en pourcentage, la perte de débit réel entre l\'intersaison et le grand froid, et expliquer en une phrase la conséquence sur la puissance frigorifique disponible d\'une PAC par temps très froid (lien avec le module A5).'
+        'Exprimer, en pourcentage, la perte de débit réel entre l\'intersaison et le grand froid, et expliquer en une phrase la conséquence sur la puissance frigorifique disponible d\'une PAC par temps très froid (lien avec le module « Thermodynamique appliquée »).'
       ],
       solutions: [
         '$Q_{th} = 65 \\times 2\\,900 = 188\\,500$ cm³/min $= 188{,}5$ L/min, soit $188{,}5 \\times 60/1\\,000 = 11{,}31$ m³/h.',
         '$Q_{\\text{réel,intersaison}} = 0{,}85 \\times 11{,}31 \\approx 9{,}61$ m³/h.',
         '$Q_{\\text{réel,grand froid}} = 0{,}68 \\times 11{,}31 \\approx 7{,}69$ m³/h.',
-        'Perte de débit : $(9{,}61-7{,}69)/9{,}61 \\approx 20\\,\\%$. Cette chute de débit réel aspiré réduit d\'autant la masse de fluide frigorigène en circulation, donc la puissance frigorifique délivrée par le compresseur — c\'est l\'une des raisons pour lesquelles le COP et la puissance utile d\'une PAC air/eau (module A5) chutent par grand froid, en plus de l\'effet direct sur le COP théorique.'
+        'Perte de débit : $(9{,}61-7{,}69)/9{,}61 \\approx 20\\,\\%$. Cette chute de débit réel aspiré réduit d\'autant la masse de fluide frigorigène en circulation, donc la puissance frigorifique délivrée par le compresseur — c\'est l\'une des raisons pour lesquelles le COP et la puissance utile d\'une PAC air/eau (module « Thermodynamique appliquée ») chutent par grand froid, en plus de l\'effet direct sur le COP théorique.'
       ],
       finalAnswer: 'Le débit réel aspiré chute d\'environ $20\\,\\%$ entre l\'intersaison ($9{,}61$ m³/h) et le grand froid ($7{,}69$ m³/h), pour la même géométrie de compresseur — une baisse du rendement volumétrique qui pénalise directement la puissance frigorifique disponible.'
     },

@@ -125,23 +125,22 @@ const SUBJECT_DEFS = [
     formulasIcon: '📏'
   },
   {
-    // Section « Génie climatique » (renommée le 2026-12-10 : le BTS FED devient le BTS GCB) :
-    // l'identifiant 'fed', la vue 'btsfed' et les adresses /bts-fed et /module/fed-bts-… restent
-    // (déjà indexées). Seuls les libellés affichés changent ; `keywords` garde les deux noms
-    // de diplôme dans les descriptions SEO.
+    // Section « Génie climatique » (renommée le 2026-12-10, décision de Dylan : le site reste
+    // général, aucun nom de diplôme ni code de référentiel affiché). L'identifiant 'fed', la vue
+    // 'btsfed' et les adresses /bts-fed et /module/fed-bts-… restent (déjà indexées).
     id: 'fed', icon: '🌡️', label: 'Génie climatique',
-    keywords: 'BTS FED, BTS GCB',
     color: 'var(--fed)',
     // Matière rattachée à la section « Génie climatique » (/bts-fed) et non aux modules pré-bac :
     // absente de /subjects, ses cours sont listés sur la page de la section (js/views/btsFed.js).
     section: 'btsfed',
     themeGroups: [
-      { id: 'fed-s8a', prefix: 'fed-bts-a', label: 'S8-A · Connaissances fondamentales' },
-      { id: 'fed-s8b', prefix: 'fed-bts-b', label: 'S8-B · Systèmes et technologies' },
-      { id: 'fed-s8c', prefix: 'fed-bts-c', label: 'S8-C · Énergie électrique' },
-      { id: 'fed-s8d', prefix: 'fed-bts-d', label: 'S8-D · Communication et réseaux' }
+      // Groupes par préfixe d'identifiant (blocs du référentiel), libellés sans code.
+      { id: 'fed-s8a', prefix: 'fed-bts-a', label: 'Connaissances fondamentales' },
+      { id: 'fed-s8b', prefix: 'fed-bts-b', label: 'Systèmes et technologies' },
+      { id: 'fed-s8c', prefix: 'fed-bts-c', label: 'Énergie électrique' },
+      { id: 'fed-s8d', prefix: 'fed-bts-d', label: 'Communication et réseaux' }
     ],
-    description: 'Thermique, fluides, systèmes CVC — les savoirs techniques du génie climatique, pour le BTS FED (option génie climatique et fluidique) et le BTS GCB qui lui succède.',
+    description: 'Thermique, fluides, systèmes CVC — les savoirs techniques du génie climatique.',
     availableLevels: [3],
     applicationLabel: 'Application chantier',
     applicationIcon: '🏗️',

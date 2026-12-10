@@ -10,10 +10,10 @@ window.MODULES.push({
     title: 'Pile à combustible',
     subtitle: 'Principe électrochimique, rendement électrique, hydrogène',
     keywords: ['Pile à combustible', 'Hydrogène', 'Électrochimie', 'Rendement électrique'],
-    physics: 'Contrairement à un moteur de cogénération (module B6-3), qui brûle un combustible pour entraîner un alternateur, une <strong>pile à combustible</strong> convertit directement l\'énergie chimique de l\'hydrogène en électricité, <strong>sans combustion</strong> — une réaction électrochimique silencieuse, sans pièce mécanique en mouvement dans le cœur de pile.',
+    physics: 'Contrairement à un moteur de cogénération (module « Cogénération »), qui brûle un combustible pour entraîner un alternateur, une <strong>pile à combustible</strong> convertit directement l\'énergie chimique de l\'hydrogène en électricité, <strong>sans combustion</strong> — une réaction électrochimique silencieuse, sans pièce mécanique en mouvement dans le cœur de pile.',
 
     cours: {
-      intro: 'Une <strong>pile à combustible</strong> produit de l\'électricité par une réaction électrochimique entre du <strong>dihydrogène (H₂)</strong> et du <strong>dioxygène (O₂)</strong> de l\'air, à travers une membrane qui sépare les deux gaz. Cette réaction, l\'inverse de l\'électrolyse de l\'eau, ne produit que de l\'électricité, de la chaleur et de l\'<strong>eau</strong> — aucune combustion, aucune émission de CO₂ directe au point d\'usage.<br/><br/>Plusieurs technologies existent selon la nature de l\'électrolyte (membrane échangeuse de protons — PEMFC, la plus répandue pour les usages mobiles et stationnaires de faible puissance ; pile à oxyde solide — SOFC, pour de plus fortes puissances stationnaires, fonctionnant à haute température). Toutes partagent le même principe : une réaction électrochimique directe, sans étape de combustion intermédiaire.<br/><br/>Comme pour la cogénération (module B6-3), une part de l\'énergie de l\'hydrogène part sous forme de <strong>chaleur</strong> plutôt que d\'électricité : c\'est le <strong>rendement électrique</strong> de la pile qui détermine cette répartition, et certaines installations valorisent également cette chaleur résiduelle (pile à combustible en cogénération).',
+      intro: 'Une <strong>pile à combustible</strong> produit de l\'électricité par une réaction électrochimique entre du <strong>dihydrogène (H₂)</strong> et du <strong>dioxygène (O₂)</strong> de l\'air, à travers une membrane qui sépare les deux gaz. Cette réaction, l\'inverse de l\'électrolyse de l\'eau, ne produit que de l\'électricité, de la chaleur et de l\'<strong>eau</strong> — aucune combustion, aucune émission de CO₂ directe au point d\'usage.<br/><br/>Plusieurs technologies existent selon la nature de l\'électrolyte (membrane échangeuse de protons — PEMFC, la plus répandue pour les usages mobiles et stationnaires de faible puissance ; pile à oxyde solide — SOFC, pour de plus fortes puissances stationnaires, fonctionnant à haute température). Toutes partagent le même principe : une réaction électrochimique directe, sans étape de combustion intermédiaire.<br/><br/>Comme pour la cogénération (module « Cogénération »), une part de l\'énergie de l\'hydrogène part sous forme de <strong>chaleur</strong> plutôt que d\'électricité : c\'est le <strong>rendement électrique</strong> de la pile qui détermine cette répartition, et certaines installations valorisent également cette chaleur résiduelle (pile à combustible en cogénération).',
       definitions: [
         { term: 'Pile à combustible (PAC-H₂)', def: 'Dispositif électrochimique qui convertit directement l\'énergie chimique de l\'hydrogène en électricité, par réaction avec l\'oxygène de l\'air, sans combustion.' },
         { term: 'PEMFC (membrane échangeuse de protons)', def: 'Technologie de pile à combustible la plus répandue, fonctionnant à basse température, adaptée aux usages mobiles et aux installations stationnaires de faible à moyenne puissance.' },
@@ -87,7 +87,7 @@ window.MODULES.push({
         'La technologie <strong>PEMFC</strong> est la plus répandue pour les usages mobiles et stationnaires de faible puissance.',
         'Le pouvoir calorifique de l\'hydrogène $PCI_{H_2}\\approx33{,}3$ kWh/kg est très supérieur à celui des combustibles fossiles usuels.',
         'Le rendement électrique $\\eta_{\\text{élec}} = P_{\\text{élec}}/(q_{H_2}\\times PCI_{H_2})$ se situe typiquement entre $40$ et $60\\,\\%$.',
-        'Comme pour la cogénération (module B6-3), la chaleur résiduelle peut être valorisée si l\'installation fonctionne en configuration cogénération.'
+        'Comme pour la cogénération (module « Cogénération »), la chaleur résiduelle peut être valorisée si l\'installation fonctionne en configuration cogénération.'
       ],
       piege: 'Le piège classique est de croire qu\'une pile à combustible « brûle » de l\'hydrogène : il n\'y a <strong>aucune combustion</strong>, la réaction est purement électrochimique (transfert d\'électrons via un circuit externe), ce qui explique l\'absence de flamme et un fonctionnement silencieux. Attention aussi à ne pas confondre le rendement électrique de la pile elle-même avec le rendement global d\'une chaîne hydrogène complète (électrolyse de production, compression, stockage, transport) : chacune de ces étapes ajoute ses propres pertes, non comptabilisées dans $\\eta_{\\text{élec}}$ de la pile seule.'
     },
@@ -193,7 +193,7 @@ window.MODULES.push({
           type: 'multiple-choice',
           options: [
             'Uniquement en la rejetant systématiquement à l\'atmosphère',
-            'En configuration cogénération, comme pour un moteur thermique (module B6-3)',
+            'En configuration cogénération, comme pour un moteur thermique (module « Cogénération »)',
             'Elle n\'existe jamais dans une pile à combustible',
             'Uniquement pour produire de l\'hydrogène supplémentaire'
           ],
