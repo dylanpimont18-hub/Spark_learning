@@ -404,7 +404,7 @@ var DevoirEntrainementAdmin = {
 
   _supprimer: async function (id) {
     var s = (DevoirTdAdmin._entrainements || []).find(function (x) { return x.id === id; }) || {};
-    if (!confirm('Supprimer définitivement « ' + (s.titre || '') + ' » (' + (s.classe_nom || '') + ') ?\n\n' +
+    if (!DevoirAdmin._confirmerSuppression('Supprimer définitivement « ' + (s.titre || '') + ' » (' + (s.classe_nom || '') + ') ?\n\n' +
       'Toutes ses copies, corrections et notes seront effacées, et disparaîtront du Suivi.')) return;
     if (await DevoirEntrainementAdmin._action('deleteSession', { session_id: id }, 'Entraînement supprimé.')) DevoirEntrainementAdmin._retourTd();
   },

@@ -504,8 +504,8 @@ var DevoirSuivi = {
     var d = S._donnees.etudiants[S._etudiantId] || { devoirs: [], td: [], entrainement: [] };
     var note = d.devoirs.concat(d.td, d.entrainement || []).find(function (x) { return x.copie_id === copieId; });
     var nom = (S._etudiantsDeLaClasse().find(function (x) { return x.id === S._etudiantId; }) || {}).nom || '';
-    if (!confirm('Supprimer la note de ' + nom + (note ? ' (' + note.titre + ' : ' + S._fr(note.note) + ' / 20)' : '') + ' ?\n\n' +
-      'La copie, sa correction et ses captures seront effacées définitivement. Pour un TD, l\'étudiant pourra le refaire.')) return;
+    if (!DevoirAdmin._confirmerSuppression('Supprimer la note de ' + nom + (note ? ' (' + note.titre + ' : ' + S._fr(note.note) + ' / 20)' : '') + ' ?\n\n' +
+      'La copie, sa correction et ses captures seront effacées définitivement. Pour un TD, l\'étudiant pourra le refaire.', nom)) return;
     if (await S._appeler('deleteGrade', { copie_id: copieId }, function () { return 'Note supprimée.'; })) S.render(S._zone);
   },
 
@@ -514,11 +514,9 @@ var DevoirSuivi = {
     var classe = DevoirAdmin._classes.find(function (c) { return c.id === S._classeId; });
     if (!classe) return;
     var n = S._nbNotes(S._etudiantsDeLaClasse());
-    var saisie = prompt('Réinitialiser le suivi de « ' + classe.nom + ' » ?\n\n' +
+    if (!DevoirAdmin._confirmerSuppression('Réinitialiser le suivi de « ' + classe.nom + ' » ?\n\n' +
       'Les ' + n + ' note' + (n > 1 ? 's' : '') + ' de cette classe (évaluations et TD) seront supprimées définitivement, avec les copies, les corrections et les captures. ' +
-      'Les copies pas encore validées restent.\n\nPour confirmer, tapez le nom de la classe : ' + classe.nom);
-    if (saisie === null) return;
-    if (saisie.trim() !== classe.nom.trim()) { DevoirAdmin._toast('Nom de la classe différent : rien n\'a été supprimé.', 'error'); return; }
+      'Les copies pas encore validées restent.', classe.nom)) return;
     var ok = await S._appeler('resetClassGrades', { classe_id: classe.id }, function (r) {
       return r.supprimees + ' note' + (r.supprimees > 1 ? 's supprimées' : ' supprimée') + (r.refusees ? ' ; ' + r.refusees + ' copie(s) en cours laissée(s) de côté' : '') + '.';
     });

@@ -9,4 +9,4 @@ export { correctionPrompts } from './consignes';
 export { joinTdSpace, startTdCopy, extendTdCopy, resetTdCopy, uploadCapture } from './td';
 export { publishFeedback } from './retour';
 export { nextTrainingExercise, getTrainingCorrection } from './entrainement';
-export { deleteGrade, resetClassGrades, deleteSession } from './notes';
+export { deleteGrade, resetClassGrades, deleteSession, deleteClass, deleteStudent } from './notes';

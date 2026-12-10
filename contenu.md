@@ -50,7 +50,7 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | js/devoir/devoirEngine.js | Moteur de variantes : validation d'un exercice paramétré, tirage, corrigé calculé (mathjs restreint), virgule française |
 | js/devoir/devoirStore.js | Accès Firestore enseignant : `devoir_classes`, `devoir_exercices` (admin seul) |
 | scripts/devoir-verifier-lot.js | Vérifie un lot d'exercices (dépôt BTS FED, privé) avant import dans la banque |
-| js/devoir/devoirAdmin.js | Onglet « Devoirs » du panneau admin : banque d'exercices (éditeur JSON + 3 variantes), classes (code des TD), évaluations, TD, suivi |
+| js/devoir/devoirAdmin.js | Onglet « Devoirs » du panneau admin : banque d'exercices (éditeur JSON + 3 variantes), classes (code des TD), évaluations, TD, suivi ; toute suppression définitive se confirme en tapant « supprimer » (et le nom pour une classe, un étudiant ou une note) |
 | js/devoir/devoirFirebase.js | Appel des Cloud Functions (europe-west1) et bascule sur les émulateurs en local (port 5055) |
 | js/devoir/devoirEleve.js | Vue étudiant (`devoir.html`, `/devoirs`) : code, nom, blocs de réponse, brouillon, minuteur, rendu, signalement des sorties de page et des collages ; premier écran « Évaluation » / « TD » |
 | js/devoir/devoirEleveTd.js | Écran étudiant du TD : code de classe, nom, liste des TD, démarrage du minuteur, composition dans le fil du sujet, dépôt des captures (fichier ou collage), sans anti-triche |
@@ -70,7 +70,7 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | scripts/test-devoir-*.js, scripts/lib/devoir-*.js | Tests (règles, fonctions, bout en bout, contrôles IA), jeu de démonstration, fausse IA |
 | scripts/build-devoir-td.js, scripts/lib/devoir-td-extract.js | Extraction d'un TD du dépôt BTS FED (Typst → HTML + `typst query`) vers un lot JSON `spark-devoir-td/1` ; fixtures dans `scripts/fixtures/devoir-td/` |
 | functions/src/td.ts, functions/src/retour.ts | Cloud Functions de la rubrique TD : entrée par code de classe, minuteur par copie, dépôt des captures ; publication du retour et accès au corrigé |
-| functions/src/notes.ts | Cloud Functions de suppression : une note (copie, correction, captures), les notes d'une classe, un devoir entier |
+| functions/src/notes.ts | Cloud Functions de suppression : une note (copie, correction, captures), les notes d'une classe, un devoir entier, un étudiant ou une classe avec toutes leurs données (`deleteStudent`, `deleteClass`) |
 | storage.rules | Règles Firebase Storage : captures de TD (`devoir_td/`) et PDF corrigés (`devoir_td_corriges/`) |
 | scripts/test-devoir-td.js, scripts/test-devoir-td-extract.js | Tests du moteur TD et de l'extraction Typst |
 | js/devoir/devoirEntrainement.js | Moteur pur de l'entraînement en continu (copié dans `functions/vendor/`) : liste (difficulté 1 à 3, hors papier), exercice suivant, avancement, numéro fixe, tableau des notes (grille) |

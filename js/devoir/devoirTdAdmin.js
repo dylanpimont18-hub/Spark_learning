@@ -496,7 +496,7 @@ var DevoirTdAdmin = {
   _supprimerSeance: async function (id) {
     var T = DevoirTdAdmin;
     var s = T._seances.find(function (x) { return x.id === id; }) || {};
-    if (!confirm('Supprimer définitivement la séance « ' + (s.titre || '') + ' » (' + (s.classe_nom || '') + ') ?\n\n' +
+    if (!DevoirAdmin._confirmerSuppression('Supprimer définitivement la séance « ' + (s.titre || '') + ' » (' + (s.classe_nom || '') + ') ?\n\n' +
       'Toutes ses copies, captures, corrections et notes seront effacées, et disparaîtront du Suivi. Les étudiants pourront refaire ce TD.')) return;
     if (await T._action('deleteSession', { session_id: id }, 'Séance supprimée.')) T._retourListe();
   },

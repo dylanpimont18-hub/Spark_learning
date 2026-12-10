@@ -123,6 +123,12 @@ export const traiterFile = onDocumentCreated({
     await correction().preCorrigerCopie(d.copie_id, {});
     await ref.delete();
   } catch (e) {
+    // Copie supprimée entre-temps (note, devoir, étudiant ou classe effacés) : rien à signaler,
+    // et surtout rien à réécrire, sinon une partie privée orpheline renaîtrait.
+    if (!(await db().collection(COL.copies).doc(d.copie_id).get()).exists) {
+      await ref.delete();
+      return;
+    }
     const err = e as Donnees;
     const pause = err.code === 'resource-exhausted';
     const etat = pause ? 'en_pause' : 'echec';
@@ -170,6 +176,8 @@ export async function balayer(): Promise<{ sessions: number; relancees: number }
   const reste = correction().appelsMaxParJour() - (await appelsDuJour());
   for (const doc of file.docs) {
     const d = doc.data();
+    // Demande restée pour une copie supprimée : elle part, sans rien recréer.
+    if (!d.copie_id || !(await db().collection(COL.copies).doc(d.copie_id).get()).exists) { await doc.ref.delete(); continue; }
     if (d.etat === 'en_pause') {
       if (reste > 0) { await relancer(doc, d.essais || 1); relancees++; }
     } else if (d.etat === 'en_file' && Date.now() - millis(d.created_at) > EN_PLAN_MS) {

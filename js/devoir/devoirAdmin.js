@@ -477,8 +477,29 @@ var DevoirAdmin = {
     }
   },
 
+  // ══ Confirmation des suppressions définitives ═══════════════════════════════
+  // Décision de Dylan (2026-12-10) : une suppression ne part jamais sur un simple « OK ». Il faut
+  // taper « supprimer », suivi du nom quand l'élément est une personne ou une classe
+  // (« supprimer Xavier X. »). Majuscules et espaces en trop ne comptent pas.
+  _saisieConforme: function (saisie, attendu) {
+    var n = function (x) { return String(x == null ? '' : x).trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr'); };
+    return saisie !== null && saisie !== undefined && n(saisie) === n(attendu);
+  },
+  // question : ce qui sera effacé ; nom : facultatif. Vrai si la saisie correspond ; sinon, message
+  // et rien n'est fait (Annuler : aucun message).
+  _confirmerSuppression: function (question, nom) {
+    var attendu = 'supprimer' + (nom ? ' ' + String(nom).trim() : '');
+    var saisie = prompt(question + '\n\nPour confirmer, tapez : ' + attendu);
+    if (saisie === null) return false;
+    if (!DevoirAdmin._saisieConforme(saisie, attendu)) {
+      DevoirAdmin._toast('Vous n\'avez pas tapé « ' + attendu + ' » : rien n\'a été supprimé.', 'error');
+      return false;
+    }
+    return true;
+  },
+
   _supprimerExercice: async function (id) {
-    if (!confirm('Supprimer définitivement l\'exercice « ' + id + ' » ? Pour le retirer du tirage sans le perdre, préférez « Désactiver ».')) return;
+    if (!DevoirAdmin._confirmerSuppression('Supprimer définitivement l\'exercice « ' + id + ' » de la banque ?\n\nPour le retirer du tirage sans le perdre, préférez « Désactiver ».')) return;
     try {
       await DevoirStore.deleteExercice(id);
       DevoirAdmin._exercices = DevoirAdmin._exercices.filter(function (x) { return x.id !== id; });
@@ -525,12 +546,17 @@ var DevoirAdmin = {
   _htmlEditeurClasse: function () {
     var e = DevoirAdmin._esc;
     var c = DevoirAdmin._edition.classe;
+    // Un étudiant déjà enregistré peut avoir des copies : on ne le « retire » pas de la liste (ses
+    // données resteraient, sans plus aucun moyen de les effacer), on le supprime avec ses données.
+    var enregistre = DevoirAdmin._etudiantEnregistre;
     var lignes = c.etudiants.map(function (s, i) {
       return '<tr>' +
         '<td><input class="dv-input" aria-label="Nom affiché" value="' + e(s.nom) + '" oninput="DevoirAdmin._majEtudiant(' + i + ', \'nom\', this.value)" /></td>' +
         '<td class="dv-centre"><input type="checkbox" aria-label="Mode Dys"' + (s.mode_dys ? ' checked' : '') + ' onchange="DevoirAdmin._majEtudiant(' + i + ', \'mode_dys\', this.checked)" /></td>' +
         '<td class="dv-centre"><input type="checkbox" aria-label="Actif"' + (s.actif !== false ? ' checked' : '') + ' onchange="DevoirAdmin._majEtudiant(' + i + ', \'actif\', this.checked)" /></td>' +
-        '<td><button class="dv-btn-lien" onclick="DevoirAdmin._retirerEtudiant(' + i + ')">Retirer</button></td>' +
+        '<td>' + (enregistre(c.id, s.id)
+          ? '<button class="dv-btn-lien dv-supprimer-etudiant" data-etudiant="' + e(s.id) + '" onclick="DevoirAdmin._supprimerEtudiant(\'' + e(s.id) + '\')">Supprimer ses données</button>'
+          : '<button class="dv-btn-lien" onclick="DevoirAdmin._retirerEtudiant(' + i + ')">Retirer</button>') + '</td>' +
       '</tr>';
     }).join('');
     return '<div class="dv-editeur">' +
@@ -543,7 +569,8 @@ var DevoirAdmin = {
       '<p class="dv-aide">Code fixe que les étudiants de la classe tapent pour entrer dans l\'espace TD (2 à 12 lettres ou chiffres, par exemple BTS1). Laissez vide si la classe ne fait pas de TD.</p>' +
       (c.etudiants.length
         ? '<table class="dv-table"><thead><tr><th>Nom affiché (prénom et initiale suffisent)</th><th>Mode Dys</th><th>Actif</th><th></th></tr></thead><tbody>' + lignes + '</tbody></table>' +
-          '<p class="dv-aide">Pour un étudiant qui quitte la classe en cours d\'année, décochez « Actif » plutôt que de le retirer : ses copies resteront rattachées à son nom.</p>'
+          '<p class="dv-aide">Pour un étudiant qui quitte la classe en cours d\'année, décochez « Actif » : ses copies et ses notes restent rattachées à son nom. ' +
+          '« Supprimer ses données » l\'efface définitivement, avec ses copies, notes et corrections de tous les devoirs, TD et entraînements de la classe.</p>'
         : '<p class="dv-vide">Aucun étudiant pour l\'instant.</p>') +
       '<label class="dv-label" for="dv-ajout-noms">Ajouter des étudiants (un nom par ligne)</label>' +
       '<textarea id="dv-ajout-noms" class="dv-textarea" rows="4" placeholder="Alice M.&#10;Bilal K."></textarea>' +
@@ -628,15 +655,52 @@ var DevoirAdmin = {
     }
   },
 
+  // Vrai si l'étudiant figure dans la classe telle qu'elle est enregistrée (et pas seulement
+  // dans l'éditeur, comme un nom tout juste ajouté).
+  _etudiantEnregistre: function (classeId, etudiantId) {
+    var c = classeId && DevoirAdmin._classes.find(function (x) { return x.id === classeId; });
+    return !!(c && (c.etudiants || []).some(function (s) { return s.id === etudiantId; }));
+  },
+
+  // Suppression d'une classe ou d'un étudiant avec toutes leurs données (fonctions deleteClass et
+  // deleteStudent, décision de Dylan du 2026-12-10) : confirmées en tapant « supprimer » et le nom.
   _supprimerClasse: async function (id) {
     var c = DevoirAdmin._classes.find(function (x) { return x.id === id; });
-    if (!c || !confirm('Supprimer la classe « ' + c.nom + ' » et sa liste de noms ?')) return;
+    if (!c) return;
+    if (!DevoirAdmin._confirmerSuppression('Supprimer la classe « ' + c.nom + ' » et toutes ses données ?\n\n' +
+      'Tout est effacé définitivement : la liste des noms, les évaluations, TD et entraînements de la classe, avec leurs copies, notes, corrections, captures et leur journal. ' +
+      'Les devoirs encore ouverts doivent d\'abord être fermés.', c.nom)) return;
     try {
-      await DevoirStore.deleteClasse(id);
-      DevoirAdmin._classes = DevoirAdmin._classes.filter(function (x) { return x.id !== id; });
+      var r = await DevoirFirebase.appeler('deleteClass', { classe_id: id }) || {};
+      var n = r.devoirs_supprimes || 0, m = r.copies_supprimees || 0;
+      DevoirAdmin._toast('Classe « ' + c.nom + ' » supprimée avec ses données (' + n + ' devoir' + (n > 1 ? 's' : '') + ', ' + m + ' copie' + (m > 1 ? 's' : '') + ').', 'success');
+      DevoirAdmin._classes = await DevoirStore.listClasses();
       DevoirAdmin._renderVue();
     } catch (err) {
-      DevoirAdmin._toast('Échec : ' + (err.message || err.code), 'error');
+      console.error('[DevoirAdmin] suppression de la classe :', err);
+      DevoirAdmin._toast(err.message || 'Suppression impossible.', 'error');
+    }
+  },
+
+  _supprimerEtudiant: async function (etudiantId) {
+    var ed = DevoirAdmin._edition && DevoirAdmin._edition.classe;
+    var c = ed && DevoirAdmin._classes.find(function (x) { return x.id === ed.id; });
+    var s = c && (c.etudiants || []).find(function (x) { return x.id === etudiantId; });
+    if (!s) return;
+    if (!DevoirAdmin._confirmerSuppression('Supprimer « ' + s.nom + ' » et toutes ses données ?\n\n' +
+      'Sont effacés définitivement : ses copies de toutes les évaluations, TD et entraînements de la classe, avec notes, corrections et captures, son journal, ' +
+      'et son nom dans la classe et dans les devoirs passés.', s.nom)) return;
+    try {
+      var r = await DevoirFirebase.appeler('deleteStudent', { classe_id: ed.id, etudiant_id: etudiantId }) || {};
+      var m = r.copies_supprimees || 0;
+      DevoirAdmin._toast('« ' + s.nom + ' » supprimé avec ses données (' + m + ' copie' + (m > 1 ? 's' : '') + ').', 'success');
+      // Les autres modifications en cours dans l'éditeur sont gardées : seul ce nom disparaît.
+      ed.etudiants = ed.etudiants.filter(function (x) { return x.id !== etudiantId; });
+      DevoirAdmin._classes = await DevoirStore.listClasses();
+      DevoirAdmin._renderVue();
+    } catch (err) {
+      console.error('[DevoirAdmin] suppression de l\'étudiant :', err);
+      DevoirAdmin._toast(err.message || 'Suppression impossible.', 'error');
     }
   }
 };

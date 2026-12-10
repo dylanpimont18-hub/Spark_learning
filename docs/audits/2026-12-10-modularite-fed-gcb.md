@@ -308,11 +308,11 @@ Lancé avant chaque séance de travail sur la migration, il donne **un chiffre q
    - L'identifiant interne d'un chapitre GCB est tiré de son nom (`gcb-chauffage`, `gcb-froid-pac`…). Il reste permanent, mais il n'est jamais affiché.
    - Les écrans, le tableau des notes et le rapport montrent le **titre du chapitre**, sans numéro.
    - Pour les nouveaux DS, le tag suit la même idée : « DS GCB · Chauffage », au lieu d'un numéro.
-3. **Partie publique renommée « Génie climatique »**, fait le jour même (commit 86d06df). C'est l'option A de la section 7 :
-   - les libellés changent ;
-   - les adresses `/bts-fed` et `/module/fed-bts-…` restent ;
-   - les descriptions SEO citent « BTS FED, BTS GCB ».
-4. **Données des étudiants FED : Dylan veut pouvoir les supprimer au fur et à mesure, quand il le souhaite.** Il n'y a donc pas de purge automatique à date fixe. Les outils de suppression du panneau doivent couvrir tous les cas (état des lieux le 10/12/2026 ; voir la mémoire du projet).
+3. **Partie publique renommée « Génie climatique »**, fait le jour même (commits 86d06df et db28722). C'est l'option A de la section 7, poussée plus loin à la demande de Dylan :
+   - le site reste général : **aucun nom de diplôme** (BTS FED, BTS GCB), aucun « GCF » ni code S8 affiché, y compris dans les textes des 54 modules ;
+   - un renvoi à un autre module cite son titre ;
+   - les adresses `/bts-fed` et `/module/fed-bts-…` restent.
+4. **Données des étudiants FED : Dylan veut pouvoir les supprimer au fur et à mesure, quand il le souhaite.** Il n'y a donc pas de purge automatique à date fixe. Fait le jour même : en plus de « Supprimer » une note, un devoir ou les notes d'une classe, l'onglet Classes permet de **supprimer un étudiant avec ses données** et de **supprimer une classe avec toutes ses données** (fonctions `deleteStudent`, `deleteClass`). À la demande de Dylan, **toute suppression définitive se confirme en tapant « supprimer »**, suivi du nom pour une classe, un étudiant ou une note (« supprimer Xavier X. ») : plus aucune suppression sur un simple « OK ».
 
 ### Questions posées dans l'audit (pour mémoire)
 

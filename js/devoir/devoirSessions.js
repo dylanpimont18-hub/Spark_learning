@@ -145,14 +145,15 @@ var DevoirSessions = {
   },
 
   _supprimer: async function (id) {
-    if (!confirm('Supprimer cette session en brouillon ?')) return;
+    var s = DevoirSessions._sessions.find(function (x) { return x.id === id; }) || {};
+    if (!DevoirAdmin._confirmerSuppression('Supprimer la session en brouillon « ' + (s.titre || '') + ' » ?')) return;
     if (await DevoirSessions._action('updateSession', { session_id: id, action: 'supprimer' }, 'Session supprimée.')) DevoirSessions._retourListe();
   },
 
   // Devoir fermé ou archivé (essai, erreur…) : séance et copies effacées définitivement (deleteSession).
   _supprimerDevoir: async function (id) {
     var s = DevoirSessions._sessions.find(function (x) { return x.id === id; }) || {};
-    if (!confirm('Supprimer définitivement le devoir « ' + (s.titre || '') + ' » (' + (s.classe_nom || '') + ') ?\n\n' +
+    if (!DevoirAdmin._confirmerSuppression('Supprimer définitivement le devoir « ' + (s.titre || '') + ' » (' + (s.classe_nom || '') + ') ?\n\n' +
       'Toutes ses copies, corrections et notes seront effacées, et disparaîtront du Suivi.')) return;
     var r = await DevoirSessions._action('deleteSession', { session_id: id }, 'Devoir supprimé.');
     if (r) DevoirSessions._retourListe();

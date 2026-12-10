@@ -32,9 +32,8 @@ var DevoirStore = {
     return id;
   },
 
-  deleteClasse: async function (id) {
-    await this._db().collection('devoir_classes').doc(id).delete();
-  },
+  // Pas de suppression directe d'une classe : elle passe par la fonction deleteClass, qui efface
+  // aussi ses devoirs, copies, journal et historique (DevoirAdmin._supprimerClasse).
 
   // ── Banque d'exercices : un document par exercice, id = ex.id (slug) ──
   listExercices: async function () {

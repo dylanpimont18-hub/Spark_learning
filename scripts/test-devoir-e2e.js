@@ -878,25 +878,32 @@ async function suiteRedige(test, ctx) {
     await capture(prof, 'suivi-etudiant');
   });
   await test('suivi : l\'enseignant supprime une note, puis réinitialise le suivi de la classe', async () => {
-    // Une note : « Supprimer » dans le détail de Farid (confirm accepté).
+    // Toute suppression se confirme en tapant « supprimer » (et le nom) : une simple validation ne suffit pas.
+    const repondre = (reponse) => prof.evaluate((rep) => { window.__question = ''; window.prompt = (q) => { window.__question = q; return rep; }; }, reponse);
+    // Une note : « Supprimer » dans le détail de Farid.
     await cliquerTexte(prof, '.su-nom', 'Farid B.');
     await prof.waitForSelector('.su-etudiant[data-etudiant="etu-06"] .su-supprimer', { timeout: ATTENTE });
     const copieFarid = await prof.$eval('.su-etudiant .su-supprimer', (b) => b.closest('tr').getAttribute('data-copie'));
+    await repondre('');                                   // « OK » sans rien taper : rien ne part
+    await prof.click('.su-etudiant .su-supprimer');
+    await attendreToast(prof, /^Vous n'avez pas tapé « supprimer Farid B\. » : rien n'a été supprimé\.$/, 'confirmation vide');
+    assert.ok((await E.lire('devoir_copies/' + copieFarid)).ok, 'copie de Farid gardée');
+    await repondre('  SUPPRIMER   farid b.  ');          // majuscules et espaces en trop : acceptés
     await prof.click('.su-etudiant .su-supprimer');
     await prof.waitForFunction(() => Array.from(document.querySelectorAll('.su-table tbody tr')).some((r) => r.cells[0].textContent.trim() === 'Farid B.' && /aucune copie validée/.test(r.textContent)), { timeout: ATTENTE });
     assert.strictEqual((await E.lire('devoir_copies/' + copieFarid)).ok, false, 'copie de Farid supprimée');
     assert.strictEqual((await E.lire('devoir_copies_prive/' + copieFarid)).ok, false, 'note de Farid supprimée');
-    // Toute la classe : il faut taper le nom exact. Un nom faux ne supprime rien.
+    // Toute la classe : « supprimer » suivi du nom de la classe. Le nom seul ne suffit pas.
     const nomClasse = await prof.evaluate(() => DevoirAdmin._classes.find((c) => c.id === DevoirSuivi._classeId).nom);
-    await prof.evaluate(() => { window.prompt = () => 'pas la classe'; });
+    await repondre(nomClasse);
     await prof.click('#su-reinitialiser');
-    await attendreToast(prof, /^Nom de la classe différent : rien n'a été supprimé\.$/, 'nom faux');
+    await attendreToast(prof, /^Vous n'avez pas tapé « supprimer .+ » : rien n'a été supprimé\.$/, 'nom seul');
     assert.ok(await prof.$('.su-table'), 'suivi intact');
-    await prof.evaluate((nom) => { window.__question = ''; window.prompt = (q) => { window.__question = q; return nom; }; }, nomClasse);
+    await repondre('supprimer ' + nomClasse);
     await prof.click('#su-reinitialiser');
     await prof.waitForSelector('#su-vide', { timeout: ATTENTE });
     const question = await prof.evaluate(() => window.__question);
-    assert.ok(/^Réinitialiser le suivi de « /.test(question) && /seront supprimées définitivement/.test(question), question);
+    assert.ok(/^Réinitialiser le suivi de « /.test(question) && /seront supprimées définitivement/.test(question) && question.endsWith('Pour confirmer, tapez : supprimer ' + nomClasse), question);
     assert.strictEqual(await prof.$('#su-reinitialiser'), null, 'plus de bouton sans note');
   });
   await test('évaluations : l\'enseignant supprime un devoir fermé (séance et copies)', async () => {
@@ -906,8 +913,14 @@ async function suiteRedige(test, ctx) {
     const avant = await prof.$$eval('.dv-supprimer-devoir', (l) => l.length);
     const sessionId = await prof.$eval('.dv-supprimer-devoir', (b) => /'([^']+)'/.exec(b.getAttribute('onclick'))[1]);
     const copies = (await E.chercher('devoir_copies', 'session_id', sessionId)).docs;
+    await prof.evaluate(() => { window.prompt = () => 'oui'; });
+    await prof.click('.dv-supprimer-devoir');
+    await attendreToast(prof, /^Vous n'avez pas tapé « supprimer » : rien n'a été supprimé\.$/, 'confirmation fausse');
+    assert.ok((await E.lire('devoir_sessions/' + sessionId)).ok, 'séance gardée');
+    await prof.evaluate(() => { window.__question = ''; window.prompt = (q) => { window.__question = q; return 'supprimer'; }; });
     await prof.click('.dv-supprimer-devoir');
     await attendreToast(prof, /^Devoir supprimé\.$/, 'suppression du devoir');
+    assert.ok(/^Supprimer définitivement le devoir « /.test(await prof.evaluate(() => window.__question)), 'question posée');
     await prof.waitForFunction((n) => document.querySelectorAll('.dv-supprimer-devoir').length === n - 1, { timeout: ATTENTE }, avant);
     assert.strictEqual((await E.lire('devoir_sessions/' + sessionId)).ok, false, 'séance supprimée');
     assert.deepStrictEqual((await E.chercher('devoir_copies', 'session_id', sessionId)).docs, [], copies.length + ' copie(s) supprimée(s)');
@@ -2420,6 +2433,98 @@ async function suiteEntrainement(test, ctx) {
   });
 }
 
+// Données des étudiants (décision de Dylan du 2026-12-10) : supprimer un étudiant, puis une classe
+// entière, depuis le sous-onglet Classes, en tapant le nom pour confirmer.
+async function suiteDonnees(test, ctx) {
+  console.log('Données des étudiants — supprimer un étudiant, puis la classe, depuis l\'onglet Classes');
+  const jeton = ctx.profCompte.jeton;
+  const maintenant = new Date();
+  const NOM_CLASSE = 'Classe à effacer';
+  await E.ecrire('devoir_classes/classe-e2e-efface', { nom: NOM_CLASSE, annee_scolaire: '2026-2027', code_td: 'EFFACE', etudiants: [
+    { id: 'etu-x1', nom: 'Xavier X.', actif: true }, { id: 'etu-x2', nom: 'Yasmine Y.', actif: true }], created_at: maintenant, updated_at: maintenant });
+  // Un TD de la classe, une copie rendue pour chacun.
+  const tdId = require('./fixtures/devoir-td/lot-mini.json').id;
+  const c = await E.appeler('createSession', { type: 'td', td_id: tdId, classe_id: 'classe-e2e-efface', titre: 'TD à effacer' }, jeton);
+  assert.ok(c.ok, c.message);
+  const sessionId = c.resultat.session_id;
+  assert.ok((await E.appeler('updateSession', { session_id: sessionId, action: 'ouvrir' }, jeton)).ok);
+  const copies = {};
+  for (const id of ['etu-x1', 'etu-x2']) {
+    const u = await E.connexionAnonyme();
+    const r = await E.appeler('startTdCopy', { session_id: sessionId, etudiant_id: id }, u.jeton);
+    assert.ok(r.ok, r.message);
+    copies[id] = r.resultat.copie_id;
+    assert.strictEqual((await E.appeler('submitCopy', { copie_id: copies[id] }, u.jeton)).resultat.statut, 'rendue');
+  }
+  let prof;
+  const repondre = (page, reponse) => page.evaluate((rep) => { window.__question = ''; window.prompt = (q) => { window.__question = q; return rep; }; }, reponse);
+  const ouvrirClasses = async () => {
+    // La classe est créée directement dans Firestore : un panneau déjà ouvert (run complet) relit la liste.
+    await prof.evaluate(async () => { DevoirAdmin._classes = await DevoirStore.listClasses(); });
+    await cliquerTexte(prof, '.dv-subtab', 'Classes');
+    await prof.waitForFunction((nom) => Array.from(document.querySelectorAll('.dv-carte-titre')).some((t) => t.textContent.trim() === nom), { timeout: ATTENTE }, NOM_CLASSE);
+  };
+  const cliquerDansCarte = (selecteur) => prof.evaluate((nom, sel) => {
+    const carte = Array.from(document.querySelectorAll('.dv-carte')).find((x) => x.querySelector('.dv-carte-titre').textContent.trim() === nom);
+    carte.querySelector(sel).click();
+  }, NOM_CLASSE, selecteur);
+
+  await test('données : un étudiant enregistré se supprime avec ses données ; un nom tout juste ajouté se retire', async () => {
+    prof = ctx.prof || await ouvrirPanneauDevoirs(ctx.navigateur);
+    ctx.prof = prof;
+    await ouvrirClasses();
+    await cliquerDansCarte('.ap-save-btn');
+    await prof.waitForSelector('.dv-supprimer-etudiant[data-etudiant="etu-x1"]', { timeout: ATTENTE });
+    // Un nom ajouté mais pas encore enregistré n'a pas de données : simple « Retirer ».
+    await prof.type('#dv-ajout-noms', 'Zoé Z.');
+    await cliquerTexte(prof, '.dv-btn-secondaire', 'Ajouter à la liste');
+    await prof.waitForFunction(() => Array.from(document.querySelectorAll('.dv-table tbody tr')).some((r) => r.querySelector('input').value === 'Zoé Z.' && /Retirer/.test(r.textContent)), { timeout: ATTENTE });
+    assert.ok(/« Supprimer ses données » l'efface définitivement/.test(await texte(prof, '.dv-editeur')), 'aide affichée');
+    // Le nom seul ne suffit pas : il faut taper « supprimer Xavier X. ».
+    await repondre(prof, 'Xavier X.');
+    await prof.click('.dv-supprimer-etudiant[data-etudiant="etu-x1"]');
+    await attendreToast(prof, /^Vous n'avez pas tapé « supprimer Xavier X\. » : rien n'a été supprimé\.$/, 'nom seul');
+    assert.ok((await E.lire('devoir_copies/' + copies['etu-x1'])).ok, 'copie gardée');
+    // Bonne saisie : l'étudiant et sa copie partent ; Zoé, pas encore enregistrée, reste dans l'éditeur.
+    await repondre(prof, 'supprimer Xavier X.');
+    await prof.click('.dv-supprimer-etudiant[data-etudiant="etu-x1"]');
+    await attendreToast(prof, /^« Xavier X\. » supprimé avec ses données \(1 copie\)\.$/, 'suppression de l\'étudiant');
+    const question = await prof.evaluate(() => window.__question);
+    assert.ok(/^Supprimer « Xavier X\. » et toutes ses données \?/.test(question) && /Pour confirmer, tapez : supprimer Xavier X\.$/.test(question), question);
+    await prof.waitForFunction(() => !document.querySelector('.dv-supprimer-etudiant[data-etudiant="etu-x1"]'), { timeout: ATTENTE });
+    const noms = await prof.$$eval('.dv-table tbody tr input.dv-input', (l) => l.map((i) => i.value));
+    assert.deepStrictEqual(noms, ['Yasmine Y.', 'Zoé Z.'], 'éditeur à jour, ajout en cours gardé');
+    assert.strictEqual((await E.lire('devoir_copies/' + copies['etu-x1'])).ok, false, 'copie de Xavier supprimée');
+    assert.strictEqual((await E.lire('devoir_copies_prive/' + copies['etu-x1'])).ok, false, 'partie privée supprimée');
+    assert.deepStrictEqual((await E.lire('devoir_classes/classe-e2e-efface')).donnees.etudiants.map((s) => s.id), ['etu-x2'], 'classe enregistrée sans Xavier');
+    await cliquerTexte(prof, '.dv-btn-secondaire', 'Annuler');
+  });
+
+  await test('données : une classe se supprime avec ses données, une fois ses devoirs fermés', async () => {
+    await ouvrirClasses();
+    // « supprimer » sans le nom : rien ne part.
+    await repondre(prof, 'supprimer');
+    await cliquerDansCarte('.ap-reject-btn');
+    await attendreToast(prof, /^Vous n'avez pas tapé « supprimer Classe à effacer » : rien n'a été supprimé\.$/, 'nom manquant');
+    // TD encore ouvert : le serveur refuse et le nomme.
+    await repondre(prof, 'supprimer ' + NOM_CLASSE);
+    await cliquerDansCarte('.ap-reject-btn');
+    await attendreToast(prof, /^Fermez d'abord ce devoir, toujours ouvert : « TD à effacer »\.$/, 'devoir ouvert');
+    assert.ok((await E.lire('devoir_classes/classe-e2e-efface')).ok, 'classe gardée');
+    const question = await prof.evaluate(() => window.__question);
+    assert.ok(/^Supprimer la classe « Classe à effacer » et toutes ses données \?/.test(question) && /doivent d'abord être fermés/.test(question), question);
+    // Fermé : tout part.
+    assert.ok((await E.appeler('updateSession', { session_id: sessionId, action: 'fermer' }, jeton)).ok);
+    await cliquerDansCarte('.ap-reject-btn');
+    await attendreToast(prof, /^Classe « Classe à effacer » supprimée avec ses données \(1 devoir, 1 copie\)\.$/, 'suppression de la classe');
+    await prof.waitForFunction((nom) => !Array.from(document.querySelectorAll('.dv-carte-titre')).some((t) => t.textContent.trim() === nom), { timeout: ATTENTE }, NOM_CLASSE);
+    assert.strictEqual((await E.lire('devoir_classes/classe-e2e-efface')).ok, false, 'classe supprimée');
+    assert.strictEqual((await E.lire('devoir_sessions/' + sessionId)).ok, false, 'TD supprimé');
+    assert.strictEqual((await E.lire('devoir_copies/' + copies['etu-x2'])).ok, false, 'copie de Yasmine supprimée');
+    assert.ok((await E.lire('devoir_classes/' + ctx.classe.id)).ok, 'la classe de démonstration reste');
+  });
+}
+
 async function lancer() {
   const cadre = E.cadre();
   const etat = cadre.etat;
@@ -2443,6 +2548,7 @@ async function lancer() {
     // DEVOIR_E2E_SEULE=regles : les seules règles anti-triche par devoir.
     // DEVOIR_E2E_SEULE=auto : la seule pré-correction automatique et la relecture sur téléphone.
     // DEVOIR_E2E_SEULE=entrainement : le seul entraînement en continu (espace TD).
+    // DEVOIR_E2E_SEULE=donnees : la seule suppression d'un étudiant et d'une classe (onglet Classes).
     // Plusieurs rubriques : DEVOIR_E2E_SEULE=td,auto
     const seules = (process.env.DEVOIR_E2E_SEULE || '').split(',').filter(Boolean);
     const seule = seules.length > 0;
@@ -2464,6 +2570,7 @@ async function lancer() {
     }
     if (veut('auto')) await suiteAuto(test, ctx);
     if (veut('entrainement')) await suiteEntrainement(test, ctx);
+    if (veut('donnees')) await suiteDonnees(test, ctx);
   } finally {
     await navigateur.close();
     serveurIa.close();

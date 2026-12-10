@@ -2292,6 +2292,120 @@ async function suiteNotes(test, prof) {
   });
 }
 
+// Suppression d'un étudiant ou d'une classe entière avec toutes leurs données (décision de Dylan
+// du 2026-12-10) : copies de tous les devoirs (évaluation, TD, entraînement), journal, historique
+// des tirages, listes de noms ; une classe témoin ne doit pas bouger.
+async function suiteSuppressionDonnees(test, prof, exercices) {
+  console.log('Données des étudiants — supprimer un étudiant, supprimer une classe entière');
+  const maintenant = new Date();
+  await E.ecrire('devoir_classes/classe-purge', { nom: 'Classe à supprimer', annee_scolaire: '2026-2027', code_td: 'PURGE', etudiants: [
+    { id: 'etu-p1', nom: 'Paul P.', actif: true }, { id: 'etu-p2', nom: 'Pia Q.', actif: true }], created_at: maintenant, updated_at: maintenant });
+  await E.ecrire('devoir_classes/classe-garde', { nom: 'Classe gardée', annee_scolaire: '2026-2027', code_td: 'GARDE', etudiants: [
+    { id: 'etu-g1', nom: 'Gina G.', actif: true }], created_at: maintenant, updated_at: maintenant });
+  // Classe à supprimer : une évaluation, un TD, un entraînement.
+  const ev = await ouvrirSession(prof, exercices, { titre: 'Évaluation à supprimer', classe_id: 'classe-purge' });
+  const p1Eval = await entrer(ev.code, 'etu-p1');
+  const p2Eval = await entrer(ev.code, 'etu-p2');
+  for (const u of [p1Eval, p2Eval]) assert.strictEqual((await E.appeler('submitCopy', { copie_id: u.copieId }, u.jeton)).resultat.statut, 'rendue');
+  const TD_P = await clonerTd('td-fixture-purge');
+  const sTd = await creerTd(prof, 'classe-purge', { titre: 'TD à supprimer', td_id: TD_P });
+  const p1Td = await commencer(sTd, 'etu-p1');
+  const att = await composerTd(p1Td, [{ c1: '3,6' }, null]);
+  assert.ok((await deposerCapture(p1Td, att[0], 'image/png', image('image/png', 3000))).ok);
+  await rendreTd(p1Td);
+  const ent = await creerEntrainement(prof, ['01'], { classe_id: 'classe-purge' });
+  const t = await suivantEnt(p1Eval, ent.session_id, 'etu-p1');
+  assert.ok(t.ok, t.message);
+  await rendreEnt(p1Eval, t.resultat.copie_id);
+  // L'entraînement part seul en pré-correction : attendre la fin, pour supprimer une copie au repos.
+  assert.ok(await preCorrigee(t.resultat.copie_id), 'contrôle : exercice d\'entraînement pré-corrigé');
+  assert.ok(await attendreQue(async () => (await E.chercher('devoir_file', 'copie_id', t.resultat.copie_id)).docs.length === 0), 'contrôle : plus dans la file');
+  const copiesP1 =[p1Eval.copieId, p1Td.copieId, t.resultat.copie_id];
+  // Classe témoin : un TD rendu.
+  const TD_G = await clonerTd('td-fixture-garde');
+  const sG = await creerTd(prof, 'classe-garde', { titre: 'TD gardé', td_id: TD_G });
+  const g1 = await commencer(sG, 'etu-g1');
+  await rendreTd(g1);
+  const sessionsPurge = [ev.sessionId, sTd, ent.session_id];
+  const absent = async (chemin, quoi) => assert.strictEqual((await E.lire(chemin)).ok, false, quoi + ' supprimé(e) : ' + chemin);
+
+  await test('données : supprimer un étudiant est réservé à l\'enseignant, et refusé s\'il compose encore', async () => {
+    assert.strictEqual((await E.appeler('deleteStudent', { classe_id: 'classe-purge', etudiant_id: 'etu-p1' }, p1Eval.jeton)).code, 'PERMISSION_DENIED');
+    assert.strictEqual((await E.appeler('deleteStudent', { classe_id: 'inconnue', etudiant_id: 'etu-p1' }, prof.jeton)).code, 'NOT_FOUND');
+    assert.strictEqual((await E.appeler('deleteStudent', { classe_id: 'classe-purge', etudiant_id: 'etu-g1' }, prof.jeton)).code, 'NOT_FOUND');
+    const p2Td = await commencer(sTd, 'etu-p2');
+    const r = await E.appeler('deleteStudent', { classe_id: 'classe-purge', etudiant_id: 'etu-p2' }, prof.jeton);
+    assert.strictEqual(r.code, 'FAILED_PRECONDITION');
+    assert.ok((await E.lire('devoir_copies/' + p2Eval.copieId)).ok, 'rien n\'est effacé à moitié');
+    assert.ok((await E.lire('devoir_copies/' + p2Td.copieId)).ok);
+    await rendreTd(p2Td);
+  });
+
+  await test('données : supprimer un étudiant efface ses copies, son journal, son historique et son nom ; les autres restent', async () => {
+    assert.ok((await E.lire('devoir_historique/etu-p1')).ok, 'contrôle : historique des tirages présent');
+    assert.ok((await E.chercher('devoir_evenements', 'etudiant_id', 'etu-p1')).docs.length > 0, 'contrôle : journal présent');
+    const r = await E.appeler('deleteStudent', { classe_id: 'classe-purge', etudiant_id: 'etu-p1' }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual(r.resultat.copies_supprimees, 3, 'évaluation, TD et entraînement');
+    for (const id of copiesP1) {
+      await absent('devoir_copies/' + id, 'copie');
+      await absent('devoir_copies_prive/' + id, 'partie privée');
+      assert.deepStrictEqual(await fiches(id), [], 'fiches de correction supprimées');
+      assert.deepStrictEqual((await E.chercher('devoir_file', 'copie_id', id)).docs, [], 'plus de demande de pré-correction');
+    }
+    assert.deepStrictEqual(await E.listerFichiers('devoir_td/' + p1Td.copieId + '/'), [], 'captures supprimées');
+    await absent('devoir_historique/etu-p1', 'historique');
+    assert.deepStrictEqual((await E.chercher('devoir_evenements', 'etudiant_id', 'etu-p1')).docs, [], 'journal de l\'étudiant effacé');
+    const classe = (await E.lire('devoir_classes/classe-purge')).donnees;
+    assert.deepStrictEqual(classe.etudiants.map((s) => s.id), ['etu-p2'], 'nom retiré de la classe');
+    for (const sid of sessionsPurge) {
+      const s = (await E.lire('devoir_sessions/' + sid)).donnees;
+      assert.ok(!(s.etudiants || []).some((x) => x.id === 'etu-p1'), 'nom retiré de la séance ' + sid);
+      assert.ok((s.etudiants || []).some((x) => x.id === 'etu-p2'), 'l\'autre nom reste dans ' + sid);
+    }
+    assert.ok((await E.lire('devoir_copies/' + p2Eval.copieId)).ok, 'copie de l\'autre étudiant gardée');
+    const trace = (await E.chercher('devoir_evenements', 'type', 'suppression_etudiant')).docs;
+    assert.strictEqual(trace.length, 1, 'une trace de synthèse');
+    assert.ok(!/Paul/.test(JSON.stringify(trace[0])), 'trace anonyme');
+    assert.strictEqual((await E.appeler('deleteStudent', { classe_id: 'classe-purge', etudiant_id: 'etu-p1' }, prof.jeton)).code, 'NOT_FOUND', 'déjà supprimé');
+  });
+
+  await test('données : une classe ne se supprime pas tant qu\'un de ses devoirs est ouvert', async () => {
+    assert.strictEqual((await E.appeler('deleteClass', { classe_id: 'classe-purge' }, p2Eval.jeton)).code, 'PERMISSION_DENIED');
+    assert.strictEqual((await E.appeler('deleteClass', { classe_id: 'inconnue' }, prof.jeton)).code, 'NOT_FOUND');
+    const r = await E.appeler('deleteClass', { classe_id: 'classe-purge' }, prof.jeton);
+    assert.strictEqual(r.code, 'FAILED_PRECONDITION');
+    assert.ok(/« Évaluation à supprimer »/.test(r.message) && /« TD à supprimer »/.test(r.message), 'les devoirs ouverts sont nommés : ' + r.message);
+    assert.ok((await E.lire('devoir_classes/classe-purge')).ok, 'classe gardée');
+    for (const sid of sessionsPurge) assert.ok((await E.appeler('updateSession', { session_id: sid, action: 'fermer' }, prof.jeton)).ok, 'fermeture ' + sid);
+  });
+
+  await test('données : supprimer une classe efface ses devoirs, codes, copies, journal et historique ; l\'autre classe reste', async () => {
+    const code = (await E.lire('devoir_sessions/' + ev.sessionId)).donnees.code;
+    const r = await E.appeler('deleteClass', { classe_id: 'classe-purge' }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.deepStrictEqual([r.resultat.devoirs_supprimes, r.resultat.copies_supprimees], [3, 2], 'trois devoirs ; copies d\'évaluation et de TD de Pia');
+    await absent('devoir_classes/classe-purge', 'classe');
+    for (const sid of sessionsPurge) {
+      await absent('devoir_sessions/' + sid, 'séance');
+      assert.deepStrictEqual((await E.chercher('devoir_evenements', 'session_id', sid)).docs, [], 'journal de la séance effacé');
+      assert.deepStrictEqual((await E.chercher('devoir_copies', 'session_id', sid)).docs, [], 'plus aucune copie');
+      assert.deepStrictEqual((await E.chercher('devoir_copies_prive', 'session_id', sid)).docs, [], 'plus aucune partie privée');
+    }
+    if (code) await absent('devoir_codes/' + code, 'code');
+    await absent('devoir_historique/etu-p2', 'historique');
+    assert.deepStrictEqual((await E.chercher('devoir_evenements', 'etudiant_id', 'etu-p2')).docs, [], 'journal de l\'étudiant effacé');
+    // Classe témoin intacte.
+    assert.ok((await E.lire('devoir_classes/classe-garde')).ok, 'autre classe gardée');
+    assert.strictEqual((await copie(g1.copieId)).statut, 'rendue', 'copie de l\'autre classe gardée');
+    assert.ok((await E.lire('devoir_sessions/' + sG)).ok, 'devoir de l\'autre classe gardé');
+    const trace = (await E.chercher('devoir_evenements', 'type', 'suppression_classe')).docs;
+    assert.strictEqual(trace.length, 1, 'une trace de synthèse');
+    assert.ok(/Classe à supprimer/.test(trace[0].detail) && !/Paul|Pia/.test(JSON.stringify(trace[0])), 'trace sans nom d\'étudiant : ' + trace[0].detail);
+    assert.strictEqual((await E.appeler('deleteClass', { classe_id: 'classe-purge' }, prof.jeton)).code, 'NOT_FOUND', 'déjà supprimée');
+  });
+}
+
 // Règles anti-triche par évaluation (js/devoir/devoirAntitriche.js) : sorties notées ou libres,
 // collage permis, changement des règles pendant l'épreuve.
 async function suiteRegles(test, prof, exercices) {
@@ -2966,7 +3080,8 @@ async function lancer() {
     await suiteTdPublication(test, prof, exercices);
     await suiteEntrainement(test, prof, exercices);
     await suiteAttente(test, prof, exercices);   // ses tirages s'ajoutent à l'historique des étudiants
-    await suiteNotes(test, prof);                // en dernier : efface les notes de la classe de démonstration
+    await suiteNotes(test, prof);                // efface les notes de la classe de démonstration
+    await suiteSuppressionDonnees(test, prof, exercices); // ses propres classes, en dernier
   } finally {
     serveur.close();
   }
