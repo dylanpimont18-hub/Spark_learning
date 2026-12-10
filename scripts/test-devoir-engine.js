@@ -221,6 +221,18 @@ test('séparateur de milliers au-delà de 4 chiffres', () => {
   assert.strictEqual(E.formaterNombre(2500, 0, false), '2500');
   assert.strictEqual(E.formaterNombre(-0.25, 2, true), '-0{,}25');
 });
+test('une moitié s\'arrondit comme sur le papier (9,45 → 9,5 ; pas le 9,4 de toFixed)', () => {
+  assert.strictEqual(E.formaterNombre(9.45, 1, false), '9,5');
+  assert.strictEqual(E.formaterNombre(14.25, 1, false), '14,3');
+  assert.strictEqual(E.formaterNombre(8.25, 1, false), '8,3');
+  assert.strictEqual(E.formaterNombre(0.0945 * 100, 1, false), '9,5', 'bruit flottant d\'un calcul');
+  assert.strictEqual(E.formaterNombre(1.005, 2, false), '1,01');
+  assert.strictEqual(E.formaterNombre(-9.45, 1, false), '−9,5');
+  assert.strictEqual(E.formaterNombre(-0.04, 1, false), '0,0', 'pas de « −0,0 »');
+  assert.strictEqual(E.formaterNombre(9.44, 1, false), '9,4');
+  assert.strictEqual(E.formaterNombre(1234567.5, 0, false), E.formaterNombre(1234568, 0, false));
+  assert.strictEqual(E.formaterNombre(2.5e-7, 8, false), '0,00000025');
+});
 test('un $ échappé ne bascule pas le mode maths', () => {
   const ex = exerciceOhm();
   ex.parametres[1] = { nom: 'I', valeurs: [2.5], unite: 'A' };

@@ -82,6 +82,17 @@ var DevoirEngine = (function () {
 
   function nettoyer(x, d) { return Number(x.toFixed(Math.min(d, 12))); }
 
+  // Arrondi d'affichage « à la main » : la moitié s'arrondit en s'éloignant de zéro. toFixed seul
+  // affiche 9,45 → « 9,4 » et 14,25 → « 14,2 » (9,45 vaut 9,4499… en binaire), alors que le corrigé
+  // papier écrit 9,5 et 14,3. On efface d'abord le bruit flottant (10 décimales), puis on arrondit
+  // en base 10 par décalage d'exposant.
+  function arrondiFixe(x, d) {
+    var propre = nettoyer(x, 10), a = Math.abs(propre);
+    if (String(a).indexOf('e') !== -1) return x.toFixed(d);
+    var r = Number(Math.round(Number(a + 'e' + d)) + 'e-' + d);
+    return (propre < 0 && r !== 0 ? '-' : '') + r.toFixed(d);
+  }
+
   function grouperMilliers(entier, sep) {
     if (entier.length < 5) return entier;
     return entier.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
@@ -92,7 +103,7 @@ var DevoirEngine = (function () {
   function formaterNombre(x, decimales, enMaths) {
     var s = (decimales === undefined || decimales === null)
       ? String(nettoyer(x, 6))
-      : x.toFixed(decimales);
+      : arrondiFixe(x, decimales);
     var signe = '';
     // Hors maths : vrai signe moins (U+2212), pas le trait d'union ; KaTeX le fait de lui-même.
     if (s.charAt(0) === '-') { signe = enMaths ? '-' : '−'; s = s.slice(1); }
