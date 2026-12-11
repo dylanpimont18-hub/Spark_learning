@@ -16,6 +16,7 @@ var DevoirCorrection = {
   _avancement: '',        // texte d'avancement de la pré-correction en cours
   _enCours: false,
   _modifie: {},           // fiches dont un champ a été touché et pas encore enregistré
+  _apresValidation: false, // copie affichée validée à l'instant : focus sur « Copie suivante à corriger »
   _retour: 'DevoirSessions._retourListe()',   // lien de retour (évaluations ou TD)
   _libelleRetour: '← Évaluations',
 
@@ -41,6 +42,7 @@ var DevoirCorrection = {
     C._prives = {};
     C._copieId = null;
     C._modifie = {};
+    C._apresValidation = false;
     var erreur = function (err) { console.error('[DevoirCorrection] écoute :', err); C._toast('Lecture interrompue : ' + (err.message || err.code), 'error'); };
     C._ecoutes.push(DevoirStore.ecouterCopies(session.id, function (copies) { C._copies = copies; C._rafraichir(); }, erreur));
     C._ecoutes.push(DevoirStore.ecouterCorrections(session.id, function (fiches) { C._fiches = fiches; C._rafraichir(); }, erreur));
@@ -82,12 +84,24 @@ var DevoirCorrection = {
     C._zone.innerHTML = C._copieId ? C._htmlCopie() : C._htmlListe();
     DevoirAdmin._katex();
     if (C._estTd() && C._copieId) DevoirCorrectionTd.apresRendu(C._zone);
+    // Copie tout juste validée : « Copie suivante à corriger » prend le focus (Entrée suffit),
+    // y compris après les reconstructions provoquées par les écoutes en direct.
+    if (C._copieId && C._apresValidation) {
+      var suivant = document.getElementById('dc-prochaine');
+      if (suivant) { try { suivant.focus({ preventScroll: true }); } catch (err) { suivant.focus(); } }
+    }
   },
 
   // Téléphone : même seuil que la feuille de styles (cartes, barre fixe, corrigé replié).
   _mobile: function () { return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 700px)').matches; },
 
   _estTd: function () { return !!(DevoirCorrection._session && DevoirCorrection._session.type === 'td'); },
+
+  // Séance du sous-onglet TD (TD ou entraînement) : « Valider toutes les copies » y est proposé.
+  _groupeTd: function () {
+    var s = DevoirCorrection._session;
+    return !!(s && (s.type === 'td' || s.type === 'entrainement'));
+  },
 
   // Écart relevé par le serveur sur une citation (passage introuvable, points sans citation),
   // par opposition à un écart de points (note recalculée).
@@ -213,6 +227,7 @@ var DevoirCorrection = {
     var aFaire = copies.filter(function (c) { return C._etat(c).code === 'a_faire'; });
     var validees = copies.filter(function (c) { return C._etat(c).code === 'validee'; });
     var sansDoute = C._estTd() ? C._sansDoute() : [];
+    var validables = C._groupeTd() ? C._validables() : [];
     var enFile = copies.filter(function (c) { return C._etat(c).code === 'en_file'; }).length;
     // Séance d'évaluation à pré-correction automatique : rien à lancer, le serveur s'en charge.
     var auto = !C._estTd() && C._session.pre_correction_auto === true;
@@ -244,6 +259,8 @@ var DevoirCorrection = {
         '<button class="dv-btn-secondaire" id="dc-a-la-main" onclick="DevoirCorrection._lancer(true)"' + (aFaire.length && !C._enCours ? '' : ' disabled') + '>Corriger à la main</button>' +
         (C._estTd() ? '<button class="dv-btn-secondaire" id="dc-valider-sans-doute" onclick="DevoirCorrection._validerSansDoute()"' + (sansDoute.length && !C._enCours ? '' : ' disabled') +
           ' title="Copies dont aucune partie n\'a de réponse à voir, d\'erreur de pré-correction ni de doute signalé">Valider les copies sans point à voir (' + sansDoute.length + ')</button>' : '') +
+        (C._groupeTd() ? '<button class="dv-btn-secondaire" id="dc-valider-tout" onclick="DevoirCorrection._validerTout()"' + (validables.length && !C._enCours ? '' : ' disabled') +
+          ' title="Toutes les copies pré-corrigées et pas encore validées ; les copies en cours, non pré-corrigées ou en erreur de pré-correction ne sont pas touchées">Valider toutes les copies (' + validables.length + ')</button>' : '') +
         '<button class="dv-btn-secondaire" id="dc-rapport" onclick="DevoirCorrection._rapport()"' + (validees.length ? '' : ' disabled') +
           ' title="Notes et commentaires des copies validées, à enregistrer en PDF">Télécharger le rapport (PDF)</button>' +
         '<span class="dv-aide" id="dc-avancement" aria-live="polite">' + e(avancement) + '</span>' +
@@ -313,7 +330,7 @@ var DevoirCorrection = {
   _majAvancement: function () {
     var z = document.getElementById('dc-avancement');
     if (z) z.textContent = DevoirCorrection._avancement;
-    ['dc-lancer', 'dc-a-la-main', 'dc-valider-sans-doute'].forEach(function (id) { var b = document.getElementById(id); if (b) b.disabled = true; });
+    ['dc-lancer', 'dc-a-la-main', 'dc-valider-sans-doute', 'dc-valider-tout'].forEach(function (id) { var b = document.getElementById(id); if (b) b.disabled = true; });
   },
 
   // ── Relecture d'une copie ────────────────────────────────────────────────────
@@ -322,6 +339,7 @@ var DevoirCorrection = {
     if (Object.keys(C._modifie).length && !confirm('Des modifications ne sont pas enregistrées. Les abandonner ?')) return;
     C._modifie = {};
     C._copieId = copieId;
+    C._apresValidation = false;
     if (copieId && !C._prives[copieId]) {
       try { var p = await DevoirStore.lirePrive(copieId); if (p) C._prives[copieId] = p; } catch (err) { console.error(err); }
     }
@@ -345,12 +363,22 @@ var DevoirCorrection = {
     var cartes = attributions.map(function (a) {
       return C._htmlExercice(copie, a, (prive.attributions || {})[a.id] || {}, fiches.find(function (f) { return f.id === a.id; }));
     }).join('');
+    // Copie suivante encore à corriger (pré-corrigée, pas validée), proposée une fois celle-ci validée.
+    var prochaine = etat.code === 'validee' ? C._prochaine(copie.id) : null;
     var pied;
     if (etat.code === 'en_file') {
       pied = '<p class="dv-vide">La pré-correction de cette copie est en cours : elle s\'affichera ici dès qu\'elle sera prête.</p>';
     } else if (etat.code === 'validee') {
+      var restantes = C._copies.filter(function (c) { return c.id !== copie.id && C._etat(c).code === 'a_relire'; }).length;
+      var sansFiche = C._copies.filter(function (c) { var k = C._etat(c).code; return k === 'a_faire' || k === 'en_file'; }).length;
       pied = '<div class="dc-validee" id="dc-note-finale">Copie validée — note finale : <strong>' + e(C._fr(etat.note)) + ' / 20</strong>' +
-        '<span class="dv-aide">Modifier une fiche annule la validation : il faudra valider de nouveau.</span></div>';
+        '<span class="dv-aide">Modifier une fiche annule la validation : il faudra valider de nouveau.</span></div>' +
+        (prochaine
+          ? '<div class="dv-boutons dv-boutons--fin"><button class="ap-save-btn" id="dc-prochaine" onclick="DevoirCorrection._relire(\'' + e(prochaine.id) + '\')">Copie suivante à corriger : ' + e(prochaine.nom) + ' →</button>' +
+            '<span class="dv-aide">' + restantes + ' copie' + (restantes > 1 ? 's' : '') + ' pré-corrigée' + (restantes > 1 ? 's' : '') + ' encore à valider.</span></div>'
+          : '<div class="dv-boutons dv-boutons--fin"><span class="dv-aide" id="dc-plus-rien">Toutes les copies pré-corrigées sont validées.' +
+            (sansFiche ? ' ' + sansFiche + ' copie' + (sansFiche > 1 ? 's' : '') + ' n\'' + (sansFiche > 1 ? 'ont' : 'a') + ' pas encore de pré-correction : voir la liste.' : '') + '</span>' +
+            '<button class="dv-btn-secondaire" onclick="DevoirCorrection._relire(null)">← Liste des copies</button></div>');
     } else if (etat.code === 'a_faire') {
       pied = '<p class="dv-vide">Cette copie n\'a pas encore de fiche de correction : revenez à la liste pour lancer la pré-correction (automatique ou à la main).</p>';
     } else {
@@ -380,7 +408,8 @@ var DevoirCorrection = {
         '<button class="dv-btn-secondaire"' + (precedente ? ' onclick="DevoirCorrection._relire(\'' + e(precedente.id) + '\')"' : ' disabled') + ' aria-label="Copie précédente">←</button>' +
         (etat.code === 'a_relire'
           ? '<button class="ap-save-btn dc-barre-valider" onclick="DevoirCorrection._valider()">Valider la copie</button>'
-          : '<span class="dc-barre-etat">' + (etat.code === 'validee' ? 'Validée : ' + e(C._fr(etat.note)) + ' / 20' : e(etat.libelle)) + '</span>') +
+          : '<span class="dc-barre-etat">' + (etat.code === 'validee' ? 'Validée : ' + e(C._fr(etat.note)) + ' / 20' : e(etat.libelle)) + '</span>' +
+            (prochaine ? '<button class="ap-save-btn dc-barre-prochaine" onclick="DevoirCorrection._relire(\'' + e(prochaine.id) + '\')" aria-label="Copie suivante à corriger : ' + e(prochaine.nom) + '">Suivante à corriger</button>' : '')) +
         '<button class="dv-btn-secondaire"' + (suivante ? ' onclick="DevoirCorrection._relire(\'' + e(suivante.id) + '\')"' : ' disabled') + ' aria-label="Copie suivante">→</button>' +
       '</div>' +
     '</div>';
@@ -587,10 +616,69 @@ var DevoirCorrection = {
     var pluriel = n > 1 ? 's' : '';
     if (!confirm('Valider ' + n + ' copie' + pluriel + ' sans point à voir ?\n\nAucune de leurs parties n\'a de réponse à voir, d\'erreur de pré-correction ni de doute signalé. ' +
       'La note finale de chacune est calculée ; vous pourrez encore modifier une copie, il faudra alors la valider de nouveau.')) return;
+    await C._validerLot(cibles);
+  },
+
+  // Copies validables d'un coup : pré-corrigées (une fiche pour chaque exercice rendu), pas
+  // encore validées, sans erreur de pré-correction (validateCorrection la refuserait). Jamais
+  // une copie en cours de composition, en file de pré-correction ou sans fiche.
+  _validables: function () {
+    var C = DevoirCorrection;
+    return C._ordre().filter(function (c) {
+      return C._etat(c).code === 'a_relire' && !C._fichesDe(c.id).some(function (f) { return f.statut === 'erreur_ia'; });
+    });
+  },
+
+  // Copie à corriger qui suit (ordre de la liste : signalées d'abord, puis par nom), hors la copie
+  // affichée ; null s'il n'en reste plus.
+  _prochaine: function (saufId) {
+    var C = DevoirCorrection;
+    return C._ordre().find(function (c) { return c.id !== saufId && C._etat(c).code === 'a_relire'; }) || null;
+  },
+
+  // « Valider toutes les copies » (sous-onglet TD : TD et entraînements). Rien n'est supprimé :
+  // chaque copie reçoit sa note finale à partir des points inscrits dans ses fiches, et reste
+  // modifiable (une modification annule la validation). Les copies non validables sont nommées.
+  _validerTout: async function () {
+    var C = DevoirCorrection;
+    var cibles = C._validables();
+    if (!cibles.length || C._enCours) return;
+    var n = cibles.length;
+    var aVoir = cibles.filter(function (c) {
+      return C._estTd() ? C._fichesDe(c.id).some(DevoirCorrectionTd.aDesPointsAVoir) : (C._etat(c).prioritaire || C._etat(c).signalements.length > 0);
+    }).length;
+    var laissees = { a_faire: 0, en_file: 0, en_cours: 0, erreur: 0 };
+    C._copies.forEach(function (c) {
+      var k = C._etat(c).code;
+      if (k === 'a_relire') { if (cibles.indexOf(c) === -1) laissees.erreur++; }
+      else if (laissees[k] !== undefined) laissees[k]++;
+    });
+    var detail = [
+      laissees.en_cours ? laissees.en_cours + ' encore en cours de composition' : '',
+      laissees.en_file ? laissees.en_file + ' en pré-correction' : '',
+      laissees.a_faire ? laissees.a_faire + ' pas encore pré-corrigée(s)' : '',
+      laissees.erreur ? laissees.erreur + ' en erreur de pré-correction (à corriger à la main)' : ''
+    ].filter(Boolean);
+    var s = n > 1 ? 's' : '';
+    if (!confirm('Valider ' + n + ' copie' + s + ' ?\n\n' +
+      (aVoir ? aVoir + ' d\'entre elles ' + (aVoir > 1 ? 'ont' : 'a') + ' encore des réponses à voir ou un doute signalé : elles seront notées avec les points actuellement inscrits dans leurs fiches.\n\n' : '') +
+      'La note finale de chacune est calculée. Aucune copie n\'est supprimée ; vous pourrez encore modifier une copie, il faudra alors la valider de nouveau.' +
+      (detail.length ? '\n\nNon touchées : ' + detail.join(', ') + '.' : ''))) return;
+    await C._validerLot(cibles);
+  },
+
+  // Validation une à une (validateCorrection). L'état de chaque copie est relu juste avant :
+  // une copie déjà validée ou repassée en pré-correction entre-temps est laissée telle quelle.
+  _validerLot: async function (cibles) {
+    var C = DevoirCorrection;
+    var n = cibles.length;
     C._enCours = true;
     var ok = 0;
     var echecs = [];
+    var sautees = [];
     for (var i = 0; i < cibles.length; i++) {
+      var actuelle = C._copies.find(function (c) { return c.id === cibles[i].id; });
+      if (!actuelle || C._etat(actuelle).code !== 'a_relire') { sautees.push(cibles[i].nom); continue; }
       C._avancement = 'Validation : copie ' + (i + 1) + ' / ' + n + ' (' + cibles[i].nom + ')…';
       C._majAvancement();
       try {
@@ -604,7 +692,8 @@ var DevoirCorrection = {
     C._enCours = false;
     await C._chargerPrives();
     C._avancement = ok + ' copie' + (ok > 1 ? 's' : '') + ' validée' + (ok > 1 ? 's' : '') + '.' +
-      (echecs.length ? ' Non validée' + (echecs.length > 1 ? 's' : '') + ' : ' + echecs.join(' ; ') + '.' : '');
+      (echecs.length ? ' Non validée' + (echecs.length > 1 ? 's' : '') + ' : ' + echecs.join(' ; ') + '.' : '') +
+      (sautees.length ? ' Laissée' + (sautees.length > 1 ? 's' : '') + ' telle' + (sautees.length > 1 ? 's' : '') + ' quelle' + (sautees.length > 1 ? 's' : '') + ' (état changé entre-temps) : ' + sautees.join(', ') + '.' : '');
     C._toast(C._avancement, echecs.length ? 'error' : 'success');
     C._afficher();
   },
@@ -619,14 +708,22 @@ var DevoirCorrection = {
     for (var i = 0; i < aEnregistrer.length; i++) {
       if (!(await C._enregistrer(aEnregistrer[i], false))) { if (bouton) bouton.disabled = false; return; }
     }
+    var copieId = C._copieId;
+    var valide = false;
     try {
-      var r = await DevoirFirebase.appeler('validateCorrection', { copie_id: C._copieId });
+      var r = await DevoirFirebase.appeler('validateCorrection', { copie_id: copieId });
       await C._chargerPrives();
+      valide = true;
       C._toast('Copie validée : ' + C._fr(r.note_finale) + ' / ' + r.note_sur + '.', 'success');
     } catch (err) {
       console.error('[DevoirCorrection] validateCorrection :', err);
       C._toast(err.message || 'Validation impossible.', 'error');
     }
+    if (C._copieId !== copieId) return;   // l'enseignant est passé à une autre copie entre-temps
+    C._apresValidation = valide;
     C._afficher();
+    // Note finale et « Copie suivante à corriger » à l'écran, sous la dernière fiche.
+    var fin = valide && document.getElementById('dc-note-finale');
+    if (fin && fin.scrollIntoView) fin.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 };

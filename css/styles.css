@@ -5111,7 +5111,7 @@ main { flex: 1; }
   .dc-barre-mobile button { min-height: 48px; min-width: 48px; }
   /* Les bulles flottantes du site (contact, retour en haut) recouvriraient « Suivante ». */
   body:has(.dc-barre-mobile) .contact-btn, body:has(.dc-barre-mobile) .scroll-top-btn { display: none; }
-  .dc-barre-valider, .dc-barre-etat { flex: 1 1 auto; text-align: center; }
+  .dc-barre-valider, .dc-barre-etat, .dc-barre-prochaine { flex: 1 1 auto; text-align: center; }
   .dc-barre-etat { font-size: 0.85rem; color: var(--text-muted); }
 }
 

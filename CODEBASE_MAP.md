@@ -833,6 +833,9 @@ Relecture des copies : liste triée (confiance basse en tête), copie par copie,
 - `ouvrir(zone, session, {retour, libelle})` — écoute copies et fiches ; lien de retour vers Évaluations (défaut) ou TD
 - `_htmlExercice(...)` — copie de TD : délègue à `DevoirCorrectionTd.htmlCarte`
 - `_sansDoute()` / `_validerSansDoute()` — TD : « Valider les copies sans point à voir » (aucune fiche prioritaire, en erreur IA ou avec une réponse à voir), après confirmation, `validateCorrection` une à une
+- `_groupeTd()` / `_validables()` / `_validerTout()` — sous-onglet TD (TD et entraînement) : « Valider toutes les copies (N) » (`#dc-valider-tout`) : copies `a_relire` sans fiche en erreur IA, réponses à voir comprises (notées avec les points des fiches) ; jamais une copie en cours, en file ou sans fiche (nommées dans la confirmation « Non touchées ») ; rien n'est supprimé
+- `_validerLot(cibles)` — validation une à une, état relu avant chaque copie (copie changée entre-temps : laissée telle quelle, nommée)
+- `_prochaine(saufId)` — copie suivante à corriger (`a_relire`, ordre de la liste) ; après « Valider la copie » : bouton `#dc-prochaine` « Copie suivante à corriger : <nom> → » (focus, `_apresValidation`), sinon `#dc-plus-rien` ; téléphone : `.dc-barre-prochaine` à côté de « Validée : … »
 - `_lancer(aLaMain)` — pré-correction : `queuePreCorrection` (file du serveur, la page peut être fermée) ; « Corriger à la main » : `runPreCorrection` copie par copie
 - `_etat(c)` / `_enFile(c)` — état d'une copie, dont `en_file` (pré-correction en cours), pause du plafond, `estimee` ; parties privées écoutées en direct (`DevoirStore.ecouterPrives`)
 - Liste : colonnes Étudiant, Copie (entraînement : titre de l'exercice devant l'état), Correction, Note estimée (`≈ 12,5 / 20`), Note finale ; plus de colonne « À regarder » (les signalements restent dans la copie)

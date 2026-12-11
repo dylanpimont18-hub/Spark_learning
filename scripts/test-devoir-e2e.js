@@ -1893,6 +1893,15 @@ async function suiteTdEnseignant(test, ctx) {
     await cliquerEnDirect(prof, '#dc-valider');
     await attendreTexte(prof, '#dc-note-finale', /14,5 \/ 20/, 'note finale');
     assert.strictEqual((await E.lire('devoir_copies_prive/' + copieAlice)).donnees.correction.note_finale, 14.5);
+    // Copie validée : « Copie suivante à corriger » (focus) ouvre une copie encore à relire.
+    await prof.waitForSelector('#dc-prochaine', { timeout: ATTENTE });
+    assert.ok(/copies? pré-corrigées? encore à valider/.test(await texte(prof, '#dc-prochaine + .dv-aide')));
+    await prof.waitForFunction(() => document.activeElement && document.activeElement.id === 'dc-prochaine', { timeout: ATTENTE });
+    const prochaine = (await texte(prof, '#dc-prochaine')).replace(/^Copie suivante à corriger : /, '').replace(/ →$/, '');
+    await cliquerEnDirect(prof, '#dc-prochaine');
+    await attendreTexte(prof, '.dc-copie h3', /pré-corrigée, à relire/, 'copie suivante ouverte');
+    assert.strictEqual((await texte(prof, '.dc-copie h3')).indexOf(prochaine), 0, 'copie annoncée : ' + prochaine);
+    assert.strictEqual(await prof.$('#dc-prochaine'), null, 'copie à relire : pas encore de suivante');
   });
 
   await test('td : « Valider les copies sans point à voir » laisse de côté les copies où l\'IA doute', async () => {
@@ -1989,7 +1998,7 @@ async function suiteTdEnseignant(test, ctx) {
     await aliceTd.contexte.close();
   });
 
-  await test('td : sans IA, une seule note saisie ne rend pas la copie validable en groupe', async () => {
+  await test('td : sans IA, une seule note saisie ne rend pas la copie validable « sans point à voir » ; « Valider toutes les copies » la valide sans toucher aux copies en cours', async () => {
     // Une classe n'a qu'une séance non archivée par TD : ce test travaille sur une copie du TD importé.
     for (const col of ['devoir_td', 'devoir_td_corriges']) {
       const d = (await E.lire(col + '/td-import')).donnees;
@@ -2034,6 +2043,7 @@ async function suiteTdEnseignant(test, ctx) {
     assert.deepStrictEqual([fA.ia, fA.modifications.length], [null, 1], 'partie modifiée non renvoyée à l\'IA');
     await cliquerTexte(prof, 'button', '← Liste des copies');
     await attendreTexte(prof, '#dc-valider-sans-doute', /\(0\)$/, 'copie avec des réponses à voir : non comptée');
+    assert.strictEqual(await texte(prof, '#dc-valider-tout'), 'Valider toutes les copies (1)', '« Valider toutes les copies » compte aussi les copies à voir');
     // Une partie retirée de la note ne retient plus la copie.
     await cliquerEnDirect(prof, '.ds-table tr[data-copie="' + dimitri.copieId + '"] button');
     await prof.waitForSelector(carteA + ' .dc-compte', { timeout: ATTENTE });
@@ -2042,6 +2052,26 @@ async function suiteTdEnseignant(test, ctx) {
     await attendreToast(prof, /^Modifications enregistrées/, 'partie retirée de la note');
     await cliquerTexte(prof, 'button', '← Liste des copies');
     await attendreTexte(prof, '#dc-valider-sans-doute', /\(1\)$/, 'partie non comptée ignorée');
+    // « Valider toutes les copies » : valide d'un coup, sans toucher à une copie encore en
+    // composition dans la même séance (ni validée ni perdue).
+    assert.ok((await E.appeler('updateSession', { session_id: sid, action: 'rouvrir' }, ctx.profCompte.jeton)).ok);
+    const emma = await composerTdApi(sid, 'etu-05', [{ c1: '3,6' }, null]);
+    const avant = (await E.chercher('devoir_copies', 'session_id', sid)).docs.length;
+    await prof.waitForFunction((id) => !!document.querySelector('.ds-table tr[data-copie="' + id + '"]'), { timeout: ATTENTE }, emma.copieId);
+    await attendreTexte(prof, '#dc-valider-tout', /^Valider toutes les copies \(1\)$/, 'copie en cours non comptée');
+    await cliquerEnDirect(prof, '#dc-valider-tout');
+    await attendreToast(prof, /^1 copie validée\.$/, 'validation de toutes les copies');
+    const message = dialogues.filter((m) => /^Valider 1 copie \?/.test(m)).pop() || '';
+    assert.ok(/Aucune copie n'est supprimée/.test(message) && /Non touchées : 1 encore en cours de composition\./.test(message), message);
+    assert.strictEqual((await E.lire('devoir_copies_prive/' + dimitri.copieId)).donnees.correction.statut, 'validee');
+    const copieEmma = (await E.lire('devoir_copies/' + emma.copieId)).donnees;
+    assert.ok(copieEmma && copieEmma.statut !== 'rendue' && copieEmma.statut !== 'rendue_auto', 'copie en cours intacte : ' + (copieEmma && copieEmma.statut));
+    assert.strictEqual((await E.chercher('devoir_copies', 'session_id', sid)).docs.length, avant, 'aucune copie perdue');
+    assert.strictEqual(avant, 2, 'Dimitri et Emma');
+    await attendreTexte(prof, '#dc-valider-tout', /\(0\)$/, 'plus rien à valider');
+    // Copie validée sans suivante à corriger : message, retour à la liste.
+    await cliquerEnDirect(prof, '.ds-table tr[data-copie="' + dimitri.copieId + '"] button');
+    await attendreTexte(prof, '#dc-plus-rien', /^Toutes les copies pré-corrigées sont validées\./, 'plus de copie à corriger');
     fs.rmSync(dossier, { recursive: true, force: true });
     if (prof !== ctx.prof) await prof.close();
   });
