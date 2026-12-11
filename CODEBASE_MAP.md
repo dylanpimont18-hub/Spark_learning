@@ -11,7 +11,6 @@ Point d'entrée unique. Déclare l'ordre de chargement de tous les scripts.
 - `preconnect` posés pour les 4 origines externes utilisées (`fonts.googleapis.com`/`fonts.gstatic.com`, `www.gstatic.com` Firebase, `cdn.jsdelivr.net` KaTeX)
 - Aucun bouton de connexion dans l'interface (retiré le 2026-11-22) : les comptes existants se connectent via l'adresse non listée `/connexion` (vue `connexion` → `AuthView.render(true)`, noindex, absente du sitemap)
 - Barre du haut (2026-11-23) : `#nav-parcours` renommé « Modules pré-bac » (bouton, vers `/subjects`) et `#nav-btsfed` « Génie climatique » (renommé le 2026-12-10, ex-« BTS FED » ; vrai lien `<a href="/bts-fed">`, crawlable, navigation SPA au clic) ; sous 600 px, libellés courts en texte (`.nav-short-text`) : « Pré-bac » / « Génie clim. », tient à 360 px
-- `#nav-shop` — lien nav (pas un `<button>`) vers la boutique Shopify (`f1niwf-wr.myshopify.com`), `target="_blank"`, à côté des autres boutons de nav
 - `<head>` — meta SEO statiques par défaut (description, canonical, robots, OG, Twitter Card, `manifest.json`) ; réécrites dynamiquement par vue via `updatePageMeta()` (`js/app.js`)
 
 ## js/hero3d.js
@@ -80,7 +79,6 @@ Système de design complet : variables CSS (`--primary`, `--secondary`, `--accen
 - `.ap-*` classes pour AdminPanel (conteneur, header, tabs, search, cartes utilisateurs, boutons actions)
 - `.auth-close` — bouton ✕ sur `.auth-card` pour fermer l'écran de connexion et revenir au mode invité
 - `.auth-subtitle` — sous-titre de l'écran de connexion ; remplace `.auth-tabs`/`.auth-tab`, `.auth-role-*` et `.auth-class-tag`, supprimés le 2026-10-12 avec l'onglet Inscription
-- `.ad-slot-placeholder` — cadre pointillé pour les emplacements publicitaires (placeholder, pas de pub réelle encore)
 - `.hub-intro-text` — court paragraphe éditorial (`--text-muted`) sous le titre des pages hub (`/subjects`, `/levels/:subject`), ajouté pour la conformité contenu AdSense
 - `.content-table-wrap` / `.content-table` — tableau généré par `convertMarkdownTables()` (js/utils/ui-helpers.js) à partir d'un tableau markdown dans le contenu d'un module
 - `@media print` (~L3440+) — mise en page A4 des fiches (`.print-fiche`, `.print-fiche-header`, etc.) ; `body.printing` bascule l'affichage de `#app` vers `#print-container` ; `#print-container` fige les variables CSS couleur (`--primary`, `--text`, `--bg-card`...) sur le thème clair, pour que les illustrations riches (`renderCoursDiagram`) restent lisibles en PDF même si le site est en thème sombre à l'impression
@@ -130,19 +128,19 @@ Routeur SPA (pushState), init, KaTeX, confetti.
 - Matière à section (BTS FED, 2026-11-24) : `navigate('levels', {subject:'fed'})` redirige vers `btsfed` (adresse comprise) ; le sommaire `btsfed` charge aussi `ensureLevelData('fed', 3)`, même en maintenance ; `updateNavActive()` allume « BTS FED » sur les listes et modules `fed` ; titre « Cours — Génie climatique » pour `/modules/fed/3` ; `BTS_FED_SUFFIX` = « Génie climatique » dans les titres des pages `/bts-fed` ; descriptions sans nom de diplôme
 - `buildPath(view, data)` — construit (data obligatoire, `{}` au minimum) un chemin d'URL réel `/view/data` (pushState)
 - `parsePath(pathname)` / `parseLegacyHash(hash)` — parsent respectivement une URL réelle et un ancien lien `#hash` (rétrocompat), partagent `_parseRouteParts(parts)`
-- `navigate(view, data)` — change la vue active via `history.pushState` (plus de hash routing) ; branche à chargement asynchrone (`module`/`modules`/`flashcards`/`chrono`/`companion`/`teacher`/`homework`/`admin`) : appelle `updatePageMeta()` une fois avant le chargement (titre générique) puis **de nouveau après** `render()` une fois `loadPromise` résolu — sans ce second appel (bug corrigé le 2026-08-09), le `<title>`/meta restent génériques sur toute première navigation directe vers une page module malgré un contenu réel déjà affiché ; met aussi `window.__sparkRouteReady` à `false` en entrée puis appelle `_markRouteReady(view)` juste après `render()`+`updatePageMeta()` dans les deux branches (guardé par `_navSequence !== seq` côté async) — signal de disponibilité consommé par `scripts/prerender.js` (`renderRoute()`), voir cette entrée
+- `navigate(view, data)` — change la vue active via `history.pushState` (plus de hash routing) ; branche à chargement asynchrone (`module`/`modules`/`flashcards`/`chrono`/`companion`/`admin`/`btsfed`) : appelle `updatePageMeta()` une fois avant le chargement (titre générique) puis **de nouveau après** `render()` une fois `loadPromise` résolu — sans ce second appel (bug corrigé le 2026-08-09), le `<title>`/meta restent génériques sur toute première navigation directe vers une page module malgré un contenu réel déjà affiché ; met aussi `window.__sparkRouteReady` à `false` en entrée puis appelle `_markRouteReady(view)` juste après `render()`+`updatePageMeta()` dans les deux branches (guardé par `_navSequence !== seq` côté async) — signal de disponibilité consommé par `scripts/prerender.js` (`renderRoute()`), voir cette entrée
 - Vue `btsfed` (2026-11-23) : routes `/bts-fed` et `/bts-fed/:td` (`buildPath`/`_parseRouteParts`, `state.btsTd`) ; `navigate()` charge `ensureBtsFedData()` (échec absorbé → message d'indisponibilité) ; `updatePageMeta()` titre/description par TD, `noindex` sur un TD inconnu ; `_markRouteReady()` retient le signal tant que `window.BTS_FED` manque
 - `_markRouteReady(view)` / `DATA_DEPENDENT_VIEWS` (`home`/`subjects`/`levels`) / `window.__sparkCatalogReady` — ces trois vues lisent `window.MODULES` **synchronement** dans leur `render()` et n'ont pas de `loadPromise` dans `navigate()` : leur premier rendu est complet mais vide (0 carte matière, "0 modules"). Le signal n'est donc levé pour elles qu'une fois `ensureAllData()` résolu et le re-render fait dans `_setupStudentApp()` — sans ce verrou (bug corrigé le 2026-08-09), le pré-rendu capturait `/`, `/subjects` et `/levels/*` avec un catalogue vide, et `/` sert de page de repli pour tout le site via le rewrite `**`
 - `_setupStudentApp()` — restaure la route depuis l'URL puis précharge tout le catalogue (`ensureAllData()`) ; immédiat sur `home`/`subjects`/`levels` (`DATA_DEPENDENT_VIEWS`, requis pour leur propre rendu et pour le pré-rendu SEO), différé via `requestIdleCallback` sur les autres routes (mesuré : sinon un lien direct vers un seul module télécharge quand même les 248 fichiers `js/data/*`, ~4,85 Mio). Le `.then()` pose `window.__sparkCatalogReady = true`, re-rend les vues catalogue et lève le signal retenu. Le `.catch()` laisse volontairement le signal à `false` (un pré-rendu de la home sans catalogue doit échouer bruyamment)
 - `updatePageMeta()` — remplace l'ancien `updatePageTitle()` : en plus du `document.title`, met à jour dynamiquement description, `<link rel="canonical">`, OG/Twitter Card et `meta name="robots"` (`noindex` sur les vues privées listées dans `NOINDEX_VIEWS`) ; `_updateJsonLd(mod)` injecte/retire un bloc `schema.org/LearningResource` sur les pages module
 - `renderMath()` — déclenche KaTeX sur `#app` ; macro `\cdotp` redirigée vers le glyphe unicode ⋅ car le caractère « · » tapé dans le contenu (`\text{M·L}`) plante KaTeX (`\cdotp` indéfini en mode texte)
-- Appelle `trackPageView()` (voir `js/analytics.js`) après chaque rendu de vue dans le dispatcher `render()` — sauf branches `admin`/`teacher` (return anticipé, hors suivi)
+- Appelle `trackPageView()` (voir `js/analytics.js`) après chaque rendu de vue dans le dispatcher `render()` — sauf les branches `admin` et `connexion` (return anticipé, hors suivi)
 - `createConfetti()` — animation confetti de succès
 - `showToast(msg, type)` — notification toast
 - `_checkMaintenance()` — lit `config/settings.maintenanceMode`, affiche la page maintenance si actif (invités + comptes non-admin) ; fail-open assumé si Firestore inaccessible
 - `_syncModuleAccess()` — lit `config/moduleAccess.statuses` (Firestore, source de vérité) et remplace `state.moduleAccess` + le cache local `Storage`, pour que le verrouillage/maintenance décidé par un admin s'applique à tous les utilisateurs
 - `_setupCommonListeners()` — bind nav globale ; recalcule à chaque appel la visibilité `nav-teacher` (bouton « Admin », admins seulement) et `nav-signout` selon `AuthGuard`
-- `filterModules(query)` / `sortModules(criterion)` / `_applyModuleFilters()` — filtre/trie les cartes de `#modules-grid` côté client ; masque aussi `#modules-ad-slot` (voir `js/views/home.js`) quand la recherche ne donne aucun résultat, pour ne jamais afficher de pub sur une grille vide (conformité AdSense)
+- `filterModules(query)` / `sortModules(criterion)` / `_applyModuleFilters()` — filtre/trie les cartes de `#modules-grid` côté client
 - Mode invité : `onAuthStateChanged` sans `firebaseUser` → `AuthGuard.reset()` + `_checkMaintenance()` + `_syncModuleAccess()` + `_setupStudentApp()` (accès direct au contenu sans connexion)
 
 ## js/loader.js
@@ -220,111 +218,57 @@ Mesure le corpus mathématiques (9 niveaux, 112 modules) sans lecture manuelle :
 - Réutilise `scripts/lib/extract.js` (`chargerModule`, `squeletteEnonce`), sinon un chargeur interne équivalent.
 - Pièges calibrés le 2026-10-13 : lookarounds Unicode obligatoires (`\w` ne voit pas « è » et « mètres » faisait remonter un faux « tres ») ; les `<desc>` des SVG sont systématiquement non accentués (convention d'écriture, lecteurs d'écran seulement) donc pesés à 0,1 ; un écart d'ordre de grandeur n'est pas un distracteur aberrant quand la question porte sur une échelle, une puissance de dix ou une conversion.
 
-## js/data/6e/index.js
-Manifest 6e — liste et ordre des modules (chargés via `<script>` dans index.html).
-
 ## js/data/6e/6e-*.js *(10 modules)*
 Modules pédagogiques Maths 6e : `6e-addition-soustraction`, `6e-angles`, `6e-division`, `6e-figures-geometriques`, `6e-fractions`, `6e-multiplication`, `6e-nombres-decimaux`, `6e-perimetres-aires`, `6e-symetrie-axiale`, `6e-volumes`.
-
-## js/data/5e/index.js
-Manifest 5e.
 
 ## js/data/5e/5e-*.js + reperage-graphique.js *(14 modules)*
 Modules Maths 5e : relatifs, fractions, proportionnalité, expressions littérales, probabilités, statistiques, géométrie, volumes. (`proportionnalite.js`, doublon de moindre qualité de `5e-proportionnalite.js`, supprimé le 2026-07-31 — retiré de `js/loader.js` DATA_FILES/MODULE_INDEX et de `sitemap.xml`.)
 
-## js/data/4e/index.js
-Manifest 4e.
-
-## js/data/4e/*.js *(11 modules)*
+## js/data/4e/*.js *(12 modules)*
 Modules Maths 4e : puissances, calcul algébrique, pythagore, cosinus, translations, volumes, statistiques, probabilités, etc.
-
-## js/data/3e/index.js
-Manifest 3e.
 
 ## js/data/3e/*.js *(13 modules)*
 Modules Maths 3e : trigonométrie, systèmes, Thalès, arithmétique, identités remarquables, équations-inéquations, fonctions, **fonctions affines et linéaires**, homothéties, sections solides, volumes, stats-probas, algorithmique.
-- `3e-fonctions-affines.js` — écrit le 2026-08-16. Le croisement programme × `js/data` × chapitres composés avait montré que la notion (centrale au brevet : coefficient directeur, ordonnée à l'origine, droite, lien avec la proportionnalité) n'existait **nulle part** dans le corpus, alors que `docs/programmes-maths.md` la donnait pour faite. Déclaré dans `js/data/3e/index.js`, `js/loader.js` (`DATA_FILES` + `MODULE_INDEX`), `contenu.md`.
+- `3e-fonctions-affines.js` — écrit le 2026-08-16. Le croisement programme × `js/data` × chapitres composés avait montré que la notion (centrale au brevet : coefficient directeur, ordonnée à l'origine, droite, lien avec la proportionnalité) n'existait **nulle part** dans le corpus, alors que `docs/programmes-maths.md` la donnait pour faite. Déclaré dans `js/loader.js` (`DATA_FILES` + `MODULE_INDEX`), `contenu.md`.
 
-## js/data/lycee-2nde/index.js
-Manifest Lycée 2nde.
-
-## js/data/lycee-2nde/*.js *(7 modules)*
-Modules Maths 2nde : fonctions affines, vecteurs, équations-inéquations, droites-systèmes, repérage plan, statistiques, échantillonnage, algorithmique.
-
-## js/data/lycee-1re/index.js
-Manifest Lycée 1re.
+## js/data/lycee-2nde/*.js *(14 modules)*
+Modules Maths 2nde : vecteurs, fonctions affines, ensembles de nombres, calcul algébrique, équations-inéquations, fonctions (généralités, référence), repérage plan, droites-systèmes, géométrie plane, statistiques, probabilités, échantillonnage, algorithmique.
 
 ## js/data/lycee-1re/1re-*.js *(10 modules)*
 Modules Maths 1re : second degré, dérivation, suites, trigonométrie, produit scalaire, géométrie repérée, polynômes, probas conditionnelles, variables aléatoires, info chiffrée.
 
-## js/data/lycee-tle/index.js
-Manifest Terminale.
-
-## js/data/lycee-tle/tle-*.js *(13 modules)*
+## js/data/lycee-tle/tle-*.js *(12 modules)*
 Modules Maths Tle : exponentielle-logarithme, limites, dérivation compléments, convexité, primitives-intégrales, équations différentielles, suites compléments, géométrie espace, orthogonalité, dénombrement, lois continues, logarithme.
 
-## js/data/bts/index.js
-Manifest BTS Maths.
-
-## js/data/bts/*.js *(14 modules)*
+## js/data/bts/*.js *(13 modules)*
 Modules Maths BTS : fonctions réelles, dérivation, intégrales, matrices, complexes, suites, probas discrètes, stats deux variables, loi normale, Laplace, Fourier, équations diff 2.
-
-## js/data/si-2nde/index.js
-Manifest SI 2nde.
 
 ## js/data/si-2nde/si-2nde-*.js *(5 modules)*
 Modules SI 2nde : analyse fonctionnelle, chaînes énergie-info, capteurs-actionneurs, mécanique de base, programmation.
 
-## js/data/si-1re/index.js
-Manifest SI 1re.
+## js/data/si-1re/si-1re-*.js *(8 modules)*
+Modules SI 1re : SysML, cinématique, statique PFS, logique booléenne, asservissement, énergie-rendement, RDM, POO.
 
-## js/data/si-1re/si-1re-*.js *(2 modules)*
-Modules SI 1re : cinématique, statique PFS.
-
-## js/data/si-tle/index.js
-Manifest SI Terminale.
-
-## js/data/si-tle/si-tle-*.js *(8 modules)*
+## js/data/si-tle/si-tle-*.js *(7 modules)*
 Modules SI Tle : dynamique PFD, énergie cinétique, asservis PID, Bode, GRAFCET, réseaux, transmission.
 
-## js/data/si-bts/index.js
-Manifest SI BTS.
-
-## js/data/si-bts/si-bts-*.js *(1 module)*
-Modules SI BTS : automatique.
-
-## js/data/physique-4e/index.js
-Manifest Physique-Chimie 4e (vide, chargement direct via `DATA_FILES` dans `js/loader.js`).
+## js/data/si-bts/si-bts-*.js *(8 modules)*
+Modules SI BTS : mécanique des solides, RDM avancée, hydraulique, électrotechnique, automatique, capteurs industriels, CAO, gestion de l'énergie.
 
 ## js/data/physique-4e/physique-4e-*.js *(6 modules, complet)*
 Modules Physique-Chimie 4e : atomes et molécules, transformations chimiques, vitesse (distance/temps/mouvement), intensité et tension électrique, lois des circuits (série/dérivation), lumière (propagation, couleur).
 
-## js/data/physique-3e/index.js
-Manifest Physique-Chimie 3e (vide, chargement direct via `DATA_FILES` dans `js/loader.js`).
-
 ## js/data/physique-3e/physique-3e-*.js *(6 modules, complet)*
 Modules Physique-Chimie 3e : structure de l'atome et ions, réactions chimiques (équilibrage), énergie cinétique et potentielle, résistance électrique et loi d'Ohm, puissance et énergie électrique, gravitation universelle.
-
-## js/data/physique-2nde/index.js
-Manifest Physique-Chimie 2nde (vide, chargement direct via `DATA_FILES` dans `js/loader.js`).
 
 ## js/data/physique-2nde/physique-2nde-*.js *(10 modules, complet)*
 Modules Physique-Chimie 2nde : description d'un mouvement, forces (action mécanique), principe d'inertie, corps purs et mélanges, solutions aqueuses (concentration), transformation physique/chimique, modèle de l'atome, signaux et capteurs, émission/perception du son, lumière (réfraction, spectre).
 
-## js/data/physique-1re/index.js
-Manifest Physique-Chimie 1re (vide, chargement direct via `DATA_FILES` dans `js/loader.js`).
-
 ## js/data/physique-1re/physique-1re-*.js *(11 modules, complet)*
 Modules Physique-Chimie 1re : champ gravitationnel, champ électrostatique, cinématique, lois de Newton, travail d'une force et énergie, réaction chimique (avancement/stœchiométrie), titrage, structure des entités chimiques (Lewis), ondes mécaniques, lumière (modèle ondulatoire), circuits électriques (lois de Kirchhoff).
 
-## js/data/physique-tle/index.js
-Manifest Physique-Chimie Terminale (vide, chargement direct via `DATA_FILES` dans `js/loader.js`).
-
 ## js/data/physique-tle/physique-tle-*.js *(11 modules, complet)*
 Modules Physique-Chimie Tle : mouvement dans un champ uniforme, satellites et planètes, dynamique newtonienne, énergie mécanique et conservation, thermodynamique (1er principe), évolution spontanée d'un système chimique, acides et bases (pH, Ka), oxydoréduction et piles, ondes et signaux (interférences/diffraction), physique quantique (dualité, niveaux d'énergie), radioactivité et réactions nucléaires.
-
-## js/data/physique-bts/index.js
-Manifest Physique-Chimie BTS (vide, chargement direct via `DATA_FILES` dans `js/loader.js`).
 
 ## js/data/physique-bts/physique-bts-*.js *(10 modules, complet)*
 Modules Physique-Chimie BTS : mécanique du point, statique/dynamique des fluides, thermodynamique, circuits en régime continu/sinusoïdal, optique géométrique, chimie des solutions (pH/tampons/titrages), cinétique chimique, électromagnétisme (champs, induction).

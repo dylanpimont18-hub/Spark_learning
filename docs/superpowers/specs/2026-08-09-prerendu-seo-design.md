@@ -7,7 +7,7 @@ Google Search Console montre 220 pages soumises via `sitemap.xml`, dont **1 seul
 - 2 "Page avec redirection"
 - 1 "Autre page avec balise canonique correcte"
 
-Ce chantier avait déjà été identifié comme piste de secours (non traitée) dans `2026-07-24-adsense-conformite-contenu-design.md` §"Hors scope" — un refus AdSense a cité "pages sans contenu d'éditeur" comme motif, et l'hypothèse d'un rendu 100% client-side vide au moment du crawl y était explicitement mentionnée comme non confirmée. Ce chantier confirme et corrige cette hypothèse.
+Ce chantier avait déjà été identifié comme piste de secours (non traitée) dans `2026-07-24-adsense-conformite-contenu-design.md` §"Hors scope" (spec supprimée le 2026-12-11 avec l'abandon de la publicité ; consultable dans l'historique git) — un refus AdSense a cité "pages sans contenu d'éditeur" comme motif, et l'hypothèse d'un rendu 100% client-side vide au moment du crawl y était explicitement mentionnée comme non confirmée. Ce chantier confirme et corrige cette hypothèse.
 
 **Cause racine** (confirmée par lecture de code, `js/app.js`) : le contenu réel de chaque page (titre, description, canonical, contenu du cours) n'apparaît qu'après une chaîne asynchrone longue :
 

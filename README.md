@@ -10,7 +10,7 @@ SPA en **Vanilla JS** : aucun bundler, aucune dépendance npm. Tout le chargemen
 
 Servir le dossier comme un site statique (ex. `npx serve .` ou toute extension "Live Server"). Pas de build à lancer.
 
-⚠️ En local, Firebase se connecte aux vrais services (pas de mock) — éviter les tests automatisés en navigateur headless pour ne pas générer de trafic publicitaire invalide.
+⚠️ En local, Firebase se connecte aux vrais services (pas de mock) — éviter les tests automatisés en navigateur headless contre ces services : ils écriraient dans Firestore de production et appelleraient les Cloud Functions réelles (le module devoir les réveille dès l'ouverture de /devoirs). Pour tester le module devoir, utiliser les émulateurs : `node scripts/devoir-emulateurs.js test`.
 
 ## Déploiement
 
@@ -47,5 +47,6 @@ git push
 | [`CODEBASE_MAP.md`](CODEBASE_MAP.md) | Index de navigation fichier par fichier (fonctions clés, rôle) |
 | [`contenu.md`](contenu.md) | Carte architecturale de haut niveau |
 | [`docs/programmes-*.md`](docs/) | Programmes scolaires suivis pour la génération de modules |
-| [`docs/archives/`](docs/archives/) | Anciens plans et backlogs (archivés) |
+| [`docs/evaluation/`](docs/evaluation/), [`docs/superpowers/`](docs/superpowers/) | Cahier des charges et specs du module devoir |
+| [`docs/audits/`](docs/audits/) | Audits datés (les anciens plans et backlogs restent dans l'historique git) |
 | [`.claude/rules/dev-guidelines.md`](.claude/rules/dev-guidelines.md) | Directives de développement complémentaires |

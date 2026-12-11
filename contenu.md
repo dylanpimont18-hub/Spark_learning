@@ -122,7 +122,6 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | 4e/4e-volumes.js | Volumes de Solides |
 | 4e/4e-statistiques.js | Statistiques |
 | 4e/4e-probabilites.js | Probabilités |
-| 4e/index.js | Manifest d'ordre de chargement |
 | **3e/** | Contenus Collège 3e — **refactoring TERMINÉ** (13 sous-modules) |
 | 3e/trigonometrie.js | Trigonométrie dans le Triangle Rectangle |
 | 3e/3e-systemes.js | Systèmes d'équations |
@@ -137,7 +136,6 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | 3e/3e-volumes.js | Volumes de solides |
 | 3e/3e-stats-probas.js | Statistiques et probabilités |
 | 3e/3e-algorithmique.js | Algorithmique |
-| 3e/index.js | Manifest d'ordre de chargement |
 | **bts-prep/** | Prérequis BTS Scientifique — **TERMINÉ** (14 modules remise à niveau) |
 | bts-prep/bts-prep-calcul-litteral.js | Calcul littéral — Isolation de l'inconnue |
 | bts-prep/bts-prep-equations.js | Équations 1er/2nd degré, systèmes 2×2 |
@@ -153,7 +151,6 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | bts-prep/bts-prep-equations-transf.js | Inverser racine, puissance, exp, ln |
 | bts-prep/bts-prep-graphiques.js | Interpolation linéaire, pente, extrapolation, abaques |
 | bts-prep/bts-prep-donnees-techniques.js | Catalogues Grundfos/Daikin/Schneider, NPSH, COP |
-| bts-prep/index.js | Manifest d'ordre de chargement |
 | **bts/** | Contenus BTS (Maths) — **refactoring TERMINÉ** (13 sous-modules) |
 | bts/complexes.js | Nombres Complexes (impédances, régimes AC) |
 | bts/eq-diff-2.js | Équations Différentielles 2nd ordre |
@@ -168,7 +165,6 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | bts/bts-matrices.js | Calcul Matriciel |
 | bts/bts-fourier.js | Série de Fourier |
 | bts/bts-laplace.js | Transformée de Laplace |
-| bts/index.js | Manifest d'ordre de chargement |
 | **lycee-2nde/** | Contenus Lycée 2nde — refactoring terminé |
 | **lycee-1re/** | Contenus Lycée 1re — refactoring terminé |
 | **lycee-tle/** | Contenus Lycée Tle — refactoring terminé |

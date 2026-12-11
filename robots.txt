@@ -1,8 +1,5 @@
 User-agent: *
 Allow: /
-Disallow: /teacher
-Disallow: /homework
 Disallow: /admin
-Disallow: /playlist
 
 Sitemap: https://sparklearning.fr/sitemap.xml
