@@ -479,7 +479,7 @@ var DevoirEleve = {
             // Bloc réponse unique (2026-12-04) : tout le calcul, rédigé comme sur une copie.
             var unique = b.id === 'reponse';
             var aide = unique
-              ? '<span class="de-bloc-aide">Écrivez comme sur une copie : le texte et les équations se suivent (« + Équation dans le texte » ou la barre sous le cadre).</span>'
+              ? '<span class="de-bloc-aide">Écrivez comme sur une copie : le texte et les équations se suivent (« + Équation dans le texte » ou la palette « Formules », à gauche).</span>'
               : b.long ? '<span class="de-bloc-aide">Rédigez des phrases complètes : chaque idée juste compte, même formulée simplement.</span>' : '';
             // Bloc libre : un cadre où texte et équations se suivent (éditeur visuel). Un <div>, pas
             // un <label> : un clic sur une équation ne doit pas renvoyer le focus ailleurs.
@@ -498,7 +498,7 @@ var DevoirEleve = {
               '" maxlength="' + (b.long ? 6000 : 2000) + '" spellcheck="false" autocomplete="off">' + e(valeurs[b.id] || '') + '</textarea></label>';
           }).join('') +
           // Palette de symboles : seulement pour les champs simples (copie ouverte avant le bloc unique,
-          // éditeur indisponible) ; les cadres de réponse ont leur barre à onglets.
+          // éditeur indisponible) ; les cadres de réponse ont la palette « Formules », à gauche de la page.
           (att.blocs.some(function (b) { return !(window.DevoirEditeurEquation && DevoirEquation.estBlocEquation(b)); })
             ? '<div class="de-symboles" aria-label="Symboles">' + D.SYMBOLES.map(function (s) { return '<button type="button" class="de-symbole" data-symbole="' + e(s) + '" tabindex="-1">' + e(s) + '</button>'; }).join('') + '</div>'
             : '') +
@@ -537,8 +537,7 @@ var DevoirEleve = {
         surSortie: function () { D._envoyer(D._courant); },
         brancherTexte: D._brancherTexte,
         // false : collage permis par les règles du devoir, l'éditeur le laisse passer.
-        collage: function (type, blocId) { if (D._collagePermis()) return false; D._collageBloque(type, blocId); },
-        barre: true
+        collage: function (type, blocId) { if (D._collagePermis()) return false; D._collageBloque(type, blocId); }
       });
     }
     if (window.DevoirSurligneur && att) {

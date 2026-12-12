@@ -5338,16 +5338,64 @@ textarea.dv-td-champ { display: block; width: 100%; min-height: 5.5rem; resize: 
 .de-eq-ajout:hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, transparent); }
 .de-eq-ajout:disabled, .de-eq-suppr:disabled { opacity: 0.5; cursor: default; }
 .de-eq-indispo { font-size: 0.85rem; font-style: italic; color: var(--text-muted); }
-.de-eq-barre { display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0.4rem; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
-.de-eq-barre[hidden] { display: none; }
 .de-eq-btn { min-width: 38px; height: 38px; padding: 0 0.45rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); color: var(--text); font-size: 1rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .de-eq-btn:hover { border-color: var(--primary); }
 .de-eq-btn sup, .de-eq-btn sub { font-size: 0.7em; }
 .de-eq-btn[data-cmd="puissance"], .de-eq-btn[data-cmd="indice"], .de-eq-btn[data-cmd="racine"] { font-style: italic; font-family: 'Times New Roman', serif; font-size: 1.1rem; }
-.de-eq-btn--unite { font-size: 0.85rem; font-weight: 600; }
 .de-eq-btn.actif { background: var(--primary); border-color: var(--primary); color: var(--bg-card); }
 .de-eq-icone-frac { display: inline-flex; flex-direction: column; align-items: center; line-height: 0.85; font-size: 0.8rem; }
 .de-eq-icone-frac span:first-child { border-bottom: 1.5px solid currentColor; padding: 0 0.1rem; }
+.de-eq-icone-vec { position: relative; font-family: 'Times New Roman', serif; font-style: italic; font-size: 1.1rem; }
+.de-eq-icone-vec::before { content: '\2192'; position: absolute; left: 50%; top: -0.55em; transform: translateX(-50%); font-style: normal; font-size: 0.7em; }
+/* Palette « Formules » du mode équation (2026-12-12) : colonne fixe à gauche, tous les boutons
+   visibles, page décalée d'autant tant qu'une copie est ouverte. */
+body.de-avec-palette { --de-palette-largeur: 20rem; }
+body.de-avec-palette #devoir { margin-left: var(--de-palette-largeur); }
+.de-eq-palette { position: fixed; top: 0; left: 0; bottom: 0; width: var(--de-palette-largeur, 20rem); z-index: var(--z-header); display: flex; flex-direction: column; gap: 0.85rem; padding: 0.9rem 0.8rem 0; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; background: var(--bg-card); border-right: 1px solid var(--border); box-shadow: var(--shadow); }
+.de-eq-palette[hidden] { display: none; }
+.de-eq-palette > * { flex-shrink: 0; }   /* palette trop haute : elle défile, rien ne s'écrase */
+.de-eq-palette-tete { display: flex; flex-direction: column; gap: 0.15rem; }
+.de-eq-palette-titre { margin: 0; font-size: 1.05rem; font-weight: 800; color: var(--text); }
+.de-eq-palette-cible { margin: 0; font-size: 0.8rem; color: var(--text-muted); line-height: 1.35; overflow-wrap: anywhere; }
+.de-eq-palette-cible strong { color: var(--primary); }
+.de-eq-palette-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+.de-eq-action { min-height: 40px; border-radius: 10px; border: var(--border-width-lg) solid var(--primary); background: var(--primary); color: var(--on-primary); font: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer; padding: 0 0.5rem; }
+.de-eq-action:hover { opacity: 0.88; }
+.de-eq-action--unite { background: transparent; color: var(--primary); }
+.de-eq-action--unite.actif { background: var(--primary); color: var(--on-primary); }
+.de-eq-section { display: flex; flex-direction: column; gap: 0.35rem; }
+.de-eq-section-titre { margin: 0; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+.de-eq-section--recents { padding: 0.5rem; border-radius: 10px; background: color-mix(in srgb, var(--primary) 7%, var(--bg-card)); border: 1px dashed color-mix(in srgb, var(--primary) 35%, var(--border)); }
+.de-eq-recents-vide { margin: 0; font-size: 0.8rem; font-style: italic; color: var(--text-muted); }
+.de-eq-recents-vide[hidden] { display: none; }
+.de-eq-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 0.3rem; }
+.de-eq-grille:empty { display: none; }
+.de-eq-grille .de-eq-btn { min-width: 0; padding: 0 0.2rem; }
+.de-eq-btn:disabled, .de-eq-action:disabled { opacity: 0.4; cursor: not-allowed; }
+/* Hauteur fixe (deux lignes) : un nom plus court au survol ne doit pas faire glisser les boutons. */
+.de-eq-palette-aide { position: sticky; bottom: 0; margin: auto -0.8rem 0; padding: 0.45rem 0.8rem; height: calc(2.7em + 0.9rem + 1px); box-sizing: border-box; overflow: hidden; line-height: 1.35; background: var(--bg); border-top: 1px solid var(--border); font-size: 0.82rem; color: var(--text); }
+/* Cadre où écrit la palette : repérable même quand le focus est ailleurs. */
+body.de-avec-palette .de-eq-pile--cible .de-eq-zone:not(:focus) { border-color: color-mix(in srgb, var(--primary) 55%, var(--border)); }
+@media (max-width: 1100px) {
+  body.de-avec-palette { --de-palette-largeur: 15.5rem; }
+}
+/* Écran de lycée (1366×768) : boutons plus serrés, presque tout sans défiler. */
+@media (max-height: 820px) {
+  .de-eq-palette { gap: 0.55rem; padding-top: 0.6rem; }
+  .de-eq-grille { grid-template-columns: repeat(auto-fill, minmax(32px, 1fr)); gap: 0.25rem; }
+  .de-eq-grille .de-eq-btn { height: 32px; font-size: 0.95rem; }
+  .de-eq-action { min-height: 34px; }
+  .de-eq-section { gap: 0.25rem; }
+  .de-eq-section--recents { padding: 0.4rem; }
+}
+@media (max-width: 760px) {
+  body.de-avec-palette #devoir { margin-left: 0; padding-bottom: 40vh; }
+  .de-eq-palette { top: auto; right: 0; width: auto; height: 40vh; border-right: 0; border-top: 1px solid var(--border); }
+}
+@media print {
+  .de-eq-palette { display: none !important; }
+  body.de-avec-palette #devoir { margin-left: 0; padding-bottom: 0; }
+}
 /* Correction : équations rendues par KaTeX dans la réponse, passage cité surligné. */
 .dv-eq-ligne { margin: 0.2rem 0; overflow-x: auto; }
 .dv-eq-ligne .katex-display { margin: 0.15rem 0; text-align: left; }
@@ -5362,13 +5410,6 @@ textarea.dv-td-champ + .de-eq-zone, .de-eq-zone.dv-td-champ { margin: 0.3rem 0 v
 .de-eq-inline { display: inline-block; vertical-align: middle; margin: 0 0.1rem; white-space: normal; line-height: 1.4; }
 .de-eq-inline--fixe { padding: 0 0.3rem; border-radius: 6px; background: color-mix(in srgb, var(--primary) 7%, transparent); }
 .de-eq-math.de-eq-math--inline { display: inline-block; flex: none; min-width: 2.2em; min-height: 0; padding: 0.05rem 0.35rem; font-size: 1.12rem; border-width: 1px; border-color: color-mix(in srgb, var(--primary) 35%, var(--border)); background: color-mix(in srgb, var(--primary) 5%, var(--bg-card)); vertical-align: middle; }
-.de-eq-barre { flex-direction: column; flex-wrap: nowrap; gap: 0.4rem; }
-.de-eq-barre:not([hidden]) { display: flex; }
-.de-eq-onglets { display: flex; flex-wrap: wrap; gap: 0.25rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
-.de-eq-onglet { border: 0; background: transparent; padding: 0.25rem 0.75rem; border-radius: 6px; font: inherit; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); cursor: pointer; }
-.de-eq-onglet.actif { background: var(--bg-card); color: var(--primary); box-shadow: inset 0 -2px 0 var(--primary); }
-.de-eq-panneau { display: flex; flex-wrap: wrap; gap: 0.3rem; }
-.de-eq-panneau[hidden] { display: none; }
 .de-eq-btn--fonction { font-family: 'Times New Roman', serif; font-size: 1rem; }
 .de-eq-btn[data-cmd="somme"], .de-eq-btn[data-cmd="produit"], .de-eq-btn[data-cmd="integrale"] { font-size: 1.15rem; }
 .de-eq-btn sub, .de-eq-btn sup { font-size: 0.6em; }

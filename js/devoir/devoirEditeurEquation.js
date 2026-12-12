@@ -3,9 +3,11 @@
 // texte et de lignes d'équation). Le cadre est une zone contenteditable ; chaque équation y est une
 // île non éditable qui porte un <math-field> de MathLive (éditeur visuel « à la NumWorks »). La
 // valeur du bloc reste une chaîne : texte et équations « $…$ » (format : js/devoir/devoirEquation.js).
-// L'éditeur ne calcule jamais rien : ni Compute Engine, ni menu, ni clavier virtuel ; une barre à
-// onglets (Structures, Grec, Opérateurs, Fonctions), entièrement utilisable à la souris, écrit
-// fractions, sommes, intégrales, unités et symboles.
+// L'éditeur ne calcule jamais rien : ni Compute Engine, ni menu, ni clavier virtuel. Une palette
+// « Formules », colonne fixe à gauche de l'écran (2026-12-12 ; avant : une barre à onglets sous le
+// cadre actif, qu'il fallait aller chercher en bas d'un long énoncé), montre tous les boutons à la
+// fois — Récemment utilisés, Structures, Opérateurs, Fonctions, Lettres grecques — et écrit, à la
+// souris, dans le dernier cadre de réponse touché.
 // MathLive est chargé à la demande (jamais bloquant) ; s'il manque (réseau filtré, navigateur
 // trop ancien), les équations déjà saisies restent affichées par KaTeX, en lecture seule, et le
 // texte reste modifiable.
@@ -19,35 +21,41 @@ var DevoirEditeurEquation = (function () {
   var INDISPONIBLE = 'Éditeur d\'équations indisponible : écrivez vos formules en texte.';
   var INSECABLE = ' ';
 
-  var ONGLETS = [
+  var CLE_RECENTS = 'devoir.eq.recents';   // localStorage du poste : seulement des noms de boutons
+  var MAX_RECENTS = 12;                    // deux lignes de la palette
+  var AIDE = 'Survolez un bouton pour voir son nom.';
+
+  // Rubriques de la palette, toutes ouvertes, dans l'ordre d'affichage.
+  var SECTIONS = [
+    { id: 'recents', titre: 'Récemment utilisés' },
     { id: 'structures', titre: 'Structures' },
-    { id: 'grec', titre: 'Grec' },
     { id: 'operateurs', titre: 'Opérateurs' },
-    { id: 'fonctions', titre: 'Fonctions' }
+    { id: 'fonctions', titre: 'Fonctions' },
+    { id: 'grec', titre: 'Lettres grecques' }
   ];
 
   // cmd : identifiant (tests) ; latex : insertion en mode maths ; texte : caractère écrit tel quel
   // dans le texte de la réponse ou dans une unité. Un bouton sans « texte », cliqué hors équation,
   // crée une équation à l'endroit du curseur.
-  function grec(cmd, car, nom) { return { cmd: cmd, onglet: 'grec', html: car, titre: nom, latex: '\\' + cmd, texte: car }; }
-  function op(cmd, car, titre, latex) { return { cmd: cmd, onglet: 'operateurs', html: car, titre: titre, latex: latex, texte: car }; }
-  function fn(nom) { return { cmd: nom, onglet: 'fonctions', html: nom, titre: 'Fonction ' + nom, latex: '\\' + nom + '\\left(#?\\right)', classe: 'de-eq-btn--fonction' }; }
+  function grec(cmd, car, nom) { return { cmd: cmd, section: 'grec', html: car, titre: nom, latex: '\\' + cmd, texte: car }; }
+  function op(cmd, car, titre, latex) { return { cmd: cmd, section: 'operateurs', html: car, titre: titre, latex: latex, texte: car }; }
+  function fn(nom) { return { cmd: nom, section: 'fonctions', html: nom, titre: 'Fonction ' + nom, latex: '\\' + nom + '\\left(#?\\right)', classe: 'de-eq-btn--fonction' }; }
   var BOUTONS = [
-    { cmd: 'fraction', onglet: 'structures', html: '<span class="de-eq-icone-frac"><span>□</span><span>□</span></span>', titre: 'Fraction', latex: '\\frac{#@}{#?}' },
-    { cmd: 'puissance', onglet: 'structures', html: 'x<sup>n</sup>', titre: 'Puissance', latex: '^{#?}' },
-    { cmd: 'indice', onglet: 'structures', html: 'x<sub>n</sub>', titre: 'Indice', latex: '_{#?}' },
-    { cmd: 'carre', onglet: 'structures', html: '²', titre: 'Au carré', latex: '^{2}', texte: '²' },
-    { cmd: 'cube', onglet: 'structures', html: '³', titre: 'Au cube', latex: '^{3}', texte: '³' },
-    { cmd: 'racine', onglet: 'structures', html: '√x', titre: 'Racine carrée', latex: '\\sqrt{#?}' },
-    { cmd: 'racinen', onglet: 'structures', html: '<sup>n</sup>√x', titre: 'Racine n-ième', latex: '\\sqrt[#?]{#?}' },
-    { cmd: 'parentheses', onglet: 'structures', html: '( )', titre: 'Parenthèses', latex: '\\left(#?\\right)' },
-    { cmd: 'somme', onglet: 'structures', html: '∑<sub>i</sub><sup>n</sup>', titre: 'Somme (Σ) avec bornes', latex: '\\sum_{#?}^{#?}' },
-    { cmd: 'produit', onglet: 'structures', html: '∏<sub>i</sub><sup>n</sup>', titre: 'Produit (Π) avec bornes', latex: '\\prod_{#?}^{#?}' },
-    { cmd: 'integrale', onglet: 'structures', html: '∫<sub>a</sub><sup>b</sup>', titre: 'Intégrale avec bornes', latex: '\\int_{#?}^{#?}' },
-    { cmd: 'absolue', onglet: 'structures', html: '|x|', titre: 'Valeur absolue', latex: '\\left|#?\\right|' },
-    { cmd: 'vecteur', onglet: 'structures', html: 'v⃗', titre: 'Vecteur', latex: '\\vec{#?}' },
-    { cmd: 'barre', onglet: 'structures', html: 'x̄', titre: 'Barre (moyenne)', latex: '\\overline{#?}' },
-    { cmd: 'unite', onglet: 'structures', html: 'unité', titre: 'Écrire une unité (W, m², kWh…) ; cliquer à nouveau pour revenir à la formule', classe: 'de-eq-btn--unite' },
+    { cmd: 'fraction', section: 'structures', html: '<span class="de-eq-icone-frac"><span>□</span><span>□</span></span>', titre: 'Fraction', latex: '\\frac{#@}{#?}' },
+    { cmd: 'puissance', section: 'structures', html: 'x<sup>n</sup>', titre: 'Puissance', latex: '^{#?}' },
+    { cmd: 'indice', section: 'structures', html: 'x<sub>n</sub>', titre: 'Indice', latex: '_{#?}' },
+    { cmd: 'carre', section: 'structures', html: '²', titre: 'Au carré', latex: '^{2}', texte: '²' },
+    { cmd: 'cube', section: 'structures', html: '³', titre: 'Au cube', latex: '^{3}', texte: '³' },
+    { cmd: 'racine', section: 'structures', html: '√x', titre: 'Racine carrée', latex: '\\sqrt{#?}' },
+    { cmd: 'racinen', section: 'structures', html: '<sup>n</sup>√x', titre: 'Racine n-ième', latex: '\\sqrt[#?]{#?}' },
+    { cmd: 'parentheses', section: 'structures', html: '( )', titre: 'Parenthèses', latex: '\\left(#?\\right)' },
+    { cmd: 'somme', section: 'structures', html: '∑<sub>i</sub><sup>n</sup>', titre: 'Somme (Σ) avec bornes', latex: '\\sum_{#?}^{#?}' },
+    { cmd: 'produit', section: 'structures', html: '∏<sub>i</sub><sup>n</sup>', titre: 'Produit (Π) avec bornes', latex: '\\prod_{#?}^{#?}' },
+    { cmd: 'integrale', section: 'structures', html: '∫<sub>a</sub><sup>b</sup>', titre: 'Intégrale avec bornes', latex: '\\int_{#?}^{#?}' },
+    { cmd: 'absolue', section: 'structures', html: '|x|', titre: 'Valeur absolue', latex: '\\left|#?\\right|' },
+    { cmd: 'vecteur', section: 'structures', html: '<span class="de-eq-icone-vec">v</span>', titre: 'Vecteur', latex: '\\vec{#?}' },
+    { cmd: 'barre', section: 'structures', html: 'x̄', titre: 'Barre (moyenne)', latex: '\\overline{#?}' },
+    { cmd: 'unite', section: 'actions', html: 'unité', titre: 'Écrire une unité (W, m², kWh…) ; cliquer à nouveau pour revenir à la formule', classe: 'de-eq-btn--unite' },
     grec('alpha', 'α', 'alpha'), grec('beta', 'β', 'bêta'), grec('gamma', 'γ', 'gamma'), grec('delta', 'δ', 'delta'),
     grec('varepsilon', 'ε', 'epsilon'), grec('zeta', 'ζ', 'zêta'), grec('eta', 'η', 'êta'), grec('theta', 'θ', 'thêta'),
     grec('iota', 'ι', 'iota'), grec('kappa', 'κ', 'kappa'), grec('lambda', 'λ', 'lambda'), grec('mu', 'µ', 'mu'),
@@ -68,8 +76,11 @@ var DevoirEditeurEquation = (function () {
 
   var etat = 'attente';     // 'attente' | 'pret' | 'indispo'
   var chargement = null;
-  var barre = null;          // une seule barre, déplacée sous le cadre actif
-  var onglet = 'structures';
+  var palette = null;        // une seule palette, fixée à gauche de la page
+  var cible = null;          // dernier cadre touché : celui où écrit la palette
+  var recents = lireRecents();
+  var observateur = null;
+  var synchroPrevue = false;
   var actif = null;          // <math-field> qui a le focus
 
   function esc(s) {
@@ -97,6 +108,7 @@ var DevoirEditeurEquation = (function () {
         if (ok) { try { configurer(); } catch (e) { ok = false; } }
         etat = ok ? 'pret' : 'indispo';
         Array.prototype.forEach.call(document.querySelectorAll('.de-eq-pile'), activerPile);
+        prevoirSynchro();
         resolve(ok);
       }
       if (!window.customElements) { finir(false); return; }
@@ -207,7 +219,6 @@ var DevoirEditeurEquation = (function () {
   //   brancherTexte(zone) — l'hôte pose ses écouteurs (focus, collage…) sur le cadre
   //   collage(type, blocId) | null — collage ou dépôt dans une équation (contrôles seulement) :
   //     appelé avant blocage ; renvoie false pour laisser passer (collage permis par le devoir)
-  //   barre — montrer tout de suite la barre sous le premier cadre (copie d'évaluation)
   // }
   // conteneur : un cadre, ou un élément qui en contient (chacun n'est branché qu'une fois).
   function brancher(conteneur, opts) {
@@ -229,7 +240,12 @@ var DevoirEditeurEquation = (function () {
       });
       activerPile(pile);
     });
-    if (opts && opts.barre && piles.length && !piles[0]._fige) montrerBarre(piles[0]);
+    // La palette suit la page : visible tant qu'un cadre modifiable y est affiché.
+    if (!observateur && window.MutationObserver) {
+      observateur = new MutationObserver(prevoirSynchro);
+      observateur.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    }
+    synchroniser();
     if (etat === 'attente') charger();
   }
 
@@ -237,7 +253,7 @@ var DevoirEditeurEquation = (function () {
 
   function brancherZone(pile, zone) {
     zone.addEventListener('input', function (ev) { if (depuisZone(zone, ev)) changer(pile, zone); });
-    zone.addEventListener('focus', function () { actif = null; pile._dernier = zone; montrerBarre(pile); majUnite(); });
+    zone.addEventListener('focus', function () { actif = null; pile._dernier = zone; cibler(pile); majUnite(); });
     ['keyup', 'mouseup', 'input'].forEach(function (t) { zone.addEventListener(t, function () { memoriser(pile); }); });
     zone.addEventListener('beforeinput', function (ev) {
       if (!depuisZone(zone, ev) || ev.defaultPrevented) return;
@@ -346,7 +362,7 @@ var DevoirEditeurEquation = (function () {
     mf._admis = mf.value;
     if (pile._fige) mf.readOnly = true;
     mf.addEventListener('input', function () { changer(pile, mf); });
-    var surFocus = function () { pile._dernier = span; actif = mf; montrerBarre(pile); majUnite(); };
+    var surFocus = function () { pile._dernier = span; actif = mf; cibler(pile); majUnite(); };
     mf.addEventListener('focus', surFocus);
     mf.addEventListener('focusin', surFocus);
     mf.addEventListener('blur', function () { if (actif === mf) actif = null; });
@@ -391,8 +407,9 @@ var DevoirEditeurEquation = (function () {
   }
 
   // Nouvelle équation à l'endroit du curseur (sinon en fin de réponse), focus dedans ; latex :
-  // structure à y écrire tout de suite (bouton de la barre cliqué depuis le texte).
-  function insererEquation(pile, latex) {
+  // structure à y écrire tout de suite (bouton de la palette cliqué depuis le texte) ; ensuite(mf) :
+  // appelé une fois le focus dans la nouvelle équation.
+  function insererEquation(pile, latex, ensuite) {
     if (!disponible() || pile._fige) return null;
     if (depasse(pile, 4)) { limite(pile); return null; }
     var zone = zoneDe(pile);
@@ -408,9 +425,12 @@ var DevoirEditeurEquation = (function () {
     zone.classList.remove('de-eq-vide');
     var mf = monterChamp(pile, span, '');
     pile._dernier = span;
-    focaliser(mf, null, latex ? function () {
-      mf.executeCommand(['insert', latex, { selectionMode: 'placeholder' }]);
-      changer(pile, mf);
+    focaliser(mf, null, latex || ensuite ? function () {
+      if (latex) {
+        mf.executeCommand(['insert', latex, { selectionMode: 'placeholder' }]);
+        changer(pile, mf);
+      }
+      if (ensuite) ensuite(mf);
     } : null);
     changer(pile);
     return mf;
@@ -550,59 +570,143 @@ var DevoirEditeurEquation = (function () {
     poserRange(r);
   }
 
-  // ── Barre à onglets ────────────────────────────────────────────────────────
-  function creerBarre() {
-    var b = document.createElement('div');
-    b.className = 'de-eq-barre';
-    b.setAttribute('role', 'toolbar');
-    b.setAttribute('aria-label', 'Écrire une formule');
-    b.hidden = true;
-    b.innerHTML =
-      '<div class="de-eq-onglets" role="tablist">' + ONGLETS.map(function (o) {
-        return '<button type="button" class="de-eq-onglet' + (o.id === onglet ? ' actif' : '') + '" data-onglet="' + o.id + '" role="tab" aria-selected="' + (o.id === onglet) + '" tabindex="-1">' + o.titre + '</button>';
-      }).join('') + '</div>' +
-      ONGLETS.map(function (o) {
-        return '<div class="de-eq-panneau" data-onglet="' + o.id + '" role="tabpanel"' + (o.id === onglet ? '' : ' hidden') + '>' +
-          BOUTONS.filter(function (x) { return x.onglet === o.id; }).map(function (x) {
-            return '<button type="button" class="de-eq-btn' + (x.classe ? ' ' + x.classe : '') + '" data-cmd="' + x.cmd + '" title="' + esc(x.titre) + '" aria-label="' + esc(x.titre) + '" tabindex="-1">' + x.html + '</button>';
-          }).join('') + '</div>';
-      }).join('');
-    Array.prototype.forEach.call(b.querySelectorAll('button'), function (btn) {
-      btn.addEventListener('mousedown', function (ev) { ev.preventDefault(); });   // le curseur reste où il est
-    });
-    Array.prototype.forEach.call(b.querySelectorAll('.de-eq-onglet'), function (btn) {
-      btn.addEventListener('click', function () { choisirOnglet(btn.getAttribute('data-onglet')); });
-    });
-    Array.prototype.forEach.call(b.querySelectorAll('.de-eq-btn'), function (btn) {
-      btn.addEventListener('click', function () { commande(btn.getAttribute('data-cmd')); });
-    });
-    return b;
+  // ── Palette « Formules » ───────────────────────────────────────────────────
+  // Une colonne fixe à gauche de la page, toujours sous les yeux même au bas d'un long énoncé ;
+  // tous les boutons y sont visibles à la fois. Les clics n'y prennent jamais le focus : le
+  // curseur reste dans le texte ou l'équation en cours.
+  function trouver(cmd) { return BOUTONS.find(function (x) { return x.cmd === cmd; }) || null; }
+
+  function lireRecents() {
+    try {
+      var l = JSON.parse(window.localStorage.getItem(CLE_RECENTS) || '[]');
+      if (!Array.isArray(l)) return [];
+      return l.filter(function (c, i) { return typeof c === 'string' && c !== 'unite' && trouver(c) && l.indexOf(c) === i; }).slice(0, MAX_RECENTS);
+    } catch (e) { return []; }
   }
 
-  function choisirOnglet(id) {
-    onglet = id;
-    if (!barre) return;
-    Array.prototype.forEach.call(barre.querySelectorAll('.de-eq-onglet'), function (x) {
-      var oui = x.getAttribute('data-onglet') === id;
-      x.classList.toggle('actif', oui);
-      x.setAttribute('aria-selected', oui ? 'true' : 'false');
-    });
-    Array.prototype.forEach.call(barre.querySelectorAll('.de-eq-panneau'), function (p) { p.hidden = p.getAttribute('data-onglet') !== id; });
+  // Bouton utilisé : en tête des récents (gardés sur le poste d'une copie à l'autre). Sans
+  // stockage (navigation privée), la liste vit le temps de la page.
+  function retenir(cmd) {
+    if (cmd === 'unite' || !trouver(cmd)) return;
+    recents = [cmd].concat(recents.filter(function (c) { return c !== cmd; })).slice(0, MAX_RECENTS);
+    try { window.localStorage.setItem(CLE_RECENTS, JSON.stringify(recents)); } catch (e) { /* stockage refusé */ }
+    majRecents();
   }
 
-  function montrerBarre(pile) {
-    if (!barre) barre = creerBarre();
-    var actions = pile.querySelector('.de-eq-actions');
-    if (barre.parentNode !== pile || barre.nextSibling !== actions) pile.insertBefore(barre, actions);   // sous le cadre actif
-    barre.hidden = !!pile._fige;
+  function htmlBouton(x) {
+    return '<button type="button" class="de-eq-btn' + (x.classe ? ' ' + x.classe : '') + '" data-cmd="' + x.cmd + '" title="' + esc(x.titre) + '" aria-label="' + esc(x.titre) + '" tabindex="-1">' + x.html + '</button>';
+  }
+
+  function creerPalette() {
+    var unite = trouver('unite');
+    var p = document.createElement('aside');
+    p.className = 'de-eq-palette';
+    p.setAttribute('role', 'toolbar');
+    p.setAttribute('aria-orientation', 'vertical');
+    p.setAttribute('aria-label', 'Formules : symboles et structures à insérer dans la réponse');
+    p.hidden = true;
+    p.innerHTML =
+      '<div class="de-eq-palette-tete">' +
+        '<p class="de-eq-palette-titre">Formules</p>' +
+        '<p class="de-eq-palette-cible" aria-live="polite"></p>' +
+      '</div>' +
+      '<div class="de-eq-palette-actions">' +
+        '<button type="button" class="de-eq-action de-eq-action--equation" data-action="equation" title="Nouvelle équation à l\'endroit du curseur" tabindex="-1">+ Équation</button>' +
+        '<button type="button" class="de-eq-action de-eq-action--unite" data-cmd="unite" title="' + esc(unite.titre) + '" aria-label="' + esc(unite.titre) + '" aria-pressed="false" tabindex="-1">' + unite.html + '</button>' +
+      '</div>' +
+      SECTIONS.map(function (s) {
+        return '<section class="de-eq-section de-eq-section--' + s.id + '" data-section="' + s.id + '" aria-label="' + esc(s.titre) + '">' +
+          '<h3 class="de-eq-section-titre">' + esc(s.titre) + '</h3>' +
+          '<div class="de-eq-grille">' +
+            BOUTONS.filter(function (x) { return x.section === s.id; }).map(htmlBouton).join('') +
+          '</div>' +
+          (s.id === 'recents' ? '<p class="de-eq-recents-vide">Les symboles que vous utilisez viendront se ranger ici.</p>' : '') +
+        '</section>';
+      }).join('') +
+      '<p class="de-eq-palette-aide" aria-hidden="true">' + AIDE + '</p>';
+    // Ni clic ni glisser n'enlèvent le focus au cadre de réponse.
+    p.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+    p.addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('button');
+      if (!b || b.disabled || !p.contains(b)) return;
+      if (b.getAttribute('data-action') === 'equation') nouvelleEquation();
+      else if (b.getAttribute('data-cmd')) commande(b.getAttribute('data-cmd'));
+    });
+    // Nom du bouton survolé, lisible tout de suite (l'info-bulle du navigateur tarde).
+    var aide = p.querySelector('.de-eq-palette-aide');
+    p.addEventListener('mouseover', function (ev) {
+      var b = ev.target.closest && ev.target.closest('button');
+      aide.textContent = b && p.contains(b) ? b.getAttribute('title') || b.textContent : AIDE;
+    });
+    p.addEventListener('mouseleave', function () { aide.textContent = AIDE; });
+    document.body.appendChild(p);
+    palette = p;
+    majRecents();
+    return p;
+  }
+
+  function majRecents() {
+    if (!palette) return;
+    var section = palette.querySelector('[data-section="recents"]');
+    var grille = section.querySelector('.de-eq-grille');
+    grille.innerHTML = recents.map(function (c) { return htmlBouton(trouver(c)); }).join('');
+    section.querySelector('.de-eq-recents-vide').hidden = recents.length > 0;
+    majDispo();
+  }
+
+  // Sans MathLive, seuls les symboles (écrits tels quels dans le texte) restent utilisables.
+  function majDispo() {
+    if (!palette) return;
+    var ok = disponible();
+    Array.prototype.forEach.call(palette.querySelectorAll('.de-eq-btn, .de-eq-action'), function (b) {
+      var x = trouver(b.getAttribute('data-cmd'));
+      b.disabled = !ok && !(x && x.texte);
+    });
+  }
+
+  function utilisable(pile) { return !!(pile && pile.isConnected && pile._eq && !pile._fige && pile.getClientRects().length); }
+
+  // Cadre qui vient d'avoir le focus : la palette écrira dedans, même après un défilement.
+  function cibler(pile) {
+    cible = pile;
+    majCible();
+  }
+
+  function majCible() {
+    var p = utilisable(cible) ? cible : null;
+    Array.prototype.forEach.call(document.querySelectorAll('.de-eq-pile--cible'), function (x) {
+      if (x !== p) x.classList.remove('de-eq-pile--cible');
+    });
+    if (p) p.classList.add('de-eq-pile--cible');
+    if (!palette) return;
+    var etiquette = p && p.getAttribute('data-etiquette');
+    palette.querySelector('.de-eq-palette-cible').innerHTML = p
+      ? 'Écrit dans : <strong>' + esc(etiquette || 'votre réponse') + '</strong>'
+      : 'Cliquez dans un cadre de réponse.';
+  }
+
+  function prevoirSynchro() {
+    if (synchroPrevue) return;
+    synchroPrevue = true;
+    requestAnimationFrame(function () { synchroPrevue = false; synchroniser(); });
+  }
+
+  // Palette visible tant qu'un cadre modifiable est dans la page (copie en cours) ; la page se
+  // décale alors pour lui laisser sa colonne.
+  function synchroniser() {
+    var voir = Array.prototype.some.call(document.querySelectorAll('.de-eq-pile'), function (p) { return p._eq && !p._fige; });
+    if (voir && !palette) creerPalette();
+    if (palette) palette.hidden = !voir;
+    document.body.classList.toggle('de-avec-palette', voir);
+    if (cible && !cible.isConnected) cible = null;
+    majCible();
     majUnite();
+    majDispo();
   }
-
-  function cacherBarre() { if (barre) barre.hidden = true; }
 
   function majUnite() {
-    if (!barre) return;
-    var u = barre.querySelector('[data-cmd="unite"]');
+    if (!palette) return;
+    var u = palette.querySelector('[data-cmd="unite"]');
     var dansUnite = !!(actif && actif.mode === 'text');
     u.classList.toggle('actif', dansUnite);
     u.setAttribute('aria-pressed', dansUnite ? 'true' : 'false');
@@ -615,17 +719,29 @@ var DevoirEditeurEquation = (function () {
     return el && el.tagName === 'MATH-FIELD' && el.closest('.de-eq-pile') ? el : null;
   }
 
-  // Cadre où agit la barre : celui de l'équation active, du focus, sinon celui sous lequel elle est.
+  // Cadre où agit la palette : celui de l'équation active ou du focus, sinon le dernier touché,
+  // sinon le premier cadre affiché.
   function pileActive() {
     var mf = equationActive();
     if (mf) return mf.closest('.de-eq-pile');
     var el = document.activeElement;
     var p = el && el.closest ? el.closest('.de-eq-pile') : null;
-    return p || (barre && barre.parentNode && barre.parentNode.classList && barre.parentNode.classList.contains('de-eq-pile') ? barre.parentNode : null);
+    if (utilisable(p)) return p;
+    if (utilisable(cible)) return cible;
+    return Array.prototype.find.call(document.querySelectorAll('.de-eq-pile'), utilisable) || null;
+  }
+
+  // Focus ailleurs (énoncé relu, défilement) : on reprend là où l'étudiant écrivait — dans
+  // l'équation touchée en dernier, à sa fin, sinon au dernier curseur du texte.
+  function reprendre(pile, ensuite) {
+    var d = pile._dernier;
+    var mf = d && d !== zoneDe(pile) && d.isConnected && pile.contains(d) ? d.querySelector('math-field') : null;
+    if (mf) { focaliser(mf, 'fin', function () { ensuite(mf); }); return true; }
+    return false;
   }
 
   function commande(cmd) {
-    var b = BOUTONS.find(function (x) { return x.cmd === cmd; });
+    var b = trouver(cmd);
     if (!b) return;
     var mf = equationActive();
     if (mf) {
@@ -643,13 +759,40 @@ var DevoirEditeurEquation = (function () {
       majUnite();
       var p = mf.closest('.de-eq-pile');
       if (p) changer(p, mf);
+      retenir(cmd);
       return;
     }
-    // Dans le texte : un symbole s'y écrit tel quel ; une structure ouvre une équation au curseur.
     var pile = pileActive();
-    if (!pile || pile._fige || cmd === 'unite') return;
-    if (b.texte) inserTexte(pile, b.texte);
+    if (!pile || pile._fige) return;
+    var el = document.activeElement;
+    if (!(el && pile.contains(el)) && reprendre(pile, function () { commande(cmd); })) return;
+    // Dans le texte : un symbole s'y écrit tel quel ; une structure ouvre une équation au curseur ;
+    // « unité » ouvre une équation directement en mode unité.
+    if (cmd === 'unite') {
+      insererEquation(pile, '', function (m) { m.executeCommand(['switchMode', 'text']); majUnite(); });
+    } else if (b.texte) inserTexte(pile, b.texte);
     else insererEquation(pile, b.latex);
+    retenir(cmd);
+  }
+
+  // « + Équation » de la palette : au curseur du texte, ou juste après l'équation en cours.
+  function nouvelleEquation() {
+    var pile = pileActive();
+    if (!pile || pile._fige) return;
+    var mf = equationActive();
+    var span = mf && mf.closest('.de-eq-inline');
+    if (span && pile.contains(span)) {
+      var r = document.createRange();
+      var t = span.nextSibling;
+      if (t && t.nodeType === 3 && /^[\s ]/.test(t.nodeValue)) r.setStart(t, 1);
+      else r.setStartAfter(span);
+      r.collapse(true);
+      pile._range = r;
+      actif = null;
+      zoneDe(pile).focus();
+      poserRange(r);
+    }
+    insererEquation(pile, '');
   }
 
   // Symbole de la palette générale de la page : dans l'équation active, sinon dans le cadre actif.
@@ -679,7 +822,7 @@ var DevoirEditeurEquation = (function () {
       Array.prototype.forEach.call(pile.querySelectorAll('math-field'), function (mf) { mf.readOnly = !!fige; });
       Array.prototype.forEach.call(pile.querySelectorAll('.de-eq-ajout'), function (b) { b.disabled = !!fige; });
     });
-    if (fige) cacherBarre();
+    synchroniser();
   }
 
   // Élément de saisie actif : { bloc, type: 'texte', pos } ou { bloc, type: 'equation', rang, position },
@@ -735,6 +878,7 @@ var DevoirEditeurEquation = (function () {
     inserer: inserer,
     insererEquation: insererEquation,
     BOUTONS: BOUTONS,
-    ONGLETS: ONGLETS
+    SECTIONS: SECTIONS,
+    recents: function () { return recents.slice(); }
   };
 })();

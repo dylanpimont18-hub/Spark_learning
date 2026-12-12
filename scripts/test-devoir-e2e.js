@@ -963,7 +963,7 @@ async function suiteReveil(test, ctx) {
 }
 
 async function suiteEquation(test, ctx) {
-  console.log('Bloc de réponse unique dans le navigateur (texte et équations, onglets, surligneur, repli, correction)');
+  console.log('Bloc de réponse unique dans le navigateur (texte et équations, palette « Formules », surligneur, repli, correction)');
   if (!ctx.prof) ctx.prof = await ouvrirPanneauDevoirs(ctx.navigateur);
   const prof = ctx.prof;
   let alice, sessionId, attId, code;
@@ -981,9 +981,11 @@ async function suiteEquation(test, ctx) {
     await alice.page.waitForSelector('.de-champ[data-bloc="reponse"]', { timeout: ATTENTE });
     assert.deepStrictEqual(await alice.page.$$eval('.de-champ', (l) => l.map((t) => [t.getAttribute('data-bloc'), t.isContentEditable])), [['reponse', true]]);
     assert.ok(!/analyse critique/.test(await texte(alice.page, '#de-consigne')), 'consigne : plus d\'analyse critique demandée (2026-12-10)');
-    assert.strictEqual(await alice.page.$('.de-symboles'), null, 'pas d\'ancienne palette : la barre à onglets la remplace');
-    await alice.page.waitForSelector('.de-eq-barre:not([hidden])', { timeout: ATTENTE });
-    assert.deepStrictEqual(await alice.page.$$eval('.de-eq-onglet', (l) => l.map((o) => o.getAttribute('data-onglet'))), ['structures', 'grec', 'operateurs', 'fonctions']);
+    assert.strictEqual(await alice.page.$('.de-symboles'), null, 'pas d\'ancienne palette de symboles : la palette « Formules » la remplace');
+    await alice.page.waitForSelector('.de-eq-palette:not([hidden])', { timeout: ATTENTE });
+    assert.deepStrictEqual(await alice.page.$$eval('.de-eq-palette .de-eq-section', (l) => l.map((o) => o.getAttribute('data-section'))), ['recents', 'structures', 'operateurs', 'fonctions', 'grec']);
+    assert.strictEqual(await alice.page.$('.de-eq-onglet'), null, 'plus d\'onglets : tout est affiché');
+    assert.deepStrictEqual(await alice.page.$eval('.de-eq-palette', (p) => [p.querySelectorAll('[data-section="recents"] .de-eq-btn').length, !p.querySelector('.de-eq-recents-vide').hidden, p.querySelector('.de-eq-palette-cible').textContent]), [0, true, 'Cliquez dans un cadre de réponse.'], 'aucun récent au départ, aucun cadre touché');
     const c0 = await copieDe(alice.id, sessionId);
     attId = c0.attributions[0].id;
     assert.deepStrictEqual(c0.attributions[0].blocs.map((b) => b.id), ['reponse'], 'attribution tirée au format unique');
@@ -991,15 +993,15 @@ async function suiteEquation(test, ctx) {
     await alice.page.waitForSelector('.de-eq-ajout[data-type="equation"][data-pile="reponse"]:not([hidden])', { timeout: ATTENTE });
     await alice.page.click('.de-eq-ajout[data-type="equation"][data-pile="reponse"]');
     await attendreFocusEquation(alice.page, 'reponse');
-    await alice.page.click('.de-eq-barre [data-cmd="fraction"]');
+    await alice.page.click('.de-eq-palette [data-section="structures"] [data-cmd="fraction"]');
     await alice.page.keyboard.type('0,35');
     await alice.page.keyboard.press('ArrowDown');
     await alice.page.keyboard.type('0,29');
     await alice.page.keyboard.press('ArrowRight');
-    await alice.page.click('.de-eq-barre [data-cmd="unite"]');
+    await alice.page.click('.de-eq-palette [data-cmd="unite"]');
     await alice.page.keyboard.type('W');
     // Sortie de l'équation par la droite : la phrase continue dans le texte.
-    await alice.page.click('.de-eq-barre [data-cmd="unite"]');
+    await alice.page.click('.de-eq-palette [data-cmd="unite"]');
     await alice.page.keyboard.press('End');
     await alice.page.keyboard.press('ArrowRight');
     await alice.page.waitForFunction(() => document.activeElement && document.activeElement.classList.contains('de-eq-zone'), { timeout: ATTENTE });
@@ -1042,26 +1044,44 @@ async function suiteEquation(test, ctx) {
     await alice.page.waitForSelector('math-field[data-bloc-eq="reponse"]', { timeout: ATTENTE });
     assert.strictEqual(await valeurChamp(alice.page, 'reponse'), avant);
     assert.ok(/^\\frac\{0\{,\}35\}\{0\{,\}29\}\\,\\mathrm\{W\}$/.test(await valeurEquation(alice.page, 'reponse')), await valeurEquation(alice.page, 'reponse'));
+    // Récemment utilisés : gardés sur le poste (la fraction ; jamais « unité », qui est un interrupteur).
+    assert.deepStrictEqual(await alice.page.$$eval('.de-eq-palette [data-section="recents"] .de-eq-btn', (l) => l.map((b) => b.getAttribute('data-cmd'))), ['fraction']);
   });
-  await test('réponse unique : les onglets de la barre écrivent dans l\'équation active, ou dans le texte', async () => {
+  await test('réponse unique : la palette « Formules », fixe à gauche, montre tout et écrit dans l\'équation active ou dans le texte', async () => {
+    // Tous les boutons visibles d'emblée (sans onglet) ; la palette ne défile pas avec la copie.
+    assert.ok(await alice.page.$eval('.de-eq-palette [data-section="grec"] [data-cmd="Phi"]', (b) => b.getClientRects().length > 0), 'Φ visible sans changer d\'onglet');
+    const pos = await alice.page.$eval('.de-eq-palette', (p) => {
+      const r = p.getBoundingClientRect();
+      const c = document.querySelector('.de-copie').getBoundingClientRect();
+      return { position: getComputedStyle(p).position, gauche: r.left, haut: r.top, finPalette: r.right, debutCopie: c.left };
+    });
+    assert.ok(pos.position === 'fixed' && pos.gauche === 0 && pos.haut === 0 && pos.debutCopie >= pos.finPalette, 'palette fixe à gauche, la copie à côté : ' + JSON.stringify(pos));
+    await alice.page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    assert.strictEqual(await alice.page.$eval('.de-eq-palette', (p) => p.getBoundingClientRect().top), 0, 'palette toujours en place après défilement');
     // Dans le texte : un symbole s'écrit tel quel au curseur.
     await remplir(alice.page, 'reponse', ' ; ');
-    await alice.page.click('.de-eq-onglet[data-onglet="grec"]');
-    assert.ok(!(await alice.page.$eval('.de-eq-panneau[data-onglet="grec"]', (p) => p.hidden)), 'onglet grec affiché');
-    await alice.page.click('.de-eq-btn[data-cmd="Delta"]');
+    assert.ok(/Réponse|réponse/.test(await texte(alice.page, '.de-eq-palette-cible')), 'cadre visé nommé : ' + await texte(alice.page, '.de-eq-palette-cible'));
+    await alice.page.click('.de-eq-palette [data-section="grec"] [data-cmd="Delta"]');
     assert.ok(/ ; Δ$/.test(await valeurChamp(alice.page, 'reponse')), 'Δ dans le texte : ' + await valeurChamp(alice.page, 'reponse'));
     // Dans une équation : la commande LaTeX ; une structure (Σ) ouverte depuis le texte crée l'équation.
-    await alice.page.click('.de-eq-onglet[data-onglet="structures"]');
-    await alice.page.click('.de-eq-btn[data-cmd="somme"]');
+    await alice.page.click('.de-eq-palette [data-section="structures"] [data-cmd="somme"]');
     await alice.page.waitForFunction(() => document.querySelectorAll('math-field[data-bloc-eq="reponse"]').length === 2, { timeout: ATTENTE });
     await attendreFocusEquation(alice.page, 'reponse');
-    await alice.page.click('.de-eq-onglet[data-onglet="grec"]');
-    await alice.page.click('.de-eq-btn[data-cmd="Phi"]');
+    await alice.page.click('.de-eq-palette [data-section="grec"] [data-cmd="Phi"]');
     const latex = await alice.page.evaluate(() => document.activeElement.getValue('latex-without-placeholders'));
     assert.ok(/\\sum/.test(latex) && /\\Phi/.test(latex), 'Σ et Φ dans la nouvelle équation : ' + latex);
+    // Récemment utilisés : le dernier en tête, sans doublon.
+    const recents = () => alice.page.$$eval('.de-eq-palette [data-section="recents"] .de-eq-btn', (l) => l.map((b) => b.getAttribute('data-cmd')));
+    assert.deepStrictEqual(await recents(), ['Phi', 'somme', 'Delta', 'fraction']);
+    // Focus perdu (énoncé relu) : un clic dans la palette reprend l'équation touchée en dernier, à sa fin.
+    await alice.page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await alice.page.click('.de-eq-palette [data-section="recents"] [data-cmd="Delta"]');
+    await alice.page.waitForFunction(() => { const m = document.activeElement; return m && m.tagName === 'MATH-FIELD' && /\\Delta/.test(m.getValue('latex-without-placeholders')); }, { timeout: ATTENTE });
+    assert.ok(/\\Phi.*\\Delta/.test(await alice.page.evaluate(() => document.activeElement.getValue('latex-without-placeholders'))), 'Δ écrit à la suite, dans la même équation');
+    assert.deepStrictEqual(await recents(), ['Delta', 'Phi', 'somme', 'fraction']);
     await alice.page.evaluate(() => document.activeElement && document.activeElement.blur());
     await attendreEnregistre(alice.page);
-    assert.ok(/ ; Δ\s*\$\\sum.*\\Phi.*\$\s*$/.test(await enregistre()), JSON.stringify(await enregistre()));
+    assert.ok(/ ; Δ\s*\$\\sum.*\\Phi.*\\Delta.*\$\s*$/.test(await enregistre()), JSON.stringify(await enregistre()));
   });
   await test('réponse unique : un message de l\'enseignant pendant la frappe ne fait pas perdre l\'équation en cours', async () => {
     await remplir(alice.page, 'reponse', ' ');
@@ -1147,6 +1167,7 @@ async function suiteEquation(test, ctx) {
     await bilal.page.waitForSelector('.de-champ[data-bloc="reponse"]', { timeout: ATTENTE });
     await attendreTexte(bilal.page, '.de-eq-indispo', /Éditeur d'équations indisponible/, 'message de repli');
     assert.strictEqual(await bilal.page.$$eval('.de-eq-ajout[data-type="equation"]:not([hidden])', (l) => l.length), 0, 'pas de « + Équation »');
+    assert.deepStrictEqual(await bilal.page.$eval('.de-eq-palette', (p) => [p.hidden, p.querySelector('[data-section="structures"] [data-cmd="fraction"]').disabled, p.querySelector('[data-action="equation"]').disabled, p.querySelector('[data-section="grec"] [data-cmd="Delta"]').disabled]), [false, true, true, false], 'palette : seuls les symboles restent utilisables');
     assert.strictEqual(await bilal.page.$$eval('.de-eq-pile[data-pile="reponse"] .de-eq-inline .katex', (l) => l.length), 2, 'équations existantes (en ligne et ancienne ligne) rendues par KaTeX');
     // innerText : le texte affiché (l'annotation LaTeX cachée du rendu KaTeX n'en fait pas partie).
     const visible = await bilal.page.$eval('.de-copie', (x) => x.innerText);
@@ -1158,6 +1179,8 @@ async function suiteEquation(test, ctx) {
     // L'ancienne ligne « $$…$$ » reste une équation seule en tête de ligne (écrite en ligne désormais).
     assert.ok(/^Je pose \$\\frac\{1\}\{2\}\$ puis :\n\$\$?\\Delta T\$\$?\n? ?P = U × I$/.test(apres), 'équations non modifiables conservées telles quelles : ' + JSON.stringify(apres));
     await rendre(bilal.page);
+    // Copie rendue : la palette s'efface, la page reprend toute la largeur.
+    await bilal.page.waitForFunction(() => document.querySelector('.de-eq-palette').hidden && !document.body.classList.contains('de-avec-palette'), { timeout: ATTENTE });
     await bilal.contexte.close();
   });
   await test('réponse unique : à la correction, la formule est rendue dans la phrase (jamais de LaTeX brut)', async () => {

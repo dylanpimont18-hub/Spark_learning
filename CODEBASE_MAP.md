@@ -718,7 +718,7 @@ Consignes de la pré-correction modifiables par l'enseignant (2026-12-04). Docum
 - `base_version` (version du texte d'origine à l'enregistrement) → `perime` dans `etat` : texte de l'enseignant écrit sur un texte d'origine plus ancien (ou avant le 2026-12-10, sans version retenue)
 
 ## devoir.html
-Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`, `devoirEleveEntrainement.js`. Cache `?v=112`.
+Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`, `devoirEleveEntrainement.js`. Cache `?v=115`.
 
 ## js/devoir/devoirEquation.js
 Mode équation, module pur (sans DOM) ; global `DevoirEquation` + `module.exports`, chargé par `devoir.html` et `index.html`. Une réponse reste une chaîne ; équations au fil du texte entre `$…$` (`\$` = dollar écrit), anciennes lignes entières `$$<latex>$$` toujours lues.
@@ -741,7 +741,8 @@ Mode équation, module pur (sans DOM) ; global `DevoirEquation` + `module.export
 - insererEquation(pile, latex) / supprimerEquation — équation au curseur (espace insécable après) ; flèches et `move-out` passent du texte à l'équation et retour (sortie à droite : après l'espace)
 - brancher(conteneur, {surChange, surSortie, surLimite, brancherTexte, collage}) — câble une pile ou toutes celles d'un conteneur ; collage bloqué en capture sur `<math-field>` si `collage` (appelé avant le blocage ; `false` renvoyé = collage permis par les règles du devoir)
 - valeur(pile) — chaîne du bloc (`segmentsDe` puis `DevoirEquation.assembler`)
-- BOUTONS / ONGLETS / commande(cmd) — barre à onglets (Structures, Grec, Opérateurs, Fonctions ; `.de-eq-onglet[data-onglet]`, `.de-eq-btn[data-cmd]`) sous le cadre actif ; dans le texte, un symbole s'écrit tel quel et une structure ouvre une équation ; « unité » = `\,` + mode texte ; `brancher(…, {barre: true})` la montre d'emblée
+- BOUTONS / SECTIONS / commande(cmd) — palette « Formules » `aside.de-eq-palette` (dans `body`, hors de la copie reconstruite) : colonne fixe à gauche, toutes les rubriques ouvertes (`[data-section]` : recents, structures, operateurs, fonctions, grec ; `.de-eq-btn[data-cmd]`), actions « + Équation » (`[data-action=equation]`) et « unité » (`[data-cmd=unite]`) ; `body.de-avec-palette` décale la page ; visible tant qu'un cadre non figé est dans la page (MutationObserver) ; écrit dans l'équation active, sinon le cadre du focus, sinon le dernier touché (`.de-eq-pile--cible`, « Écrit dans : … »), en reprenant sa dernière équation (`reprendre`) ; dans le texte, un symbole s'écrit tel quel, une structure ou « unité » ouvre une équation ; sans MathLive, seuls les symboles restent actifs
+- retenir(cmd) / recents() — « Récemment utilisés » : 12 derniers boutons, sans doublon ni « unité », `localStorage` `devoir.eq.recents` (repli en mémoire)
 - figer(conteneur, bool) — lecture seule au rendu ; foyer() / restaurer(conteneur, f) — focus et curseur après reconstruction (position linéaire `atomes` / `positionDe` / `placerA`)
 
 ## js/devoir/devoirFirebase.js
