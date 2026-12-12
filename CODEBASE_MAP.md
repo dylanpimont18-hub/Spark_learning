@@ -718,7 +718,7 @@ Consignes de la pré-correction modifiables par l'enseignant (2026-12-04). Docum
 - `base_version` (version du texte d'origine à l'enregistrement) → `perime` dans `etat` : texte de l'enseignant écrit sur un texte d'origine plus ancien (ou avant le 2026-12-10, sans version retenue)
 
 ## devoir.html
-Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`, `devoirEleveEntrainement.js`. Cache `?v=115`.
+Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`, `devoirEleveEntrainement.js`. Cache `?v=116`.
 
 ## js/devoir/devoirEquation.js
 Mode équation, module pur (sans DOM) ; global `DevoirEquation` + `module.exports`, chargé par `devoir.html` et `index.html`. Une réponse reste une chaîne ; équations au fil du texte entre `$…$` (`\$` = dollar écrit), anciennes lignes entières `$$<latex>$$` toujours lues.

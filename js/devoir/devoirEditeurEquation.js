@@ -24,6 +24,16 @@ var DevoirEditeurEquation = (function () {
   var CLE_RECENTS = 'devoir.eq.recents';   // localStorage du poste : seulement des noms de boutons
   var MAX_RECENTS = 12;                    // deux lignes de la palette
   var AIDE = 'Survolez un bouton pour voir son nom.';
+  // Icônes SVG de la palette (trait, couleur du texte), décoratives.
+  function icone(trace) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + trace + '</svg>';
+  }
+  var ICONES = {
+    formules: icone('<path d="M17.5 5H6.5l5.5 7-5.5 7h11"/>'),
+    plus: icone('<path d="M12 5v14M5 12h14"/>'),
+    unite: icone('<path d="M4 16 16 4l4 4L8 20z"/><path d="m8 12 1.5 1.5M11 9l1.5 1.5M14 6l1.5 1.5"/>'),
+    horloge: icone('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>')
+  };
 
   // Rubriques de la palette, toutes ouvertes, dans l'ordre d'affichage.
   var SECTIONS = [
@@ -590,7 +600,7 @@ var DevoirEditeurEquation = (function () {
     if (cmd === 'unite' || !trouver(cmd)) return;
     recents = [cmd].concat(recents.filter(function (c) { return c !== cmd; })).slice(0, MAX_RECENTS);
     try { window.localStorage.setItem(CLE_RECENTS, JSON.stringify(recents)); } catch (e) { /* stockage refusé */ }
-    majRecents();
+    majRecents(true);
   }
 
   function htmlBouton(x) {
@@ -607,23 +617,26 @@ var DevoirEditeurEquation = (function () {
     p.hidden = true;
     p.innerHTML =
       '<div class="de-eq-palette-tete">' +
-        '<p class="de-eq-palette-titre">Formules</p>' +
-        '<p class="de-eq-palette-cible" aria-live="polite"></p>' +
+        '<span class="de-eq-palette-logo">' + ICONES.formules + '</span>' +
+        '<div class="de-eq-palette-tete-texte">' +
+          '<p class="de-eq-palette-titre">Formules</p>' +
+          '<p class="de-eq-palette-cible" aria-live="polite"></p>' +
+        '</div>' +
       '</div>' +
       '<div class="de-eq-palette-actions">' +
-        '<button type="button" class="de-eq-action de-eq-action--equation" data-action="equation" title="Nouvelle équation à l\'endroit du curseur" tabindex="-1">+ Équation</button>' +
-        '<button type="button" class="de-eq-action de-eq-action--unite" data-cmd="unite" title="' + esc(unite.titre) + '" aria-label="' + esc(unite.titre) + '" aria-pressed="false" tabindex="-1">' + unite.html + '</button>' +
+        '<button type="button" class="de-eq-action de-eq-action--equation" data-action="equation" title="Nouvelle équation à l\'endroit du curseur" tabindex="-1">' + ICONES.plus + '<span>Équation</span></button>' +
+        '<button type="button" class="de-eq-action de-eq-action--unite" data-cmd="unite" title="' + esc(unite.titre) + '" aria-label="' + esc(unite.titre) + '" aria-pressed="false" tabindex="-1">' + ICONES.unite + '<span>' + unite.html + '</span></button>' +
       '</div>' +
       SECTIONS.map(function (s) {
         return '<section class="de-eq-section de-eq-section--' + s.id + '" data-section="' + s.id + '" aria-label="' + esc(s.titre) + '">' +
-          '<h3 class="de-eq-section-titre">' + esc(s.titre) + '</h3>' +
+          '<h3 class="de-eq-section-titre">' + (s.id === 'recents' ? ICONES.horloge : '') + esc(s.titre) + '</h3>' +
           '<div class="de-eq-grille">' +
             BOUTONS.filter(function (x) { return x.section === s.id; }).map(htmlBouton).join('') +
           '</div>' +
           (s.id === 'recents' ? '<p class="de-eq-recents-vide">Les symboles que vous utilisez viendront se ranger ici.</p>' : '') +
         '</section>';
       }).join('') +
-      '<p class="de-eq-palette-aide" aria-hidden="true">' + AIDE + '</p>';
+      '<div class="de-eq-palette-aide" aria-hidden="true"><span class="de-eq-aide-apercu"></span><span class="de-eq-aide-nom">' + AIDE + '</span></div>';
     // Ni clic ni glisser n'enlèvent le focus au cadre de réponse.
     p.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
     p.addEventListener('click', function (ev) {
@@ -632,24 +645,34 @@ var DevoirEditeurEquation = (function () {
       if (b.getAttribute('data-action') === 'equation') nouvelleEquation();
       else if (b.getAttribute('data-cmd')) commande(b.getAttribute('data-cmd'));
     });
-    // Nom du bouton survolé, lisible tout de suite (l'info-bulle du navigateur tarde).
+    // Bouton survolé : son symbole en grand et son nom, tout de suite (l'info-bulle du navigateur tarde).
     var aide = p.querySelector('.de-eq-palette-aide');
+    var apercu = aide.querySelector('.de-eq-aide-apercu');
+    var nom = aide.querySelector('.de-eq-aide-nom');
+    var montrer = function (b) {
+      apercu.innerHTML = b && b.classList.contains('de-eq-btn') ? b.innerHTML : '';
+      apercu.className = 'de-eq-aide-apercu' + (b && b.classList.contains('de-eq-btn--fonction') ? ' de-eq-btn--fonction' : '');
+      nom.textContent = b ? b.getAttribute('title') || b.textContent : AIDE;
+      aide.classList.toggle('de-eq-palette-aide--active', !!b);
+    };
     p.addEventListener('mouseover', function (ev) {
       var b = ev.target.closest && ev.target.closest('button');
-      aide.textContent = b && p.contains(b) ? b.getAttribute('title') || b.textContent : AIDE;
+      montrer(b && p.contains(b) ? b : null);
     });
-    p.addEventListener('mouseleave', function () { aide.textContent = AIDE; });
+    p.addEventListener('mouseleave', function () { montrer(null); });
     document.body.appendChild(p);
     palette = p;
     majRecents();
     return p;
   }
 
-  function majRecents() {
+  // nouveau : le premier bouton vient d'être utilisé (petite apparition, sauf mouvements réduits).
+  function majRecents(nouveau) {
     if (!palette) return;
     var section = palette.querySelector('[data-section="recents"]');
     var grille = section.querySelector('.de-eq-grille');
     grille.innerHTML = recents.map(function (c) { return htmlBouton(trouver(c)); }).join('');
+    if (nouveau && grille.firstChild) grille.firstChild.classList.add('de-eq-btn--nouveau');
     section.querySelector('.de-eq-recents-vide').hidden = recents.length > 0;
     majDispo();
   }
@@ -680,8 +703,10 @@ var DevoirEditeurEquation = (function () {
     if (p) p.classList.add('de-eq-pile--cible');
     if (!palette) return;
     var etiquette = p && p.getAttribute('data-etiquette');
-    palette.querySelector('.de-eq-palette-cible').innerHTML = p
-      ? 'Écrit dans : <strong>' + esc(etiquette || 'votre réponse') + '</strong>'
+    var ligne = palette.querySelector('.de-eq-palette-cible');
+    ligne.classList.toggle('de-eq-palette-cible--active', !!p);
+    ligne.innerHTML = p
+      ? '<span>Écrit dans :</span> <strong>' + esc(etiquette || 'votre réponse') + '</strong>'
       : 'Cliquez dans un cadre de réponse.';
   }
 

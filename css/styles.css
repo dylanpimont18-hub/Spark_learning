@@ -5348,45 +5348,88 @@ textarea.dv-td-champ { display: block; width: 100%; min-height: 5.5rem; resize: 
 .de-eq-icone-vec { position: relative; font-family: 'Times New Roman', serif; font-style: italic; font-size: 1.1rem; }
 .de-eq-icone-vec::before { content: '\2192'; position: absolute; left: 50%; top: -0.55em; transform: translateX(-50%); font-style: normal; font-size: 0.7em; }
 /* Palette « Formules » du mode équation (2026-12-12) : colonne fixe à gauche, tous les boutons
-   visibles, page décalée d'autant tant qu'une copie est ouverte. */
+   visibles, page décalée d'autant tant qu'une copie est ouverte. Style sobre « Swiss » : une
+   seule couleur d'accent (--primary), groupes en cartes, boutons en touches de clavier ; tout
+   en variables du thème (mode sombre compris). */
 body.de-avec-palette { --de-palette-largeur: 20rem; }
 body.de-avec-palette #devoir { margin-left: var(--de-palette-largeur); }
-.de-eq-palette { position: fixed; top: 0; left: 0; bottom: 0; width: var(--de-palette-largeur, 20rem); z-index: var(--z-header); display: flex; flex-direction: column; gap: 0.85rem; padding: 0.9rem 0.8rem 0; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; background: var(--bg-card); border-right: 1px solid var(--border); box-shadow: var(--shadow); }
+.de-eq-palette {
+  --eq-touche: 38px;
+  --eq-teinte: color-mix(in srgb, var(--primary) 9%, var(--bg-card));
+  --eq-trait: color-mix(in srgb, var(--text) 9%, transparent);
+  position: fixed; top: 0; left: 0; bottom: 0; width: var(--de-palette-largeur, 20rem); z-index: var(--z-header);
+  display: flex; flex-direction: column; gap: 0.6rem; padding: 0.85rem 0.75rem 0; box-sizing: border-box;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+  background: var(--bg); border-right: 1px solid var(--border);
+}
 .de-eq-palette[hidden] { display: none; }
 .de-eq-palette > * { flex-shrink: 0; }   /* palette trop haute : elle défile, rien ne s'écrase */
-.de-eq-palette-tete { display: flex; flex-direction: column; gap: 0.15rem; }
-.de-eq-palette-titre { margin: 0; font-size: 1.05rem; font-weight: 800; color: var(--text); }
-.de-eq-palette-cible { margin: 0; font-size: 0.8rem; color: var(--text-muted); line-height: 1.35; overflow-wrap: anywhere; }
-.de-eq-palette-cible strong { color: var(--primary); }
-.de-eq-palette-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
-.de-eq-action { min-height: 40px; border-radius: 10px; border: var(--border-width-lg) solid var(--primary); background: var(--primary); color: var(--on-primary); font: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer; padding: 0 0.5rem; }
-.de-eq-action:hover { opacity: 0.88; }
-.de-eq-action--unite { background: transparent; color: var(--primary); }
-.de-eq-action--unite.actif { background: var(--primary); color: var(--on-primary); }
-.de-eq-section { display: flex; flex-direction: column; gap: 0.35rem; }
-.de-eq-section-titre { margin: 0; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
-.de-eq-section--recents { padding: 0.5rem; border-radius: 10px; background: color-mix(in srgb, var(--primary) 7%, var(--bg-card)); border: 1px dashed color-mix(in srgb, var(--primary) 35%, var(--border)); }
-.de-eq-recents-vide { margin: 0; font-size: 0.8rem; font-style: italic; color: var(--text-muted); }
+.de-eq-palette svg { width: 1em; height: 1em; flex: none; }
+/* En-tête : titre et cadre visé (pastille verte quand un cadre reçoit les symboles). */
+.de-eq-palette-tete { display: flex; align-items: center; gap: 0.65rem; padding: 0 0.15rem 0.15rem; }
+.de-eq-palette-logo { flex: none; width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); font-size: 1.25rem; box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 28%, transparent); }
+.de-eq-palette-tete-texte { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.de-eq-palette-titre { margin: 0; font-size: 1.05rem; font-weight: 800; letter-spacing: -0.01em; line-height: 1.1; color: var(--text); }
+.de-eq-palette-cible { margin: 0; display: flex; align-items: center; gap: 0.3rem; min-width: 0; font-size: 0.76rem; line-height: 1.3; color: var(--text-muted); }
+.de-eq-palette-cible::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--border); }
+.de-eq-palette-cible--active::before { background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 22%, transparent); }
+.de-eq-palette-cible span { flex: none; }
+.de-eq-palette-cible strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; color: var(--text); }
+/* Actions principales */
+.de-eq-palette-actions { display: grid; grid-template-columns: 1.35fr 1fr; gap: 0.4rem; }
+.de-eq-action { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 40px; padding: 0 0.6rem; border-radius: 10px; border: 1px solid transparent; font: inherit; font-size: 0.88rem; font-weight: 700; cursor: pointer; transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.1s ease; }
+.de-eq-action svg { font-size: 1.05rem; }
+.de-eq-action--equation { background: var(--primary); color: var(--on-primary); box-shadow: 0 1px 2px color-mix(in srgb, var(--primary) 30%, transparent), 0 4px 12px color-mix(in srgb, var(--primary) 20%, transparent); }
+.de-eq-action--equation:hover { background: color-mix(in srgb, var(--primary) 86%, var(--text)); }
+.de-eq-action--unite { background: var(--bg-card); border-color: var(--border); color: var(--text); }
+.de-eq-action--unite:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); color: var(--primary); }
+.de-eq-action--unite.actif { background: var(--eq-teinte); border-color: var(--primary); color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.de-eq-action:active { transform: scale(0.97); }
+/* Rubriques en cartes */
+.de-eq-section { display: flex; flex-direction: column; gap: 0.45rem; padding: 0.6rem; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border); }
+.de-eq-section-titre { margin: 0; display: flex; align-items: center; gap: 0.35rem; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); }
+.de-eq-section-titre svg { font-size: 0.85rem; }
+.de-eq-section--recents { background: var(--eq-teinte); border-color: color-mix(in srgb, var(--primary) 22%, var(--border)); }
+.de-eq-section--recents .de-eq-section-titre { color: var(--primary); }
+.de-eq-recents-vide { margin: 0; font-size: 0.78rem; line-height: 1.4; color: var(--text-muted); }
 .de-eq-recents-vide[hidden] { display: none; }
-.de-eq-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 0.3rem; }
+/* Touches */
+.de-eq-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--eq-touche), 1fr)); gap: 0.3rem; }
 .de-eq-grille:empty { display: none; }
-.de-eq-grille .de-eq-btn { min-width: 0; padding: 0 0.2rem; }
-.de-eq-btn:disabled, .de-eq-action:disabled { opacity: 0.4; cursor: not-allowed; }
-/* Hauteur fixe (deux lignes) : un nom plus court au survol ne doit pas faire glisser les boutons. */
-.de-eq-palette-aide { position: sticky; bottom: 0; margin: auto -0.8rem 0; padding: 0.45rem 0.8rem; height: calc(2.7em + 0.9rem + 1px); box-sizing: border-box; overflow: hidden; line-height: 1.35; background: var(--bg); border-top: 1px solid var(--border); font-size: 0.82rem; color: var(--text); }
+.de-eq-palette .de-eq-btn { min-width: 0; height: var(--eq-touche); padding: 0 0.15rem; border-radius: 9px; border: 1px solid transparent; background: var(--bg); color: var(--text); font-size: 1rem; box-shadow: inset 0 -1px 0 var(--eq-trait); transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease; }
+.de-eq-palette .de-eq-btn:hover { background: var(--eq-teinte); color: var(--primary); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent); }
+.de-eq-palette .de-eq-btn:active { transform: translateY(1px) scale(0.95); background: color-mix(in srgb, var(--primary) 16%, var(--bg-card)); }
+.de-eq-section--recents .de-eq-btn { background: var(--bg-card); }
+.de-eq-section--grec .de-eq-btn { font-family: 'Cambria Math', 'Times New Roman', serif; font-size: 1.1rem; }
+.de-eq-palette button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.de-eq-palette .de-eq-btn:disabled, .de-eq-action:disabled { opacity: 0.35; cursor: not-allowed; transform: none; box-shadow: none; }
+@keyframes de-eq-arrivee { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: none; } }
+.de-eq-palette .de-eq-btn--nouveau { animation: de-eq-arrivee 0.22s ease-out; }
+/* Bas de palette : symbole survolé en grand et son nom. Hauteur fixe : rien ne glisse au survol. */
+.de-eq-palette-aide { position: sticky; bottom: 0; margin: auto -0.75rem 0; padding: 0.5rem 0.75rem; height: 3.6rem; box-sizing: border-box; display: flex; align-items: center; gap: 0.6rem; overflow: hidden; background: color-mix(in srgb, var(--bg-card) 90%, transparent); backdrop-filter: blur(8px); border-top: 1px solid var(--border); }
+.de-eq-aide-apercu { flex: none; width: 2.5rem; height: 2.5rem; border-radius: 10px; display: grid; place-items: center; background: var(--eq-teinte); color: var(--primary); font-size: 1.15rem; }
+.de-eq-aide-apercu:empty { display: none; }
+.de-eq-aide-apercu sup, .de-eq-aide-apercu sub { font-size: 0.6em; }
+.de-eq-aide-nom { font-size: 0.8rem; line-height: 1.3; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.de-eq-palette-aide--active .de-eq-aide-nom { font-weight: 600; color: var(--text); }
 /* Cadre où écrit la palette : repérable même quand le focus est ailleurs. */
 body.de-avec-palette .de-eq-pile--cible .de-eq-zone:not(:focus) { border-color: color-mix(in srgb, var(--primary) 55%, var(--border)); }
+@media (prefers-reduced-motion: reduce) {
+  .de-eq-palette *, .de-eq-palette *::before { transition: none !important; animation: none !important; }
+}
 @media (max-width: 1100px) {
   body.de-avec-palette { --de-palette-largeur: 15.5rem; }
 }
-/* Écran de lycée (1366×768) : boutons plus serrés, presque tout sans défiler. */
+/* Écran de lycée (1366×768) : touches plus serrées, presque tout sans défiler. */
 @media (max-height: 820px) {
-  .de-eq-palette { gap: 0.55rem; padding-top: 0.6rem; }
-  .de-eq-grille { grid-template-columns: repeat(auto-fill, minmax(32px, 1fr)); gap: 0.25rem; }
-  .de-eq-grille .de-eq-btn { height: 32px; font-size: 0.95rem; }
+  .de-eq-palette { --eq-touche: 32px; gap: 0.4rem; padding-top: 0.55rem; }
+  .de-eq-palette-logo { width: 32px; height: 32px; font-size: 1.1rem; }
+  .de-eq-grille { gap: 0.25rem; }
+  .de-eq-palette .de-eq-btn { font-size: 0.95rem; }
   .de-eq-action { min-height: 34px; }
-  .de-eq-section { gap: 0.25rem; }
-  .de-eq-section--recents { padding: 0.4rem; }
+  .de-eq-section { gap: 0.3rem; padding: 0.4rem 0.45rem; }
+  .de-eq-palette-aide { height: 3.1rem; padding: 0.35rem 0.75rem; }
+  .de-eq-aide-apercu { width: 2.2rem; height: 2.2rem; }
 }
 @media (max-width: 760px) {
   body.de-avec-palette #devoir { margin-left: 0; padding-bottom: 40vh; }
