@@ -219,7 +219,13 @@ async function attendreEnregistre(page) {
 async function remplir(page, bloc, valeur) {
   // Curseur placé en fin de champ, puis frappe au clavier (comme un étudiant).
   await page.$eval('.de-champ[data-bloc="' + bloc + '"]', curseurEnFin);
-  await page.keyboard.type(valeur);
+  // « - » par la touche du clavier principal (code Minus) : le clavier de Puppeteer prend celle du
+  // pavé numérique, qui écrit le vrai signe moins « − » dans le mode équation.
+  const morceaux = String(valeur).split('-');
+  for (let i = 0; i < morceaux.length; i++) {
+    if (i) await page.keyboard.press('Minus');
+    if (morceaux[i]) await page.keyboard.type(morceaux[i]);
+  }
 }
 
 // Remplit les blocs de l'exercice affiché puis quitte le dernier champ (déclenche l'enregistrement).
@@ -1097,6 +1103,31 @@ async function suiteEquation(test, ctx) {
     assert.strictEqual(await alice.page.$$eval('math-field[data-bloc-eq="reponse"]', (l) => l.length), 3, 'les autres équations sont toujours là');
     await alice.page.evaluate(() => document.activeElement && document.activeElement.blur());
     await attendreEnregistre(alice.page);
+  });
+  await test('réponse unique : au pavé numérique, le vrai signe (× −, virgule décimale), dans le texte comme dans l\'équation', async () => {
+    // Le point du pavé passe par Chrome lui-même : le clavier de Puppeteer n'en donne pas le caractère.
+    const cdp = await alice.page.createCDPSession();
+    const pointPave = async () => {
+      const k = { code: 'NumpadDecimal', key: '.', text: '.', unmodifiedText: '.', windowsVirtualKeyCode: 110, location: 3 };
+      await cdp.send('Input.dispatchKeyEvent', Object.assign({ type: 'keyDown' }, k));
+      await cdp.send('Input.dispatchKeyEvent', Object.assign({ type: 'keyUp' }, k));
+    };
+    await remplir(alice.page, 'reponse', ' 2');
+    for (const t of ['NumpadMultiply', '3', 'NumpadSubtract', '1', pointPave, '5', 'NumpadAdd', '4', 'NumpadDivide', '2']) {
+      if (typeof t === 'function') await t(); else await alice.page.keyboard.press(t);
+    }
+    assert.ok(/ 2×3−1,5\+4\/2$/.test(await valeurChamp(alice.page, 'reponse')), 'texte : ' + await valeurChamp(alice.page, 'reponse'));
+    // Dans l'équation : × (jamais l'astérisque), virgule {,} ; « / » du pavé y reste une fraction.
+    await alice.page.click('.de-eq-ajout[data-type="equation"][data-pile="reponse"]');
+    await attendreFocusEquation(alice.page, 'reponse');
+    for (const t of ['3', 'NumpadMultiply', '2', pointPave, '5', '*', '7']) {
+      if (typeof t === 'function') await t(); else if (t === '*') await alice.page.keyboard.type(t); else await alice.page.keyboard.press(t);
+    }
+    assert.strictEqual(await alice.page.evaluate(() => document.activeElement.getValue('latex-without-placeholders')), '3\\times2{,}5\\times7');
+    await cdp.detach();
+    await alice.page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await attendreEnregistre(alice.page);
+    assert.ok(/ 2×3−1,5\+4\/2\s*\$3\\times\s*2\{,\}5\\times\s*7\$\s*$/.test(await enregistre()), JSON.stringify(await enregistre()));
   });
   await test('réponse unique : le surligneur marque l\'énoncé, sans toucher à la réponse, et tient au rechargement', async () => {
     await alice.page.click('.de-surligneur');

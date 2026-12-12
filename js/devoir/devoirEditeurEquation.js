@@ -261,6 +261,18 @@ var DevoirEditeurEquation = (function () {
 
   function depuisZone(zone, ev) { return ev.target === zone; }
 
+  // Pavé numérique (et « * » du clavier) : le vrai signe, comme sur une calculatrice. Dans le texte :
+  // × (multiplication), − (vrai moins, pas le trait d'union), virgule décimale. Dans une équation,
+  // seuls × et la virgule {,} sont à faire : « - » y est déjà un moins, « / » une fraction. Le « - »
+  // du clavier principal reste un trait d'union (pompe-à-chaleur).
+  function signeClavier(ev) {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return '';
+    if (ev.key === '*') return '×';
+    if (ev.code === 'NumpadSubtract' && ev.key === '-') return '−';
+    if (ev.code === 'NumpadDecimal' && (ev.key === '.' || ev.key === ',')) return ',';
+    return '';
+  }
+
   function brancherZone(pile, zone) {
     zone.addEventListener('input', function (ev) { if (depuisZone(zone, ev)) changer(pile, zone); });
     zone.addEventListener('focus', function () { actif = null; pile._dernier = zone; cibler(pile); majUnite(); });
@@ -273,6 +285,13 @@ var DevoirEditeurEquation = (function () {
     });
     zone.addEventListener('keydown', function (ev) {
       if (!depuisZone(zone, ev)) return;
+      var signe = signeClavier(ev);
+      if (signe) {
+        ev.preventDefault();
+        if (depasse(pile, 1)) { limite(pile); return; }
+        document.execCommand('insertText', false, signe);
+        return;
+      }
       if (ev.key === 'Enter') {
         // Une ligne = un <br> (jamais de <div> du navigateur), même valeur que la saisie relue.
         ev.preventDefault();
@@ -380,6 +399,19 @@ var DevoirEditeurEquation = (function () {
     mf.addEventListener('keydown', function (ev) {
       if (ev.key === 'Backspace' && !mf.value) { ev.preventDefault(); supprimerEquation(pile, span); }
     });
+    // « * » → ×, point du pavé → virgule {,} (phase de capture : MathLive ne voit jamais la touche).
+    // Le « - » du pavé y est déjà un moins. Dans une unité (mode texte), « * » → point médian W·m
+    // (sinon \textasteriskcentered, que KaTeX ne sait pas afficher).
+    mf.addEventListener('keydown', function (ev) {
+      if (mf.readOnly) return;
+      var signe = signeClavier(ev);
+      var texte = mf.mode === 'text';
+      var latex = texte ? { '×': '·' }[signe] : { '×': '\\times', ',': '{,}' }[signe];
+      if (!latex) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      mf.executeCommand(texte ? ['insert', latex, { mode: 'text' }] : ['insert', latex]);
+    }, true);
     // Flèche au bord de l'équation : le curseur revient dans le texte, juste avant ou après elle.
     mf.addEventListener('move-out', function (ev) {
       var d = ev.detail && ev.detail.direction;
