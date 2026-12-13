@@ -5022,6 +5022,12 @@ main { flex: 1; }
 .de-onglet { position: relative; background: var(--bg-card); border: 1px solid var(--border); border-radius: 999px; padding: 0.45rem 1.1rem; font-weight: 600; color: var(--text-muted); min-height: 40px; display: inline-flex; align-items: center; gap: 0.45rem; }
 .de-onglet.active { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .de-onglet-puce { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
+/* Questions de cours (2026-12-12) : onglet en tête de copie, trois questions numérotées. */
+.de-onglet--cours:not(.active) { border-color: var(--fed); color: var(--text); }
+.de-cours-intro { margin: 0 0 var(--space-md); padding: 0.7rem 0.9rem; background: color-mix(in srgb, var(--fed) 10%, var(--bg-card)); border-radius: var(--radius); font-size: 0.95rem; line-height: 1.6; }
+.de-cours-question { padding: var(--space-sm) 0; }
+.de-cours-question + .de-cours-question { border-top: 1px dashed var(--border); }
+.de-cours-numero { display: block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fed); margin-bottom: 0.2rem; }
 .de-copie { max-width: 860px; width: 100%; margin: 0 auto; padding: var(--space-md) var(--space-lg) var(--space-2xl); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-lg); }
 .de-enonce { background: var(--bg-card); border: 1px solid var(--border); border-left: 4px solid var(--fed); border-radius: var(--radius); padding: var(--space-lg); }
 .de-enonce-texte { line-height: 1.7; font-size: 1.02rem; }

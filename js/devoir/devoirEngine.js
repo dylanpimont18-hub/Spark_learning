@@ -472,6 +472,15 @@ var DevoirEngine = (function () {
       erreurs.push('type : parmi ' + TYPES.join(', ') + ' (absent = chiffre).');
     }
     var type = typeExercice(ex);
+    // Question de cours (2026-12-12) : une explication seule, tirée dans l'onglet « Questions de
+    // cours » d'une évaluation avec deux autres ; jamais proposée comme exercice.
+    if (ex.categorie !== undefined && ex.categorie !== CATEGORIE_COURS) erreurs.push('categorie : « ' + CATEGORIE_COURS + ' » ou absente.');
+    if (estQuestionCours(ex)) {
+      if (type !== 'redige') erreurs.push('Question de cours : type « redige » obligatoire (une explication, sans calcul).');
+      if (Array.isArray(ex.parametres) && ex.parametres.length) erreurs.push('Question de cours : aucun paramètre (la question est la même pour tous ; seul le tirage des questions change).');
+      if (Array.isArray(ex.blocs_reponse) && ex.blocs_reponse.length !== 1) erreurs.push('Question de cours : un seul bloc de réponse (long).');
+      if (Array.isArray(ex.medias) && ex.medias.length) erreurs.push('Question de cours : aucun média (l\'onglet réunit trois questions).');
+    }
 
     // Paramètres
     var noms = {};
@@ -764,6 +773,102 @@ var DevoirEngine = (function () {
     }));
   }
 
+  // ── Questions de cours (décision de Dylan, 2026-12-12) ─────────────────────
+  // Chaque évaluation commence par un onglet « Questions de cours » : 3 questions tirées pour
+  // chaque étudiant parmi celles des chapitres du devoir, à expliquer avec ses mots, qui comptent
+  // pour 4 points sur 20 (les exercices pour les 16 autres). Spec :
+  // docs/superpowers/specs/2026-12-12-questions-de-cours-design.md
+  var CATEGORIE_COURS = 'cours';
+  var COURS = { nb: 3, points: 4, titre: 'Questions de cours', exercice_id: 'questions-de-cours' };
+  function estQuestionCours(ex) { return !!ex && ex.categorie === CATEGORIE_COURS; }
+
+  // Les questions tirées, réunies en une attribution : un bloc par question (q1, q2, q3), un
+  // critère par élément attendu, identifié q<N>_<élément> et rattaché à son bloc (l'IA le cherche
+  // dans la réponse à cette question seulement). Les points de chaque question restent les siens
+  // (100 dans la banque) : les trois questions pèsent autant.
+  function assemblerQuestionsCours(questions, calc, opts) {
+    var blocs = [];
+    var elements = [];
+    var modeles = [];
+    var enonce = '<p class="de-cours-intro">Expliquez chaque phénomène <strong>avec vos propres mots</strong>, comme vous le feriez devant un client ou un collègue : une explication juste compte, même simple.<br/>Une formule seule ne suffit pas. Cette partie compte pour <strong>' + COURS.points + ' sur 20</strong> dans la note du devoir.</p>';
+    (questions || []).forEach(function (q, i) {
+      var n = i + 1;
+      var bloc = 'q' + n;
+      var v = instancier(q, calc, opts);
+      enonce += '<div class="de-cours-question"><span class="de-cours-numero">Question ' + n + '</span>' + v.enonce + '</div>';
+      blocs.push({ id: bloc, label: 'Réponse à la question ' + n, points: 0, long: true });
+      (v.corrige.elements || []).forEach(function (el) {
+        elements.push({ id: bloc + '_' + el.id, label: 'Q' + n + ' — ' + el.label, points: el.points, attendu: el.attendu, bloc: bloc });
+      });
+      if (v.corrige.reponse_modele) modeles.push('<strong>Question ' + n + '.</strong> ' + v.corrige.reponse_modele);
+    });
+    var corrige = { resultat: null, valeur: null, valeur_affichee: '', unite: '', etapes: [], elements: elements };
+    if (modeles.length) corrige.reponse_modele = modeles.join('<br/><br/>');
+    return {
+      type: 'redige',
+      titre: COURS.titre,
+      enonce: enonce,
+      blocs: blocs,
+      corrige: corrige,
+      bareme: elements.map(function (el) {
+        return { id: el.id, label: el.label, points: el.points, nature: 'element', attendu: el.attendu, bloc: el.bloc };
+      }),
+      questions: (questions || []).map(function (q) { return { id: q.id, titre: q.titre, chapitre: q.chapitre || null }; })
+    };
+  }
+
+  // Note sur 20 d'une copie d'évaluation. lignes : [{ points, max, cours }] des fiches comptées.
+  // Avec une partie cours et des exercices : 4 × cours + 16 × exercices (chacun ramené à sa part) ;
+  // sinon 20 × points / max, comme avant le 2026-12-12. Arrondi au pas donné (0,5 par défaut).
+  function noteSur20Ponderee(lignes, pas) {
+    var c = { p: 0, m: 0 };
+    var x = { p: 0, m: 0 };
+    (lignes || []).forEach(function (l) {
+      var t = l && l.cours ? c : x;
+      t.p += (l && l.points) || 0;
+      t.m += (l && l.max) || 0;
+    });
+    var note;
+    if (c.m > 0 && x.m > 0) note = COURS.points * c.p / c.m + (20 - COURS.points) * x.p / x.m;
+    else if (c.m > 0) note = 20 * c.p / c.m;
+    else if (x.m > 0) note = 20 * x.p / x.m;
+    else return 0;
+    var arrondi = pas > 0 ? pas : 0.5;
+    return Math.round(note / arrondi) * arrondi;
+  }
+
+  // Intitulé d'une attribution dans le panneau : « Questions de cours », sinon « Exercice 2 ».
+  function libelleAttribution(a, mot) {
+    if (a && a.cours) return COURS.titre;
+    return (mot || 'Exercice') + ' ' + (a && a.rang !== undefined ? a.rang : '');
+  }
+
+  // Exemple de départ d'une question de cours (chapitre 02) : trois éléments attendus.
+  function nouvelleQuestionCours() {
+    return {
+      id: 'ch02-cours-nouvelle-question',
+      type: 'redige',
+      categorie: CATEGORIE_COURS,
+      titre: 'Conductivité thermique',
+      chapitre: '02',
+      tags: ['cours'],
+      difficulte: 1,
+      enonce_modele: 'Qu\'est-ce que la <strong>conductivité thermique</strong> d\'un matériau ? Donnez son symbole et son unité, puis dites ce qu\'elle vaut pour un bon isolant.',
+      parametres: [],
+      blocs_reponse: blocsRedige('Votre explication'),
+      corrige: {
+        elements: [
+          { id: 'definition', label: 'Définition', points: 50,
+            attendu: 'L\'aptitude d\'un matériau à laisser passer la chaleur par conduction (le flux qui traverse un mètre de matériau pour un degré d\'écart).' },
+          { id: 'symbole_unite', label: 'Symbole et unité', points: 25, attendu: 'λ (lambda), en W/(m·K).' },
+          { id: 'isolant', label: 'Cas d\'un isolant', points: 25, attendu: 'Un bon isolant a une conductivité faible (de l\'ordre de 0,03 à 0,04 W/(m·K)).' }
+        ]
+      },
+      origine: { source: 'cours/Dylan/02 - Thermique des tubes', exercice: 'exemple' },
+      medias: []
+    };
+  }
+
   // Exemple de départ d'une question rédigée (chapitre 05) : deux éléments attendus.
   function nouvelExerciceRedige() {
     return {
@@ -866,6 +971,13 @@ var DevoirEngine = (function () {
     baremeDe: baremeDe,
     versReponseUnique: versReponseUnique,
     estDemarcheStandard: estDemarcheStandard,
+    CATEGORIE_COURS: CATEGORIE_COURS,
+    COURS: COURS,
+    estQuestionCours: estQuestionCours,
+    assemblerQuestionsCours: assemblerQuestionsCours,
+    noteSur20Ponderee: noteSur20Ponderee,
+    libelleAttribution: libelleAttribution,
+    nouvelleQuestionCours: nouvelleQuestionCours,
     TYPES: TYPES,
     libelleChapitre: libelleChapitre,
     chapitreDe: chapitreDe,

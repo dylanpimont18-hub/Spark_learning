@@ -8,7 +8,10 @@ import {
   HttpsError, Timestamp, FieldValue, uidDe, exigerEnseignant, texte, entier, millis, estActive,
   journaliser, refNouvelEvenement, donneesEvenement, estReveil, REVEIL
 } from './commun';
-import { chargerExercices, choisirExercices, construireAttribution, validerExercice } from './tirage';
+import {
+  chargerExercices, choisirExercices, construireAttribution, validerExercice,
+  COURS, estQuestionCours, construireAttributionCours, chargerQuestionsCours, tirerQuestionsCours, idsTires
+} from './tirage';
 import { traiterRetour } from './antitriche';
 import { refAcces } from './retour';
 import { declencherSession } from './file';
@@ -158,8 +161,9 @@ function minutesEnTexte(ms: number): string {
 }
 
 // debutMs fourni : lancement par l'enseignant (départ commun). Absent : entrée après le lancement.
+// coursCharges : questions de cours de la session déjà lues (lancement de toute la classe).
 export async function demarrerCopie(sessionId: string, session: Donnees, copieId: string,
-  debutMs?: number, exercicesCharges?: Donnees[]): Promise<boolean> {
+  debutMs?: number, exercicesCharges?: Donnees[], coursCharges?: Donnees[]): Promise<boolean> {
   const copieRef = db().collection(COL.copies).doc(copieId);
   const avant = await copieRef.get();
   if (!avant.exists || (avant.data() as Donnees).statut !== 'en_attente') return false;
@@ -173,6 +177,13 @@ export async function demarrerCopie(sessionId: string, session: Donnees, copieId
     throw new HttpsError('failed-precondition', 'La session n\'a plus assez d\'exercices disponibles. Appelez votre enseignant.');
   }
   const attributions = choisis.map((ex, i) => construireAttribution(ex, i + 1, null, session.format_reponse === 'unique'));
+  // Questions de cours (2026-12-12) : en tête de copie, 3 questions tirées pour cet étudiant.
+  const idsCours: string[] = session.cours && Array.isArray(session.cours.ids) ? session.cours.ids : [];
+  if (idsCours.length) {
+    const candidates = (coursCharges || await chargerExercices(idsCours)).filter((q) => q.actif !== false);
+    const tirees = tirerQuestionsCours(candidates, dejaFaits, [], session.cours.nb || COURS.nb);
+    if (tirees.length) attributions.unshift(construireAttributionCours(tirees, null));
+  }
   return db().runTransaction(async (tx) => {
     const frais = await tx.get(copieRef);
     if (!frais.exists || (frais.data() as Donnees).statut !== 'en_attente') return false;
@@ -215,7 +226,7 @@ export async function demarrerCopie(sessionId: string, session: Donnees, copieId
       attributions: privees, historique: {}, absence: null,
       created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp()
     });
-    tx.set(histRef, { exercice_ids: FieldValue.arrayUnion(...attributions.map((a) => a.privee.exercice_id)), updated_at: FieldValue.serverTimestamp() }, { merge: true });
+    tx.set(histRef, { exercice_ids: FieldValue.arrayUnion(...attributions.reduce((t: string[], a) => t.concat(idsTires(a.privee)), [])), updated_at: FieldValue.serverTimestamp() }, { merge: true });
     tx.set(refNouvelEvenement(), donneesEvenement({
       session_id: sessionId, copie_id: copieId, etudiant_id: etudiantId, type: 'depart',
       detail: enRetard ? 'entrée ' + minutesEnTexte(retard) + ' après le lancement, ' + minutesEnTexte(fin - debut) + ' pour composer' : null
@@ -313,6 +324,17 @@ export const createSession = onCall(OPTIONS, async (req) => {
   if (exercices.length < n) {
     throw new HttpsError('failed-precondition', 'Il faut au moins ' + n + ' exercice(s) pour en attribuer ' + n + ' à chaque étudiant.');
   }
+  // Questions de cours (2026-12-12) : tirées à part, jamais choisies comme exercices. La liste des
+  // questions des chapitres du devoir est figée ici ; trop peu de questions : pas de partie cours.
+  const coursChoisies = exercices.filter(estQuestionCours).map((ex) => ex.id);
+  if (coursChoisies.length) {
+    throw new HttpsError('failed-precondition', 'Les questions de cours ne se choisissent pas comme exercices : elles sont tirées à part pour chaque étudiant (' + coursChoisies.join(', ') + ').');
+  }
+  const chapitres = Array.from(new Set(exercices.map((ex) => ex.chapitre).filter(Boolean))) as string[];
+  const questionsCours = await chargerQuestionsCours(chapitres);
+  const cours = questionsCours.length >= COURS.nb
+    ? { ids: questionsCours.map((q) => q.id), nb: COURS.nb, points: COURS.points }
+    : null;
 
   const ref = db().collection(COL.sessions).doc();
   await ref.set({
@@ -321,6 +343,8 @@ export const createSession = onCall(OPTIONS, async (req) => {
     exercices: exercices.map((ex) => ({ id: ex.id, titre: ex.titre, chapitre: ex.chapitre || null })),
     code: null, statut: 'brouillon', lancee_a: null,
     duree_minutes: duree, exercices_par_etudiant: n, quota_remplacements: quota, delai_perte_focus_ms: delai, regles,
+    // Partie « Questions de cours » : liste figée, 3 tirées par étudiant, 4 sur 20 (null : aucune).
+    cours,
     // Bloc réponse unique (2026-12-04) : les exercices de calcul de cette évaluation se rédigent dans
     // un seul bloc. Une évaluation créée avant ce champ garde ses quatre blocs.
     format_reponse: 'unique',
@@ -335,7 +359,11 @@ export const createSession = onCall(OPTIONS, async (req) => {
     ? 'La sélection contient ' + exercices.length + ' exercice(s) pour ' + n + ' par étudiant et ' + quota +
       ' remplacement(s) possible(s) : un remplacement pourra manquer d\'exercice inédit.'
     : null;
-  return { session_id: ref.id, avertissement };
+  const avertissementCours = cours ? null
+    : 'Pas assez de questions de cours pour ' + (chapitres.length > 1 ? 'ces chapitres' : 'ce chapitre') + ' (' + questionsCours.length + ' sur ' + COURS.nb +
+      ' nécessaires) : ce devoir n\'aura pas de partie « Questions de cours », les exercices sont notés sur 20.';
+  // avertissement_cours : déjà affiché dans le formulaire de création (le panneau ne l'alerte pas).
+  return { session_id: ref.id, avertissement, avertissement_cours: avertissementCours, cours: cours ? { disponibles: cours.ids.length, nb: cours.nb, points: cours.points } : null };
 });
 
 export const updateSession = onCall(OPTIONS, async (req) => {
@@ -394,12 +422,13 @@ export const updateSession = onCall(OPTIONS, async (req) => {
       });
     });
     const exercices = await chargerExercices(s.exercice_ids || []);
+    const cours = s.cours && Array.isArray(s.cours.ids) ? await chargerExercices(s.cours.ids) : [];
     const attente = await db().collection(COL.copies).where('session_id', '==', sessionId).get();
     let n = 0;
     for (const doc of attente.docs) {
       const c = doc.data();
       if (c.statut !== 'en_attente' || !c.uid) continue;   // nom libéré : démarrera quand il sera repris
-      if (await demarrerCopie(sessionId, s, doc.id, debut, exercices)) n++;
+      if (await demarrerCopie(sessionId, s, doc.id, debut, exercices, cours)) n++;
     }
     return { statut: 'ouverte', lancee: true, copies_lancees: n };
   }
@@ -588,7 +617,9 @@ export const joinSession = onCall(OPTIONS, async (req) => {
   const resume: Donnees = {
     titre: session.titre, classe_nom: session.classe_nom,
     duree_minutes: session.duree_minutes, exercices_par_etudiant: session.exercices_par_etudiant,
-    lancee, regles: Antitriche.deCopie(session)
+    lancee, regles: Antitriche.deCopie(session),
+    // Questions de cours tirées pour chacun (salle d'attente : « 3 questions de cours · 3 exercices »).
+    questions_cours: session.cours && Array.isArray(session.cours.ids) && session.cours.ids.length ? (session.cours.nb || COURS.nb) : 0
   };
   // Épreuve déjà lancée : temps qui reste à un étudiant qui entrerait maintenant (affichage).
   if (lancee) resume.reste_minutes = Math.max(0, Math.floor((finCommune(session) - Date.now()) / 60000));

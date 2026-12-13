@@ -277,7 +277,7 @@ var DevoirEleve = {
     D._racine.innerHTML =
       '<main class="de-centre"><div class="de-carte de-carte--large">' +
         '<h1 class="de-titre">' + e(s.titre || 'Devoir') + '</h1>' +
-        '<p class="de-info">' + e(s.classe_nom || '') + ' · ' + e(s.exercices_par_etudiant) + ' exercice' + (s.exercices_par_etudiant > 1 ? 's' : '') + ' · ' + e(s.duree_minutes) + ' minutes</p>' +
+        '<p class="de-info">' + e(s.classe_nom || '') + ' · ' + (s.questions_cours ? e(s.questions_cours) + ' questions de cours · ' : '') + e(s.exercices_par_etudiant) + ' exercice' + (s.exercices_par_etudiant > 1 ? 's' : '') + ' · ' + e(s.duree_minutes) + ' minutes</p>' +
         '<p class="de-label">Choisissez votre nom dans la liste</p>' +
         '<p class="de-erreur" role="alert">' + e(erreur || '') + '</p>' +
         '<div class="de-noms">' + etudiants.map(function (x) {
@@ -458,12 +458,16 @@ var DevoirEleve = {
     var foyerEq = window.DevoirEditeurEquation ? DevoirEditeurEquation.foyer() : null;
     var foyer = !foyerEq && actif && actif.classList && actif.classList.contains('de-champ')
       ? { bloc: actif.getAttribute('data-bloc'), debut: actif.selectionStart, fin: actif.selectionEnd } : null;
+    // Questions de cours (2026-12-12) : onglet en tête, hors de la numérotation des exercices.
+    var avantExercices = visibles.filter(function (a) { return a.cours; }).length;
     var onglets = visibles.map(function (a, i) {
       var rempli = Object.keys(D._brouillons[a.id] || {}).some(function (k) { return (D._brouillons[a.id][k] || '').trim(); });
-      return '<button class="de-onglet' + (a.id === D._courant ? ' active' : '') + '" data-att="' + e(a.id) + '" role="tab" aria-selected="' + (a.id === D._courant) + '">' +
+      return '<button class="de-onglet' + (a.cours ? ' de-onglet--cours' : '') + (a.id === D._courant ? ' active' : '') + '" data-att="' + e(a.id) + '" role="tab" aria-selected="' + (a.id === D._courant) + '">' +
         // Entraînement : numéro fixe de l'exercice dans la liste (le même que dans le tableau des
         // notes de l'enseignant), le rang de tirage pour une copie plus ancienne.
-        'Exercice ' + (D._estEntrainement(copie) && (copie.numero || copie.rang) ? (copie.numero || copie.rang) : i + 1) + (rempli ? '<span class="de-onglet-puce" aria-label="commencé"></span>' : '') + '</button>';
+        (a.cours ? 'Questions de cours'
+          : 'Exercice ' + (D._estEntrainement(copie) && (copie.numero || copie.rang) ? (copie.numero || copie.rang) : i + 1 - avantExercices)) +
+        (rempli ? '<span class="de-onglet-puce" aria-label="commencé"></span>' : '') + '</button>';
     }).join('');
     var corps = '';
     if (att) {

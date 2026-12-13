@@ -129,6 +129,7 @@ var DevoirSessions = {
             '<div class="dv-carte-titre">' + e(s.titre) + ' <span class="dv-etat dv-etat--' + (s.statut === 'ouverte' ? 'ok' : 'info') + '">' + e(S.LIBELLES_STATUT[s.statut] || s.statut) + '</span>' +
               (s.statut === 'ouverte' && s.code ? ' <span class="dv-code-mini">' + e(s.code) + '</span>' : '') + '</div>' +
             '<div class="dv-carte-meta">' + e(s.classe_nom) + ' · ' + (s.etudiants || []).length + ' étudiants · ' + e(s.exercices_par_etudiant) + ' exercice(s) parmi ' + (s.exercice_ids || []).length +
+              (s.cours && (s.cours.ids || []).length ? ' · ' + e(s.cours.nb || 3) + ' questions de cours parmi ' + s.cours.ids.length : '') +
               ' · ' + e(s.duree_minutes) + ' min</div>' +
             '<div class="dv-carte-meta">' + e(DevoirAntitriche.resume(DevoirAntitriche.deCopie(s))) + '</div>' +
           '</div>' +
@@ -310,8 +311,34 @@ var DevoirSessions = {
     else S._afficher();   // refus : le bloc revient aux règles enregistrées
   },
 
+  // Exercices proposables au tirage : actifs, hors questions de cours (tirées à part).
   _exercicesActifs: function () {
-    return DevoirAdmin._exercices.filter(function (x) { return x.actif !== false; });
+    return DevoirAdmin._exercices.filter(function (x) { return x.actif !== false && !DevoirEngine.estQuestionCours(x); });
+  },
+
+  // Questions de cours (2026-12-12) : actives, des chapitres des exercices retenus. Le serveur
+  // fige la même liste à la création ; il en faut au moins COURS.nb pour une partie cours.
+  _questionsCours: function () {
+    var S = DevoirSessions;
+    var chapitres = {};
+    DevoirAdmin._exercices.forEach(function (x) { if (S._selection[x.id]) chapitres[x.chapitre] = true; });
+    return DevoirAdmin._exercices.filter(function (x) {
+      return x.actif !== false && DevoirEngine.estQuestionCours(x) && chapitres[x.chapitre];
+    });
+  },
+
+  _htmlCours: function () {
+    var S = DevoirSessions;
+    var C = DevoirEngine.COURS;
+    if (!Object.keys(S._selection).length) return '';
+    var n = S._questionsCours().length;
+    if (n >= C.nb) {
+      return '<p class="ds-resume ds-resume--cours" id="ds-cours"><strong>+ ' + C.nb + ' questions de cours</strong> en tête de copie, tirées pour chaque étudiant parmi ' + n +
+        ', à expliquer avec ses mots. Elles comptent pour <strong>' + C.points + ' points sur 20</strong> ; les exercices, pour ' + (20 - C.points) + '.</p>';
+    }
+    return '<p class="ds-resume ds-resume--cours" id="ds-cours"><span class="dv-etat dv-etat--info">pas de questions de cours</span> ' +
+      (n ? 'Seulement ' + n + ' question' + (n > 1 ? 's' : '') + ' de cours pour ' : 'Aucune question de cours pour ') +
+      'ces chapitres (il en faut ' + C.nb + ') : ce devoir n\'aura que des exercices, notés sur 20.</p>';
   },
 
   // Un exercice issu d'un devoir surveillé porte un tag « DS NN » (lots chapitre-NN-ds).
@@ -425,6 +452,7 @@ var DevoirSessions = {
     return '<p class="ds-resume"><strong>' + nb + ' exercice' + (nb > 1 ? 's' : '') + '</strong> ' + (nb > 1 ? 'correspondent' : 'correspond') +
         (rediges ? ', dont <strong id="ds-nb-rediges">' + rediges + '</strong> à rédiger' : '') + '. Chaque étudiant en recevra ' + n +
         ', tirés au hasard, avec ses propres valeurs.' + avis + '</p>' +
+      S._htmlCours() +
       (papier ? '<label class="ds-resume ds-resume--case"><input type="checkbox" id="ds-papier"' + (S._papier ? ' checked' : '') +
         ' onchange="DevoirSessions._papier = this.checked; DevoirSessions._recalculer()" /> Inclure les ' + papier +
         ' exercice' + (papier > 1 ? 's' : '') + ' de lecture, à faire avec le <strong>diagramme distribué sur papier</strong></label>' : '');

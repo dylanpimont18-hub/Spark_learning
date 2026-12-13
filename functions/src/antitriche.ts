@@ -7,7 +7,10 @@ import {
   db, COL, OPTIONS, Donnees, HttpsError, Timestamp, FieldValue, uidDe, exigerEnseignant, texte,
   millis, estActive, refNouvelEvenement, donneesEvenement, estReveil, REVEIL
 } from './commun';
-import { chargerExercices, choisirExercices, construireAttribution, melanger } from './tirage';
+import {
+  chargerExercices, choisirExercices, construireAttribution, melanger,
+  COURS, construireAttributionCours, tirerQuestionsCours, idsTires
+} from './tirage';
 // Règles de l'épreuve portées par chaque copie (moteur pur js/devoir/devoirAntitriche.js) :
 // sorties interdites (remplacement puis verrouillage), notées (journalisées sans sanction) ou
 // libres (ignorées) ; collage bloqué ou permis. Une copie sans « regles » : sorties interdites.
@@ -30,9 +33,12 @@ function secondes(ms: number): string {
 }
 
 // Messages affichés à l'étudiant à son retour : factuels, sans accusation (§5).
-function messageRemplacement(delaiMs: number, restants: number): string {
+// cours : l'onglet « Questions de cours » était ouvert (trois autres questions le remplacent).
+function messageRemplacement(delaiMs: number, restants: number, cours = false): string {
   return 'Vous avez quitté la page de l\'épreuve pendant plus de ' + secondes(delaiMs) + '. ' +
-    'L\'exercice en cours a été remplacé par un nouvel exercice ; vos réponses à l\'exercice précédent sont conservées pour votre enseignant. ' +
+    (cours
+      ? 'Vos questions de cours ont été remplacées par trois autres ; vos réponses précédentes sont conservées pour votre enseignant. '
+      : 'L\'exercice en cours a été remplacé par un nouvel exercice ; vos réponses à l\'exercice précédent sont conservées pour votre enseignant. ') +
     (restants > 0
       ? 'Il reste ' + pluriel(restants, 'remplacement') + ' possible' + (restants > 1 ? 's' : '') + ' avant la mise en attente de votre copie.'
       : 'À la prochaine sortie de la page, votre copie sera mise en attente.');
@@ -40,25 +46,51 @@ function messageRemplacement(delaiMs: number, restants: number): string {
 const MESSAGE_VERROUILLAGE = 'Vous avez quitté la page de l\'épreuve à plusieurs reprises : votre copie est mise en attente. ' +
   'Vos réponses sont conservées. Levez la main : votre enseignant va venir vous voir.';
 
-interface Candidats { exercices: Donnees[]; dejaFaits: string[]; unique: boolean }
+// cours : questions de cours de la session (remplacement de l'onglet « Questions de cours »).
+interface Candidats { exercices: Donnees[]; dejaFaits: string[]; unique: boolean; cours: Donnees[]; nbCours: number }
 
 async function chargerCandidats(copie: Donnees): Promise<Candidats> {
   const session = await db().collection(COL.sessions).doc(copie.session_id).get();
   const ids: string[] = session.exists ? ((session.data() as Donnees).exercice_ids || []) : [];
   const unique = session.exists && (session.data() as Donnees).format_reponse === 'unique';
   const exercices = (await chargerExercices(ids)).filter((ex) => ex.actif !== false);
+  const sc = session.exists ? (session.data() as Donnees).cours : null;
+  const cours = sc && Array.isArray(sc.ids) ? (await chargerExercices(sc.ids)).filter((q) => q.actif !== false) : [];
   const hist = await db().collection(COL.historique).doc(copie.etudiant_id).get();
-  return { exercices, dejaFaits: hist.exists ? ((hist.data() as Donnees).exercice_ids || []) : [], unique };
+  return { exercices, dejaFaits: hist.exists ? ((hist.data() as Donnees).exercice_ids || []) : [], unique, cours, nbCours: (sc && sc.nb) || COURS.nb };
 }
 
 // Invalide l'attribution et lui attribue un remplaçant (même rang). Renvoie l'identifiant du
-// remplaçant, ou null si la sélection de la session n'offre plus aucun exercice.
+// remplaçant et les identifiants de banque tirés (pour l'historique), ou null si la sélection
+// de la session n'offre plus aucun exercice. Onglet « Questions de cours » : 3 autres questions.
 function remplacerDans(copie: Donnees, prive: Donnees, attributionId: string, motif: string, cand: Candidats,
-  majCopie: Donnees, majPrive: Donnees): { remplacementId: string | null; exerciceId: string | null } {
+  majCopie: Donnees, majPrive: Donnees): { remplacementId: string | null; exerciceIds: string[] } {
   const attributions: Donnees[] = (copie.attributions || []).map((a: Donnees) => Object.assign({}, a));
   const cible = attributions.find((a) => a.id === attributionId);
   if (!cible) throw new HttpsError('not-found', 'Exercice introuvable dans cette copie.');
   const privees: Donnees = prive.attributions || {};
+  if (cible.cours) {
+    // Jamais vues d'abord, aucune déjà tirée dans cette copie ; liste trop courte : on complète
+    // jusqu'à trois (la partie garde son poids), avec d'autres questions que celles de l'onglet
+    // remplacé, puis, en dernier recours, avec celles-ci.
+    const dejaTirees = Object.keys(privees).reduce((t: string[], k) => t.concat(idsTires(privees[k])), []);
+    let tirees = tirerQuestionsCours(cand.cours, cand.dejaFaits, dejaTirees, cand.nbCours);
+    if (tirees.length < cand.nbCours) {
+      const remplacees = idsTires(privees[cible.id]);
+      const choisies = tirees.map((q) => q.id);
+      const reste = cand.cours.filter((q) => choisies.indexOf(q.id) === -1);
+      tirees = tirees.concat(melanger(reste.filter((q) => remplacees.indexOf(q.id) === -1)), melanger(reste.filter((q) => remplacees.indexOf(q.id) !== -1))).slice(0, cand.nbCours);
+    }
+    if (!tirees.length) return { remplacementId: null, exerciceIds: [] };
+    const nouvelleCours = construireAttributionCours(tirees, cible.id, cible.rang);
+    cible.statut = 'invalidee';
+    cible.motif = motif;
+    attributions.push(nouvelleCours.publique);
+    majCopie.attributions = attributions;
+    majCopie.exercice_courant = nouvelleCours.publique.id;
+    majPrive['attributions.' + nouvelleCours.publique.id] = nouvelleCours.privee;
+    return { remplacementId: nouvelleCours.publique.id, exerciceIds: tirees.map((q) => q.id) };
+  }
   const dansCopie = Object.keys(privees).map((k) => privees[k].exercice_id);
   // Priorité : un exercice jamais attribué à cet étudiant ; à défaut, un exercice de la session
   // absent de cette copie ; en dernier recours, un exercice déjà vu (hors exercices encore
@@ -68,7 +100,7 @@ function remplacerDans(copie: Donnees, prive: Donnees, attributionId: string, mo
     const encoreActifs = attributions.filter((a) => a.statut === 'active' && a.id !== attributionId).map((a) => privees[a.id].exercice_id);
     choix = melanger(cand.exercices.filter((ex) => encoreActifs.indexOf(ex.id) === -1))[0];
   }
-  if (!choix) return { remplacementId: null, exerciceId: null };
+  if (!choix) return { remplacementId: null, exerciceIds: [] };
   const nouvelle = construireAttribution(choix, cible.rang, cible.id, cand.unique);
   cible.statut = 'invalidee';
   cible.motif = motif;
@@ -76,7 +108,7 @@ function remplacerDans(copie: Donnees, prive: Donnees, attributionId: string, mo
   majCopie.attributions = attributions;
   majCopie.exercice_courant = nouvelle.publique.id;
   majPrive['attributions.' + nouvelle.publique.id] = nouvelle.privee;
-  return { remplacementId: nouvelle.publique.id, exerciceId: choix.id };
+  return { remplacementId: nouvelle.publique.id, exerciceIds: [choix.id] };
 }
 
 // Retour de l'étudiant sur la page (ou reconnexion avec une absence en cours) : mesure la durée
@@ -158,8 +190,8 @@ export async function traiterRetour(copieId: string, uid: string,
     if (numero <= regles.quota_remplacements && cand) {
       const r = remplacerDans(copie, prive, cible.id, 'sortie de la page (' + secondes(duree) + ')', cand, majCopie, majPrive);
       if (r.remplacementId) {
-        majCopie.message = { type: 'remplacement', texte: messageRemplacement(regles.delai_perte_focus_ms, regles.quota_remplacements - numero), a: Timestamp.now() };
-        tx.set(db().collection(COL.historique).doc(copie.etudiant_id), { exercice_ids: FieldValue.arrayUnion(r.exerciceId), updated_at: FieldValue.serverTimestamp() }, { merge: true });
+        majCopie.message = { type: 'remplacement', texte: messageRemplacement(regles.delai_perte_focus_ms, regles.quota_remplacements - numero, !!cible.cours), a: Timestamp.now() };
+        tx.set(db().collection(COL.historique).doc(copie.etudiant_id), { exercice_ids: FieldValue.arrayUnion(...r.exerciceIds), updated_at: FieldValue.serverTimestamp() }, { merge: true });
         tx.set(evRef, donneesEvenement(Object.assign(base, { bref: false, incident: true, numero, effet: 'remplacement', remplacement_id: r.remplacementId, annule: false })));
         tx.update(copieRef, majCopie); tx.update(priveRef, majPrive);
         return { incident: true, effet: 'remplacement', numero };
@@ -260,7 +292,7 @@ export const replaceAssignment = onCall(OPTIONS, async (req) => {
     const r = remplacerDans(copie, (ps.data() || {}) as Donnees, attributionId, 'remplacé par l\'enseignant', cand, majCopie, majPrive);
     if (!r.remplacementId) throw new HttpsError('failed-precondition', 'La sélection de la session n\'offre plus d\'exercice de remplacement.');
     majCopie.message = { type: 'remplacement', texte: 'Votre enseignant a remplacé un exercice de votre copie. Vos réponses précédentes sont conservées.', a: Timestamp.now() };
-    tx.set(db().collection(COL.historique).doc(copie.etudiant_id), { exercice_ids: FieldValue.arrayUnion(r.exerciceId), updated_at: FieldValue.serverTimestamp() }, { merge: true });
+    tx.set(db().collection(COL.historique).doc(copie.etudiant_id), { exercice_ids: FieldValue.arrayUnion(...r.exerciceIds), updated_at: FieldValue.serverTimestamp() }, { merge: true });
     tx.set(refNouvelEvenement(), donneesEvenement({
       session_id: copie.session_id, copie_id: copieId, etudiant_id: copie.etudiant_id, type: 'remplacement_manuel',
       attribution_id: attributionId, remplacement_id: r.remplacementId, detail: 'par l\'enseignant'

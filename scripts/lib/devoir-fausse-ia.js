@@ -45,7 +45,8 @@ function corriger(message) {
   const redaction = Object.keys(reponse).map((k) => reponse[k]).filter((t) => (t || '').trim()).sort((a, b) => b.length - a.length)[0] || '';
   const criteres = donnees.bareme.map((c) => {
     const element = c.nature === 'element';
-    const source = element ? redaction : (reponse[c.critere_id] || '');
+    // Question de cours : l'élément se cherche dans le bloc de sa question (champ « bloc »).
+    const source = element ? (c.bloc ? (reponse[c.bloc] || '') : redaction) : (reponse[c.critere_id] || '');
     const rempli = !!source.trim();
     const unite = td && !element && /IA_ERREUR_UNITE/.test(source);
     let extrait = source.trim().slice(0, 40);

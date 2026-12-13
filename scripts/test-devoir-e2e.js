@@ -946,6 +946,83 @@ async function attendreFocusEquation(page, bloc) {
 
 // Réveil anticipé : une fonction inutilisée met ~7 s à démarrer. La page étudiant les réveille
 // toutes en arrière-plan dès son ouverture, pendant que l'étudiant lit le premier écran.
+// ── Questions de cours (2026-12-12) : 3 questions tirées par étudiant, 4 points sur 20 ──
+// Démonstration : chapitre 03 = un exercice de calcul et 5 questions de cours.
+async function suiteCours(test, ctx) {
+  console.log('Questions de cours dans le navigateur (création, onglet en tête de copie, banque)');
+  if (!ctx.prof) ctx.prof = await ouvrirPanneauDevoirs(ctx.navigateur);
+  const prof = ctx.prof;
+  let etu, sessionId;
+  await test('cours : le formulaire de création annonce la partie cours, ou son absence', async () => {
+    await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
+    await prof.waitForSelector('#dv-sessions .dv-toolbar', { timeout: ATTENTE });
+    await cliquerTexte(prof, '#dv-sessions button', '+ Nouveau devoir');
+    await prof.waitForSelector('#ds-chapitre', { timeout: ATTENTE });
+    await prof.select('#ds-chapitre', '01');
+    await prof.waitForSelector('#ds-cours', { timeout: ATTENTE });
+    assert.ok(/pas de questions de cours/.test(await texte(prof, '#ds-cours')) && /notés sur 20/.test(await texte(prof, '#ds-cours')), await texte(prof, '#ds-cours'));
+    await prof.select('#ds-chapitre', '03');
+    await prof.waitForFunction(() => /3 questions de cours/.test((document.getElementById('ds-cours') || {}).textContent || ''), { timeout: ATTENTE });
+    const t = await texte(prof, '#ds-cours');
+    assert.ok(/parmi 5/.test(t) && /4 points sur 20/.test(t) && /pour 16/.test(t), t);
+    await capture(prof, 'cours-creation');
+    await cliquerTexte(prof, '#dv-sessions button', 'Annuler');
+    await prof.waitForSelector('#dv-sessions .dv-toolbar', { timeout: ATTENTE });
+  });
+  await test('cours : salle d\'attente, puis onglet « Questions de cours » en tête, trois cadres, rien du corrigé', async () => {
+    const code = await creerEtOuvrirSession(prof, 'Devoir avec cours', false, { chapitre: '03', n: 1 });
+    sessionId = (await E.lister('devoir_sessions')).docs.find((s) => s.titre === 'Devoir avec cours')._id;
+    assert.deepStrictEqual((await E.lire('devoir_sessions/' + sessionId)).donnees.cours.nb, 3);
+    // Écran du choix du nom : « … · 3 questions de cours · 1 exercice · … minutes ».
+    etu = Object.assign(await nouvelEtudiant(ctx.navigateur), ctx.classe.etudiants[7]);
+    await saisirCode(etu.page, code);
+    assert.ok(/3 questions de cours · 1 exercice/.test(await texte(etu.page, '.de-carte .de-info')), await texte(etu.page, '.de-carte .de-info'));
+    await etu.page.click('.de-nom[data-id="' + etu.id + '"]');
+    await etu.page.waitForSelector('#de-confirmer', { timeout: ATTENTE });
+    await etu.page.click('#de-confirmer');
+    await etu.page.waitForSelector('#de-attente-nom', { timeout: ATTENTE });
+    await lancerEpreuve(prof);
+    await etu.page.waitForSelector('.de-champ[data-bloc="q1"]', { timeout: ATTENTE });
+    assert.deepStrictEqual(await etu.page.$$eval('.de-onglet', (l) => l.map((o) => [o.textContent.replace(/\s+/g, ' ').trim(), o.classList.contains('de-onglet--cours')])),
+      [['Questions de cours', true], ['Exercice 1', false]]);
+    assert.deepStrictEqual(await etu.page.$$eval('.de-champ', (l) => Array.from(new Set(l.map((t) => t.getAttribute('data-bloc'))))), ['q1', 'q2', 'q3']);
+    assert.strictEqual(await etu.page.$$eval('.de-cours-question', (l) => l.length), 3);
+    assert.ok(/propres mots/.test(await texte(etu.page, '.de-cours-intro')) && /4 sur 20/.test(await texte(etu.page, '.de-cours-intro')));
+    const html = await etu.page.content();
+    assert.ok(!/corrig|barème|bareme|points|attendu|sans déplacement de matière|restituer lentement/i.test(html), 'ni corrigé, ni barème, ni élément attendu dans la page');
+    await capture(etu.page, 'cours-onglet-etudiant');
+  });
+  await test('cours : réponses enregistrées bloc par bloc, exercice puis rendu', async () => {
+    await composer(etu.page, { q1: 'Un transfert de chaleur de proche en proche.', q2: 'Un fluide qui bouge emporte la chaleur.', q3: 'La chaleur passe du chaud vers le froid.' });
+    await allerExercice(etu.page, 2);
+    await etu.page.waitForSelector('.de-champ[data-bloc="methode"]', { timeout: ATTENTE });
+    await composer(etu.page, { methode: 'qv = V / t', calcul: '4 / 2', resultat: '2', unite: 'm3/h' });
+    const c = await copieDe(etu.id, sessionId);
+    const cours = c.attributions.find((a) => a.cours);
+    assert.deepStrictEqual(Object.keys(c.reponses[cours.id].blocs).sort(), ['q1', 'q2', 'q3']);
+    assert.strictEqual(c.reponses[cours.id].blocs.q2, 'Un fluide qui bouge emporte la chaleur.');
+    await rendre(etu.page);
+  });
+  await test('cours : la banque filtre les questions de cours et propose d\'en créer une', async () => {
+    await cliquerTexte(prof, '.dv-subtab', 'Banque d\'exercices');
+    await prof.waitForSelector('#dv-filtre-genre', { timeout: ATTENTE });
+    await prof.select('#dv-filtre-genre', 'cours');
+    await prof.waitForFunction(() => document.querySelectorAll('.dv-liste .dv-carte').length === 5, { timeout: ATTENTE });
+    assert.ok((await prof.$$eval('.dv-liste .dv-carte-titre', (l) => l.map((t) => t.textContent))).every((t) => /question de cours/.test(t)));
+    await prof.select('#dv-filtre-genre', 'exercices');
+    await prof.waitForFunction(() => !/question de cours/.test(document.querySelector('.dv-liste') ? document.querySelector('.dv-liste').textContent : 'x'), { timeout: ATTENTE });
+    await prof.click('#dv-nouvelle-cours');
+    await prof.waitForSelector('#dv-json', { timeout: ATTENTE });
+    const gabarit = JSON.parse(await prof.$eval('#dv-json', (t) => t.value));
+    assert.deepStrictEqual([gabarit.type, gabarit.categorie, gabarit.parametres.length, gabarit.blocs_reponse.length], ['redige', 'cours', 0, 1]);
+    await cliquerTexte(prof, '.dv-editeur button', 'Annuler');
+    await prof.select('#dv-filtre-genre', '');
+    await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
+    await prof.waitForSelector('#dv-sessions .dv-toolbar', { timeout: ATTENTE });
+  });
+  if (etu) await etu.contexte.close();
+}
+
 async function suiteReveil(test, ctx) {
   console.log('Réveil anticipé des fonctions de l\'étudiant');
   await test('réveil : l\'ouverture de /devoirs réveille les fonctions de l\'étudiant, sans gêner l\'accueil', async () => {
@@ -2628,6 +2705,7 @@ async function lancer() {
   try {
     // DEVOIR_E2E_SEULE=td : la seule rubrique TD (mise au point rapide ; elle ne dépend pas des autres).
     // DEVOIR_E2E_SEULE=equation : le seul mode équation des évaluations.
+    // DEVOIR_E2E_SEULE=cours : les seules questions de cours (création, onglet, banque).
     // DEVOIR_E2E_SEULE=reveil : le seul réveil anticipé des fonctions de l'étudiant.
     // DEVOIR_E2E_SEULE=regles : les seules règles anti-triche par devoir.
     // DEVOIR_E2E_SEULE=auto : la seule pré-correction automatique et la relecture sur téléphone.
@@ -2648,6 +2726,7 @@ async function lancer() {
       await suiteRedige(test, ctx);
     }
     if (veut('equation')) await suiteEquation(test, ctx);
+    if (veut('cours')) await suiteCours(test, ctx);
     if (veut('td')) {
       await suiteTd(test, ctx);
       await suiteTdEnseignant(test, ctx);

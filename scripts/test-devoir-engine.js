@@ -420,4 +420,64 @@ test('l\'ancien barème par défaut (40/30/20/10) est aussi converti ; un barèm
   assert.strictEqual(E.versReponseUnique(sansUnite), sansUnite);
 });
 
+// ── Questions de cours (2026-12-12) ──────────────────────────────────────────
+function questionCours(id, titre, chapitre) {
+  const q = E.nouvelleQuestionCours();
+  q.id = id; q.titre = titre; if (chapitre) q.chapitre = chapitre;
+  q.enonce_modele = 'Expliquer : <strong>' + titre + '</strong>.';
+  return q;
+}
+test('question de cours : la question de départ est valide et reconnue comme telle', () => {
+  const q = E.nouvelleQuestionCours();
+  assert.deepStrictEqual(E.valider(q, calc), { erreurs: [], avertissements: [] });
+  assert.ok(E.estQuestionCours(q));
+  assert.ok(!E.estQuestionCours(exerciceRedige()), 'une question rédigée ordinaire n\'est pas une question de cours');
+});
+test('question de cours : type rédigé, sans paramètre, un seul bloc, sans média ; catégorie inconnue refusée', () => {
+  const calcul = Object.assign(exerciceOhm(), { categorie: 'cours' });
+  assert.ok(E.valider(calcul, calc).erreurs.some((m) => /type « redige » obligatoire/.test(m)));
+  const param = E.nouvelleQuestionCours();
+  param.parametres = [{ nom: 'a', valeurs: [1, 2] }];
+  assert.ok(E.valider(param, calc).erreurs.some((m) => /aucun paramètre/.test(m)));
+  const deux = E.nouvelleQuestionCours();
+  deux.blocs_reponse = deux.blocs_reponse.concat([{ id: 'autre', label: 'Autre', points: 0, long: true }]);
+  assert.ok(E.valider(deux, calc).erreurs.some((m) => /un seul bloc/.test(m)));
+  const media = E.nouvelleQuestionCours();
+  media.medias = [{ type: 'image', ref: 'media/x.png' }];
+  assert.ok(E.valider(media, calc).erreurs.some((m) => /aucun média/.test(m)));
+  const autre = Object.assign(E.nouvelleQuestionCours(), { categorie: 'divers' });
+  assert.ok(E.valider(autre, calc).erreurs.some((m) => /categorie/.test(m)));
+});
+test('questions de cours : trois questions réunies, un bloc chacune, critères rattachés à leur bloc', () => {
+  const qs = [questionCours('q-cond', 'Conductivité'), questionCours('q-conv', 'Convection', '05'), questionCours('q-ray', 'Rayonnement')];
+  const a = E.assemblerQuestionsCours(qs, calc, { rng: E.rngGraine(1) });
+  assert.strictEqual(a.titre, 'Questions de cours');
+  assert.strictEqual(a.type, 'redige');
+  assert.deepStrictEqual(a.blocs.map((b) => [b.id, b.label, b.long]), [['q1', 'Réponse à la question 1', true], ['q2', 'Réponse à la question 2', true], ['q3', 'Réponse à la question 3', true]]);
+  assert.ok(/Question 1<\/span>Expliquer : <strong>Conductivité/.test(a.enonce) && /Question 3<\/span>Expliquer : <strong>Rayonnement/.test(a.enonce), a.enonce);
+  assert.ok(/avec vos propres mots/.test(a.enonce) && /4 sur 20/.test(a.enonce) && !/points/.test(a.enonce), 'consigne lisible, sans le mot « points »');
+  assert.strictEqual(a.bareme.length, 9);
+  assert.deepStrictEqual(a.bareme[0], { id: 'q1_definition', label: 'Q1 — Définition', points: 50, nature: 'element', attendu: qs[0].corrige.elements[0].attendu, bloc: 'q1' });
+  assert.deepStrictEqual(a.bareme.slice(3, 6).map((c) => [c.id, c.bloc]), [['q2_definition', 'q2'], ['q2_symbole_unite', 'q2'], ['q2_isolant', 'q2']]);
+  assert.strictEqual(a.bareme.reduce((s, c) => s + c.points, 0), 300, 'chaque question garde ses 100 points : elles pèsent autant');
+  assert.deepStrictEqual(a.corrige.elements.map((el) => el.id), a.bareme.map((c) => c.id));
+  assert.deepStrictEqual(a.questions, [{ id: 'q-cond', titre: 'Conductivité', chapitre: '02' }, { id: 'q-conv', titre: 'Convection', chapitre: '05' }, { id: 'q-ray', titre: 'Rayonnement', chapitre: '02' }]);
+  assert.strictEqual(a.corrige.resultat, null);
+});
+test('note pondérée : cours sur 4, exercices sur 16 ; sans partie cours, la note d\'avant', () => {
+  // Cours 150/300 (moitié de 4 = 2), exercices 150/200 (3/4 de 16 = 12) : 14.
+  assert.strictEqual(E.noteSur20Ponderee([{ points: 150, max: 300, cours: true }, { points: 80, max: 100 }, { points: 70, max: 100 }]), 14);
+  assert.strictEqual(E.noteSur20Ponderee([{ points: 80, max: 100 }, { points: 70, max: 100 }]), 15, 'sans cours : 20 × 150 / 200');
+  assert.strictEqual(E.noteSur20Ponderee([{ points: 300, max: 300, cours: true }]), 20, 'cours seul (exercices non comptés) : sur 20');
+  assert.strictEqual(E.noteSur20Ponderee([]), 0);
+  // 4 × 100/300 + 16 × 33/100 = 1,333 + 5,28 = 6,613 → 6,5 au demi-point.
+  assert.strictEqual(E.noteSur20Ponderee([{ points: 100, max: 300, cours: true }, { points: 33, max: 100 }]), 6.5);
+  assert.strictEqual(E.noteSur20Ponderee([{ points: 100, max: 300, cours: true }, { points: 33, max: 100 }], 0.25), 6.5);
+});
+test('intitulé d\'une attribution : « Questions de cours » ou « Exercice N »', () => {
+  assert.strictEqual(E.libelleAttribution({ cours: true, rang: 0 }), 'Questions de cours');
+  assert.strictEqual(E.libelleAttribution({ rang: 2 }), 'Exercice 2');
+  assert.strictEqual(E.libelleAttribution({ rang: 1 }, 'Partie'), 'Partie 1');
+});
+
 console.log('\n' + passes + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ÉCHOUENT' : ''));

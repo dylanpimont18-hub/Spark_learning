@@ -211,6 +211,36 @@ async function lancer() {
     const chiffre = IA.construireMessage(demande());
     assert.ok(/"nature": "bloc"/.test(chiffre) && !/"attendu"/.test(chiffre), 'un exercice chiffré n\'a que des critères de bloc');
   });
+  await test('questions de cours : consigne propre à la partie, bloc de chaque élément, démarche vide', () => {
+    const d = {
+      attribution_id: 'att789', cours: true,
+      enonce: 'Question 1 : qu\'est-ce que la conduction ? Question 2 : qu\'est-ce que la convection ?',
+      valeurs: {}, corrige: { resultat: null, valeur: null, reponse_modele: 'Modèle.' },
+      bareme: [
+        { id: 'q1_definition', label: 'Question 1 — Définition', points: 100, nature: 'element', attendu: 'Transfert de proche en proche.', bloc: 'q1' },
+        { id: 'q2_definition', label: 'Question 2 — Définition', points: 100, nature: 'element', attendu: 'Transfert porté par un fluide.', bloc: 'q2' }
+      ],
+      blocs: [{ id: 'q1', label: 'Réponse à la question 1' }, { id: 'q2', label: 'Réponse à la question 2' }],
+      reponse: { q1: 'De proche en proche dans la matière.', q2: 'Le fluide emporte la chaleur.' }
+    };
+    const m = IA.construireMessage(d);
+    assert.ok(m.indexOf(IA.CONSIGNE_COURS) !== -1, 'consigne des questions de cours');
+    assert.ok(/"bloc": "q1"/.test(m) && /"bloc": "q2"/.test(m), 'chaque élément dit dans quel bloc le chercher');
+    assert.ok(IA.construireMessage(demandeRedigee()).indexOf(IA.CONSIGNE_COURS) === -1, 'pas de consigne cours ailleurs');
+    const o = {
+      attribution_id: 'att789', note_proposee: 200, note_max: 200,
+      criteres: [
+        { critere_id: 'q1_definition', points_obtenus: 100, points_max: 100, statut: 'valide', justification: 'Idée présente.', extrait_reponse: 'De proche en proche dans la matière', incertain: false },
+        { critere_id: 'q2_definition', points_obtenus: 100, points_max: 100, statut: 'valide', justification: 'Idée présente.', extrait_reponse: 'Le fluide emporte la chaleur', incertain: false }
+      ],
+      etapes: [{ libelle: 'Conclure', statut: 'validee', commentaire: '' }], erreurs: [], axes_progression: [], ecarts_corrige: [],
+      commentaire_pour_etudiant: 'Bien.', note_pour_enseignant: '', confiance: 0.9, alertes: []
+    };
+    const v = IA.validerSortie(JSON.stringify(o), d);
+    assert.deepStrictEqual(v.erreurs, []);
+    const c = IA.controler(v.correction, d);
+    assert.deepStrictEqual([c.note_proposee, c.etapes, c.ecarts], [200, [], []]);
+  });
   await test('une sortie rédigée conforme est acceptée : citations retrouvées dans la copie malgré espaces et apostrophes', () => {
     const d = demandeRedigee();
     const v = IA.validerSortie(sortieRedigee(), d);

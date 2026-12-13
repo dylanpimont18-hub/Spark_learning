@@ -1063,6 +1063,128 @@ async function suiteRedige(test, prof, rediges, fausseIa) {
   await E.appeler('updateSession', { session_id: s.sessionId, action: 'fermer' }, prof.jeton);
 }
 
+// ── Questions de cours (2026-12-12) : 3 questions tirées par étudiant, 4 points sur 20 ──
+// Démonstration : chapitre 03 = un exercice de calcul (demo-ch03-debit) et 5 questions de cours.
+async function suiteQuestionsCours(test, prof, exercices, cours, fausseIa) {
+  console.log('Questions de cours — liste figée, tirage par étudiant, 4 points sur 20');
+  const debit = cours.filter((x) => x.categorie !== 'cours');
+  const ids = cours.filter((x) => x.categorie === 'cours').map((x) => x.id).sort();
+  const creer = (exIds) => E.appeler('createSession', { titre: 'Cours', classe_id: 'classe-demo', exercice_ids: exIds, exercices_par_etudiant: 1 }, prof.jeton);
+  const partieCours = async (copieId) => (await copie(copieId)).attributions.find((a) => a.cours && a.statut === 'active');
+  const appelsPour = (id) => fausseIa.journal.filter((r) => r.message.indexOf('"attribution_id": "' + id + '"') !== -1);
+
+  await test('création : la session fige les questions de cours des chapitres du devoir', async () => {
+    const c = await creer(debit.map((x) => x.id));
+    assert.ok(c.ok, c.message);
+    assert.deepStrictEqual([c.resultat.cours, c.resultat.avertissement_cours], [{ disponibles: 5, nb: 3, points: 4 }, null]);
+    const s = (await E.lire('devoir_sessions/' + c.resultat.session_id)).donnees;
+    assert.deepStrictEqual([s.cours.ids.slice().sort(), s.cours.nb, s.cours.points], [ids, 3, 4]);
+  });
+  await test('chapitre sans assez de questions de cours : pas de partie cours, avertissement à part', async () => {
+    const c = await creer([exercices[0].id]);
+    assert.ok(c.ok, c.message);
+    assert.strictEqual(c.resultat.cours, null);
+    assert.ok(/Pas assez de questions de cours pour ce chapitre \(0 sur 3/.test(c.resultat.avertissement_cours), c.resultat.avertissement_cours);
+    assert.strictEqual((await E.lire('devoir_sessions/' + c.resultat.session_id)).donnees.cours, null);
+  });
+  await test('une question de cours ne se choisit pas comme exercice', async () => {
+    const c = await creer(debit.map((x) => x.id).concat(['demo-cours-conduction']));
+    assert.strictEqual(c.code, 'FAILED_PRECONDITION');
+    assert.ok(/tirées à part/.test(c.message) && /demo-cours-conduction/.test(c.message), c.message);
+  });
+
+  const s = await ouvrirSession(prof, debit, { exercices_par_etudiant: 1, quota_remplacements: 1, delai_perte_focus_ms: DELAI });
+  const alice = await entrer(s.code, 'etu-08');
+  const bilal = await entrer(s.code, 'etu-09');
+  const chloe = await entrer(s.code, 'etu-10');
+  let a0;
+  let pa;
+
+  await test('copie : l\'onglet « Questions de cours » vient en tête, trois blocs, rien du corrigé', async () => {
+    const c = await copie(alice.copieId);
+    const tri = c.attributions.slice().sort((x, y) => x.rang - y.rang);
+    a0 = tri[0];
+    assert.deepStrictEqual([tri.length, a0.cours, a0.rang, a0.titre, c.exercice_courant], [2, true, 0, 'Questions de cours', a0.id]);
+    assert.deepStrictEqual([tri[1].rang, tri[1].cours], [1, undefined]);
+    assert.deepStrictEqual(a0.blocs, [1, 2, 3].map((n) => ({ id: 'q' + n, label: 'Réponse à la question ' + n, long: true })));
+    assert.strictEqual((a0.enonce.match(/de-cours-question"/g) || []).length, 3);
+    assert.ok(/4 sur 20/.test(a0.enonce) && /propres mots/.test(a0.enonce), a0.enonce);
+    const vue = JSON.stringify((await E.lire('devoir_copies/' + alice.copieId, alice.jeton)).donnees);
+    ['attendu', 'elements', 'reponse_modele', 'corrige', 'bareme', 'questions', 'points'].forEach((mot) => assert.ok(vue.indexOf('"' + mot) === -1, 'la copie de l\'étudiant expose « ' + mot + ' »'));
+    assert.ok(vue.indexOf('sans déplacement de matière') === -1 && vue.indexOf('restituer lentement') === -1, 'aucun élément attendu dans la copie');
+  });
+  await test('partie privée : 3 questions distinctes de la liste, un élément par critère rattaché à son bloc, 300 points', async () => {
+    pa = (await prive(alice.copieId)).attributions[a0.id];
+    assert.deepStrictEqual([pa.exercice_id, pa.cours, pa.chapitre, pa.type], ['questions-de-cours', true, '03', 'redige']);
+    assert.strictEqual(new Set(pa.questions).size, 3);
+    assert.ok(pa.questions.every((id) => ids.indexOf(id) !== -1), pa.questions.join(', '));
+    assert.ok(pa.bareme.every((c) => c.nature === 'element' && new RegExp('^' + c.bloc + '_').test(c.id)), JSON.stringify(pa.bareme));
+    [1, 2, 3].forEach((n) => assert.strictEqual(pa.bareme.filter((c) => c.bloc === 'q' + n).reduce((t, c) => t + c.points, 0), 100, 'question ' + n + ' sur 100'));
+  });
+  await test('historique des tirages : les trois questions et l\'exercice, jamais l\'identifiant de la partie', async () => {
+    const h = (await E.lire('devoir_historique/etu-08')).donnees.exercice_ids;
+    assert.ok(pa.questions.concat(['demo-ch03-debit']).every((id) => h.indexOf(id) !== -1), h.join(', '));
+    assert.strictEqual(h.indexOf('questions-de-cours'), -1);
+  });
+  await test('salle d\'attente : joinSession annonce les questions de cours', async () => {
+    const r = await E.appeler('joinSession', { code: s.code, etudiant_id: 'etu-08' }, alice.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual(r.resultat.session.questions_cours, 3);
+  });
+  await test('sortie prolongée sur l\'onglet cours : trois autres questions, jamais vues d\'abord, même rang', async () => {
+    const avant = await partieCours(chloe.copieId);
+    const vues = (await prive(chloe.copieId)).attributions[avant.id].questions;
+    assert.strictEqual((await sortir(chloe, DELAI + 200)).effet, 'remplacement');
+    const c = await copie(chloe.copieId);
+    const apres = c.attributions.find((a) => a.cours && a.statut === 'active');
+    assert.deepStrictEqual([c.attributions.find((a) => a.id === avant.id).statut, apres.rang, apres.remplace, c.exercice_courant], ['invalidee', 0, avant.id, apres.id]);
+    assert.ok(/Vos questions de cours ont été remplacées par trois autres/.test(c.message.texte), c.message.texte);
+    const nouvelles = (await prive(chloe.copieId)).attributions[apres.id].questions;
+    assert.strictEqual(new Set(nouvelles).size, 3, 'toujours trois questions');
+    ids.filter((id) => vues.indexOf(id) === -1).forEach((id) => assert.ok(nouvelles.indexOf(id) !== -1, 'question jamais vue tirée : ' + id));
+    const h = (await E.lire('devoir_historique/etu-10')).donnees.exercice_ids;
+    assert.ok(ids.every((id) => h.indexOf(id) !== -1), 'les cinq questions sont dans l\'historique');
+  });
+  await test('pré-correction : consigne des questions de cours, éléments cherchés dans leur bloc, question vide à zéro', async () => {
+    const ex = (await copie(alice.copieId)).attributions.find((a) => !a.cours);
+    await E.appeler('saveDraft', { copie_id: alice.copieId, attribution_id: a0.id, blocs: { q1: 'C\'est un transfert de chaleur de proche en proche.', q2: '', q3: 'La chaleur passe du chaud vers le froid.' } }, alice.jeton);
+    await E.appeler('saveDraft', { copie_id: alice.copieId, attribution_id: ex.id, blocs: COMPLET }, alice.jeton);
+    assert.strictEqual((await E.appeler('submitCopy', { copie_id: alice.copieId }, alice.jeton)).resultat.statut, 'rendue');
+    const r = await E.appeler('runPreCorrection', { copie_id: alice.copieId }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.deepStrictEqual([r.resultat.corrigees, r.resultat.erreurs], [2, 0]);
+    const req = appelsPour(a0.id);
+    assert.strictEqual(req.length, 1);
+    assert.ok(/Partie « Questions de cours »/.test(req[0].message) && /"bloc": "q2"/.test(req[0].message), 'consigne et champ « bloc » envoyés');
+    assert.ok(appelsPour(ex.id)[0].message.indexOf('Partie « Questions de cours »') === -1, 'pas de consigne cours pour l\'exercice');
+    const f = (await E.lire('devoir_corrections/' + a0.id)).donnees;
+    assert.deepStrictEqual([f.cours, f.statut, f.ia.etapes], [true, 'brouillon', []]);
+    const parBloc = (n) => f.finale.criteres.filter((c) => c.critere_id.indexOf('q' + n + '_') === 0).reduce((t, c) => t + c.points_obtenus, 0);
+    assert.deepStrictEqual([parBloc(1), parBloc(2), parBloc(3), f.finale.note, f.finale.note_max], [100, 0, 100, 200, 300]);
+  });
+  await test('validation : cours sur 4, exercices sur 16, arrondi au demi-point', async () => {
+    // 200 / 300 × 4 + 100 / 100 × 16 = 18,67 → 18,5 (et non 300 / 400 × 20 = 15).
+    const v = await E.appeler('validateCorrection', { copie_id: alice.copieId }, prof.jeton);
+    assert.ok(v.ok, v.message);
+    assert.deepStrictEqual([v.resultat.points, v.resultat.points_max, v.resultat.note_finale], [300, 400, 18.5]);
+    assert.strictEqual((await prive(alice.copieId)).correction.note_finale, 18.5);
+  });
+  await test('correction sans IA : un critère par élément attendu ; questions de cours non traitées → exercices sur 16', async () => {
+    const ex = (await copie(bilal.copieId)).attributions.find((a) => !a.cours);
+    const cb = await partieCours(bilal.copieId);
+    await E.appeler('saveDraft', { copie_id: bilal.copieId, attribution_id: ex.id, blocs: COMPLET }, bilal.jeton);
+    await E.appeler('submitCopy', { copie_id: bilal.copieId }, bilal.jeton);
+    assert.strictEqual((await E.appeler('runPreCorrection', { copie_id: bilal.copieId, sans_ia: true }, prof.jeton)).resultat.preparees, 2);
+    const f = (await E.lire('devoir_corrections/' + cb.id)).donnees;
+    const bareme = (await prive(bilal.copieId)).attributions[cb.id].bareme;
+    assert.deepStrictEqual([f.cours, f.finale.note, f.finale.note_max, f.finale.criteres.map((c) => c.critere_id)], [true, 0, 300, bareme.map((c) => c.id)]);
+    await E.appeler('saveCorrection', { attribution_id: ex.id, criteres: [{ critere_id: 'methode', points_obtenus: 40 }, { critere_id: 'calcul', points_obtenus: 30 }, { critere_id: 'resultat', points_obtenus: 20 }, { critere_id: 'unite', points_obtenus: 10 }] }, prof.jeton);
+    const v = await E.appeler('validateCorrection', { copie_id: bilal.copieId }, prof.jeton);
+    assert.deepStrictEqual([v.resultat.points, v.resultat.note_finale], [100, 16]);
+  });
+  await E.appeler('updateSession', { session_id: s.sessionId, action: 'fermer' }, prof.jeton);
+}
+
 // ── Rubrique TD : sessions sans code aléatoire, minuteur propre à chaque copie ──
 const MESSAGE_LANCER_TD = 'Un TD démarre quand l\'étudiant clique sur Commencer.';
 
@@ -3064,7 +3186,7 @@ async function suiteEntrainement(test, prof, exercices) {
 async function lancer() {
   const { test, etat } = E.cadre();
   await E.toutEffacer();
-  const { prof, exercices, classe, rediges, td } = await E.semer();
+  const { prof, exercices, classe, rediges, cours, td } = await E.semer();
   const fausseIa = require('./lib/devoir-fausse-ia.js');
   const serveur = fausseIa.demarrer();
   try {
@@ -3075,6 +3197,7 @@ async function lancer() {
     await suiteFile(test, prof, exercices, fausseIa);
     await suiteRedige(test, prof, rediges, fausseIa);
     await suiteReponseUnique(test, prof, exercices, rediges, fausseIa);
+    await suiteQuestionsCours(test, prof, exercices, cours, fausseIa);
     await suiteTd(test, prof, exercices, td);
     await suiteTdCorrection(test, prof, fausseIa);
     await suiteTdPublication(test, prof, exercices);

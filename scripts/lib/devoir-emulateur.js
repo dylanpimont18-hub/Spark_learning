@@ -177,7 +177,7 @@ async function semer() {
   await ecrire('users/' + prof.uid, { email: ENSEIGNANT.email, displayName: 'Enseignant (démo)', role: 'admin', status: 'active', createdAt: new Date() });
   // code_td : code fixe de la classe pour l'espace TD (l'étudiant le tape au lieu d'un code aléatoire).
   await ecrire('devoir_classes/' + demo.CLASSE.id, { nom: demo.CLASSE.nom, annee_scolaire: demo.CLASSE.annee_scolaire, code_td: 'BTS1', etudiants: demo.CLASSE.etudiants, created_at: new Date(), updated_at: new Date() });
-  for (const ex of demo.EXERCICES.concat(demo.EXERCICES_REDIGES)) {
+  for (const ex of demo.EXERCICES.concat(demo.EXERCICES_REDIGES, demo.EXERCICES_COURS)) {
     await ecrire('devoir_exercices/' + ex.id, Object.assign({}, Moteur.pourStockage(ex), { actif: true, created_at: new Date(), updated_at: new Date() }));
   }
   // TD de référence (scripts/fixtures/devoir-td/lot-mini.json) : le sujet dans devoir_td, le
@@ -188,8 +188,9 @@ async function semer() {
   await ecrire('devoir_td/' + lot.id, Object.assign(sujet, { created_at: new Date(), updated_at: new Date() }));
   await ecrire('devoir_td_corriges/' + lot.id, Object.assign({}, lot.corrige, { td_id: lot.id, version: lot.version }));
   // exercices : les six exercices chiffrés (les suites historiques comptent leurs tirages) ;
-  // rediges : la question rédigée et l'exercice mixte ; td : le lot fixture complet.
-  return { prof, classe: demo.CLASSE, exercices: demo.EXERCICES, rediges: demo.EXERCICES_REDIGES, td: lot };
+  // rediges : la question rédigée et l'exercice mixte ; cours : l'exercice et les cinq questions
+  // de cours du chapitre 03 ; td : le lot fixture complet.
+  return { prof, classe: demo.CLASSE, exercices: demo.EXERCICES, rediges: demo.EXERCICES_REDIGES, cours: demo.EXERCICES_COURS, td: lot };
 }
 
 async function attendre(ms) { return new Promise((r) => setTimeout(r, ms)); }

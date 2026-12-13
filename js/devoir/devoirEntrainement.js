@@ -20,6 +20,8 @@ var DevoirEntrainement = (function () {
     var ch = Array.isArray(chapitres) ? chapitres : [];
     return (Array.isArray(exercices) ? exercices : []).filter(function (x) {
       if (!x || x.actif === false || ch.indexOf(x.chapitre) === -1) return false;
+      // Questions de cours : réservées à l'onglet « Questions de cours » des évaluations.
+      if (x.categorie === 'cours') return false;
       if ((x.difficulte || 1) > DIFFICULTE_MAX) return false;
       return !surPapier(x);
     }).sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; });

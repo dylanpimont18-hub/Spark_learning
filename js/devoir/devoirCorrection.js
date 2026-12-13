@@ -450,7 +450,10 @@ var DevoirCorrection = {
       '</div>';
     return '<article class="dc-exercice' + (marque ? ' dc-exercice--ecarte' : '') + '" data-att="' + e(a.id) + '">' +
       // Entraînement : numéro fixe de l'exercice dans la liste (celui du tableau des notes).
-      '<div class="dc-exercice-titre">Exercice ' + e(copie.type === 'entrainement' && copie.numero ? copie.numero : a.rang) + ' — ' + e(a.titre) +
+      // Questions de cours (2026-12-12) : onglet en tête, compté pour 4 sur 20 dans la note.
+      '<div class="dc-exercice-titre">' + (a.cours
+        ? e(a.titre) + ' <span class="dv-etat dv-etat--ok">compte pour ' + e(DevoirEngine.COURS.points) + ' points sur 20</span>'
+        : 'Exercice ' + e(copie.type === 'entrainement' && copie.numero ? copie.numero : a.rang) + ' — ' + e(a.titre)) +
         (marque ? ' <span class="dv-etat dv-etat--avert">' + e(marque) + (a.motif ? ' : ' + e(a.motif) : '') + '</span>' : '') + '</div>' +
       '<div class="dc-grille">' + gauche + '<div class="dc-colonne">' + C._htmlFiche(a, fiche, pa, C._texteCopie(reponses)) + '</div></div>' +
     '</article>';

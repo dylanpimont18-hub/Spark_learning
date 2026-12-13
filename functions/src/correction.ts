@@ -16,6 +16,9 @@ import {
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const DevoirTd: any = require('../vendor/devoirTd.js');
+// Note pondérée des questions de cours (4 sur 20) : moteur partagé avec le navigateur.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const Moteur: any = require('../vendor/devoirEngine.js');
 
 // Clé lue dans le gestionnaire de secrets : firebase functions:secrets:set ANTHROPIC_API_KEY.
 // Elle n'est accessible qu'à runPreCorrection, jamais au navigateur ni au dépôt.
@@ -305,10 +308,7 @@ export async function ecrireNoteEstimee(copieId: string): Promise<number | null>
   if (fiches.some((f) => f.type === 'td')) {
     note = DevoirTd.noteTd(fiches).note;
   } else {
-    let points = 0;
-    let max = 0;
-    fiches.forEach((f) => { if (f.compte_dans_note) { points += f.finale.note; max += f.finale.note_max; } });
-    note = noteSur20(points, max);
+    note = noteDesFiches(fiches);
   }
   await db().collection(COL.prive).doc(copieId).set({ correction: { note_estimee: note } }, { merge: true });
   return note;
@@ -366,14 +366,17 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
     const dejaLa = existantes[a.id];
     if (!pa) { bilan.ignorees++; return; }
     const td = pa.type === 'td';
+    // Question de cours : chaque élément porte le bloc (q1, q2, q3) où l'IA doit le chercher.
     const bareme: Critere[] = (pa.bareme || []).map((b: Donnees) => td ? critereTd(b) : b.nature === 'element'
-      ? { id: b.id, label: b.label, points: b.points, nature: 'element', attendu: b.attendu || '' }
+      ? Object.assign({ id: b.id, label: b.label, points: b.points, nature: 'element', attendu: b.attendu || '' }, b.bloc ? { bloc: b.bloc } : {})
       : { id: b.id, label: b.label, points: b.points });
     const base: Donnees = {
       session_id: copie.session_id, copie_id: copieId, etudiant_id: copie.etudiant_id, attribution_id: a.id,
       exercice_id: pa.exercice_id, rang: a.rang, statut_attribution: a.statut, updated_at: FieldValue.serverTimestamp(),
       // Pour le suivi par chapitre (panneau admin) : repris de l'exercice au moment du tirage.
-      chapitre: pa.chapitre || null, titre: pa.titre || a.titre || '', type: pa.type || 'chiffre'
+      chapitre: pa.chapitre || null, titre: pa.titre || a.titre || '', type: pa.type || 'chiffre',
+      // Onglet « Questions de cours » : compte pour 4 sur 20 dans la note (Moteur.noteSur20Ponderee).
+      cours: !!pa.cours
     };
     // TD : partie du sujet et partie bonus (ses points s'ajoutent sans compter dans le maximum).
     if (td) Object.assign(base, { partie: a.partie || null, bonus: !!pa.bonus });
@@ -430,6 +433,7 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
         blocs: (a.blocs || []).map((b: Donnees) => ({ id: b.id, label: b.label })),
         reponse: reponses
       };
+      if (pa.cours) demande.cours = true;
     }
     const finale = (prop: Donnees | null) => td ? finaleTd(auto, prop, bareme) : finaleDepuis(prop, bareme);
     let proposition: Donnees | null = null;
@@ -563,6 +567,13 @@ export function noteSur20(points: number, max: number): number {
   return Math.round((points / max) * NOTE_SUR / ARRONDI_NOTE) * ARRONDI_NOTE;
 }
 
+// Note d'une copie d'évaluation d'après ses fiches comptées : l'onglet « Questions de cours »
+// pèse 4 sur 20, les exercices 16 ; sans lui, noteSur20 (le moteur fait le même calcul).
+export function noteDesFiches(fiches: Donnees[]): number {
+  return Moteur.noteSur20Ponderee(fiches.filter((f) => f.compte_dans_note && f.finale)
+    .map((f) => ({ points: f.finale.note, max: f.finale.note_max, cours: f.cours === true })), ARRONDI_NOTE);
+}
+
 // Valide la correction d'une copie : toutes ses fiches deviennent « validée » et la note finale
 // (sur 20, arrondie au demi-point) est calculée sur les exercices pris en compte.
 export const validateCorrection = onCall({ region: REGION, maxInstances: 10 }, async (req) => {
@@ -589,7 +600,8 @@ export const validateCorrection = onCall({ region: REGION, maxInstances: 10 }, a
     if (f.compte_dans_note) { points += f.finale.note; max += f.finale.note_max; }
     lot.update(doc.ref, { statut: 'validee', validee_a: FieldValue.serverTimestamp(), validee_par: uid, updated_at: FieldValue.serverTimestamp() });
   });
-  let note = noteSur20(points, max);
+  // Questions de cours : 4 sur 20, exercices : 16 (sans partie cours, 20 × points / max comme avant).
+  let note = noteDesFiches(fiches.docs.map((doc) => doc.data()));
   // TD : les fiches « bonus » ajoutent leurs points sans compter dans le maximum ; note plafonnée à 20.
   if (copie.type === 'td') {
     const r = DevoirTd.noteTd(fiches.docs.map((doc) => doc.data()));

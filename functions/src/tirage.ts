@@ -88,3 +88,70 @@ export function construireAttribution(exBanque: Donnees, rang: number, remplace:
     }
   };
 }
+
+// ── Questions de cours (2026-12-12) ──────────────────────────────────────────
+// Chaque évaluation commence par un onglet « Questions de cours » : 3 questions tirées pour
+// l'étudiant dans la liste figée de la session (session.cours.ids), réunies en une attribution
+// (rang 0, cours: true) par Moteur.assemblerQuestionsCours. La note les compte pour 4 sur 20
+// (Moteur.noteSur20Ponderee). Spec : docs/superpowers/specs/2026-12-12-questions-de-cours-design.md
+export const COURS: { nb: number; points: number; titre: string; exercice_id: string } = Moteur.COURS;
+
+export function estQuestionCours(ex: Donnees): boolean {
+  return Moteur.estQuestionCours(ex);
+}
+
+export function construireAttributionCours(questions: Donnees[], remplace: string | null, rang = 0): Attribution {
+  const id = db().collection(COL.copies).doc().id;
+  const a = Moteur.assemblerQuestionsCours(questions, calc(), { rng: alea });
+  const chapitres = Array.from(new Set(questions.map((q) => q.chapitre).filter(Boolean)));
+  return {
+    publique: {
+      id,
+      rang,
+      statut: 'active',
+      cours: true,
+      titre: a.titre,
+      enonce: a.enonce,
+      blocs: a.blocs.map((b: Donnees) => ({ id: b.id, label: b.label, long: true })),
+      medias: [],
+      remplace
+    },
+    privee: {
+      exercice_id: COURS.exercice_id,
+      cours: true,
+      // Questions tirées, dans l'ordre des blocs q1, q2, q3 (historique des tirages, relecture).
+      questions: a.questions.map((q: Donnees) => q.id),
+      questions_detail: a.questions,
+      titre: a.titre,
+      // Suivi par chapitre : le chapitre des questions quand elles en partagent un, sinon le premier.
+      chapitre: chapitres[0] || null,
+      type: a.type,
+      valeurs: {},
+      donnees: {},
+      corrige: a.corrige,
+      bareme: a.bareme
+    }
+  };
+}
+
+// Identifiants de banque tirés par une attribution : les questions de cours, ou l'exercice.
+export function idsTires(privee: Donnees): string[] {
+  if (!privee) return [];
+  return Array.isArray(privee.questions) ? privee.questions : [privee.exercice_id];
+}
+
+// Questions de cours actives et valides des chapitres donnés, dans l'ordre des identifiants.
+export async function chargerQuestionsCours(chapitres: string[]): Promise<Donnees[]> {
+  if (!chapitres.length) return [];
+  const snap = await db().collection(COL.exercices).where('categorie', '==', Moteur.CATEGORIE_COURS).get();
+  return snap.docs
+    .map((d) => Moteur.depuisStockage(Object.assign({}, d.data(), { id: d.id })) as Donnees)
+    .filter((q) => q.actif !== false && chapitres.indexOf(q.chapitre) !== -1 && !validerExercice(q).length)
+    .sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+}
+
+// Tire les questions de cours d'un étudiant : jamais vues d'abord, aucune déjà dans sa copie.
+// Moins de questions que demandé si la liste est trop courte (une question désactivée depuis).
+export function tirerQuestionsCours(candidates: Donnees[], dejaFaits: string[], exclues: string[], n: number = COURS.nb): Donnees[] {
+  return choisirExercices(candidates, dejaFaits, exclues, n);
+}

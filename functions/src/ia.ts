@@ -158,7 +158,8 @@ export const SCHEMA_SORTIE_TD = (function () {
 
 // nature « element » : élément de réponse attendu d'une question rédigée (attendu : ce que la
 // copie doit dire). Absente : bloc de calcul, dont l'identifiant est celui du bloc de réponse.
-export interface Critere { id: string; label: string; points: number; nature?: string; attendu?: string }
+// bloc : élément attendu d'une question de cours, à chercher dans ce bloc seulement (q1, q2, q3).
+export interface Critere { id: string; label: string; points: number; nature?: string; attendu?: string; bloc?: string }
 export interface Bloc { id: string; label: string }
 
 export interface Demande {
@@ -169,6 +170,8 @@ export interface Demande {
   bareme: Critere[];
   blocs?: Bloc[];                  // blocs de saisie ; absents : ceux du barème (exercice chiffré)
   reponse: Record<string, string>;
+  // Onglet « Questions de cours » d'une évaluation (2026-12-12) : consigne de partie ajoutée au message.
+  cours?: boolean;
   // Partie de TD : natures champ / long / capture / justification ; valeurs = valeurs amont
   // ({ <bloc>: { reponse_etudiant, attendu } }) ; images = captures déposées, jointes au message.
   mode?: 'td';
@@ -249,6 +252,14 @@ export function consigneGlissee(d: Demande): boolean {
   return textes.some((t) => CONSIGNE_GLISSEE.test(t));
 }
 
+// Onglet « Questions de cours » (2026-12-12) : consigne de partie, dans le message et non dans le
+// prompt système (que l'enseignant peut remplacer) : elle s'applique quelles que soient ses consignes.
+export const CONSIGNE_COURS = 'Partie « Questions de cours » : trois questions de cours, une par bloc (q1, q2, q3). ' +
+  'L\'étudiant doit expliquer chaque phénomène avec ses propres mots. Un élément attendu exprimé correctement, même simplement, ' +
+  'avec un vocabulaire approximatif ou sans formule, vaut ses points. Une formule ou un mot-clé seul, sans explication, ne suffit pas ' +
+  'pour un élément qui demande d\'expliquer un phénomène. Les règles sur la formule littérale, l\'application numérique et les unités ' +
+  'ne s\'appliquent pas à cette partie : il n\'y a aucun calcul. Les étapes de la démarche (« etapes ») restent vides.';
+
 export function construireMessage(d: Demande): string {
   if (estTd(d)) return construireMessageTd(d);
   const donnees = {
@@ -257,13 +268,14 @@ export function construireMessage(d: Demande): string {
     valeurs_de_la_variante: d.valeurs,
     corrige_de_reference: d.corrige,
     bareme: d.bareme.map((c) => estElement(c)
-      ? { critere_id: c.id, nature: 'element', libelle: c.label, attendu: c.attendu || '', points_max: c.points }
+      ? Object.assign({ critere_id: c.id, nature: 'element', libelle: c.label }, c.bloc ? { bloc: c.bloc } : {}, { attendu: c.attendu || '', points_max: c.points })
       : { critere_id: c.id, nature: 'bloc', libelle: c.label, points_max: c.points })
   };
   const reponse: Record<string, string> = {};
   blocsDe(d).forEach((b) => { reponse[b.id] = d.reponse[b.id] || ''; });
   return [
-    'Pré-corrige la réponse ci-dessous. Un critère de nature « bloc » porte l\'identifiant du bloc de réponse qu\'il note ; un critère de nature « element » se cherche dans toute la réponse.',
+    'Pré-corrige la réponse ci-dessous. Un critère de nature « bloc » porte l\'identifiant du bloc de réponse qu\'il note ; un critère de nature « element » se cherche dans toute la réponse, ou seulement dans le bloc indiqué par son champ « bloc » s\'il en a un.',
+  ].concat(d.cours ? ['', CONSIGNE_COURS] : []).concat([
     '',
     '<donnees>',
     JSON.stringify(donnees, null, 2),
@@ -273,7 +285,7 @@ export function construireMessage(d: Demande): string {
     '<reponse_etudiant>',
     enDonnee(reponse),
     '</reponse_etudiant>'
-  ].join('\n');
+  ]).join('\n');
 }
 
 function construireMessageTd(d: Demande): string {
@@ -476,7 +488,8 @@ export function controler(o: any, d: Demande): any {
     note_proposee: somme,
     note_max: noteMax,
     criteres,
-    etapes: estTd(d) ? [] : o.etapes,   // TD : pas de démarche de calcul (règle 16 du prompt TD)
+    // TD et questions de cours : pas de démarche de calcul (règle 16 du prompt TD, CONSIGNE_COURS).
+    etapes: estTd(d) || d.cours ? [] : o.etapes,
     erreurs: o.erreurs,
     axes_progression: o.axes_progression,
     // Écarts avec le corrigé (règle 17), dans l'ordre du barème ; TD : sans objet.

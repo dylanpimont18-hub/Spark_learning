@@ -85,6 +85,40 @@ const EXERCICES_REDIGES = [
   }
 ];
 
+// Questions de cours de démonstration (2026-12-12) : chapitre 03, à part des chapitres 01 et 02
+// dont les suites historiques comptent les attributions. Un exercice chiffré du chapitre 03 pour
+// créer un devoir, et cinq questions de cours (trois tirées par étudiant, deux de réserve pour un
+// remplacement). Textes génériques, écrits pour l'occasion.
+function questionCours(id, titre, enonce, elements) {
+  return {
+    id, type: 'redige', categorie: 'cours', titre, chapitre: '03', tags: ['démonstration', 'cours'], difficulte: 1,
+    enonce_modele: enonce, parametres: [], blocs_reponse: Moteur.blocsRedige('Votre explication'),
+    corrige: { elements: elements.map((e) => ({ id: e[0], label: e[1], points: e[2], attendu: e[3] })) },
+    origine: { source: 'démonstration', exercice: id }, medias: []
+  };
+}
+const EXERCICES_COURS = [
+  {
+    id: 'demo-ch03-debit', titre: 'Démo — Débit d\'une pompe', chapitre: '03', tags: ['démonstration'], difficulte: 1,
+    enonce_modele: 'Une pompe remplit une cuve de {{V}} m³ en {{t}} h.<br/><br/>Calculer son <strong>débit</strong> $q_v$.',
+    parametres: [{ nom: 'V', min: 2, max: 6, pas: 1, unite: 'm³', decimales: 0 }, { nom: 't', valeurs: [2, 4], unite: 'h' }],
+    donnees_calculees: [{ nom: 'qv', expression: 'V / t', unite: 'm³/h', decimales: 2 }],
+    blocs_reponse: blocs,
+    corrige: { resultat: 'qv', unite: 'm³/h', etapes: ['$q_v = \\dfrac{V}{t} = \\dfrac{{{V}}}{{{t}}} = {{qv}}$ m³/h'] },
+    medias: []
+  },
+  questionCours('demo-cours-conduction', 'Démo — La conduction', 'Qu\'est-ce que la <strong>conduction</strong> thermique ?',
+    [['definition', 'Définition', 60, 'Un transfert de chaleur de proche en proche dans la matière, sans déplacement de matière.'], ['sens', 'Sens du transfert', 40, 'Du plus chaud vers le plus froid.']]),
+  questionCours('demo-cours-convection', 'Démo — La convection', 'Qu\'est-ce que la <strong>convection</strong> ?',
+    [['definition', 'Définition', 60, 'Un transfert de chaleur porté par un fluide en mouvement.'], ['exemple', 'Exemple', 40, 'L\'air chauffé par un radiateur qui monte.']]),
+  questionCours('demo-cours-rayonnement', 'Démo — Le rayonnement', 'Qu\'est-ce que le <strong>rayonnement</strong> thermique ?',
+    [['definition', 'Définition', 60, 'Un transfert de chaleur par ondes électromagnétiques, sans support matériel.'], ['exemple', 'Exemple', 40, 'La chaleur du soleil ressentie à travers une vitre.']]),
+  questionCours('demo-cours-isolant', 'Démo — Un isolant', 'Qu\'est-ce qu\'un bon <strong>isolant</strong> thermique ?',
+    [['definition', 'Définition', 100, 'Un matériau qui conduit mal la chaleur (faible conductivité).']]),
+  questionCours('demo-cours-inertie', 'Démo — L\'inertie', 'Qu\'est-ce que l\'<strong>inertie</strong> thermique d\'un bâtiment ?',
+    [['definition', 'Définition', 100, 'Sa capacité à stocker la chaleur et à la restituer lentement.']])
+];
+
 const NOMS = ['Alice M.', 'Bilal K.', 'Chloé D.', 'Dimitri P.', 'Emma L.', 'Farid B.', 'Gaëlle R.', 'Hugo T.', 'Inès S.', 'Jules V.', 'Kenza A.'];
 
 const CLASSE = {
@@ -94,4 +128,4 @@ const CLASSE = {
   etudiants: NOMS.map((nom, i) => ({ id: 'etu-' + String(i + 1).padStart(2, '0'), nom, mode_dys: false, actif: true }))
 };
 
-module.exports = { EXERCICES, EXERCICES_REDIGES, CLASSE };
+module.exports = { EXERCICES, EXERCICES_REDIGES, EXERCICES_COURS, CLASSE };

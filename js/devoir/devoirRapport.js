@@ -86,7 +86,7 @@ var DevoirRapport = (function () {
       exercicesDe(c, fiches).forEach(function (x) {
         if (!x.fiche || x.fiche.compte_dans_note === false || !x.fiche.finale.note_max) return;
         var cle = String(x.a.rang || 0);
-        var g = groupes[cle] || (groupes[cle] = { rang: x.a.rang || 0, titres: [], points: 0, max: 0, n: 0 });
+        var g = groupes[cle] || (groupes[cle] = { rang: x.a.rang || 0, cours: !!x.a.cours, titres: [], points: 0, max: 0, n: 0 });
         if (x.a.titre && g.titres.indexOf(x.a.titre) < 0) g.titres.push(x.a.titre);
         g.points += x.fiche.finale.note;
         g.max += x.fiche.finale.note_max;
@@ -103,7 +103,9 @@ var DevoirRapport = (function () {
   function htmlEtudiant(copie, note, fiches, libelleExercice) {
     var blocs = exercicesDe(copie, fiches).map(function (x) {
       var f = x.fiche;
-      var tete = '<div class="r-ex-titre">' + esc(libelleExercice) + ' ' + esc(x.a.rang) + (x.a.titre ? ' — ' + esc(x.a.titre) : '') +
+      // Questions de cours (2026-12-12) : « Questions de cours (4 points sur 20) », sans numéro.
+      var tete = '<div class="r-ex-titre">' + (x.a.cours ? esc(x.a.titre || 'Questions de cours') + ' (' + esc(typeof DevoirEngine !== 'undefined' ? DevoirEngine.COURS.points : 4) + ' points sur 20)'
+        : esc(libelleExercice) + ' ' + esc(x.a.rang) + (x.a.titre ? ' — ' + esc(x.a.titre) : '')) +
         (f ? '<span class="r-ex-note">' + esc(fr(f.finale.note)) + ' / ' + esc(fr(f.finale.note_max)) + (f.compte_dans_note === false ? ' · non compté' : '') + '</span>' : '') + '</div>';
       if (!f) return '<div class="r-ex">' + tete + '<p class="r-vide">Pas de fiche de correction.</p></div>';
       var axes = (f.finale.axes_progression || []).filter(function (y) { return y && (y.axe || y.action_concrete); });
@@ -158,7 +160,7 @@ var DevoirRapport = (function () {
     var reussite = groupes.map(function (g) {
       var taux = g.max ? Math.round(100 * g.points / g.max) : 0;
       var classe = taux >= 70 ? 'ok' : taux >= 45 ? 'avert' : 'ko';
-      return '<tr><td>' + esc(libelleExercice) + ' ' + esc(g.rang) + '</td><td>' + esc(g.titres.join(' / ')) + '</td>' +
+      return '<tr><td>' + (g.cours ? 'Cours' : esc(libelleExercice) + ' ' + esc(g.rang)) + '</td><td>' + esc(g.titres.join(' / ')) + '</td>' +
         '<td class="r-num">' + esc(fr(g.points / g.n)) + ' / ' + esc(fr(g.max / g.n)) + '</td>' +
         '<td class="r-num"><span class="r-taux r-taux--' + classe + '">' + taux + ' %</span></td></tr>';
     }).join('');

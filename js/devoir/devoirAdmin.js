@@ -16,6 +16,11 @@ var DevoirAdmin = {
   _edition: null,          // { type: 'exercice', original, brouillon? } | { type: 'classe', classe }
   FILE_KEY: 'spark_devoir_file_import',
   LIBELLES_TYPE: { chiffre: 'Calcul', redige: 'Question rédigée', mixte: 'Calcul et rédaction' },
+  // Libellé d'un exercice de la banque : une question de cours (2026-12-12) se distingue d'une question rédigée.
+  libelleType: function (ex) {
+    return DevoirEngine.estQuestionCours(ex) ? 'Question de cours' : DevoirAdmin.LIBELLES_TYPE[DevoirEngine.typeExercice(ex)];
+  },
+  _filtreGenre: '',   // '' = tout, 'cours' = questions de cours, 'exercices' = le reste
 
   _esc: function (s) {
     return String(s === undefined || s === null ? '' : s)
@@ -167,18 +172,26 @@ var DevoirAdmin = {
     DevoirAdmin._exercices.forEach(function (x) { compte[x.chapitre] = (compte[x.chapitre] || 0) + 1; });
     var filtre = DevoirAdmin._filtreChapitre || '';
     if (filtre) liste = liste.filter(function (x) { return x.chapitre === filtre; });
+    var genre = DevoirAdmin._filtreGenre || '';
+    if (genre) liste = liste.filter(function (x) { return DevoirEngine.estQuestionCours(x) === (genre === 'cours'); });
+    var nbCours = DevoirAdmin._exercices.filter(function (x) { return DevoirEngine.estQuestionCours(x); }).length;
     var options = '<option value="">Tous les chapitres (' + DevoirAdmin._exercices.length + ')</option>' +
       DevoirEngine.CHAPITRES.map(function (c) {
         return '<option value="' + e(c.id) + '"' + (c.id === filtre ? ' selected' : '') + '>' + e(c.id + ' · ' + c.titre) + ' (' + (compte[c.id] || 0) + ')</option>';
       }).join('');
     var html = '<div class="dv-toolbar">' +
         '<select class="dv-input dv-filtre" aria-label="Filtrer par chapitre" onchange="DevoirAdmin._filtreChapitre = this.value; DevoirAdmin._renderVue()">' + options + '</select>' +
+        '<select class="dv-input dv-filtre" id="dv-filtre-genre" aria-label="Filtrer par genre" onchange="DevoirAdmin._filtreGenre = this.value; DevoirAdmin._renderVue()">' +
+          '<option value=""' + (genre === '' ? ' selected' : '') + '>Exercices et questions de cours</option>' +
+          '<option value="exercices"' + (genre === 'exercices' ? ' selected' : '') + '>Exercices seulement</option>' +
+          '<option value="cours"' + (genre === 'cours' ? ' selected' : '') + '>Questions de cours seulement (' + nbCours + ')</option></select>' +
         '<label class="dv-btn-secondaire dv-fichier">Importer un lot (JSON)<input type="file" accept=".json,application/json" onchange="DevoirAdmin._importerLot(this)" /></label>' +
         '<button class="ap-save-btn" onclick="DevoirAdmin._ouvrirExercice(null)">+ Nouvel exercice</button>' +
         '<button class="dv-btn-secondaire" onclick="DevoirAdmin._ouvrirExercice(null, true)">+ Nouvelle question rédigée</button>' +
+        '<button class="dv-btn-secondaire" id="dv-nouvelle-cours" onclick="DevoirAdmin._ouvrirExercice(null, \'cours\')" title="Tirée en tête de chaque évaluation de son chapitre (3 par étudiant, 4 points sur 20)">+ Nouvelle question de cours</button>' +
       '</div>' + DevoirAdmin._htmlFile();
-    if (!liste.length && filtre) {
-      return html + '<p class="dv-vide">Aucun exercice pour ce chapitre.</p>';
+    if (!liste.length && (filtre || genre)) {
+      return html + '<p class="dv-vide">' + (genre === 'cours' ? 'Aucune question de cours' : 'Aucun exercice') + (filtre ? ' pour ce chapitre' : '') + '.</p>';
     }
     if (!liste.length) {
       return html + '<p class="dv-vide">La banque est vide. Elle accueille les exercices des chapitres que vous enseignez (dossier cours/Dylan, de 01 à 16). Créez un premier exercice paramétré : ses valeurs seront tirées au hasard pour chaque étudiant, et son corrigé recalculé automatiquement.</p>';
@@ -190,7 +203,7 @@ var DevoirAdmin = {
         '<div class="dv-carte' + (ex.actif === false ? ' dv-carte--inactive' : '') + '">' +
           '<div class="dv-carte-info">' +
             '<div class="dv-carte-titre">' + e(ex.titre) + (ex.actif === false ? ' <span class="dv-badge">inactif</span>' : '') +
-              (DevoirEngine.typeExercice(ex) !== 'chiffre' ? ' <span class="dv-etat dv-etat--info">' + e(DevoirAdmin.LIBELLES_TYPE[DevoirEngine.typeExercice(ex)].toLowerCase()) + '</span>' : '') + '</div>' +
+              (DevoirEngine.typeExercice(ex) !== 'chiffre' ? ' <span class="dv-etat dv-etat--' + (DevoirEngine.estQuestionCours(ex) ? 'ok' : 'info') + '">' + e(DevoirAdmin.libelleType(ex).toLowerCase()) + '</span>' : '') + '</div>' +
             '<div class="dv-carte-meta">' + e(DevoirEngine.libelleChapitre(ex.chapitre)) + ' · ' + e(ex.id) + ' · difficulté ' + e(ex.difficulte || '—') + ' · ' + possibles.toLocaleString('fr-FR') + ' variante' + (possibles > 1 ? 's' : '') + ' possible' + (possibles > 1 ? 's' : '') +
               ((ex.tags || []).length ? ' · ' + (ex.tags || []).map(e).join(', ') : '') + '</div>' +
           '</div>' +
@@ -311,10 +324,12 @@ var DevoirAdmin = {
     return copie;
   },
 
-  // redige : part du gabarit d'une question rédigée (éléments attendus) plutôt que d'un calcul.
+  // redige : part du gabarit d'une question rédigée (éléments attendus) plutôt que d'un calcul ;
+  // 'cours' : du gabarit d'une question de cours.
   _ouvrirExercice: function (id, redige) {
     var original = id ? DevoirAdmin._exercices.find(function (x) { return x.id === id; }) : null;
-    DevoirAdmin._edition = { type: 'exercice', original: original || null, gabarit: redige ? DevoirEngine.nouvelExerciceRedige() : null };
+    var gabarit = redige === 'cours' ? DevoirEngine.nouvelleQuestionCours() : redige ? DevoirEngine.nouvelExerciceRedige() : null;
+    DevoirAdmin._edition = { type: 'exercice', original: original || null, gabarit: gabarit };
     DevoirAdmin._renderVue();
   },
 
@@ -422,7 +437,7 @@ var DevoirAdmin = {
     if (!r.erreurs.length) {
       var res = DevoirEngine.variantesDistinctes(ex, DevoirAdmin._calc, DevoirAdmin.NB_VARIANTES);
       var e = DevoirAdmin._esc;
-      html += '<div class="dv-apercu-entete"><span>' + e(DevoirAdmin.LIBELLES_TYPE[DevoirEngine.typeExercice(ex)]) + ' — ' + res.possibles.toLocaleString('fr-FR') + ' variante(s) possible(s) — barème : ' +
+      html += '<div class="dv-apercu-entete"><span>' + e(DevoirAdmin.libelleType(ex)) + ' — ' + res.possibles.toLocaleString('fr-FR') + ' variante(s) possible(s) — barème : ' +
         DevoirEngine.baremeDe(ex).map(function (b) { return e(b.label) + ' ' + e(b.points); }).join(' · ') + '</span>' +
         '<button class="dv-btn-secondaire" onclick="DevoirAdmin._previsualiser()">Autres variantes</button></div>';
       html += res.variantes.map(function (v, i) { return DevoirAdmin._htmlVariante(ex, v, i); }).join('');

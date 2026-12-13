@@ -18,7 +18,8 @@ const banque = [
   { id: 'c05-dur', chapitre: '05', difficulte: 4, enonce_modele: 'Trop difficile.' },
   { id: 'c05-inactif', chapitre: '05', difficulte: 2, actif: false, enonce_modele: 'Retiré.' },
   { id: 'c05-papier', chapitre: '05', difficulte: 2, enonce_modele: 'Le diagramme est fourni sur papier.' },
-  { id: 'c06-b', chapitre: '06', difficulte: 2, enonce_modele: 'Autre chapitre.' }
+  { id: 'c06-b', chapitre: '06', difficulte: 2, enonce_modele: 'Autre chapitre.' },
+  { id: 'c05-cours', chapitre: '05', difficulte: 1, categorie: 'cours', enonce_modele: 'Question de cours.' }
 ];
 
 test('DIFFICULTE_MAX vaut 3 (facile 1–2 et moyen 2–3)', () => {
@@ -31,7 +32,7 @@ test('surPapier : énoncé « fourni sur papier »', () => {
   eq(M.surPapier({}), false);
 });
 
-test('candidats : chapitres choisis, actifs, difficulté 1 à 3 (absente = 1), hors papier, triés par id', () => {
+test('candidats : chapitres choisis, actifs, difficulté 1 à 3 (absente = 1), hors papier et hors questions de cours, triés par id', () => {
   eq(M.candidats(banque, ['05']).map((x) => x.id), ['c05-a', 'c05-d', 'c05-sans', 'c05-zero']);
   eq(M.candidats(banque, ['05', '06']).map((x) => x.id), ['c05-a', 'c05-d', 'c05-sans', 'c05-zero', 'c06-b']);
   eq(M.candidats(banque, []).map((x) => x.id), []);
