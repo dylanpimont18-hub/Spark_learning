@@ -9,7 +9,8 @@ var DevoirStore = {
 
   nouvelId: function (collection) { return this._db().collection(collection).doc().id; },
 
-  // ── Classes : { nom, annee_scolaire, etudiants: [{ id, nom, mode_dys, actif }] } ──
+  // ── Classes : { nom, annee_scolaire, etudiants: [{ id, nom, actif }] } ──
+  // (Ancien champ mode_dys, retiré le 2026-12-15 : ignoré à la lecture, absent au prochain enregistrement.)
   listClasses: async function () {
     var snap = await this._db().collection('devoir_classes').get();
     return snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); })

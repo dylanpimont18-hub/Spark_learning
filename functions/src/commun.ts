@@ -73,6 +73,30 @@ export const DEFAUTS = {
 // Tolérance réseau après la fin du temps : un dernier enregistrement parti à la dernière seconde
 // est encore accepté. Au-delà, le serveur refuse toute écriture de l'étudiant.
 export const GRACE_MS = 5000;
+
+// Dernière saisie de la page en fin d'épreuve (2026-12-15). Le rendu automatique (submitCopy,
+// auto: true) emporte ce qui n'était pas encore enregistré ; or la fonction démarre souvent à
+// froid (~7 s) et un TD attend jusqu'à 10 s une capture en route : GRACE_MS ne suffisait pas, et
+// cette saisie était perdue. Elle est désormais acceptée pendant ce délai après la fin du temps,
+// pour un rendu automatique ou pour une copie déjà close par le temps ou par l'enseignant (le
+// rendu volontaire garde GRACE_MS). La pré-correction attend la fin de ce délai (file.ts).
+// 90 s en production ; l'émulateur des tests le raccourcit (DEVOIR_DELAI_BROUILLONS_FIN_MS, .env.local),
+// sans quoi chaque copie close par le temps retiendrait la file de pré-correction 90 s.
+export const DELAI_BROUILLONS_FIN_MS = Number(process.env.DEVOIR_DELAI_BROUILLONS_FIN_MS) > 0
+  ? Number(process.env.DEVOIR_DELAI_BROUILLONS_FIN_MS) : 90000;
+
+// Heure jusqu'à laquelle une copie close accepte encore la dernière saisie de sa page : fin du
+// temps (ou clôture par l'enseignant, si elle est arrivée avant) + DELAI_BROUILLONS_FIN_MS.
+// 0 : rien à attendre — copie rendue volontairement, verrouillée, encore en cours, ou dont la page
+// a déjà rendu elle-même (rendu_par_la_page : sa dernière saisie est arrivée).
+export function finBrouillonsTardifs(copie: any): number {
+  if (!copie || copie.statut !== 'rendue_auto' || copie.rendu_par_la_page === true) return 0;
+  const fin = millis(copie.fin);
+  const rendue = millis(copie.rendue_a);
+  const base = fin && rendue ? Math.min(fin, rendue) : (fin || rendue);
+  return base ? base + DELAI_BROUILLONS_FIN_MS : 0;
+}
+
 export const LONGUEUR_MAX_BLOC = 2000;
 // Bloc de rédaction (question rédigée ou conclusion d'un exercice mixte).
 export const LONGUEUR_MAX_BLOC_LONG = 6000;

@@ -5,7 +5,8 @@
 //
 // - onCopieEcrite : une copie vient d'être rendue → si la séance est une évaluation à
 //   pré-correction automatique et que toute la classe a rendu, ses copies entrent dans la file.
-// - traiterFile : chaque document créé dans la file pré-corrige une copie (une exécution par copie).
+// - traiterFile : chaque document créé dans la file pré-corrige une copie (une exécution par copie),
+//   une fois arrivée la dernière saisie de sa page (attendreDerniereSaisie).
 // - balayerDevoirs : toutes les 5 minutes, fige les copies au temps écoulé (personne n'a d'écran
 //   ouvert), relance les copies en pause ou restées en plan.
 // - queuePreCorrection : les boutons de l'enseignant déposent des copies dans la même file.
@@ -17,7 +18,8 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onCall } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import {
-  db, COL, REGION, OPTIONS, GRACE_MS, Donnees, HttpsError, FieldValue, exigerEnseignant, estActive, millis
+  db, COL, REGION, OPTIONS, GRACE_MS, DELAI_BROUILLONS_FIN_MS, finBrouillonsTardifs, Donnees, HttpsError, FieldValue,
+  exigerEnseignant, estActive, millis
 } from './commun';
 import { finaliserExpirees, finCommune } from './session';
 
@@ -110,6 +112,22 @@ export const onCopieEcrite = onDocumentWritten({ document: COL.copies + '/{copie
   await declencherSession(apres.session_id);
 });
 
+// Copie close par le temps ou par l'enseignant avant que sa page ait rendu : la dernière saisie
+// de la page peut encore arriver (submitCopy, DELAI_BROUILLONS_FIN_MS). La pré-correction attend
+// qu'elle soit arrivée (rendu_par_la_page) ou que le délai soit passé, pour ne jamais corriger une
+// copie incomplète. Vaut pour la file automatique comme pour les boutons de l'enseignant. Le délai
+// étant une heure fixe, l'attente ne coûte qu'une fois, au plus ~90 s, même pour toute une classe.
+const ATTENTE_MAX_MS = DELAI_BROUILLONS_FIN_MS + 30000;
+export async function attendreDerniereSaisie(copieId: string): Promise<void> {
+  const debut = Date.now();
+  for (;;) {
+    const snap = await db().collection(COL.copies).doc(copieId).get();
+    const reste = snap.exists ? finBrouillonsTardifs(snap.data()) - Date.now() : 0;
+    if (reste <= 0 || Date.now() - debut > ATTENTE_MAX_MS) return;
+    await new Promise((r) => setTimeout(r, Math.min(5000, reste + 500)));
+  }
+}
+
 // Pré-corrige la copie d'un document de la file. Aucune reprise automatique par la plateforme :
 // le balayage relance ce qui est resté en plan, trois essais au plus.
 export const traiterFile = onDocumentCreated({
@@ -118,8 +136,10 @@ export const traiterFile = onDocumentCreated({
   if (!event.data) return;
   const d = event.data.data() as Donnees;
   const ref = event.data.ref;
-  if (d.etat !== 'en_file' || !d.copie_id) return;
+  // Document déjà retiré quand l'exécution démarre (données d'un test effacées) : rien à faire.
+  if (!d || d.etat !== 'en_file' || !d.copie_id) return;
   try {
+    await attendreDerniereSaisie(d.copie_id);
     await correction().preCorrigerCopie(d.copie_id, {});
     await ref.delete();
   } catch (e) {

@@ -402,6 +402,35 @@ async function suiteMvp2(test, prof, exercices, classe) {
     assert.strictEqual(r.resultat.copie_id, emma.copieId);
     assert.strictEqual((await copie(emma.copieId)).statut, 'rendue_auto');
   });
+  // Ajoutés le 2026-12-15 (plus aucune saisie perdue en fin d'épreuve), non exécutés à l'écriture :
+  // Java absent du poste.
+  await test('copie rendue par le balayage : la dernière saisie de la page arrive dans les 90 s et est gardée', async () => {
+    const dimitri = etudiants[3];
+    const att = (await copie(dimitri.copieId)).attributions[0].id;
+    // Close au temps écoulé il y a 5 s : la fenêtre de la dernière saisie (15 s sous l'émulateur,
+    // DEVOIR_DELAI_BROUILLONS_FIN_MS ; 90 s en production) est encore ouverte.
+    await E.majChamps('devoir_copies/' + dimitri.copieId, { fin: new Date(Date.now() - 5000), rendue_a: new Date(Date.now() - 5000) });
+    const r = await E.appeler('submitCopy', { copie_id: dimitri.copieId, auto: true, brouillons: { [att]: { methode: 'saisie de la dernière minute' } } }, dimitri.jeton);
+    assert.ok(r.ok, r.message);
+    assert.deepStrictEqual([r.resultat.statut, r.resultat.brouillons_appliques], ['rendue_auto', true]);
+    const c = await copie(dimitri.copieId);
+    assert.strictEqual(c.reponses[att].blocs.methode, 'saisie de la dernière minute');
+    assert.ok((await evenements(dimitri.copieId)).some((e) => e.type === 'brouillons_fin'));
+    // Le même envoi, répété (nouvel essai après une coupure) : déjà enregistré, confirmé.
+    const bis = await E.appeler('submitCopy', { copie_id: dimitri.copieId, auto: true, brouillons: { [att]: { methode: 'saisie de la dernière minute' } } }, dimitri.jeton);
+    assert.strictEqual(bis.resultat.brouillons_appliques, true);
+  });
+  await test('dernière saisie arrivée après les 90 s : refusée, la page le sait, l\'enseignant le voit au journal', async () => {
+    const emma = etudiants[4];
+    const att = (await copie(emma.copieId)).attributions[0].id;
+    const avant = ((((await copie(emma.copieId)).reponses || {})[att] || {}).blocs || {}).methode;
+    await E.majChamps('devoir_copies/' + emma.copieId, { fin: new Date(Date.now() - 5 * 60000), rendue_a: new Date(Date.now() - 5 * 60000) });
+    const r = await E.appeler('submitCopy', { copie_id: emma.copieId, auto: true, brouillons: { [att]: { methode: 'beaucoup trop tard' } } }, emma.jeton);
+    assert.ok(r.ok, r.message);
+    assert.deepStrictEqual([r.resultat.statut, r.resultat.brouillons_appliques], ['rendue_auto', false]);
+    assert.strictEqual(((((await copie(emma.copieId)).reponses || {})[att] || {}).blocs || {}).methode, avant);
+    assert.ok((await evenements(emma.copieId)).some((e) => e.type === 'brouillons_refuses'));
+  });
 
   console.log('MVP-2 — passage complet');
   await test('les 11 étudiants passent le devoir de bout en bout', async () => {
@@ -808,6 +837,24 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
     assert.strictEqual(appelsPour([attBilal[1]]).length, 2, 'un seul nouvel essai, pas davantage');
     assert.strictEqual(appelsPour([attBilal[2]]).length, 0);
   });
+  // Ajouté le 2026-12-15 (coût réel de l'IA), non exécuté à l'écriture : Java absent du poste.
+  await test('coût de l\'IA : chaque appel (nouvel essai compris) est noté dans la fiche et cumulé sur la séance', async () => {
+    // La fausse IA renvoie usage { input_tokens: 100, output_tokens: 100 } : 100 × 2 $ + 100 × 10 $ par million = 0,0012 $.
+    const fa = await fiches(alice.copieId);
+    fa.forEach((x) => {
+      assert.strictEqual(x.cout_ia.total.appels, 1);
+      assert.deepStrictEqual([x.cout_ia.appels[0].modele, x.cout_ia.appels[0].jetons.entree, x.cout_ia.appels[0].jetons.sortie, x.cout_ia.appels[0].cout_usd], ['claude-sonnet-5-5', 100, 100, 0.0012]);
+      assert.ok(/^req_test_\d+$/.test(x.cout_ia.appels[0].request_id), 'request-id gardé : ' + x.cout_ia.appels[0].request_id);
+    });
+    const fb = await fiches(bilal.copieId);
+    assert.strictEqual(fb[0].cout_ia.total.appels, 2, 'sortie illisible puis correcte : deux appels facturés');
+    assert.deepStrictEqual([fb[1].statut, fb[1].cout_ia.total.appels], ['erreur_ia', 2], 'une fiche en erreur garde ses appels');
+    assert.strictEqual(fb[2].cout_ia, null, 'réponse vide : aucun appel');
+    const sess = (await E.lire('devoir_sessions/' + s.sessionId)).donnees;
+    assert.strictEqual(sess.ia_cout.appels, 7, '3 pour Alice, 4 pour Bilal');
+    assert.deepStrictEqual([sess.ia_cout.jetons_entree, sess.ia_cout.jetons_sortie, sess.ia_cout.appels_sans_prix], [700, 700, 0]);
+    assert.ok(Math.abs(sess.ia_cout.cout_usd - 0.0084) < 1e-9, String(sess.ia_cout.cout_usd));
+  });
   await test('contrôles du serveur : note recalculée et écart signalé ; confiance basse mise en tête', async () => {
     await E.appeler('runPreCorrection', { copie_id: chloe.copieId }, prof.jeton);
     const f = await fiches(chloe.copieId);
@@ -865,6 +912,47 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
     assert.ok((await fiches(alice.copieId)).every((f) => f.statut === 'validee' && f.validee_par === prof.uid));
     const p = await prive(alice.copieId);
     assert.deepStrictEqual([p.correction.statut, p.correction.note_finale], ['validee', 19]);
+  });
+  // Ajouté le 2026-12-15 (une note validée ne disparaît plus), non exécuté à l'écriture : Java absent.
+  await test('fiche renvoyée identique sur une copie validée : rien n\'est écrit, la note validée reste', async () => {
+    const avant = (await fiches(alice.copieId))[0];
+    const r = await E.appeler('saveCorrection', {
+      attribution_id: attAlice[0], criteres: avant.finale.criteres.map((c) => ({ critere_id: c.critere_id, points_obtenus: c.points_obtenus })),
+      commentaire_pour_etudiant: avant.finale.commentaire_pour_etudiant, axes_progression: avant.finale.axes_progression, compte_dans_note: avant.compte_dans_note
+    }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.deepStrictEqual([r.resultat.inchangee, r.resultat.note, r.resultat.statut], [true, 85, 'validee']);
+    const apres = (await fiches(alice.copieId))[0];
+    assert.deepStrictEqual([apres.statut, apres.modifications.length, apres.source], ['validee', avant.modifications.length, avant.source]);
+    const p = await prive(alice.copieId);
+    assert.deepStrictEqual([p.correction.statut, p.correction.note_finale], ['validee', 19], 'la note finale n\'est pas effacée');
+    // Une vraie modification remet la copie à valider, comme avant ; on revalide pour la suite.
+    const m = await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'methode', points_obtenus: 24 }] }, prof.jeton);
+    assert.ok(m.ok && !m.resultat.inchangee);
+    assert.deepStrictEqual([(await prive(alice.copieId)).correction.statut, (await prive(alice.copieId)).correction.note_finale], ['pre_corrigee', null]);
+    assert.ok((await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'methode', points_obtenus: 25 }] }, prof.jeton)).ok);
+    const v = await E.appeler('validateCorrection', { copie_id: alice.copieId }, prof.jeton);
+    assert.deepStrictEqual([v.resultat.points, v.resultat.note_finale], [285, 19]);
+  });
+  await test('validation et modification simultanées : la note validée correspond aux fiches enregistrées', async () => {
+    const [m, v] = await Promise.all([
+      E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'methode', points_obtenus: 10 }] }, prof.jeton),
+      E.appeler('validateCorrection', { copie_id: alice.copieId }, prof.jeton)
+    ]);
+    assert.ok(m.ok && v.ok, (m.message || '') + (v.message || ''));
+    const f = await fiches(alice.copieId);
+    const p = await prive(alice.copieId);
+    const points = f.reduce((t, x) => t + (x.compte_dans_note ? x.finale.note : 0), 0);
+    if (p.correction.statut === 'validee') {
+      // Validation passée après la modification : elle porte sur la fiche modifiée.
+      assert.deepStrictEqual([p.correction.points, f[0].statut], [points, 'validee']);
+    } else {
+      // Modification passée après la validation : copie à revalider, aucune note finale périmée.
+      assert.deepStrictEqual([p.correction.statut, p.correction.note_finale, f[0].statut], ['pre_corrigee', null, 'brouillon']);
+    }
+    // État de la suite : 285 points validés comme avant.
+    assert.ok((await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'methode', points_obtenus: 25 }] }, prof.jeton)).ok);
+    assert.strictEqual((await E.appeler('validateCorrection', { copie_id: alice.copieId }, prof.jeton)).resultat.note_finale, 19);
   });
   await test('après validation, l\'étudiant ne voit toujours rien (pas de publication dans le MVP)', async () => {
     const vue = (await E.lire('devoir_copies/' + alice.copieId, alice.jeton)).donnees;
@@ -2605,7 +2693,7 @@ async function suiteRegles(test, prof, exercices) {
   await test('ancien appel sans « regles » : délai et quota repris, sorties interdites', async () => {
     const c = await E.appeler('createSession', { titre: 'Ancien', classe_id: 'classe-demo', exercice_ids: exercices.map((x) => x.id), delai_perte_focus_ms: 800, quota_remplacements: 1 }, prof.jeton);
     const s = (await E.lire('devoir_sessions/' + c.resultat.session_id)).donnees;
-    assert.deepStrictEqual(s.regles, { sorties: 'interdites', delai_perte_focus_ms: 800, quota_remplacements: 1, collage: 'bloque', copie_enonce: 'permise' });
+    assert.deepStrictEqual(s.regles, { sorties: 'interdites', delai_perte_focus_ms: 800, quota_remplacements: 1, collage: 'bloque', copie_enonce: 'bloquee' });
     assert.deepStrictEqual([s.delai_perte_focus_ms, s.quota_remplacements], [800, 1]);
     assert.ok((await E.appeler('updateSession', { session_id: c.resultat.session_id, action: 'supprimer' }, prof.jeton)).ok);
   });

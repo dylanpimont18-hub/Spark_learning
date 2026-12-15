@@ -215,4 +215,28 @@ test('CSV : BOM, point-virgule, noms échappés', () => {
   assert.strictEqual(csv, '﻿Nom;Devoir — DJU\r\n"DUPONT; Jean";10,5\r\n"MARTIN ""Max""";\r\n');
 });
 
+console.log('Suivi — coût de l\'IA par devoir (2026-12-15)');
+test('texte du coût : format français, pluriel, moins d\'un centime, appels sans prix', () => {
+  assert.strictEqual(S.texteCoutIa({ appels: 45, cout_usd: 1.234 }), 'IA : 1,23 $ · 45 appels');
+  assert.strictEqual(S.texteCoutIa({ appels: 1, cout_usd: 0.012 }), 'IA : 0,01 $ · 1 appel');
+  assert.strictEqual(S.texteCoutIa({ appels: 2, cout_usd: 0.003 }), 'IA : moins de 0,01 $ · 2 appels');
+  assert.strictEqual(S.texteCoutIa({ appels: 3, cout_usd: 0.5, appels_sans_prix: 1 }), 'IA : 0,50 $ · 3 appels (dont 1 sans prix connu)');
+  assert.strictEqual(S.texteCoutIa({ appels: 0, cout_usd: 0 }), '');
+  assert.strictEqual(S.texteCoutIa(null), '');
+});
+test('coûts de la classe : évaluations, TD et entraînements qui ont appelé l\'IA, par date, avec le total', () => {
+  const ss = [
+    { id: 'a', titre: 'Devoir — DJU', classe_id: 'c1', lancee_a: 2000, ia_cout: { appels: 10, cout_usd: 0.4, jetons_entree: 30000, jetons_sortie: 9000 } },
+    { id: 'b', type: 'td', td: { titre: 'TD 3 — Revit' }, classe_id: 'c1', created_at: 1000, ia_cout: { appels: 5, cout_usd: 0.25, appels_sans_prix: 1 } },
+    { id: 'c', type: 'entrainement', titre: 'Entraînement ch. 05', classe_id: 'c1', created_at: 3000, ia_cout: { appels: 2, cout_usd: 0.05 } },
+    { id: 'd', titre: 'Sans IA', classe_id: 'c1', lancee_a: 500 },
+    { id: 'e', titre: 'Autre classe', classe_id: 'c2', lancee_a: 100, ia_cout: { appels: 99, cout_usd: 9 } }
+  ];
+  const r = S.coutsIaDeLaClasse(ss, 'c1', (t) => t || 0);
+  assert.deepStrictEqual(r.lignes.map((x) => [x.session_id, x.type, x.titre]), [['b', 'td', 'TD 3 — Revit'], ['a', 'evaluation', 'Devoir — DJU'], ['c', 'entrainement', 'Entraînement ch. 05']]);
+  assert.deepStrictEqual(r.total, { appels: 17, cout_usd: 0.7, appels_sans_prix: 1, jetons_entree: 30000, jetons_sortie: 9000 });
+  assert.strictEqual(S.texteCoutIa(r.total), 'IA : 0,70 $ · 17 appels (dont 1 sans prix connu)');
+  assert.deepStrictEqual(S.coutsIaDeLaClasse(ss, 'c9').lignes, []);
+});
+
 console.log('\n' + passes + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ÉCHOUENT' : ''));

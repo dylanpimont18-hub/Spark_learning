@@ -485,11 +485,16 @@ var DevoirTdAdmin = {
   },
 
   // Copie effacée (réponses, captures, accès au corrigé) : l'étudiant recommence avec un minuteur neuf.
+  // Effacement définitif : confirmé en tapant « supprimer <nom> » (règle des suppressions, 2026-12-10).
   _reinitialiser: async function (copieId) {
     var T = DevoirTdAdmin;
+    var nom = T._nomCopie(copieId);
     var duree = T._duree((T._session && T._session.duree_minutes) || T.DUREE_DEFAUT);
-    if (!confirm('Réinitialiser la copie de ' + T._nomCopie(copieId) + ' ?\n\nLes réponses et captures de cette copie seront effacées ; l\'étudiant pourra recommencer avec ' + duree + '.')) return;
-    await T._action('resetTdCopy', { copie_id: copieId }, 'Copie de ' + T._nomCopie(copieId) + ' réinitialisée.');
+    if (!DevoirAdmin._confirmerSuppression('Réinitialiser la copie de ' + (nom || 'cet étudiant') + ' ?\n\n' +
+      'Seront effacées définitivement : toutes ses réponses, toutes les captures d\'écran qu\'il a déposées, et l\'accès au corrigé depuis le poste qui tenait la copie. ' +
+      'Rien ne pourra être récupéré.\n\n' +
+      'Le temps déjà passé ne compte plus : l\'étudiant recommencera le TD depuis le début, avec ' + duree + '.', nom)) return;
+    await T._action('resetTdCopy', { copie_id: copieId }, 'Copie de ' + nom + ' réinitialisée.');
   },
 
   // Séance fermée ou archivée (essai, erreur…) : séance et copies effacées définitivement (deleteSession).

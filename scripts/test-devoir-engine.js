@@ -480,4 +480,114 @@ test('intitulé d\'une attribution : « Questions de cours » ou « Exercice N �
   assert.strictEqual(E.libelleAttribution({ rang: 1 }, 'Partie'), 'Partie 1');
 });
 
+
+console.log('\nÉcriture scientifique (valeurs sans « decimales »)');
+test('1,2·10⁻⁷ ne s\'affiche plus « 0 » : écriture scientifique, texte ou KaTeX selon le contexte', () => {
+  assert.strictEqual(E.formaterNombre(1.2e-7), '1,2\u00a0×\u00a010⁻⁷');
+  assert.strictEqual(E.formaterNombre(1.2e-7, undefined, true), '1{,}2 \\times 10^{-7}');
+  assert.strictEqual(E.formaterNombre(-3.456789e-9), '−3,45679\u00a0×\u00a010⁻⁹', 'mantisse à 6 chiffres significatifs, vrai signe moins');
+  assert.strictEqual(E.formaterNombre(1e22), '1\u00a0×\u00a010²²');
+  assert.strictEqual(E.formaterNombre(0.00009999), '9,999\u00a0×\u00a010⁻⁵');
+});
+test('écriture ordinaire inchangée : zéro, valeurs courantes, decimales imposées', () => {
+  assert.strictEqual(E.formaterNombre(0), '0');
+  assert.strictEqual(E.formaterNombre(0.0001), '0,0001');
+  assert.strictEqual(E.formaterNombre(0.00012), '0,00012');
+  assert.strictEqual(E.formaterNombre(12345.5), '12\u202f345,5');
+  assert.strictEqual(E.formaterNombre(2.5e-7, 8), '0,00000025', 'decimales imposées : pas d\'écriture scientifique');
+});
+test('rendreGabarit : le contexte ($…$ ou texte) choisit l\'écriture scientifique', () => {
+  const defs = { k: { nom: 'k' } };
+  const r = E.rendreGabarit('k = {{k}} et $k = {{k}}$', { k: 1.2e-7 }, defs);
+  assert.strictEqual(r, 'k = 1,2\u00a0×\u00a010⁻⁷ et $k = 1{,}2 \\times 10^{-7}$');
+});
+
+console.log('\nTirage robuste');
+function exerciceCalcul(parametres, expression, enonce) {
+  const ex = exerciceOhm();
+  ex.id = 'calcul-test';
+  ex.parametres = parametres;
+  ex.donnees_calculees = [{ nom: 'R', expression: expression, unite: 'Ω', decimales: 3 }];
+  ex.enonce_modele = enonce;
+  ex.corrige = { resultat: 'R', unite: 'Ω', etapes: ['$R = {{R}}\\ \\Omega$'] };
+  return ex;
+}
+function rngSuite(suite) {
+  let i = 0;
+  return () => suite[i++ % suite.length];
+}
+test('instancier : une combinaison incalculable est retirée au sort, le tirage aboutit', () => {
+  const ex = exerciceCalcul([{ nom: 'a', min: 0, max: 9, pas: 1, unite: 'm' }], '1 / a', 'Avec $a = {{a}}$.');
+  // Premier tirage : a = 0 (division par zéro) ; le second donne a = 5.
+  const v = E.instancier(ex, calc, { rng: rngSuite([0, 0.55]) });
+  assert.strictEqual(v.valeurs.a, 5);
+});
+test('instancier : un exercice toujours incalculable échoue après le nombre d\'essais prévu', () => {
+  const ex = exerciceCalcul([{ nom: 'a', min: 1, max: 9, pas: 1, unite: 'm' }], '1 / (a - a)', 'Avec $a = {{a}}$.');
+  assert.throws(() => E.instancier(ex, calc), /aucune variante calculable en 10 tirages/);
+  assert.throws(() => E.instancier(ex, calc, { essais: 3 }), /aucune variante calculable en 3 tirages/);
+});
+test('valider : une division par zéro cachée dans un coin (a au maximum, b au minimum) est trouvée', () => {
+  const ex = exerciceCalcul([
+    { nom: 'a', min: 0, max: 1000, pas: 1, unite: 'm' },
+    { nom: 'b', min: 0, max: 1000, pas: 1, unite: 'm' }
+  ], '1 / ((a - 1000)^2 + b^2)', 'Avec $a = {{a}}$ et $b = {{b}}$.');
+  const r = E.valider(ex, calc);
+  assert.ok(r.erreurs.some((m) => /Calcul impossible pour a = 1000, b = 0/.test(m)), r.erreurs.join(' | '));
+});
+test('valider : une division par zéro à la borne d\'un paramètre (les autres quelconques) est trouvée, même au-delà de 10 paramètres', () => {
+  const params = [
+    { nom: 'a', min: 0, max: 50000, pas: 1, unite: 'm' },
+    { nom: 'b', min: 0, max: 2, pas: 1, unite: 'm' }
+  ];
+  for (let i = 1; i <= 10; i++) params.push({ nom: 'c' + i, min: 0, max: 9, pas: 1, unite: 'm' });
+  const ex = exerciceCalcul(params, '1 / ((a - 50000)^2 + (b - 1)^2)', params.map((p) => '$' + p.nom + ' = {{' + p.nom + '}}$').join(', '));
+  const r = E.valider(ex, calc);
+  assert.ok(r.erreurs.some((m) => /Calcul impossible pour a = 50000, b = 1/.test(m)), r.erreurs.join(' | '));
+});
+test('valider : un exercice correct à très nombreuses combinaisons reste valide', () => {
+  const ex = exerciceCalcul([
+    { nom: 'a', min: 1, max: 1000, pas: 1, unite: 'm' },
+    { nom: 'b', min: 1, max: 1000, pas: 1, unite: 'm' }
+  ], 'a / b', 'Avec $a = {{a}}$ et $b = {{b}}$.');
+  assert.deepStrictEqual(E.valider(ex, calc).erreurs, []);
+});
+
+console.log('\nÉquilibre des difficultés');
+const exD = (id, d) => ({ id: id, difficulte: d });
+test('difficulteDe : entier de 1 à 5, sinon 1', () => {
+  assert.strictEqual(E.difficulteDe(exD('x', 3)), 3);
+  assert.strictEqual(E.difficulteDe(exD('x', 0)), 1);
+  assert.strictEqual(E.difficulteDe(exD('x', 2.5)), 1);
+  assert.strictEqual(E.difficulteDe({ id: 'x' }), 1);
+  assert.strictEqual(E.difficulteDe(null), 1);
+});
+test('profilDifficultes : difficultés prises à intervalles réguliers dans la banque', () => {
+  const banque = [exD('a', 3), exD('b', 1), exD('c', 2), exD('d', 1), exD('e', 3), exD('f', 2)];
+  assert.deepStrictEqual(E.profilDifficultes(banque, 3), [1, 2, 3]);
+  assert.deepStrictEqual(E.profilDifficultes(banque, 6), [1, 1, 2, 2, 3, 3]);
+  assert.deepStrictEqual(E.profilDifficultes(banque.slice(0, 2), 3), [1, 3], 'banque plus petite que n : toute la banque');
+  assert.deepStrictEqual(E.profilDifficultes(banque, 0), []);
+});
+test('choisirSelonProfil : deux étudiants aux ordres différents reçoivent le même profil', () => {
+  const banque = [exD('f1', 1), exD('f2', 1), exD('f3', 1), exD('m1', 2), exD('m2', 2), exD('d1', 3), exD('d2', 3), exD('d3', 3)];
+  const profil = E.profilDifficultes(banque, 3);
+  const rng = E.rngGraine(7);
+  const melange = (t) => t.map((x) => [rng(), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
+  const niveaux = (t) => t.map(E.difficulteDe).sort();
+  for (let k = 0; k < 20; k++) {
+    const choix = E.choisirSelonProfil(melange(banque), profil);
+    assert.strictEqual(choix.length, 3);
+    assert.deepStrictEqual(niveaux(choix), profil.slice().sort());
+    assert.strictEqual(new Set(choix.map((x) => x.id)).size, 3, 'jamais deux fois le même exercice');
+  }
+});
+test('choisirSelonProfil : premier de chaque niveau dans l\'ordre de priorité ; niveau absent → le plus proche', () => {
+  const ordre = [exD('m1', 2), exD('f1', 1), exD('d1', 4), exD('f2', 1)];
+  assert.deepStrictEqual(E.choisirSelonProfil(ordre, [1, 2]).map((x) => x.id), ['f1', 'm1']);
+  assert.deepStrictEqual(E.choisirSelonProfil(ordre, [3]).map((x) => x.id), ['m1'], 'à égale distance (2 et 4) : le premier dans l\'ordre');
+  assert.deepStrictEqual(E.choisirSelonProfil(ordre, [5]).map((x) => x.id), ['d1']);
+  assert.deepStrictEqual(E.choisirSelonProfil([exD('f1', 1)], [1, 2]).map((x) => x.id), ['f1'], 'banque épuisée : moins d\'exercices, sans erreur');
+});
+
 console.log('\n' + passes + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ÉCHOUENT' : ''));

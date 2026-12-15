@@ -2,7 +2,7 @@
 // Le calcul est fait par le moteur partagé avec le navigateur (js/devoir/devoirEngine.js, copié
 // dans functions/vendor/ au build). Le corrigé et le barème ne quittent jamais la partie privée.
 import { randomInt } from 'crypto';
-import { db, COL, Donnees } from './commun';
+import { db, COL, Donnees, HttpsError } from './commun';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const Moteur: any = require('../vendor/devoirEngine.js');
@@ -44,11 +44,51 @@ export async function chargerExercices(ids: string[]): Promise<Donnees[]> {
 // Choisit n exercices parmi les candidats (hors « exclus »), en priorité ceux que l'étudiant n'a
 // jamais faits lors d'un devoir précédent (§12). Un exercice déjà vu peut être réutilisé si la
 // sélection est trop petite : ses valeurs seront de toute façon retirées.
-export function choisirExercices(candidats: Donnees[], dejaFaits: string[], exclus: string[], n: number): Donnees[] {
+// profil (2026-12-15) : difficultés à respecter, communes à toute la classe
+// (Moteur.profilDifficultes) ; il prime sur la nouveauté, qui départage les exercices d'un même
+// niveau. Sans profil (questions de cours, remplacement) : le tirage d'avant.
+export function choisirExercices(candidats: Donnees[], dejaFaits: string[], exclus: string[], n: number, profil?: number[]): Donnees[] {
   const libres = candidats.filter((ex) => exclus.indexOf(ex.id) === -1);
   const neufs = melanger(libres.filter((ex) => dejaFaits.indexOf(ex.id) === -1));
   const vus = melanger(libres.filter((ex) => dejaFaits.indexOf(ex.id) !== -1));
-  return neufs.concat(vus).slice(0, n);
+  const ordre = neufs.concat(vus);
+  if (!profil || !profil.length) return ordre.slice(0, n);
+  // Ordre des exercices dans la copie : au hasard, comme avant (pas du plus facile au plus dur).
+  return melanger(Moteur.choisirSelonProfil(ordre, profil.slice(0, n)) as Donnees[]);
+}
+
+export function profilDifficultes(exercices: Donnees[], n: number): number[] {
+  return Moteur.profilDifficultes(exercices, n);
+}
+
+// Tirage complet des exercices d'une copie (2026-12-15). Le moteur refait déjà plusieurs tirages
+// de valeurs (Moteur.instancier) ; un exercice dont aucune variante ne se calcule est ici écarté
+// et remplacé par un autre, ESSAIS_TIRAGE fois au plus, avant de renvoyer l'erreur.
+const ESSAIS_TIRAGE = 3;
+export function tirerAttributions(exercices: Donnees[], dejaFaits: string[], n: number, unique: boolean): Attribution[] {
+  const profil = profilDifficultes(exercices, n);
+  const ecartes: string[] = [];
+  let erreur = '';
+  for (let essai = 0; essai < ESSAIS_TIRAGE; essai++) {
+    const choisis = choisirExercices(exercices, dejaFaits, ecartes, n, profil);
+    if (choisis.length < n) break;
+    const attributions: Attribution[] = [];
+    let ecarte: string | null = null;
+    for (let i = 0; i < choisis.length && !ecarte; i++) {
+      try {
+        attributions.push(construireAttribution(choisis[i], i + 1, null, unique));
+      } catch (e) {
+        ecarte = choisis[i].id;
+        erreur = 'exercice « ' + choisis[i].id + ' » : ' + ((e as Error).message || String(e));
+        console.error('[devoir] tirage impossible, ' + erreur);
+      }
+    }
+    if (!ecarte) return attributions;
+    ecartes.push(ecarte as string);
+  }
+  throw new HttpsError('failed-precondition', erreur
+    ? 'Tirage des exercices impossible (' + erreur + '). Prévenez votre enseignant.'
+    : 'La session n\'a plus assez d\'exercices disponibles. Appelez votre enseignant.');
 }
 
 export interface Attribution {

@@ -165,23 +165,79 @@ var DevoirAdmin = {
   },
 
   // ══ Banque d'exercices ═════════════════════════════════════════════════════
+  // Recherche texte (2026-12-15) : titre, identifiant, étiquettes et chapitre ; sans casse ni
+  // accents, combinée aux filtres chapitre et genre. La liste est refiltrée dans la page, sans
+  // relire Firestore ni reconstruire l'onglet à chaque frappe.
+  _recherche: '',
+  _minuterieRecherche: null,
+
+  // Pure (testée : scripts/test-devoir-admin.js) : texte comparable, sans casse, accents ni
+  // espaces en trop ; apostrophe typographique et ligatures ramenées à leur forme simple.
+  normaliserRecherche: function (s) {
+    return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .toLowerCase().replace(/[’‘`]/g, '\'').replace(/œ/g, 'oe').replace(/æ/g, 'ae')
+      .replace(/\s+/g, ' ').trim();
+  },
+
+  // Pure (testée) : chaque mot de la recherche figure dans le titre, l'identifiant, les étiquettes
+  // ou le chapitre (numéro et intitulé) de l'exercice. Recherche vide : tout correspond.
+  correspondRecherche: function (ex, recherche) {
+    var A = DevoirAdmin;
+    var mots = A.normaliserRecherche(recherche).split(' ').filter(Boolean);
+    if (!mots.length) return true;
+    if (!ex) return false;
+    var chapitre = typeof DevoirEngine !== 'undefined' && DevoirEngine.libelleChapitre ? DevoirEngine.libelleChapitre(ex.chapitre) : '';
+    var texte = A.normaliserRecherche([ex.titre, ex.id, Array.isArray(ex.tags) ? ex.tags.join(' ') : '', ex.chapitre, chapitre].join(' '));
+    return mots.every(function (m) { return texte.indexOf(m) !== -1; });
+  },
+
+  // Exercices de la banque retenus par les filtres (chapitre, genre) et la recherche.
+  _exercicesFiltres: function () {
+    var A = DevoirAdmin;
+    var filtre = A._filtreChapitre || '';
+    var genre = A._filtreGenre || '';
+    return A._exercices.filter(function (x) {
+      if (filtre && x.chapitre !== filtre) return false;
+      if (genre && DevoirEngine.estQuestionCours(x) !== (genre === 'cours')) return false;
+      return A.correspondRecherche(x, A._recherche);
+    });
+  },
+
+  // Saisie dans le champ de recherche : liste refiltrée après une courte pause de frappe.
+  _surRecherche: function (valeur) {
+    DevoirAdmin._recherche = valeur;
+    clearTimeout(DevoirAdmin._minuterieRecherche);
+    DevoirAdmin._minuterieRecherche = setTimeout(DevoirAdmin._majListeBanque, 150);
+  },
+
+  // Filtre chapitre ou genre changé : seule la liste est reconstruite (le champ de recherche garde le focus).
+  _surFiltre: function (champ, valeur) {
+    DevoirAdmin[champ] = valeur;
+    DevoirAdmin._majListeBanque();
+  },
+
+  _majListeBanque: function () {
+    var zone = document.getElementById('dv-banque-liste');
+    if (!zone) return;
+    zone.innerHTML = DevoirAdmin._htmlCartesExercices();
+    DevoirAdmin._katex();
+  },
+
   _htmlListeExercices: function () {
     var e = DevoirAdmin._esc;
-    var liste = DevoirAdmin._exercices;
     var compte = {};
     DevoirAdmin._exercices.forEach(function (x) { compte[x.chapitre] = (compte[x.chapitre] || 0) + 1; });
     var filtre = DevoirAdmin._filtreChapitre || '';
-    if (filtre) liste = liste.filter(function (x) { return x.chapitre === filtre; });
     var genre = DevoirAdmin._filtreGenre || '';
-    if (genre) liste = liste.filter(function (x) { return DevoirEngine.estQuestionCours(x) === (genre === 'cours'); });
     var nbCours = DevoirAdmin._exercices.filter(function (x) { return DevoirEngine.estQuestionCours(x); }).length;
     var options = '<option value="">Tous les chapitres (' + DevoirAdmin._exercices.length + ')</option>' +
       DevoirEngine.CHAPITRES.map(function (c) {
         return '<option value="' + e(c.id) + '"' + (c.id === filtre ? ' selected' : '') + '>' + e(c.id + ' · ' + c.titre) + ' (' + (compte[c.id] || 0) + ')</option>';
       }).join('');
     var html = '<div class="dv-toolbar">' +
-        '<select class="dv-input dv-filtre" aria-label="Filtrer par chapitre" onchange="DevoirAdmin._filtreChapitre = this.value; DevoirAdmin._renderVue()">' + options + '</select>' +
-        '<select class="dv-input dv-filtre" id="dv-filtre-genre" aria-label="Filtrer par genre" onchange="DevoirAdmin._filtreGenre = this.value; DevoirAdmin._renderVue()">' +
+        '<input type="search" class="dv-input dv-recherche" id="dv-recherche" value="' + e(DevoirAdmin._recherche) + '" placeholder="Rechercher : titre, identifiant, étiquette, chapitre" aria-label="Rechercher dans la banque (titre, identifiant, étiquette, chapitre)" autocomplete="off" spellcheck="false" oninput="DevoirAdmin._surRecherche(this.value)" />' +
+        '<select class="dv-input dv-filtre" aria-label="Filtrer par chapitre" onchange="DevoirAdmin._surFiltre(\'_filtreChapitre\', this.value)">' + options + '</select>' +
+        '<select class="dv-input dv-filtre" id="dv-filtre-genre" aria-label="Filtrer par genre" onchange="DevoirAdmin._surFiltre(\'_filtreGenre\', this.value)">' +
           '<option value=""' + (genre === '' ? ' selected' : '') + '>Exercices et questions de cours</option>' +
           '<option value="exercices"' + (genre === 'exercices' ? ' selected' : '') + '>Exercices seulement</option>' +
           '<option value="cours"' + (genre === 'cours' ? ' selected' : '') + '>Questions de cours seulement (' + nbCours + ')</option></select>' +
@@ -190,11 +246,26 @@ var DevoirAdmin = {
         '<button class="dv-btn-secondaire" onclick="DevoirAdmin._ouvrirExercice(null, true)">+ Nouvelle question rédigée</button>' +
         '<button class="dv-btn-secondaire" id="dv-nouvelle-cours" onclick="DevoirAdmin._ouvrirExercice(null, \'cours\')" title="Tirée en tête de chaque évaluation de son chapitre (3 par étudiant, 4 points sur 20)">+ Nouvelle question de cours</button>' +
       '</div>' + DevoirAdmin._htmlFile();
-    if (!liste.length && (filtre || genre)) {
-      return html + '<p class="dv-vide">' + (genre === 'cours' ? 'Aucune question de cours' : 'Aucun exercice') + (filtre ? ' pour ce chapitre' : '') + '.</p>';
+    return html + '<div id="dv-banque-liste">' + DevoirAdmin._htmlCartesExercices() + '</div>';
+  },
+
+  // Cartes de la banque retenues par les filtres et la recherche (zone #dv-banque-liste).
+  _htmlCartesExercices: function () {
+    var e = DevoirAdmin._esc;
+    var liste = DevoirAdmin._exercicesFiltres();
+    var filtre = DevoirAdmin._filtreChapitre || '';
+    var genre = DevoirAdmin._filtreGenre || '';
+    var recherche = DevoirAdmin.normaliserRecherche(DevoirAdmin._recherche);
+    var html = '';
+    if (!DevoirAdmin._exercices.length) {
+      return '<p class="dv-vide">La banque est vide. Elle accueille les exercices des chapitres que vous enseignez (dossier cours/Dylan, de 01 à 16). Créez un premier exercice paramétré : ses valeurs seront tirées au hasard pour chaque étudiant, et son corrigé recalculé automatiquement.</p>';
     }
     if (!liste.length) {
-      return html + '<p class="dv-vide">La banque est vide. Elle accueille les exercices des chapitres que vous enseignez (dossier cours/Dylan, de 01 à 16). Créez un premier exercice paramétré : ses valeurs seront tirées au hasard pour chaque étudiant, et son corrigé recalculé automatiquement.</p>';
+      return '<p class="dv-vide">' + (genre === 'cours' ? 'Aucune question de cours' : 'Aucun exercice') + (filtre ? ' pour ce chapitre' : '') +
+        (recherche ? ' ne correspond à « ' + e(String(DevoirAdmin._recherche).trim()) + ' »' : '') + '.</p>';
+    }
+    if (filtre || genre || recherche) {
+      html += '<p class="dv-aide dv-banque-compte" role="status">' + liste.length + ' exercice' + (liste.length > 1 ? 's' : '') + ' sur ' + DevoirAdmin._exercices.length + '</p>';
     }
     html += '<div class="dv-liste">';
     liste.forEach(function (ex) {
@@ -533,12 +604,11 @@ var DevoirAdmin = {
     DevoirAdmin._classes.forEach(function (c) {
       var etu = c.etudiants || [];
       var actifs = etu.filter(function (s) { return s.actif !== false; }).length;
-      var dys = etu.filter(function (s) { return s.mode_dys; }).length;
       html +=
         '<div class="dv-carte">' +
           '<div class="dv-carte-info">' +
             '<div class="dv-carte-titre">' + e(c.nom) + '</div>' +
-            '<div class="dv-carte-meta">' + e(c.annee_scolaire) + ' · ' + actifs + ' étudiant' + (actifs > 1 ? 's' : '') + ' actif' + (actifs > 1 ? 's' : '') + (dys ? ' · ' + dys + ' en mode Dys' : '') +
+            '<div class="dv-carte-meta">' + e(c.annee_scolaire) + ' · ' + actifs + ' étudiant' + (actifs > 1 ? 's' : '') + ' actif' + (actifs > 1 ? 's' : '') +
               (c.code_td ? ' · code des TD : ' + e(c.code_td) : '') + '</div>' +
           '</div>' +
           '<div class="dv-carte-actions">' +
@@ -567,7 +637,6 @@ var DevoirAdmin = {
     var lignes = c.etudiants.map(function (s, i) {
       return '<tr>' +
         '<td><input class="dv-input" aria-label="Nom affiché" value="' + e(s.nom) + '" oninput="DevoirAdmin._majEtudiant(' + i + ', \'nom\', this.value)" /></td>' +
-        '<td class="dv-centre"><input type="checkbox" aria-label="Mode Dys"' + (s.mode_dys ? ' checked' : '') + ' onchange="DevoirAdmin._majEtudiant(' + i + ', \'mode_dys\', this.checked)" /></td>' +
         '<td class="dv-centre"><input type="checkbox" aria-label="Actif"' + (s.actif !== false ? ' checked' : '') + ' onchange="DevoirAdmin._majEtudiant(' + i + ', \'actif\', this.checked)" /></td>' +
         '<td>' + (enregistre(c.id, s.id)
           ? '<button class="dv-btn-lien dv-supprimer-etudiant" data-etudiant="' + e(s.id) + '" onclick="DevoirAdmin._supprimerEtudiant(\'' + e(s.id) + '\')">Supprimer ses données</button>'
@@ -583,7 +652,7 @@ var DevoirAdmin = {
       '<label class="dv-label dv-label--court">Code des TD<input class="dv-input" id="dv-classe-code-td" value="' + e(c.code_td) + '" placeholder="BTS1" maxlength="20" autocomplete="off" spellcheck="false" oninput="DevoirAdmin._edition.classe.code_td = this.value" /></label>' +
       '<p class="dv-aide">Code fixe que les étudiants de la classe tapent pour entrer dans l\'espace TD (2 à 12 lettres ou chiffres, par exemple BTS1). Laissez vide si la classe ne fait pas de TD.</p>' +
       (c.etudiants.length
-        ? '<table class="dv-table"><thead><tr><th>Nom affiché (prénom et initiale suffisent)</th><th>Mode Dys</th><th>Actif</th><th></th></tr></thead><tbody>' + lignes + '</tbody></table>' +
+        ? '<table class="dv-table"><thead><tr><th>Nom affiché (prénom et initiale suffisent)</th><th>Actif</th><th></th></tr></thead><tbody>' + lignes + '</tbody></table>' +
           '<p class="dv-aide">Pour un étudiant qui quitte la classe en cours d\'année, décochez « Actif » : ses copies et ses notes restent rattachées à son nom. ' +
           '« Supprimer ses données » l\'efface définitivement, avec ses copies, notes et corrections de tous les devoirs, TD et entraînements de la classe.</p>'
         : '<p class="dv-vide">Aucun étudiant pour l\'instant.</p>') +
@@ -614,7 +683,7 @@ var DevoirAdmin = {
     var noms = ta.value.split(/\r?\n/).map(function (n) { return n.trim(); }).filter(Boolean);
     if (!noms.length) return;
     noms.forEach(function (nom) {
-      DevoirAdmin._edition.classe.etudiants.push({ id: DevoirStore.nouvelId('devoir_classes'), nom: nom, mode_dys: false, actif: true });
+      DevoirAdmin._edition.classe.etudiants.push({ id: DevoirStore.nouvelId('devoir_classes'), nom: nom, actif: true });
     });
     DevoirAdmin._renderVue();
   },
@@ -658,7 +727,9 @@ var DevoirAdmin = {
         nom: c.nom.trim(),
         annee_scolaire: c.annee_scolaire.trim(),
         code_td: DevoirAdmin._normaliserCodeTd(c.code_td) || null,
-        etudiants: c.etudiants.map(function (s) { return { id: s.id, nom: s.nom.trim(), mode_dys: !!s.mode_dys, actif: s.actif !== false }; })
+        // « Mode Dys » retiré (2026-12-15, case sans effet) : une classe enregistrée avec l'ancien
+        // champ mode_dys reste lisible ; il disparaît au prochain enregistrement.
+        etudiants: c.etudiants.map(function (s) { return { id: s.id, nom: s.nom.trim(), actif: s.actif !== false }; })
       });
       DevoirAdmin._toast('Classe enregistrée.', 'success');
       DevoirAdmin._classes = await DevoirStore.listClasses();
@@ -719,3 +790,5 @@ var DevoirAdmin = {
     }
   }
 };
+
+if (typeof module !== 'undefined' && module.exports) module.exports = DevoirAdmin;

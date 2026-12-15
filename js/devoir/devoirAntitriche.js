@@ -10,12 +10,12 @@ var DevoirAntitriche = (function () {
   var COPIE_ENONCE = ['permise', 'bloquee'];
 
   // Valeurs d'avant les règles par devoir : une session ou une copie sans « regles » s'y tient.
-  var DEFAUTS = { sorties: 'interdites', delai_perte_focus_ms: 2000, quota_remplacements: 2, collage: 'bloque', copie_enonce: 'permise' };
+  var DEFAUTS = { sorties: 'interdites', delai_perte_focus_ms: 2000, quota_remplacements: 2, collage: 'bloque', copie_enonce: 'bloquee' };
 
   var MODELES = {
     strict: { libelle: 'Examen strict', regles: { sorties: 'interdites', delai_perte_focus_ms: 2000, quota_remplacements: 2, collage: 'bloque', copie_enonce: 'bloquee' } },
     cours: { libelle: 'Cours ouvert', regles: { sorties: 'notees', delai_perte_focus_ms: 2000, quota_remplacements: 2, collage: 'bloque', copie_enonce: 'bloquee' } },
-    entrainement: { libelle: 'Entraînement', regles: { sorties: 'libres', delai_perte_focus_ms: 2000, quota_remplacements: 2, collage: 'permis', copie_enonce: 'permise' } }
+    entrainement: { libelle: 'Entraînement', regles: { sorties: 'libres', delai_perte_focus_ms: 2000, quota_remplacements: 2, collage: 'permis', copie_enonce: 'bloquee' } }
   };
 
   function choix(v, permis, defaut) { return permis.indexOf(v) !== -1 ? v : defaut; }
@@ -34,7 +34,9 @@ var DevoirAntitriche = (function () {
       delai_perte_focus_ms: entier(r.delai_perte_focus_ms, 500, 60000, DEFAUTS.delai_perte_focus_ms),
       quota_remplacements: entier(r.quota_remplacements, 0, 5, DEFAUTS.quota_remplacements),
       collage: choix(r.collage, COLLAGE, DEFAUTS.collage),
-      copie_enonce: choix(r.copie_enonce, COPIE_ENONCE, DEFAUTS.copie_enonce)
+      // Énoncé toujours protégé contre la copie (décision de Dylan, 2026-12-15 : il ne doit jamais
+      // partir vers une IA), y compris pour un devoir enregistré avant avec « permise ».
+      copie_enonce: 'bloquee'
     };
   }
 

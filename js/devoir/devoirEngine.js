@@ -99,9 +99,13 @@ var DevoirEngine = (function () {
   }
 
   // Nombre à la française. enMaths : dans $…$ (KaTeX) → « {,} » et « \, » ; sinon « , » et
-  // espace fine insécable. decimales absent → représentation la plus courte (6 décimales max).
+  // espace fine insécable. decimales absent → représentation la plus courte (6 décimales max) ;
+  // une valeur trop petite pour ces 6 décimales (1,2·10⁻⁷ s'affichait « 0 ») ou trop grande passe
+  // en écriture scientifique (formaterScientifique).
   function formaterNombre(x, decimales, enMaths) {
-    var s = (decimales === undefined || decimales === null)
+    var sansDecimales = decimales === undefined || decimales === null;
+    if (sansDecimales && enScientifique(x)) return formaterScientifique(x, enMaths);
+    var s = sansDecimales
       ? String(nettoyer(x, 6))
       : arrondiFixe(x, decimales);
     var signe = '';
@@ -112,6 +116,27 @@ var DevoirEngine = (function () {
     var entier = grouperMilliers(parties[0], enMaths ? '\\,' : ' ');
     var virgule = enMaths ? '{,}' : ',';
     return signe + entier + (parties[1] !== undefined ? virgule + parties[1] : '');
+  }
+
+  // Écriture scientifique (2026-12-15) : sous 0,0001 en valeur absolue, 6 décimales ne gardent
+  // qu'un ou deux chiffres significatifs (voire aucun) ; au-delà de 10²¹, JavaScript écrirait
+  // « 1e+21 ». Une valeur nulle ou non finie garde l'écriture ordinaire.
+  var SEUIL_SCIENTIFIQUE = 1e-4;
+  var EXPOSANTS = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+  function enScientifique(x) {
+    if (typeof x !== 'number' || !isFinite(x) || x === 0) return false;
+    return Math.abs(x) < SEUIL_SCIENTIFIQUE || String(nettoyer(x, 6)).indexOf('e') !== -1;
+  }
+
+  // Mantisse à 6 chiffres significatifs au plus, virgule française. Le contexte d'affichage décide
+  // de l'écriture : dans les maths (KaTeX) « 1{,}2 \times 10^{-7} » ; dans le texte de l'énoncé ou
+  // d'un corrigé (HTML, sans KaTeX) « 1,2 × 10⁻⁷ », exposant en chiffres supérieurs Unicode.
+  function formaterScientifique(x, enMaths) {
+    var parties = x.toExponential(5).split('e');
+    var mantisse = formaterNombre(Number(parties[0]), undefined, enMaths);
+    var exposant = String(parseInt(parties[1], 10));
+    if (enMaths) return mantisse + ' \\times 10^{' + exposant + '}';
+    return mantisse + ' × 10' + exposant.replace(/[-0-9]/g, function (c) { return EXPOSANTS[c]; });
   }
 
   // Générateur pseudo-aléatoire à graine (mulberry32) — pour des tests reproductibles.
@@ -346,9 +371,18 @@ var DevoirEngine = (function () {
   }
 
   // Tire une variante. opts.rng : fonction [0,1) (Math.random par défaut ; crypto côté serveur).
+  // Une combinaison incalculable (division par zéro sur une combinaison rare que valider() n'a pas
+  // essayée) ne fait pas échouer le tirage : de nouvelles valeurs sont tirées, ESSAIS_INSTANCIATION
+  // fois au plus (opts.essais), avant de renvoyer l'erreur.
+  var ESSAIS_INSTANCIATION = 10;
   function instancier(ex, calc, opts) {
     var rng = (opts && opts.rng) || Math.random;
-    return construireVariante(ex, calc, tirerValeurs(ex, rng));
+    var essais = (opts && opts.essais) || ESSAIS_INSTANCIATION;
+    var derniere = null;
+    for (var i = 0; i < essais; i++) {
+      try { return construireVariante(ex, calc, tirerValeurs(ex, rng)); } catch (e) { derniere = e; }
+    }
+    throw new Error('aucune variante calculable en ' + essais + ' tirage' + (essais > 1 ? 's' : '') + ' (' + (derniere && derniere.message) + ')');
   }
 
   // Jusqu'à n variantes aux valeurs toutes différentes (moins si l'exercice en offre moins).
@@ -368,7 +402,56 @@ var DevoirEngine = (function () {
     return { variantes: variantes, possibles: possibles };
   }
 
-  // Combinaisons à contrôler : toutes si l'exercice en a peu, sinon les extrêmes + un échantillon.
+  // ── Équilibre des difficultés du tirage (2026-12-15) ───────────────────────
+  // Une session qui pioche dans plus d'exercices qu'il n'en faut par étudiant donnait à l'un trois
+  // exercices faciles, à son voisin trois difficiles. Toute la classe reçoit désormais le même
+  // profil de difficultés, quand la banque de la session le permet. Sans difficulté : niveau 1
+  // (même lecture que le formulaire de création, js/devoir/devoirSessions.js).
+  function difficulteDe(ex) {
+    var d = ex && ex.difficulte;
+    return typeof d === 'number' && d % 1 === 0 && d >= 1 && d <= 5 ? d : 1;
+  }
+
+  // Profil commun : n difficultés prises à intervalles réguliers dans la liste triée des exercices
+  // de la session (le milieu de chaque tranche). Chaque difficulté y figure au plus autant de fois
+  // que la banque a d'exercices de ce niveau : le profil est toujours réalisable sans exclusion.
+  function profilDifficultes(exercices, n) {
+    var t = (exercices || []).map(difficulteDe).sort(function (a, b) { return a - b; });
+    if (!(n > 0)) return [];
+    if (t.length <= n) return t;
+    var profil = [];
+    for (var i = 0; i < n; i++) profil.push(t[Math.floor((i + 0.5) * t.length / n)]);
+    return profil;
+  }
+
+  // candidats : dans l'ordre de priorité (jamais faits d'abord, déjà mélangés par l'appelant). Un
+  // exercice par difficulté du profil, le premier de ce niveau dans l'ordre ; une difficulté qui
+  // manque (exercice écarté après un échec de tirage, exercice désactivé) est prise au plus près.
+  function choisirSelonProfil(candidats, profil) {
+    var restants = (candidats || []).slice();
+    var choisis = [];
+    var manquants = [];
+    (profil || []).forEach(function (d) {
+      var k = restants.findIndex(function (ex) { return difficulteDe(ex) === d; });
+      if (k === -1) manquants.push(d);
+      else choisis.push(restants.splice(k, 1)[0]);
+    });
+    manquants.forEach(function (d) {
+      if (!restants.length) return;
+      var meilleur = 0;
+      restants.forEach(function (ex, k) {
+        if (Math.abs(difficulteDe(ex) - d) < Math.abs(difficulteDe(restants[meilleur]) - d)) meilleur = k;
+      });
+      choisis.push(restants.splice(meilleur, 1)[0]);
+    });
+    return choisis;
+  }
+
+  // Combinaisons à contrôler : toutes si l'exercice en a peu ; sinon les extrêmes, un échantillon,
+  // puis les bornes de chaque paramètre (2026-12-15) : une division par zéro se cache souvent à la
+  // borne d'un seul paramètre (température intérieure = extérieure…), que l'échantillon manque.
+  var COINS_MAX_PARAMETRES = 10;   // 2^10 = 1 024 associations min/max au plus
+  var BORNES_PAR_PARAMETRE = 20;   // par paramètre : 10 fois au minimum, 10 fois au maximum
   function combinaisonsAControler(ex) {
     var params = ex.parametres || [];
     var tailles = params.map(nbValeurs);
@@ -383,6 +466,21 @@ var DevoirEngine = (function () {
       combos.push(tailles.map(function (t) { return t - 1; }));
       var rng = rngGraine(1);
       for (var s = 0; s < 500; s++) combos.push(tailles.map(function (t) { return entierAleatoire(rng, t); }));
+      // Coins : chaque paramètre à son minimum ou à son maximum, toutes les associations.
+      if (params.length <= COINS_MAX_PARAMETRES) {
+        for (var masque = 0; masque < (1 << params.length); masque++) {
+          combos.push(tailles.map(function (t, i) { return (masque >> i) & 1 ? t - 1 : 0; }));
+        }
+      }
+      // Bornes d'un paramètre, les autres tirés au hasard (graine fixe : validation reproductible).
+      var rngBornes = rngGraine(2);
+      tailles.forEach(function (t, i) {
+        for (var b = 0; b < BORNES_PAR_PARAMETRE; b++) {
+          var choix = tailles.map(function (u) { return entierAleatoire(rngBornes, u); });
+          choix[i] = b % 2 ? t - 1 : 0;
+          combos.push(choix);
+        }
+      });
     }
     return combos.map(function (choix) {
       var valeurs = {};
@@ -957,6 +1055,9 @@ var DevoirEngine = (function () {
     valider: valider,
     instancier: instancier,
     variantesDistinctes: variantesDistinctes,
+    difficulteDe: difficulteDe,
+    profilDifficultes: profilDifficultes,
+    choisirSelonProfil: choisirSelonProfil,
     nombreVariantes: nombreVariantes,
     verifierOrigine: verifierOrigine,
     formaterNombre: formaterNombre,

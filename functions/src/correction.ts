@@ -11,7 +11,7 @@ import { finaliserExpirees } from './session';
 import { consignesEnVigueur } from './consignes';
 import {
   Demande, Critere, ImageCapture, VERSION_PROMPT, VERSION_PROMPT_TD, MODELE_PAR_DEFAUT, preCorriger, appelerModele, reponseVide, correctionReponseVide,
-  capturePourIa, texteEnonce
+  capturePourIa, texteEnonce, AppelIa, cumulerAppels
 } from './ia';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -78,6 +78,48 @@ async function reserverAppel(entrainement: boolean): Promise<void> {
     }
     tx.set(ref, { appels: n + 1, updated_at: FieldValue.serverTimestamp() }, { merge: true });
   });
+}
+
+// ── Coût réel de l'IA (2026-12-15) ───────────────────────────────────────────────────────────
+// Chaque appel facturé est cumulé dans le document de la séance (évaluation, TD ou entraînement),
+// champ ia_cout, par incréments atomiques : plusieurs copies pré-corrigées en parallèle n'écrasent
+// rien. Affiché à l'enseignant dans le Suivi (js/devoir/devoirSuivi.js). Une écriture impossible
+// (séance supprimée entre-temps) est journalisée sans interrompre la pré-correction.
+async function noterAppelSession(sessionId: string, appel: AppelIa): Promise<void> {
+  if (!sessionId) return;
+  const j = appel.jetons;
+  const inc = FieldValue.increment;
+  try {
+    await db().collection(COL.sessions).doc(sessionId).update({
+      'ia_cout.appels': inc(1),
+      'ia_cout.jetons_entree': inc(j.entree),
+      'ia_cout.jetons_sortie': inc(j.sortie),
+      'ia_cout.jetons_cache_ecriture': inc(j.cache_ecriture_5m + j.cache_ecriture_1h),
+      'ia_cout.jetons_cache_lecture': inc(j.cache_lecture),
+      'ia_cout.cout_usd': inc(appel.cout_usd === null ? 0 : appel.cout_usd),
+      'ia_cout.appels_sans_prix': inc(appel.cout_usd === null ? 1 : 0),
+      'ia_cout.maj_a': FieldValue.serverTimestamp()
+    });
+  } catch (e) {
+    console.warn('Coût IA non cumulé sur la séance ' + sessionId + ' : ' + (e as Error).message);
+  }
+}
+
+const APPELS_GARDES = 20;
+// Champ cout_ia d'une fiche : les appels de ce passage ajoutés à ceux des passages précédents
+// (pré-correction relancée), 20 derniers détaillés, total sur tous.
+function coutIaFiche(avant: Donnees | null | undefined, nouveaux: AppelIa[]): Donnees | null {
+  const anciens: Donnees[] = (avant && Array.isArray(avant.appels)) ? avant.appels : [];
+  if (!nouveaux.length && !anciens.length) return null;
+  const nouveau = cumulerAppels(nouveaux);
+  const total: Donnees = Object.assign({}, nouveau);
+  const t = (avant && avant.total) || null;
+  if (t) {
+    ['appels', 'jetons_entree', 'jetons_sortie', 'jetons_cache_ecriture', 'jetons_cache_lecture', 'appels_sans_prix'].forEach((k) => { total[k] += (t[k] || 0); });
+    total.cout_usd = Math.round((total.cout_usd + (t.cout_usd || 0)) * 1e6) / 1e6;
+  }
+  const horodates = nouveaux.map((a) => Object.assign({}, a, { a: Timestamp.now() }));
+  return { appels: anciens.concat(horodates).slice(-APPELS_GARDES), total };
 }
 
 function finaleDepuis(proposition: Donnees | null, bareme: Critere[]): Donnees {
@@ -249,6 +291,8 @@ async function dedoublonnerCopie(copieId: string, copie: Donnees): Promise<void>
     const valeur = (((copie.reponses || {})[f.attribution_id] || {}).blocs || {})[ch.critere_id];
     if (reponseTdVide(copieId, crit.nature, valeur)) return false;
     const parIa = ((f.ia || {}).criteres || []).find((k: Donnees) => k.critere_id === ch.critere_id);
+    // « absent » contredit par des points (controler l'a signalé, critère incertain) : on ne
+    // rembourse pas non plus ; c'est l'enseignant qui tranche ce critère.
     return !(parIa && parIa.statut === 'absent');
   };
   for (const x of entrees) {
@@ -421,7 +465,8 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
         // Tous les critères tranchés par la comparaison automatique : aucun appel à l'IA.
         await ref.set(Object.assign({}, base, {
           statut: 'brouillon', compte_dans_note: true, source: 'auto', ia: null, erreur_ia: null, prioritaire: false,
-          finale: finaleTd(auto, null, bareme), modifications: [], created_at: FieldValue.serverTimestamp()
+          finale: finaleTd(auto, null, bareme), modifications: [], created_at: FieldValue.serverTimestamp(),
+          cout_ia: coutIaFiche(dejaLa && dejaLa.cout_ia, [])
         }));
         bilan.corrigees++;
         return;
@@ -440,6 +485,9 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
     let erreur: string | null = null;
     let essais = 0;
     let modele = reglages.modele;
+    // Appels facturés pour cette fiche (nouvel essai compris) : modèle, jetons, coût, request-id.
+    const appels: AppelIa[] = [];
+    const noter = async (appel: AppelIa) => { appels.push(appel); await noterAppelSession(copie.session_id, appel); };
     if (reponseVide(demande)) {
       const vide = correctionReponseVide(demande);
       // TD : des champs ont été remplis (et notés automatiquement), seul le reste est vide.
@@ -452,7 +500,7 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
     } else {
       if (quota) return;
       try {
-        const r = await preCorriger(demande, async (dd) => { await reserverAppel(copie.type === 'entrainement'); return appelerModele(reglages, dd); });
+        const r = await preCorriger(demande, async (dd) => { await reserverAppel(copie.type === 'entrainement'); return appelerModele(reglages, dd, noter); });
         proposition = r.correction; erreur = r.erreur; essais = r.essais;
       } catch (e) {
         if ((e as Donnees).code !== 'resource-exhausted') throw e;
@@ -464,15 +512,17 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
       await ref.set(Object.assign({}, base, {
         statut: 'brouillon', compte_dans_note: true, source: 'ia', erreur_ia: null, prioritaire: proposition.prioritaire,
         ia: Object.assign({}, proposition, { modele, version_prompt: td ? consignes.td.version : consignes.evaluation.version, essais, cree_a: Timestamp.now() }),
-        finale: finale(proposition), modifications: [], created_at: FieldValue.serverTimestamp()
+        finale: finale(proposition), modifications: [], created_at: FieldValue.serverTimestamp(),
+        cout_ia: coutIaFiche(dejaLa && dejaLa.cout_ia, appels)
       }));
       bilan.corrigees++;
     } else {
       // Statut « erreur IA » : la fiche existe, vide (TD : avec les critères décidés
-      // automatiquement), pour une correction manuelle (§6).
+      // automatiquement), pour une correction manuelle (§6). Les appels facturés y sont gardés.
       await ref.set(Object.assign({}, base, {
         statut: 'erreur_ia', compte_dans_note: true, source: 'enseignant', ia: null, erreur_ia: erreur, prioritaire: true,
-        finale: finale(null), modifications: [], created_at: FieldValue.serverTimestamp()
+        finale: finale(null), modifications: [], created_at: FieldValue.serverTimestamp(),
+        cout_ia: coutIaFiche(dejaLa && dejaLa.cout_ia, appels)
       }));
       bilan.erreurs++;
     }
@@ -507,7 +557,9 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
   const attributionId = texte(d.attribution_id, 'attribution_id');
   const ref = db().collection(COL.corrections).doc(attributionId);
   let copieId = '';
+  let inchangee = false;
   const resultat = await db().runTransaction(async (tx) => {
+    inchangee = false;
     const snap = await tx.get(ref);
     if (!snap.exists) throw new HttpsError('not-found', 'Fiche de correction introuvable : lancez d\'abord la pré-correction (automatique ou à la main).');
     const c = snap.data() as Donnees;
@@ -519,15 +571,19 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
     const finale: Donnees = JSON.parse(JSON.stringify(c.finale));
     if (d.criteres !== undefined) {
       if (!Array.isArray(d.criteres)) throw new HttpsError('invalid-argument', 'criteres : liste attendue.');
+      let pointsChanges = false;
       d.criteres.forEach((x: Donnees) => {
         const cible = finale.criteres.find((k: Donnees) => k.critere_id === (x && x.critere_id));
         if (!cible) throw new HttpsError('invalid-argument', 'Critère inconnu du barème.');
         if (typeof x.points_obtenus !== 'number' || !isFinite(x.points_obtenus) || x.points_obtenus < 0 || x.points_obtenus > cible.points_max) {
           throw new HttpsError('invalid-argument', '« ' + cible.label + ' » : entre 0 et ' + cible.points_max + ' points.');
         }
+        // Même valeur que celle enregistrée (à l'arrondi près) : le critère n'est pas touché.
+        if (Math.abs(x.points_obtenus - (cible.points_obtenus || 0)) < 0.005) return;
         cible.points_obtenus = Math.round(x.points_obtenus * 100) / 100;
+        pointsChanges = true;
       });
-      finale.note = Math.round(finale.criteres.reduce((s: number, k: Donnees) => s + k.points_obtenus, 0) * 100) / 100;
+      if (pointsChanges) finale.note = Math.round(finale.criteres.reduce((s: number, k: Donnees) => s + k.points_obtenus, 0) * 100) / 100;
     }
     if (d.commentaire_pour_etudiant !== undefined) {
       if (typeof d.commentaire_pour_etudiant !== 'string' || d.commentaire_pour_etudiant.length > 4000) throw new HttpsError('invalid-argument', 'Commentaire trop long.');
@@ -540,6 +596,12 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
       })).filter((x: Donnees) => x.axe || x.action_concrete);
     }
     const compte = d.compte_dans_note === undefined ? c.compte_dans_note : d.compte_dans_note === true;
+    // Fiche envoyée identique à celle enregistrée : rien n'est écrit. Une copie validée garde sa
+    // validation et sa note finale (avant le 2026-12-15, elle repassait « pré-corrigée », note effacée).
+    if (stable(finale) === stable(c.finale) && compte === c.compte_dans_note) {
+      inchangee = true;
+      return { note: c.finale.note, note_max: c.finale.note_max, statut: c.statut, inchangee: true };
+    }
     const modification = {
       a: Timestamp.now(), par: uid,
       avant: { note: c.finale.note, criteres: c.finale.criteres.map((k: Donnees) => ({ critere_id: k.critere_id, points_obtenus: k.points_obtenus })), compte_dans_note: c.compte_dans_note },
@@ -558,7 +620,7 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
     if (Object.keys(correction).length) tx.set(db().collection(COL.prive).doc(c.copie_id), { correction }, { merge: true });
     return { note: finale.note, note_max: finale.note_max, statut: 'brouillon' };
   });
-  await ecrireNoteEstimee(copieId);
+  if (!inchangee) await ecrireNoteEstimee(copieId);
   return resultat;
 });
 
@@ -576,41 +638,47 @@ export function noteDesFiches(fiches: Donnees[]): number {
 
 // Valide la correction d'une copie : toutes ses fiches deviennent « validée » et la note finale
 // (sur 20, arrondie au demi-point) est calculée sur les exercices pris en compte.
+// Lecture et écritures dans une même transaction (2026-12-15) : une saveCorrection arrivée entre la
+// lecture des fiches et l'écriture de la note ne peut plus être écrasée par une validation calculée
+// sur l'ancienne fiche ; Firestore rejoue alors la validation sur les fiches à jour.
 export const validateCorrection = onCall({ region: REGION, maxInstances: 10 }, async (req) => {
   const uid = await exigerEnseignant(req);
   const copieId = texte((req.data || {}).copie_id, 'copie_id');
   const copieRef = db().collection(COL.copies).doc(copieId);
   const cs = await copieRef.get();
   if (!cs.exists) throw new HttpsError('not-found', 'Copie introuvable.');
-  const copie = cs.data() as Donnees;
-  if (estActive(copie)) throw new HttpsError('failed-precondition', 'Cette copie est encore en cours.');
-  const fiches = await db().collection(COL.corrections).where('copie_id', '==', copieId).get();
-  const parId: Record<string, Donnees> = {};
-  fiches.docs.forEach((doc) => { parId[doc.id] = doc.data(); });
-  const manquantes = (copie.attributions || []).filter((a: Donnees) => estNotable(copie, a) && !parId[a.id]);
-  if (manquantes.length) throw new HttpsError('failed-precondition', 'Tous les exercices rendus doivent avoir une fiche de correction : lancez la pré-correction (automatique ou à la main).');
-  const enErreur = fiches.docs.filter((doc) => doc.data().statut === 'erreur_ia');
-  if (enErreur.length) throw new HttpsError('failed-precondition', enErreur.length + ' exercice(s) en erreur de pré-correction : corrigez-les à la main avant de valider.');
+  if (estActive(cs.data() as Donnees)) throw new HttpsError('failed-precondition', 'Cette copie est encore en cours.');
+  return db().runTransaction(async (tx) => {
+    const lue = await tx.get(copieRef);
+    if (!lue.exists) throw new HttpsError('not-found', 'Copie introuvable.');
+    const copie = lue.data() as Donnees;
+    if (estActive(copie)) throw new HttpsError('failed-precondition', 'Cette copie est encore en cours.');
+    const fiches = await tx.get(db().collection(COL.corrections).where('copie_id', '==', copieId));
+    const parId: Record<string, Donnees> = {};
+    fiches.docs.forEach((doc) => { parId[doc.id] = doc.data(); });
+    const manquantes = (copie.attributions || []).filter((a: Donnees) => estNotable(copie, a) && !parId[a.id]);
+    if (manquantes.length) throw new HttpsError('failed-precondition', 'Tous les exercices rendus doivent avoir une fiche de correction : lancez la pré-correction (automatique ou à la main).');
+    const enErreur = fiches.docs.filter((doc) => doc.data().statut === 'erreur_ia');
+    if (enErreur.length) throw new HttpsError('failed-precondition', enErreur.length + ' exercice(s) en erreur de pré-correction : corrigez-les à la main avant de valider.');
 
-  let points = 0;
-  let max = 0;
-  const lot = db().batch();
-  fiches.docs.forEach((doc) => {
-    const f = doc.data();
-    if (f.compte_dans_note) { points += f.finale.note; max += f.finale.note_max; }
-    lot.update(doc.ref, { statut: 'validee', validee_a: FieldValue.serverTimestamp(), validee_par: uid, updated_at: FieldValue.serverTimestamp() });
+    let points = 0;
+    let max = 0;
+    fiches.docs.forEach((doc) => {
+      const f = doc.data();
+      if (f.compte_dans_note) { points += f.finale.note; max += f.finale.note_max; }
+      tx.update(doc.ref, { statut: 'validee', validee_a: FieldValue.serverTimestamp(), validee_par: uid, updated_at: FieldValue.serverTimestamp() });
+    });
+    // Questions de cours : 4 sur 20, exercices : 16 (sans partie cours, 20 × points / max comme avant).
+    let note = noteDesFiches(fiches.docs.map((doc) => doc.data()));
+    // TD : les fiches « bonus » ajoutent leurs points sans compter dans le maximum ; note plafonnée à 20.
+    if (copie.type === 'td') {
+      const r = DevoirTd.noteTd(fiches.docs.map((doc) => doc.data()));
+      note = r.note; points = r.points; max = r.points_max;
+    }
+    tx.set(db().collection(COL.prive).doc(copieId), {
+      correction: { statut: 'validee', note_finale: note, note_sur: NOTE_SUR, points, points_max: max, validee_a: FieldValue.serverTimestamp(), validee_par: uid },
+      updated_at: FieldValue.serverTimestamp()
+    }, { merge: true });
+    return { note_finale: note, note_sur: NOTE_SUR, points, points_max: max };
   });
-  // Questions de cours : 4 sur 20, exercices : 16 (sans partie cours, 20 × points / max comme avant).
-  let note = noteDesFiches(fiches.docs.map((doc) => doc.data()));
-  // TD : les fiches « bonus » ajoutent leurs points sans compter dans le maximum ; note plafonnée à 20.
-  if (copie.type === 'td') {
-    const r = DevoirTd.noteTd(fiches.docs.map((doc) => doc.data()));
-    note = r.note; points = r.points; max = r.points_max;
-  }
-  lot.set(db().collection(COL.prive).doc(copieId), {
-    correction: { statut: 'validee', note_finale: note, note_sur: NOTE_SUR, points, points_max: max, validee_a: FieldValue.serverTimestamp(), validee_par: uid },
-    updated_at: FieldValue.serverTimestamp()
-  }, { merge: true });
-  await lot.commit();
-  return { note_finale: note, note_sur: NOTE_SUR, points, points_max: max };
 });

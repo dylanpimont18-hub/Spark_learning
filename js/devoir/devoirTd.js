@@ -102,7 +102,7 @@ var DevoirTd = (function () {
     var u = /^\s*([^\s\d,;.()=:+\-−*\/]+[23]?)(?!\d)/.exec(reste);
     var unite = u ? u[1].toLowerCase().replace(/²/g, '2').replace(/³/g, '3') : '';
     var dec = /[.,](\d+)$/.exec(m[0]);
-    return { valeur: valeur, unite: unite, decimales: dec ? dec[1].length : 0 };
+    return { valeur: valeur, unite: unite, decimales: dec ? dec[1].length : 0, brut: m[0].trim() };
   }
 
   // Nombre de nombres distincts dans un texte (un « 2 » ou « 3 » collé à une unité, comme m2, est un exposant).
@@ -145,6 +145,20 @@ var DevoirTd = (function () {
     return Math.abs(a - b) <= TOLERANCE * Math.abs(b) + 1e-9;
   }
 
+  // Demi-unité de la dernière décimale écrite : « 63,47 » couvre [63,465 ; 63,475], « 1 250 »
+  // couvre [1 249,5 ; 1 250,5]. Marge minuscule pour les erreurs d'arrondi du calcul flottant.
+  function demiUnite(n) {
+    return 0.5 * Math.pow(10, -n.decimales) + 1e-9 * Math.max(1, Math.abs(n.valeur));
+  }
+
+  // Point employé comme séparateur de milliers (« 1.250 » pour 1 250) : la valeur lue sans les
+  // points, ou null si l'écriture n'a pas cette forme (groupes de 3 chiffres après chaque point).
+  function sansPointsDeMilliers(brut) {
+    var t = String(brut || '').replace(/\s/g, '').replace('\u2212', '-');
+    if (!/^-?\d{1,3}(\.\d{3})+$/.test(t)) return null;
+    return parseFloat(t.replace(/\./g, ''));
+  }
+
   // Les deux nombres ne diffèrent que d'une puissance de 10 (changement d'unité plausible).
   function puissanceDeDix(a, b) {
     for (var k = 1; k <= 6; k++) {
@@ -166,7 +180,18 @@ var DevoirTd = (function () {
       var nr = lireNombre(rep, false);
       if (!nr || compterNombres(rep) !== 1) return 'a_voir'; // plusieurs nombres : la pré-correction tranche
       if (na.unite && nr.unite && na.unite !== nr.unite) return 'a_voir';
-      if (procheAvecTolerance(nr.valeur, na.valeur)) return 'juste';
+      // « juste » : à moins d'une demi-unité de la dernière décimale écrite de l'attendu (et dans
+      // les 0,5 %). Au-delà de cette demi-unité mais dans les 0,5 % (« 63,5 » ou « 63,2 » pour
+      // « 63,47 ») : à vérifier — arrondi trop tôt ou valeur voisine, l'enseignant tranche. Une
+      // valeur plus précise que l'attendu et qui s'arrondit sur lui (« 2,4 » pour « 2 ») : à vérifier.
+      var ecart = Math.abs(nr.valeur - na.valeur);
+      var demi = demiUnite(na);
+      var tolerance = TOLERANCE * Math.abs(na.valeur) + 1e-9;
+      if (ecart <= Math.min(demi, tolerance)) return 'juste';
+      if (ecart <= Math.max(demi, tolerance)) return 'a_voir';
+      // « 1.250 » pour « 1 250 » : point de milliers à l'anglaise, pas une erreur de calcul.
+      var milliers = sansPointsDeMilliers(nr.brut);
+      if (milliers !== null && procheAvecTolerance(milliers, na.valeur)) return 'a_voir';
       // Unité d'un seul côté et nombres différents : l'étudiant a peut-être changé d'unité
       // (« 3600 mm » pour « 3,60 »). Réponse nue face à un attendu avec unité : seulement si
       // l'écart est un facteur 10, 100, 1000… (sinon « 64 » pour « 63,47 m² » est faux).

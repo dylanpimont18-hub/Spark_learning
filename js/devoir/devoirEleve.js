@@ -20,6 +20,18 @@ var DevoirEleve = {
   // au serveur dès que l'étudiant quitte une case, change d'exercice, quitte la page ou rend.
   AUTOSAVE_MS: 3 * 60 * 1000,
   ALERTE_FIN_MS: 5 * 60 * 1000,
+  // Réveil anticipé de submitCopy avant la fin du temps : le rendu automatique ne paie pas le
+  // démarrage à froid de la fonction (~7 s).
+  REVEIL_RENDU_MS: 2 * 60 * 1000,
+  // Alertes de temps (bandeau annoncé aux lecteurs d'écran), une seule fois chacune.
+  ALERTES_TEMPS: [
+    { ms: 5 * 60 * 1000, texte: 'Il reste 5 minutes. Votre copie sera rendue automatiquement à la fin du temps.' },
+    { ms: 60 * 1000, texte: 'Il reste 1 minute.' }
+  ],
+  // Rendu interrompu par une coupure réseau : reprises de plus en plus espacées (2 s, 4 s… 30 s).
+  REPRISE_RENDU_MS: 2000,
+  REPRISE_RENDU_MAX_MS: 30000,
+  MESSAGE_SAISIE_PERDUE: 'Une partie de votre saisie n\'a pas pu être envoyée : prévenez votre enseignant. Elle reste gardée sur ce poste.',
   SYMBOLES: ['×', '÷', '²', '³', '√', '·', '≈', '≤', '≥', '→', '°', 'Δ', 'θ', 'λ', 'η', 'ρ', 'Φ', 'π', 'Ω', 'µ'],
 
   _racine: null,
@@ -45,6 +57,17 @@ var DevoirEleve = {
   _absence: null,        // { debut, source, attribution } tant que la page n'est plus au premier plan
   _dechargement: 0,      // heure du dernier beforeunload (rafraîchissement ou fermeture en cours)
   _dernierCollage: 0,
+  _repriseRendu: null,   // minuterie de la reprise du rendu après une coupure (une seule à la fois)
+  _repriseAuto: false,
+  _repriseSansSaisie: false,
+  _essaisRendu: 0,
+  _rendueConfirmee: null, // copie dont le serveur a confirmé le rendu : plus rien à lui envoyer
+  _saisieNonEnvoyee: false, // le serveur a refusé une partie de la saisie : copie locale gardée
+  _reveilRendu: null,    // copie pour laquelle submitCopy a été réveillée avant la fin
+  _resteAvant: null,     // { copie, reste } : temps restant au battement précédent (alertes)
+  _alertesFaites: {},    // copie|seuil → true
+  _texteASoi: '',        // dernier texte copié ou coupé dans une réponse de cette page (normalisé)
+  _collageASoiA: 0,      // heure du dernier collage reconnu comme « texte à soi »
 
   _esc: function (s) {
     return String(s === undefined || s === null ? '' : s)
@@ -107,11 +130,17 @@ var DevoirEleve = {
       pret = true;
       D._reprendre();
     });
-    window.addEventListener('online', function () { D._toutEnvoyer(); });
+    window.addEventListener('online', function () {
+      // Rendu interrompu par la coupure : il repart tout de suite, sans attendre sa minuterie.
+      if (D._repriseRendu) { clearTimeout(D._repriseRendu); D._repriseRendu = null; D._rendre(D._repriseAuto, true, D._repriseSansSaisie); return; }
+      D._toutEnvoyer();
+    });
     document.addEventListener('visibilitychange', D._surFocus);
     window.addEventListener('blur', D._surFocus);
     window.addEventListener('focus', D._surFocus);
     ['copy', 'cut', 'contextmenu', 'dragstart'].forEach(function (type) { document.addEventListener(type, D._surCopieEnonce, true); });
+    // Après la protection de l'énoncé : le texte copié ou coupé dans une réponse est retenu.
+    ['copy', 'cut'].forEach(function (type) { document.addEventListener(type, D._surCopieReponse, true); });
     window.addEventListener('beforeunload', function (e) {
       D._dechargement = Date.now();
       if (D._active(D._copie) && Object.keys(D._sales).length) { e.preventDefault(); e.returnValue = ''; }
@@ -336,6 +365,8 @@ var DevoirEleve = {
     var D = DevoirEleve;
     D._copieId = copieId;
     D._copie = null;
+    D._saisieNonEnvoyee = false;
+    D._texteASoi = '';
     if (D._desabonner) D._desabonner();
     D._desabonner = D._app.firestore().collection('devoir_copies').doc(copieId).onSnapshot(function (doc) {
       if (!doc.exists) return;
@@ -397,7 +428,7 @@ var DevoirEleve = {
     D._appliquerRegles();
     if (copie.statut === 'en_attente') { if (premiere) D._ecranAttente(copie); return; }
     if (premiere || avant.indexOf('en_attente') === 0) D._initialiserBrouillons(copie);
-    if (!D._active(copie)) { D._ecranFin(copie); return; }
+    if (!D._active(copie)) { D._terminer(copie); return; }
     var visibles = D._exercicesVisibles(copie);
     if (!visibles.some(function (a) { return a.id === D._courant; })) {
       var remplacant = D._courant ? visibles.find(function (a) { return a.remplace === D._courant; }) : null;
@@ -540,8 +571,15 @@ var DevoirEleve = {
         surLimite: D._signalerLimite,
         surSortie: function () { D._envoyer(D._courant); },
         brancherTexte: D._brancherTexte,
-        // false : collage permis par les règles du devoir, l'éditeur le laisse passer.
-        collage: function (type, blocId) { if (D._collagePermis()) return false; D._collageBloque(type, blocId); }
+        // Ctrl+Z : l'historique d'un cadre survit à la reconstruction de l'écran (changement
+        // d'exercice, message de l'enseignant…).
+        cleHistorique: function (blocId) { return D._copieId + '|' + D._courant + '|' + blocId; },
+        // false : collage permis (règles du devoir, ou texte copié dans une réponse de cette page),
+        // l'éditeur le laisse passer. texte : ce qui serait collé (absent : ancien appel).
+        collage: function (type, blocId, texte) {
+          if (D._collagePermis() || (type === 'paste_blocked' && D._collageASoi(texte))) return false;
+          D._collageBloque(type, blocId);
+        }
       });
     }
     if (window.DevoirSurligneur && att) {
@@ -567,11 +605,19 @@ var DevoirEleve = {
     var D = DevoirEleve;
     t.addEventListener('focus', function () { D._champActif = t; });
     // Règle lue à chaque geste : un changement en direct par l'enseignant s'applique aussitôt.
-    t.addEventListener('paste', function (ev) { if (D._collagePermis()) return; ev.preventDefault(); D._collageBloque('paste_blocked', t); });
+    // Couper-coller de son propre texte (2026-12-15) : le texte copié ou coupé dans une réponse de
+    // cette page se recolle sans être signalé ; tout autre collage reste bloqué et signalé.
+    t.addEventListener('paste', function (ev) {
+      if (D._collagePermis() || D._collageASoi(ev.clipboardData ? ev.clipboardData.getData('text/plain') : '')) return;
+      ev.preventDefault();
+      D._collageBloque('paste_blocked', t);
+    });
     t.addEventListener('drop', function (ev) { if (D._collagePermis()) return; ev.preventDefault(); D._collageBloque('drop_blocked', t); });
     t.addEventListener('beforeinput', function (ev) {
       if (D._collagePermis()) return;
       if (/^insertFrom(Paste|PasteAsQuotation|Drop|Yank)$/.test(ev.inputType || '')) {
+        // Collage déjà reconnu à l'événement « paste » du même geste (texte lu ici quand il y est).
+        if (ev.inputType !== 'insertFromDrop' && D._collageASoi(D._texteSaisi(ev))) return;
         ev.preventDefault();
         D._collageBloque(ev.inputType === 'insertFromDrop' ? 'drop_blocked' : 'paste_blocked', t);
       }
@@ -723,6 +769,63 @@ var DevoirEleve = {
     D._signaler(type, { attribution_id: D._courant, bloc: typeof champ === 'string' ? champ : champ.getAttribute('data-bloc') });
   },
 
+  // ── Couper-coller de son propre texte (2026-12-15) ─────────────────────────────
+  // Collage interdit par les règles : l'étudiant peut quand même déplacer sa propre rédaction
+  // (Ctrl+X puis Ctrl+V). La page retient le dernier texte copié ou coupé DANS une de ses réponses ;
+  // un collage de ce texte (ou d'un morceau) passe sans être signalé. L'énoncé n'alimente jamais
+  // ce texte, ni rien de copié hors des réponses : toute nouvelle copie remplace la précédente.
+  // Blancs, espaces insécables et « $ » ignorés : le navigateur met « $$ x^2 $$ » dans le
+  // presse-papiers pour une équation, et des retours de ligne autour des équations d'un cadre.
+  normaliserCollage: function (texte) {
+    return String(texte === undefined || texte === null ? '' : texte).normalize('NFC').replace(/[\s  ​⁠﻿$]/g, '');
+  },
+
+  _surCopieReponse: function (ev) {
+    var D = DevoirEleve;
+    D._texteASoi = '';
+    if (!D._active(D._copie)) return;
+    D._texteASoi = D.normaliserCollage(D._texteCopie(ev));
+  },
+
+  // Texte copié ou coupé, s'il vient d'une réponse de cette page : un champ texte, un cadre texte +
+  // équations (sélection entièrement dedans) ou une de ses équations. '' sinon (énoncé compris).
+  _texteCopie: function (ev) {
+    var D = DevoirEleve;
+    var cible = ev.target && ev.target.nodeType === 1 ? ev.target : (ev.target && ev.target.parentElement);
+    if (!cible || !cible.closest || !D._racine || !D._racine.contains(cible) || cible.closest('.de-enonce')) return '';
+    if (cible.tagName === 'MATH-FIELD') {
+      if (!cible.closest('.de-eq-pile')) return '';
+      try { return String(cible.getValue(cible.selection, 'latex') || ''); } catch (e) { return ''; }
+    }
+    if (cible.tagName === 'TEXTAREA') {
+      return cible.classList.contains('de-champ') ? cible.value.slice(cible.selectionStart, cible.selectionEnd) : '';
+    }
+    var zone = cible.closest('.de-eq-zone');
+    var sel = window.getSelection ? window.getSelection() : null;
+    if (!zone || !sel || !sel.rangeCount || sel.isCollapsed) return '';
+    var r = sel.getRangeAt(0);
+    if (!zone.contains(r.startContainer) || !zone.contains(r.endContainer)) return '';
+    return sel.toString();
+  },
+
+  // texte : ce qui serait collé ; null quand le navigateur ne le donne pas (même geste que le
+  // « paste » déjà reconnu, moins d'une seconde avant).
+  _collageASoi: function (texte) {
+    var D = DevoirEleve;
+    if (texte === null || texte === undefined) return Date.now() - D._collageASoiA < 1000;
+    var n = D.normaliserCollage(texte);
+    var ok = !!n && !!D._texteASoi && D._texteASoi.indexOf(n) !== -1;
+    if (ok) D._collageASoiA = Date.now();
+    return ok;
+  },
+
+  // Texte d'un « beforeinput » de collage : data (champ texte), dataTransfer (cadre éditable).
+  _texteSaisi: function (ev) {
+    if (typeof ev.data === 'string' && ev.data) return ev.data;
+    var t = ev.dataTransfer ? ev.dataTransfer.getData('text/plain') : '';
+    return t || null;
+  },
+
   // ── Brouillon automatique ───────────────────────────────────────────────────
   // force : envoie même sans modification (pour signaler le changement d'exercice).
   _envoyer: function (attId, force) {
@@ -739,8 +842,9 @@ var DevoirEleve = {
       delete D._envois[attId];
       D._caler(r.maintenant);
       D._horsLigne = false;
-      // Rien n'a été tapé pendant l'envoi : l'exercice est à jour sur le serveur.
-      if (JSON.stringify(D._brouillons[attId] || {}) === envoye) delete D._sales[attId];
+      // Rien n'a été tapé pendant l'envoi : l'exercice est à jour sur le serveur. Copie close entre-
+      // temps (temps écoulé, enseignant) : rien n'a été enregistré, la saisie reste à joindre au rendu.
+      if (r.statut === 'en_cours' && JSON.stringify(D._brouillons[attId] || {}) === envoye) delete D._sales[attId];
       var encore = D._aRenvoyer[attId] && D._sales[attId];
       delete D._aRenvoyer[attId];
       if (encore) D._envoyer(attId);
@@ -801,11 +905,41 @@ var DevoirEleve = {
       m.textContent = (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + String(Math.floor((s % 3600) / 60)).padStart(s >= 3600 ? 2 : 1, '0') + ':' + String(s % 60).padStart(2, '0');
       m.classList.toggle('de-minuteur--fin', reste <= D.ALERTE_FIN_MS);
     }
+    D._alerterTemps(reste);
+    // Deux minutes avant la fin : submitCopy est réveillée, le rendu automatique partira sans attendre.
+    if (reste <= D.REVEIL_RENDU_MS && D._reveilRendu !== D._copieId) {
+      D._reveilRendu = D._copieId;
+      DevoirFirebase.reveiller(['submitCopy']);
+    }
     if (reste <= 0) { D._rendre(true); return; }
     D._memoire(D.CLE_VIE + D._copieId, Date.now());
     // Toutes les 3 minutes après modification ; toutes les 3 s hors ligne, pour repartir vite.
     var delai = D._horsLigne ? 3000 : D.AUTOSAVE_MS;
     if (Object.keys(D._sales).length && Date.now() - D._dernierEnvoi >= delai) D._toutEnvoyer();
+  },
+
+  // « Il reste 5 minutes », puis « Il reste 1 minute » : bandeau #de-bandeau (role="status", lu par
+  // les lecteurs d'écran), une seule fois chacun. Seulement au passage du seuil, page ouverte : ni
+  // à l'ouverture d'une copie déjà sous le seuil, ni pour une épreuve plus courte que le seuil, ni
+  // en entraînement (pas de minuteur). Évaluation et TD (même battement).
+  _alerterTemps: function (reste) {
+    var D = DevoirEleve;
+    var copie = D._copie;
+    var avant = D._resteAvant && D._resteAvant.copie === D._copieId ? D._resteAvant.reste : null;
+    D._resteAvant = { copie: D._copieId, reste: reste };
+    if (!copie || D._estEntrainement(copie) || !isFinite(reste) || avant === null || reste <= 0) return;
+    var duree = D._ms(copie.fin) - D._ms(copie.debut);
+    D.ALERTES_TEMPS.forEach(function (a) {
+      var cle = D._copieId + '|' + a.ms;
+      if (D._alertesFaites[cle] || !(avant > a.ms && reste <= a.ms)) return;
+      D._alertesFaites[cle] = true;
+      if (D._ms(copie.debut) && duree <= a.ms) return;
+      D._bandeau(a.texte);
+      setTimeout(function () {
+        var b = document.getElementById('de-bandeau');
+        if (b && b.textContent === a.texte) D._bandeau('');
+      }, 15000);
+    });
   },
 
   // ── Rendu ────────────────────────────────────────────────────────────────
@@ -829,10 +963,16 @@ var DevoirEleve = {
     document.getElementById('de-annuler-rendu').focus();
   },
 
-  // apresAttente : TD, attente des captures en route déjà faite (au plus 10 s).
-  _rendre: function (auto, apresAttente) {
+  // Rendu : bouton « Rendre », fin du temps, ou copie close (temps, enseignant) avant que la page
+  // ait rendu (_terminer). La saisie pas encore enregistrée part avec le rendu ; la copie locale
+  // n'est effacée que si le serveur confirme l'avoir reçue (brouillons_appliques). Sinon elle reste
+  // sur le poste et l'étudiant est invité à prévenir son enseignant (_saisieNonEnvoyee).
+  // apresAttente : TD, attente des captures en route déjà faite (au plus 10 s), ou sans objet.
+  // sansSaisie : second envoi après un refus de la saisie (trop longue…), pour rendre quand même.
+  _rendre: function (auto, apresAttente, sansSaisie) {
     var D = DevoirEleve;
-    if (D._renduEnCours) return;
+    // Un seul rendu à la fois : ni le battement ni un clic ne doublent un envoi ou sa reprise.
+    if (D._renduEnCours || D._repriseRendu || D._rendueConfirmee === D._copieId) return;
     if (!apresAttente && D._estTd(D._copie) && window.DevoirEleveTd && DevoirEleveTd.envoisEnCours()) {
       // Une capture en cours d'envoi part avant le rendu, sans retenir la copie plus de 10 s.
       D._renduEnCours = true;
@@ -846,26 +986,82 @@ var DevoirEleve = {
     D._renduEnCours = true;
     Array.prototype.forEach.call(D._racine.querySelectorAll('.de-champ, .de-btn, .de-onglet, .dv-td-champ'), function (x) { x.disabled = true; });
     if (window.DevoirEditeurEquation) DevoirEditeurEquation.figer(D._racine, true);
-    D._bandeau(auto ? 'Temps écoulé : envoi de votre copie…' : 'Envoi de votre copie…');
+    D._bandeau(!D._active(D._copie) ? 'Envoi de votre dernière saisie…' : auto ? 'Temps écoulé : envoi de votre copie…' : 'Envoi de votre copie…');
+    var copieId = D._copieId;
     var brouillons = {};
-    Object.keys(D._sales).forEach(function (attId) { brouillons[attId] = D._brouillons[attId] || {}; });
-    DevoirFirebase.appeler('submitCopy', { copie_id: D._copieId, auto: !!auto, brouillons: brouillons }).then(function (r) {
+    if (!sansSaisie) Object.keys(D._sales).forEach(function (attId) { brouillons[attId] = D._brouillons[attId] || {}; });
+    var joints = Object.keys(brouillons).length > 0;
+    DevoirFirebase.appeler('submitCopy', { copie_id: copieId, auto: !!auto, brouillons: brouillons }).then(function (r) {
+      if (D._copieId !== copieId) return;   // la page est passée à une autre copie
       D._caler(r.maintenant);
       D._renduEnCours = false;
+      D._essaisRendu = 0;
+      D._horsLigne = false;
       if (r.trop_tot) {
         // L'horloge de ce poste avançait : l'épreuve continue, à l'heure du serveur.
         D._ecranCopie();
         return;
       }
-      D._sales = {};
-      D._memoire(D.CLE_BROUILLON + D._copieId, null);
-      // L'écran final est affiché à la réception du nouvel état de la copie (_surCopie).
-    }).catch(function () {
+      // Copie verrouillée : rien n'est rendu ; la saisie reste sur le poste (l'enseignant peut la rouvrir).
+      if (r.statut !== 'rendue' && r.statut !== 'rendue_auto') {
+        if (D._copie && !D._active(D._copie)) D._ecranFin(D._copie);
+        return;
+      }
+      if (joints && r.brouillons_appliques === false) {
+        D._saisieNonEnvoyee = true;
+      } else if (!sansSaisie) {
+        D._sales = {};
+        D._memoire(D.CLE_BROUILLON + copieId, null);
+      }
+      D._rendueConfirmee = copieId;
+      // État final déjà reçu : écran de fin ; sinon il s'affichera à sa réception (_surCopie).
+      if (D._copie && !D._active(D._copie)) D._ecranFin(D._copie);
+    }).catch(function (err) {
+      if (D._copieId !== copieId) return;
       D._renduEnCours = false;
+      var code = (err && err.code) || '';
+      if (/invalid-argument|permission-denied|not-found|failed-precondition|unauthenticated/.test(code)) {
+        // Refus du serveur : réessayer ne changerait rien.
+        console.error('[DevoirEleve] rendu refusé :', err);
+        D._saisieNonEnvoyee = true;
+        // Saisie refusée (trop longue…) : la copie est rendue quand même, sans elle.
+        if (/invalid-argument/.test(code) && joints) { D._rendre(auto, true, true); return; }
+        D._bandeau('Votre copie n\'a pas pu être rendue depuis ce poste. Prévenez votre enseignant : votre saisie reste gardée sur ce poste.');
+        return;
+      }
+      // Coupure réseau : une seule reprise programmée à la fois, de plus en plus espacée (le
+      // battement et les clics n'en lancent pas d'autre) ; le retour du réseau la lance aussitôt.
       D._horsLigne = true;
+      D._essaisRendu++;
+      var delai = Math.min(D.REPRISE_RENDU_MAX_MS, D.REPRISE_RENDU_MS * Math.pow(2, D._essaisRendu - 1));
       D._bandeau('Connexion perdue : votre copie sera envoyée dès le retour du réseau. Ne fermez pas cette page.');
-      setTimeout(function () { if (D._active(D._copie)) D._rendre(auto); }, 3000);
+      D._repriseAuto = auto;
+      D._repriseSansSaisie = !!sansSaisie;
+      D._repriseRendu = setTimeout(function () {
+        D._repriseRendu = null;
+        if (D._copieId === copieId) D._rendre(auto, true, sansSaisie);
+      }, delai);
     });
+  },
+
+  // Copie close (rendue, temps écoulé, enseignant, verrouillée). Si la page n'a pas rendu elle-même,
+  // sa saisie pas encore enregistrée part d'abord : le serveur l'accepte encore pendant ~90 s
+  // après la clôture (submitCopy). Puis l'écran de fin.
+  _terminer: function (copie) {
+    var D = DevoirEleve;
+    if (D._tic) { clearInterval(D._tic); D._tic = null; }
+    if (D._renduEnCours || D._repriseRendu) return;   // le retour du rendu affichera l'écran de fin
+    if (copie.statut !== 'verrouillee' && D._rendueConfirmee !== D._copieId && Object.keys(D._sales).length) {
+      D._rendre(true, true);
+      return;
+    }
+    D._ecranFin(copie);
+  },
+
+  // Une partie de la saisie n'est pas sur le serveur (refus, ou rien n'a pu être envoyé).
+  _saisieIncomplete: function () {
+    var D = DevoirEleve;
+    return D._saisieNonEnvoyee || Object.keys(D._sales).length > 0;
   },
 
   _arreter: function () {
@@ -878,21 +1074,34 @@ var DevoirEleve = {
   _ecranFin: function (copie) {
     var D = DevoirEleve;
     if (D._tic) { clearInterval(D._tic); D._tic = null; }
-    D._memoire(D.CLE_BROUILLON + D._copieId, null);
+    var verrouillee = copie.statut === 'verrouillee';
+    // La copie locale de la saisie n'est effacée que si tout est sur le serveur. Copie verrouillée :
+    // l'enseignant peut la rouvrir, la saisie pas encore envoyée reste sur le poste.
+    var incomplete = !verrouillee && D._saisieIncomplete();
+    if (!verrouillee && !incomplete) D._memoire(D.CLE_BROUILLON + D._copieId, null);
     if (window.DevoirSurligneur && D._copieId) DevoirSurligneur.effacer(D._copieId);
     if (D._estTd(copie)) return DevoirEleveTd.ecranFin(copie);
-    var verrouillee = copie.statut === 'verrouillee';
-    if (!verrouillee && D._estEntrainement(copie) && window.DevoirEleveEntrainement) return DevoirEleveEntrainement.ecranFin(copie);
+    if (!verrouillee && D._estEntrainement(copie) && window.DevoirEleveEntrainement) {
+      DevoirEleveEntrainement.ecranFin(copie);
+      if (incomplete) D._racine.insertAdjacentHTML('afterbegin', '<div class="de-message" role="alert">' + D._esc(D.MESSAGE_SAISIE_PERDUE) + '</div>');
+      return;
+    }
     // Copie rendue : elle n'est plus gardée sur le poste (un rafraîchissement ramène au premier
     // écran, plus à cet écran de fin). Copie verrouillée : l'enseignant peut la rouvrir, la page
     // reste donc à l'écoute, sans bouton de sortie.
     if (!verrouillee) D._memoire(D.CLE, null);
+    // « Avec tout ce que vous aviez saisi » : seulement si le serveur a bien toute la saisie.
+    var parEnseignant = copie.statut === 'rendue_auto' && D._ms(copie.rendue_a) && D._ms(copie.rendue_a) < D._ms(copie.fin) - 5000;
+    var texte = copie.statut !== 'rendue_auto' ? 'Votre copie a bien été rendue.'
+      : parEnseignant ? 'Votre enseignant a clos l\'épreuve : votre copie a été rendue' + (incomplete ? '.' : ', avec tout ce que vous aviez saisi.')
+      : 'Le temps est écoulé : votre copie a été rendue automatiquement' + (incomplete ? '.' : ', avec tout ce que vous aviez saisi.');
     D._racine.innerHTML =
       '<main class="de-centre"><div class="de-carte">' +
         '<h1 class="de-titre">' + (verrouillee ? 'Copie en attente' : 'Copie rendue') + '</h1>' +
         '<p class="de-info">' + (verrouillee
           ? D._esc((copie.message && copie.message.texte) || 'Votre copie est en attente. Levez la main : votre enseignant va venir vous voir.')
-          : (copie.statut === 'rendue_auto' ? 'Le temps est écoulé : votre copie a été rendue automatiquement, avec tout ce que vous aviez saisi.' : 'Votre copie a bien été rendue.')) + '</p>' +
+          : D._esc(texte)) + '</p>' +
+        (incomplete ? '<p class="de-info" role="alert">' + D._esc(D.MESSAGE_SAISIE_PERDUE) + '</p>' : '') +
         '<p class="de-nom-final">' + D._esc(copie.nom) + '</p>' +
         (verrouillee ? '' : '<div class="de-actions"><button class="de-btn de-btn--secondaire" id="de-fin-accueil">Retour au premier écran</button></div>') +
       '</div></main>';

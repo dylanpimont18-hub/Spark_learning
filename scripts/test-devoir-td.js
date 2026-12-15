@@ -19,7 +19,7 @@ function sansCorrige(l) { const c = copieLot(); delete c.corrige; return c; }
 
 test('comparerChamp : nombres', () => {
   eq(T.comparerChamp('3,60', '3.6'), 'juste');
-  eq(T.comparerChamp('63,47 m²', '63,5'), 'juste');
+  eq(T.comparerChamp('63,47 m²', '63,5'), 'a_voir');   // dans les 0,5 %, mais au-delà de la demi-unité
   eq(T.comparerChamp('63,47 m²', '64'), 'faux');
   eq(T.comparerChamp('12', '12 portes'), 'juste');
   eq(T.comparerChamp('12', '13'), 'faux');
@@ -33,6 +33,25 @@ test('comparerChamp : nombres', () => {
   eq(T.comparerChamp('2,5 m²', '2,5 m2'), 'juste');
   eq(T.comparerChamp('2,5 m2', '2,5 m²'), 'juste');
   eq(T.comparerChamp('0,129', '0,13'), 'a_voir');
+});
+test('comparerChamp : « juste » à moins d\'une demi-unité de la dernière décimale de l\'attendu', () => {
+  eq(T.comparerChamp('63,47 m²', '63,47'), 'juste');
+  eq(T.comparerChamp('63,47 m²', '63,474'), 'juste');     // dans la demi-unité (0,005)
+  eq(T.comparerChamp('63,47 m²', '63,2'), 'a_voir');      // 0,4 % d'écart : à vérifier, plus « juste »
+  eq(T.comparerChamp('63,47 m²', '63,48'), 'a_voir');     // 0,01 d'écart > 0,005
+  eq(T.comparerChamp('9,05', '9,049'), 'juste');
+  eq(T.comparerChamp('1 250', '1250'), 'juste');
+  eq(T.comparerChamp('1 250', '1 250,4'), 'juste');       // demi-unité de l'entier : 0,5
+  eq(T.comparerChamp('1 250', '1 251'), 'a_voir');        // 0,08 % : voisin, pas égal
+  eq(T.comparerChamp('2', '2,4'), 'a_voir');              // plus précis que l'attendu, s'arrondit sur lui
+  eq(T.comparerChamp('2', '2,6'), 'faux');
+  eq(T.comparerChamp('0,00012', '0,00012'), 'juste');
+});
+test('comparerChamp : point employé comme séparateur de milliers → à voir, jamais faux', () => {
+  eq(T.comparerChamp('1 250', '1.250'), 'a_voir');
+  eq(T.comparerChamp('1 250 m²', '1.250 m²'), 'a_voir');
+  eq(T.comparerChamp('1 250', '1.300'), 'faux');           // 1 300 : un autre nombre
+  eq(T.comparerChamp('1,25', '1.250'), 'juste');          // vraie décimale à l'anglaise
 });
 test('comparerChamp : attendu composé → à voir quelle que soit la réponse', () => {
   const att = '4 couches : enduit, isolant PSE, béton, plâtre (de l\'extérieur vers l\'intérieur)';

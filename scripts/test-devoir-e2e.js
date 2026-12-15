@@ -1700,7 +1700,8 @@ async function suiteTd(test, ctx) {
     let retenir = true;
     const surRequete = (req) => {
       const url = req.url().split('?')[0];
-      if (/\/submitCopy$/.test(url) && req.method() === 'POST') soumissions.push(Date.now());
+      // Le réveil anticipé de submitCopy (2 min avant la fin, { ping: true }) n'est pas un rendu.
+      if (/\/submitCopy$/.test(url) && req.method() === 'POST' && !/"ping":\s*true/.test(req.postData() || '')) soumissions.push(Date.now());
       if (retenir && /\/uploadCapture$/.test(url) && req.method() === 'POST') { retenues.push(req); return; }
       req.continue();
     };
@@ -2178,6 +2179,9 @@ async function suiteTdEnseignant(test, ctx) {
     // Une partie retirée de la note ne retient plus la copie.
     await cliquerEnDirect(prof, '.ds-table tr[data-copie="' + dimitri.copieId + '"] button');
     await prof.waitForSelector(carteA + ' .dc-compte', { timeout: ATTENTE });
+    // La barre Valider / Suivante reste collée en bas de l'écran, et la page défile en douceur :
+    // la case est amenée au milieu, sans animation, avant le clic.
+    await prof.$eval(carteA + ' .dc-compte', (i) => i.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await prof.click(carteA + ' .dc-compte');
     await prof.click(carteA + ' .dc-enregistrer');
     await attendreToast(prof, /^Modifications enregistrées/, 'partie retirée de la note');
@@ -2276,7 +2280,8 @@ async function suiteRegles(test, ctx) {
   await test('modèle « Entraînement » au tableau de bord : appliqué en direct, collage permis', async () => {
     await cliquerEnDirect(prof, '#dsd-regles .ds-modele:nth-child(3)');
     await attendreTexte(etu.page, '#de-regles', /quitter cette page/, 'règles mises à jour chez l\'étudiant');
-    assert.ok(!(await etu.page.evaluate(() => document.getElementById('devoir').classList.contains('de-enonce-protege'))));
+    // Décision du 2026-12-15 : l'énoncé reste protégé contre la copie, quel que soit le modèle.
+    assert.ok(await etu.page.evaluate(() => document.getElementById('devoir').classList.contains('de-enonce-protege')), 'énoncé toujours protégé');
     // Cadre de réponse : l'éditeur insère lui-même le texte collé (sans mise en forme) ;
     // champ de texte simple : le navigateur le fait, si rien n'empêche l'événement.
     const colle = await etu.page.evaluate(() => {

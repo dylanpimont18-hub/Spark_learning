@@ -86,7 +86,8 @@ var DevoirCorrectionTd = {
       var html = t.trim() && nature !== 'champ' && typeof DevoirEquation !== 'undefined' ? DevoirEquation.htmlReponse(t, {}) : e(t);
       contenu = '<span class="dv-td-corr-texte' + (t.trim() ? '' : ' dv-td-corr-texte--vide') + '">' + (t.trim() ? html : 'vide') + '</span>';
     }
-    var points = fiche
+    // Points modifiables seulement sur une fiche complète (une fiche sans « finale » ne s'enregistre pas).
+    var points = fiche && fiche.finale
       ? '<span class="dc-critere-points dv-td-corr-points"><input class="dv-input dc-points" type="number" inputmode="decimal" min="0" max="' + e(c.points_max) + '" step="0.5" value="' + e(c.points_obtenus) +
         '" data-critere="' + e(c.critere_id) + '" aria-label="Points : ' + e(c.label) + '" oninput="DevoirCorrection._touche(\'' + e(fiche.id) + '\')" /> / ' + e(T._fr(c.points_max)) + '</span>'
       : '';
@@ -146,6 +147,8 @@ var DevoirCorrectionTd = {
     var C = DevoirCorrection;
     var e = T._esc;
     if (!fiche) return '<div class="dc-colonne-titre">Correction</div><p class="dv-vide">Pas encore de fiche pour cette partie : lancez la pré-correction depuis la liste des copies.</p>';
+    // Fiche sans « finale » (document incomplet) : signalée au lieu de faire planter l'écran.
+    if (!fiche.finale) return C._htmlFicheIncomplete(fiche, '');
     var ia = fiche.ia;
     var parIa = T._propositionsParCritere(fiche);
     var criteres = (fiche.finale && fiche.finale.criteres) || [];
@@ -206,7 +209,7 @@ var DevoirCorrectionTd = {
         (fiche.statut === 'validee' ? ' <span class="dv-etat dv-etat--ok">validée</span>' : '') + '</div>' +
       entete +
       (resume.length ? '<p class="dv-td-corr-resume">' + resume.join(' · ') + '</p>' : '') +
-      '<div class="dc-total">Note de la partie : <strong id="dc-total-' + e(fiche.id) + '">' + e(T._fr(fiche.finale.note)) + '</strong> / ' + e(T._fr(fiche.finale.note_max)) +
+      '<div class="dc-total">Note de la partie : <strong id="dc-total-' + e(fiche.id) + '">' + e(T._fr(fiche.finale.note || 0)) + '</strong> / ' + e(T._fr(fiche.finale.note_max || 0)) +
         (fiche.bonus ? ' <span class="dv-carte-meta">· bonus : ses points s\'ajoutent sans compter dans le maximum</span>' : '') + '</div>' +
       erreurs + dedoublonnage +
       '<label class="dv-label">Commentaire pour l\'étudiant<textarea class="dv-textarea dc-commentaire" rows="3" oninput="DevoirCorrection._touche(\'' + e(fiche.id) + '\')">' + e(fiche.finale.commentaire_pour_etudiant) + '</textarea></label>' +
@@ -316,13 +319,22 @@ var DevoirCorrectionTd = {
   },
 
   // « Rétablir la pénalité » : le critère reprend ses points d'avant le dédoublonnage. La fiche
-  // devient « modifiée par vous » : une pré-correction relancée ne la touche plus.
+  // devient « modifiée par vous » : une pré-correction relancée ne la touche plus. Rien n'est envoyé
+  // si le critère a déjà ces points ; sur une copie validée, l'enseignant confirme d'abord que la
+  // note finale sera retirée jusqu'à la prochaine validation.
   retablir: async function (ficheId, critereId) {
     var C = DevoirCorrection;
     if (C._modifie[ficheId]) { C._toast('Enregistrez d\'abord vos modifications de cette partie.', 'error'); return; }
     var fiche = C._fiches.find(function (f) { return f.id === ficheId; });
     var ligne = fiche && (fiche.dedoublonnage || []).find(function (x) { return x.critere_id === critereId; });
-    if (!ligne) return;
+    if (!ligne || !fiche.finale) return;
+    var critere = (fiche.finale.criteres || []).find(function (k) { return k.critere_id === critereId; });
+    if (!critere) return;
+    if (!C.ficheModifiee(fiche, { attribution_id: ficheId, criteres: [{ critere_id: critereId, points_obtenus: ligne.avant }] })) {
+      C._toast('Cette pénalité est déjà rétablie (' + DevoirCorrectionTd._fr(ligne.avant) + ' point' + (ligne.avant > 1 ? 's' : '') + ').', 'info');
+      return;
+    }
+    if (!C._confirmerRetraitNote(fiche.copie_id)) return;
     try {
       await DevoirFirebase.appeler('saveCorrection', { attribution_id: ficheId, criteres: [{ critere_id: critereId, points_obtenus: ligne.avant }] });
     } catch (err) {

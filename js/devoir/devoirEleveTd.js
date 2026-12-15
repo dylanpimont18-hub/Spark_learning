@@ -22,6 +22,7 @@ var DevoirEleveTd = {
   _etudiant: null,       // { id, nom } : nom choisi
   _apercus: {},          // 'attribution/bloc' → adresse locale de la dernière image déposée d'ici
   _envoisCapture: {},    // 'attribution/bloc' → dépôt en cours
+  _capturesEchouees: {}, // 'copie|attribution/bloc' → dernier dépôt refusé ou interrompu (écran de fin)
   _edites: {},           // 'attribution/bloc' → dernière image validée dans l'éditeur (« Modifier »)
   _entrainements: [],    // entraînements ouverts de la classe (joinTdSpace), sous les TD
   _collageBranche: false,
@@ -609,6 +610,7 @@ var DevoirEleveTd = {
     var D = DevoirEleve;
     var T = DevoirEleveTd;
     var cle = attId + '/' + blocId;
+    var copieId = D._copieId;
     if (T._envoisCapture[cle] || !D._active(D._copie) || D._renduEnCours) return;
     T._envoisCapture[cle] = true;
     T._majRendre();
@@ -617,9 +619,10 @@ var DevoirEleveTd = {
     T._versJpeg(fichier).then(function (r) {
       apercu = r.url;
       T._etatCapture(attId, blocId, 'Envoi de la capture…');
-      return DevoirFirebase.appeler('uploadCapture', { copie_id: D._copieId, attribution_id: attId, bloc_id: blocId, type_mime: 'image/jpeg', base64: r.base64 });
+      return DevoirFirebase.appeler('uploadCapture', { copie_id: copieId, attribution_id: attId, bloc_id: blocId, type_mime: 'image/jpeg', base64: r.base64 });
     }).then(function (res) {
       delete T._envoisCapture[cle];
+      delete T._capturesEchouees[copieId + '|' + cle];
       T._majRendre();
       if (T._apercus[cle]) URL.revokeObjectURL(T._apercus[cle]);
       T._apercus[cle] = apercu;
@@ -630,6 +633,7 @@ var DevoirEleveTd = {
       T._majSommaire();
     }).catch(function (err) {
       delete T._envoisCapture[cle];
+      T._capturesEchouees[copieId + '|' + cle] = true;
       T._majRendre();
       if (apercu) URL.revokeObjectURL(apercu);
       var code = (err && err.code) || '';
@@ -759,10 +763,18 @@ var DevoirEleveTd = {
     if (typeof DevoirEditeurCapture !== 'undefined') DevoirEditeurCapture.fermer(null);
     if (copie.retour) return T.ecranRetour(copie);
     T._oublierCopie();
+    // « Avec tout ce que vous aviez saisi » seulement si le serveur a toute la saisie ; sinon la
+    // saisie reste gardée sur ce poste et l'étudiant est invité à prévenir (DevoirEleve._rendre).
+    var incomplete = D._saisieIncomplete();
+    // Capture encore en route après l'attente du rendu, ou dont le dernier dépôt a échoué.
+    var prefixe = D._copieId + '|';
+    var capturePerdue = T.envoisEnCours() || Object.keys(T._capturesEchouees).some(function (k) { return k.indexOf(prefixe) === 0; });
     D._racine.innerHTML =
       '<main class="de-centre"><div class="de-carte">' +
         '<h1 class="de-titre">TD — ' + e(contexte.titre || copie.titre || '') + '</h1>' +
-        (copie.statut === 'rendue_auto' ? '<p class="de-info">Le temps est écoulé : votre TD a été rendu automatiquement, avec tout ce qui était enregistré.</p>' : '') +
+        (copie.statut === 'rendue_auto' ? '<p class="de-info">Le temps est écoulé : votre TD a été rendu automatiquement' + (incomplete || capturePerdue ? '.' : ', avec tout ce que vous aviez saisi.') + '</p>' : '') +
+        (incomplete ? '<p class="de-info" role="alert">' + e(D.MESSAGE_SAISIE_PERDUE) + '</p>' : '') +
+        (capturePerdue ? '<p class="de-info" role="alert">Une capture n\'a pas pu être envoyée : prévenez votre enseignant.</p>' : '') +
         '<p class="de-info" id="dv-td-fin">TD rendu. Votre enseignant vous enverra la correction.</p>' +
         '<p class="de-nom-final">' + e(copie.nom) + '</p>' +
         '<button class="de-btn de-btn--secondaire" id="dv-td-retour-liste">Retour à la liste des TD</button>' +

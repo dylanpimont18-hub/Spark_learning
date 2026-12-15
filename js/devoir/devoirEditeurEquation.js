@@ -93,6 +93,17 @@ var DevoirEditeurEquation = (function () {
   var synchroPrevue = false;
   var actif = null;          // <math-field> qui a le focus
 
+  // Historique d'annulation (2026-12-15). Le Ctrl+Z du navigateur ne convient pas : il tient une
+  // seule pile pour toute la page, où se mêlent le texte et la zone de saisie cachée de chaque
+  // équation MathLive, et il ignore les équations insérées ou retirées par l'éditeur. Il sautait
+  // donc dans la dernière équation modifiée, la vidait, puis ne faisait plus rien, et ne rendait
+  // jamais une équation effacée. Chaque cadre a désormais son historique, texte et équations
+  // ensemble : un état = la valeur du cadre et la place du curseur.
+  var DELAI_GROUPE_MS = 1000;  // frappe continue = un seul pas d'annulation (coupé aussi à chaque mot)
+  var DELAI_NATURE_MS = 800;   // une touche ne qualifie que la modification qui la suit de près
+  var MAX_ETATS = 300;
+  var historiques = {};        // clé de l'hôte → historique : il survit à la reconstruction de l'écran
+
   function esc(s) {
     return String(s === undefined || s === null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -227,8 +238,12 @@ var DevoirEditeurEquation = (function () {
   //   surChange(blocId, valeur, pile), surSortie(blocId) — à chaque modification, en quittant le cadre
   //   surLimite(blocId) — longueur maximale atteinte
   //   brancherTexte(zone) — l'hôte pose ses écouteurs (focus, collage…) sur le cadre
-  //   collage(type, blocId) | null — collage ou dépôt dans une équation (contrôles seulement) :
-  //     appelé avant blocage ; renvoie false pour laisser passer (collage permis par le devoir)
+  //   collage(type, blocId, texte) | null — collage ou dépôt dans une équation (contrôles seulement) :
+  //     appelé avant blocage ; renvoie false pour laisser passer (collage permis par le devoir,
+  //     ou texte que l'étudiant a lui-même copié dans sa réponse). texte : le texte collé
+  //     (presse-papiers ou dépôt), undefined si le navigateur ne le donne pas
+  //   cleHistorique(blocId) | null — clé de l'historique d'annulation : un cadre reconstruit avec
+  //     la même clé (et la même valeur) reprend l'historique de l'ancien
   // }
   // conteneur : un cadre, ou un élément qui en contient (chacun n'est branché qu'une fois).
   function brancher(conteneur, opts) {
@@ -246,9 +261,12 @@ var DevoirEditeurEquation = (function () {
       });
       pile.addEventListener('focusout', function (ev) {
         if (ev.relatedTarget && pile.contains(ev.relatedTarget)) return;
+        oublierChoix(pile);
         if (pile._eq.surSortie) pile._eq.surSortie(pile.getAttribute('data-pile'));
       });
+      brancherHistorique(pile, zone);
       activerPile(pile);
+      initialiserHistorique(pile);
     });
     // La palette suit la page : visible tant qu'un cadre modifiable y est affiché.
     if (!observateur && window.MutationObserver) {
@@ -299,6 +317,15 @@ var DevoirEditeurEquation = (function () {
         document.execCommand('insertLineBreak');
         return;
       }
+      var efface = ev.key === 'Backspace' || ev.key === 'Delete';
+      // Équation mise en évidence par un premier appui : le second (pas une répétition de la
+      // touche maintenue) la supprime.
+      if (efface && pile._choisie) {
+        ev.preventDefault();
+        var choisie = pile._choisie;
+        if (!ev.repeat && choisie.isConnected) supprimerEquation(pile, choisie);
+        return;
+      }
       var r = rangeActuel(zone);
       if (!r || !r.collapsed) return;
       var voisin;
@@ -306,7 +333,9 @@ var DevoirEditeurEquation = (function () {
       else if (ev.key === 'ArrowLeft' || ev.key === 'Backspace') voisin = noeudVoisin(r, -1);
       if (!voisin || !voisin.classList || !voisin.classList.contains('de-eq-inline')) return;
       ev.preventDefault();
-      if (ev.key === 'Backspace' || ev.key === 'Delete') { supprimerEquation(pile, voisin); return; }
+      // Retour arrière (ou Suppr) contre une équation : elle est d'abord mise en évidence, comme
+      // dans Word ; une touche maintenue s'arrête là au lieu d'effacer les équations une à une.
+      if (efface) { if (!ev.repeat) choisirEquation(pile, voisin); return; }
       var mf = voisin.querySelector('math-field');
       if (mf && !pile._fige) focaliser(mf, ev.key === 'ArrowRight' ? 0 : 'fin');
       else placerCurseur(zone, voisin, ev.key === 'ArrowRight' ? 'apres' : 'avant');
@@ -342,7 +371,9 @@ var DevoirEditeurEquation = (function () {
     var zone = zoneDe(pile);
     zone.focus();
     restaurerRange(pile);
+    couper(pile);   // collage, symbole de la palette : un pas d'annulation à part
     document.execCommand('insertText', false, t);
+    couper(pile);
   }
 
   // source : le cadre ou l'équation qui vient de changer. Une équation qui ferait dépasser la
@@ -358,6 +389,7 @@ var DevoirEditeurEquation = (function () {
     var zone = zoneDe(pile);
     zone.classList.toggle('de-eq-vide', !v.trim() && !zone.querySelector('.de-eq-inline'));
     if (bloque) limite(pile);
+    enregistrer(pile, v);
     if (pile._eq && pile._eq.surChange) pile._eq.surChange(pile.getAttribute('data-pile'), v, pile);
   }
 
@@ -369,9 +401,16 @@ var DevoirEditeurEquation = (function () {
     if (ajout) ajout.hidden = !disponible();
     if (indispo) indispo.hidden = etat !== 'indispo';
     if (!disponible()) return;
-    Array.prototype.forEach.call(pile.querySelectorAll('.de-eq-inline--fixe'), function (span) {
+    var fixes = pile.querySelectorAll('.de-eq-inline--fixe');
+    if (!fixes.length) return;
+    var avant = pile._hist ? valeur(pile) : null;
+    Array.prototype.forEach.call(fixes, function (span) {
       monterChamp(pile, span, span.getAttribute('data-latex') || '');
     });
+    // MathLive arrivé après l'ouverture : il peut écrire le même LaTeX autrement ; l'état courant
+    // de l'historique suit, sinon le premier Ctrl+Z ne ferait que défaire cette réécriture.
+    var h = pile._hist;
+    if (h && h.etats[h.i].v === avant) h.etats[h.i].v = valeur(pile);
   }
 
   function monterChamp(pile, span, latex) {
@@ -396,9 +435,16 @@ var DevoirEditeurEquation = (function () {
     mf.addEventListener('focusin', surFocus);
     mf.addEventListener('blur', function () { if (actif === mf) actif = null; });
     mf.addEventListener('mode-change', majUnite);
+    // Retour arrière dans une équation vide : elle disparaît, mais pas sous une touche maintenue
+    // (qui vient de la vider) — sinon l'effacement continuerait dans le texte et les équations d'avant.
+    // La valeur est lue avant que MathLive traite la touche : effacer le dernier symbole ne
+    // supprime pas l'équation du même coup.
     mf.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Backspace' && !mf.value) { ev.preventDefault(); supprimerEquation(pile, span); }
-    });
+      if (ev.key !== 'Backspace' || mf.readOnly || mf.value) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      if (!ev.repeat) supprimerEquation(pile, span);
+    }, true);
     // « * » → ×, point du pavé → virgule {,} (phase de capture : MathLive ne voit jamais la touche).
     // Le « - » du pavé y est déjà un moins. Dans une unité (mode texte), « * » → point médian W·m
     // (sinon \textasteriskcentered, que KaTeX ne sait pas afficher).
@@ -432,11 +478,19 @@ var DevoirEditeurEquation = (function () {
     });
     if (pile._eq.collage) {
       // Phase de capture sur l'hôte : l'événement n'atteint jamais la zone de saisie interne.
+      // Le texte collé, pour que l'hôte reconnaisse un texte copié dans la réponse elle-même.
+      var texteColle = function (ev) {
+        var dt = ev.clipboardData || ev.dataTransfer;
+        if (dt && dt.getData) {
+          try { return dt.getData('text/plain'); } catch (e) { /* presse-papiers illisible */ }
+        }
+        return typeof ev.data === 'string' ? ev.data : undefined;
+      };
       var bloquer = function (type) {
         return function (ev) {
           if (type === 'beforeinput' && !/^insertFrom(Paste|PasteAsQuotation|Drop|Yank)$/.test(ev.inputType || '')) return;
           // L'hôte décide à chaque geste : false = collage permis (règle du devoir), on laisse passer.
-          if (pile._eq.collage(type === 'drop' || ev.inputType === 'insertFromDrop' ? 'drop_blocked' : 'paste_blocked', pile.getAttribute('data-pile')) === false) return;
+          if (pile._eq.collage(type === 'drop' || ev.inputType === 'insertFromDrop' ? 'drop_blocked' : 'paste_blocked', pile.getAttribute('data-pile'), texteColle(ev)) === false) return;
           ev.preventDefault();
           ev.stopImmediatePropagation();
         };
@@ -455,6 +509,9 @@ var DevoirEditeurEquation = (function () {
     if (!disponible() || pile._fige) return null;
     if (depasse(pile, 4)) { limite(pile); return null; }
     var zone = zoneDe(pile);
+    // Un pas d'annulation à part : ce qui sera écrit dans la nouvelle équation ne se mêle pas
+    // à la frappe du texte d'avant.
+    couper(pile);
     var r = rangePour(pile);
     var span = document.createElement('span');
     span.className = 'de-eq-inline';
@@ -469,17 +526,24 @@ var DevoirEditeurEquation = (function () {
     pile._dernier = span;
     focaliser(mf, null, latex || ensuite ? function () {
       if (latex) {
+        couper(pile);
         mf.executeCommand(['insert', latex, { selectionMode: 'placeholder' }]);
         changer(pile, mf);
       }
       if (ensuite) ensuite(mf);
     } : null);
+    // Équation encore vide : pas d'état d'annulation pour elle seule (il ne différerait que d'une
+    // espace) ; le premier symbole écrit dedans fera le pas, et l'annuler retirera le cadre.
+    pile._sansHistorique = true;
     changer(pile);
+    pile._sansHistorique = false;
     return mf;
   }
 
   function supprimerEquation(pile, span) {
     var zone = zoneDe(pile);
+    oublierChoix(pile);
+    couper(pile);
     if (span.querySelector('math-field') === actif) actif = null;
     var r = document.createRange();
     r.setStartBefore(span);
@@ -802,6 +866,7 @@ var DevoirEditeurEquation = (function () {
     if (!b) return;
     var mf = equationActive();
     if (mf) {
+      if (mf.closest('.de-eq-pile')) couper(mf.closest('.de-eq-pile'));   // un bouton = un pas d'annulation
       if (cmd === 'unite') {
         // Unité : petite espace puis texte droit (« / », « · », « ² » s'y écrivent tels quels).
         if (mf.mode === 'text') mf.executeCommand(['switchMode', 'math']);
@@ -856,6 +921,7 @@ var DevoirEditeurEquation = (function () {
   function inserer(symbole) {
     var mf = equationActive();
     if (mf) {
+      if (mf.closest('.de-eq-pile')) couper(mf.closest('.de-eq-pile'));
       mf.executeCommand(['typedText', symbole]);
       mf.focus();
       var p = mf.closest('.de-eq-pile');
@@ -888,7 +954,13 @@ var DevoirEditeurEquation = (function () {
   function foyer() {
     var el = actif && document.body.contains(actif) ? actif : document.activeElement;
     var pile = el && el.closest ? el.closest('.de-eq-pile') : null;
-    if (!pile) return null;
+    return pile ? foyerDe(pile) : null;
+  }
+
+  // Curseur dans un cadre donné, ou null s'il est ailleurs.
+  function foyerDe(pile) {
+    var el = actif && document.body.contains(actif) && pile.contains(actif) ? actif : document.activeElement;
+    if (!el || !pile.contains(el)) return null;
     var f = { bloc: pile.getAttribute('data-pile') };
     if (el.tagName === 'MATH-FIELD') {
       var span = el.closest('.de-eq-inline');
@@ -909,17 +981,219 @@ var DevoirEditeurEquation = (function () {
     if (!f) return false;
     var pile = conteneur.querySelector('.de-eq-pile[data-pile="' + f.bloc + '"]');
     if (!pile) return false;
+    restaurerFoyer(pile, f);
+    return true;
+  }
+
+  // f : place notée par foyerDe ; sans elle, le curseur va en fin de réponse.
+  function restaurerFoyer(pile, f) {
     var zone = zoneDe(pile);
-    if (f.type === 'equation') {
+    if (f && f.type === 'equation') {
       var spans = equationsDe(pile);
       var span = spans[f.rang] || spans[spans.length - 1];
       var mf = span && span.querySelector('math-field');
-      if (mf) { focaliser(mf, f.position); return true; }
+      if (mf) { focaliser(mf, f.position); return; }
     }
+    actif = null;
     zone.focus();
-    if (typeof f.pos === 'number') placerA(zone, f.pos);
+    placerA(zone, f && typeof f.pos === 'number' ? f.pos : Infinity);
     memoriser(pile);
-    return true;
+  }
+
+  // ── Annulation : Ctrl+Z, Ctrl+Y, Ctrl+Maj+Z ───────────────────────────────
+  // Un état : { v: valeur, f: curseur après la modification, avant: curseur juste avant elle }.
+  // La frappe continue d'une même nature (saisie ou effacement) remplace l'état du haut ; un mot
+  // nouveau, une pause, un déplacement du curseur, ou un geste de l'éditeur (équation insérée ou
+  // supprimée, bouton de la palette, collage) ouvre un nouveau pas.
+  function initialiserHistorique(pile) {
+    var cle = pile._eq.cleHistorique ? pile._eq.cleHistorique(pile.getAttribute('data-pile')) : null;
+    var v = valeur(pile);
+    var h = cle ? historiques[cle] : null;
+    if (!h || h.etats[h.i].v !== v) {
+      h = { etats: [{ v: v, f: null, avant: null }], i: 0, ouvert: null, minuterie: null };
+      if (cle) historiques[cle] = h;
+    }
+    h.ouvert = null;
+    pile._hist = h;
+  }
+
+  // Le pas en cours est clos : la prochaine modification en ouvre un autre.
+  function couper(pile) {
+    var h = pile._hist;
+    if (h) h.ouvert = null;
+    pile._nature = null;
+  }
+
+  // Nature de la modification qu'une touche va produire, notée avant que l'éditeur (ou MathLive)
+  // la traite ; null : un pas à elle seule.
+  function natureTouche(pile, zone, ev) {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return null;   // collage, coupe… : un pas à part
+    var r = rangeActuel(zone);
+    if (r && !r.collapsed) return null;                          // remplace une sélection
+    if (ev.key === 'Backspace' || ev.key === 'Delete') return 'effacement';
+    // Fin de mot (espace, ligne) : il rejoint le mot qu'il termine, et le pas se clôt après lui.
+    if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Tab') { pile._couperApres = true; return 'saisie'; }
+    if (ev.key && ev.key.length === 1) return 'saisie';
+    couper(pile);                                                // flèches, Début, Fin… : le pas se clôt
+    return null;
+  }
+
+  function enregistrer(pile, v) {
+    var h = pile._hist;
+    if (!h || pile._restauration || pile._sansHistorique) return;
+    var haut = h.etats[h.i];
+    if (haut.v === v) return;
+    var nature = pile._nature && Date.now() - pile._natureA < DELAI_NATURE_MS ? pile._nature : null;
+    var f = foyerDe(pile);
+    if (nature && h.ouvert === nature) {
+      haut.v = v;
+      haut.f = f;
+    } else {
+      h.etats = h.etats.slice(0, h.i + 1);
+      h.etats.push({ v: v, f: f, avant: pile._foyerAvant || haut.f });
+      if (h.etats.length > MAX_ETATS) h.etats.shift();
+      h.i = h.etats.length - 1;
+      h.ouvert = nature;
+    }
+    pile._foyerAvant = null;
+    if (pile._couperApres) { h.ouvert = null; pile._couperApres = false; }
+    clearTimeout(h.minuterie);
+    if (h.ouvert) h.minuterie = setTimeout(function () { h.ouvert = null; }, DELAI_GROUPE_MS);
+  }
+
+  // Saisie pas encore notée : MathLive signale une frappe un instant après elle ; un Ctrl+Z
+  // tapé dans cet intervalle doit défaire cette frappe, pas la précédente.
+  function rattraper(pile) {
+    var h = pile._hist;
+    if (h && valeur(pile) !== h.etats[h.i].v) enregistrer(pile, valeur(pile));
+  }
+
+  function annuler(pile) {
+    var h = pile._hist;
+    if (!h || pile._fige) return;
+    rattraper(pile);
+    if (h.i === 0) return;
+    var defait = h.etats[h.i];
+    h.i--;
+    appliquerEtat(pile, h.etats[h.i], defait.avant || h.etats[h.i].f);
+  }
+
+  function retablir(pile) {
+    var h = pile._hist;
+    if (!h || pile._fige) return;
+    rattraper(pile);
+    if (h.i >= h.etats.length - 1) return;
+    h.i++;
+    appliquerEtat(pile, h.etats[h.i], h.etats[h.i].f);
+  }
+
+  // Remet le cadre dans un état de l'historique. Si seule une équation diffère (le cas courant :
+  // on annule ce qu'on vient d'y écrire), elle seule est modifiée ; sinon le cadre est reconstruit
+  // depuis la valeur, comme à l'ouverture de la copie.
+  function appliquerEtat(pile, etat, f) {
+    var h = pile._hist;
+    var zone = zoneDe(pile);
+    couper(pile);
+    oublierChoix(pile);
+    pile._restauration = true;
+    try {
+      var seule = equationQuiDiffere(pile, etat.v);
+      if (seule) {
+        seule.value = seule._latexCible;
+        seule._admis = seule.value;
+        if (f && f.type === 'equation') restaurerFoyer(pile, f); else focaliser(seule, 'fin');
+      } else {
+        actif = null;
+        pile._range = null;
+        zone.innerHTML = htmlContenu(etat.v);
+        if (disponible()) {
+          Array.prototype.forEach.call(zone.querySelectorAll('.de-eq-inline--fixe'), function (span) {
+            monterChamp(pile, span, span.getAttribute('data-latex') || '');
+          });
+        }
+        restaurerFoyer(pile, f);
+      }
+    } finally {
+      pile._restauration = false;
+    }
+    var v = valeur(pile);
+    etat.v = v;   // relue après montage (MathLive peut écrire le LaTeX autrement) : le pas suivant la compare
+    zone.classList.toggle('de-eq-vide', !v.trim() && !zone.querySelector('.de-eq-inline'));
+    h.ouvert = null;
+    if (pile._eq && pile._eq.surChange) pile._eq.surChange(pile.getAttribute('data-pile'), v, pile);
+  }
+
+  // L'équation dont il suffit de changer le LaTeX pour obtenir la valeur visée (même texte, mêmes
+  // équations ailleurs), ou null. Une équation vide dans le cadre : on reconstruit.
+  function equationQuiDiffere(pile, cibleV) {
+    var champs = equationsDe(pile).map(function (s) { return s.querySelector('math-field'); });
+    if (!champs.length || champs.some(function (m) { return !m; })) return null;
+    var estEq = function (s) { return s.type === 'equation'; };
+    var segs = segmentsDe(zoneDe(pile));
+    var actuelles = segs.filter(estEq);
+    var cibles = DevoirEquation.decouper(cibleV).filter(estEq);
+    if (actuelles.length !== champs.length || cibles.length !== champs.length) return null;
+    var k = -1;
+    for (var i = 0; i < cibles.length; i++) {
+      if (actuelles[i].latex === cibles[i].latex) continue;
+      if (k !== -1) return null;
+      k = i;
+    }
+    if (k === -1) return null;
+    var n = -1;
+    var essai = segs.map(function (s) {
+      if (!estEq(s)) return s;
+      n++;
+      return n === k ? { type: 'equation', latex: cibles[k].latex, enLigne: s.enLigne } : s;
+    });
+    if (DevoirEquation.assembler(essai) !== cibleV) return null;
+    champs[k]._latexCible = cibles[k].latex;
+    return champs[k];
+  }
+
+  // Écoute des raccourcis (phase de capture du cadre : avant MathLive et avant le navigateur).
+  function brancherHistorique(pile, zone) {
+    pile.addEventListener('keydown', function (ev) {
+      var touche = (ev.key || '').toLowerCase();
+      var mod = (ev.ctrlKey || ev.metaKey) && !ev.altKey;
+      var arriere = mod && touche === 'z' && !ev.shiftKey;
+      var avant = mod && (touche === 'y' || (touche === 'z' && ev.shiftKey));
+      if (arriere || avant) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (arriere) annuler(pile); else retablir(pile);
+        return;
+      }
+      if (ev.key !== 'Backspace' && ev.key !== 'Delete') oublierChoix(pile);
+      if (/^(Shift|Control|Alt|Meta|CapsLock)$/.test(ev.key)) return;
+      pile._couperApres = false;
+      pile._nature = natureTouche(pile, zone, ev);
+      pile._natureA = Date.now();
+      pile._foyerAvant = foyerDe(pile);
+    }, true);
+    pile.addEventListener('mousedown', function () { couper(pile); oublierChoix(pile); }, true);
+    // Menu « Annuler » du navigateur (clic droit, menu Édition) : le même historique.
+    zone.addEventListener('beforeinput', function (ev) {
+      if (ev.inputType !== 'historyUndo' && ev.inputType !== 'historyRedo') return;
+      ev.preventDefault();
+      if (ev.inputType === 'historyUndo') annuler(pile); else retablir(pile);
+    });
+  }
+
+  // Équation mise en évidence avant suppression (premier Retour arrière contre elle).
+  function choisirEquation(pile, span) {
+    oublierChoix(pile);
+    var r = document.createRange();
+    r.selectNode(span);
+    poserRange(r);
+    span.classList.add('de-eq-inline--choisie');
+    pile._choisie = span;
+  }
+
+  function oublierChoix(pile) {
+    if (!pile._choisie) return;
+    pile._choisie.classList.remove('de-eq-inline--choisie');
+    pile._choisie = null;
   }
 
   return {

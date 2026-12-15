@@ -22,6 +22,7 @@ var DevoirSessions = {
   _titreAuto: true,
   _reglesCreation: null,   // règles anti-triche du formulaire de création (DevoirAntitriche.normaliser)
   _prefill: null,          // devoir dupliqué : { titre, classe_id, n, duree }
+  _echecsDepart: null,     // départs impossibles au lancement : { session_id, liste: [{ copie_id, nom, message }] }
 
   LIBELLES_STATUT: { brouillon: 'brouillon', ouverte: 'ouverte', terminee: 'terminée', archivee: 'archivée' },
   LIBELLES_COPIE: { en_attente: 'prêt', connecte: 'connecté', en_cours: 'en cours', rendue: 'rendu', rendue_auto: 'rendu (temps écoulé)', verrouillee: 'verrouillé' },
@@ -256,8 +257,9 @@ var DevoirSessions = {
         '<label class="dv-label ds-regles-nombre">Remplacements possibles<input class="dv-input" id="' + prefixe + '-quota" type="number" min="0" max="5" step="1" value="' + r.quota_remplacements + '" onchange="DevoirSessions._surRegles(\'' + prefixe + '\')" /></label>' +
       '</div>' : '') +
       '<label class="ds-regles-choix"><input type="checkbox" id="' + prefixe + '-collage"' + (r.collage === 'bloque' ? ' checked' : '') + ' onchange="DevoirSessions._surRegles(\'' + prefixe + '\')" /> Collage dans la copie bloqué</label>' +
-      '<label class="ds-regles-choix"><input type="checkbox" id="' + prefixe + '-enonce"' + (r.copie_enonce === 'bloquee' ? ' checked' : '') + ' onchange="DevoirSessions._surRegles(\'' + prefixe + '\')" /> Copie du texte de l\'énoncé bloquée ' +
-        '<span class="dv-carte-meta">(un frein, pas un verrou : une photo ou une saisie reste possible)</span></label>' +
+      // Énoncé toujours protégé (2026-12-15) : plus de case, un rappel.
+      '<p class="ds-regles-choix">Copie du texte de l\'énoncé toujours bloquée ' +
+        '<span class="dv-carte-meta">(un frein, pas un verrou : une photo ou une saisie reste possible)</span></p>' +
       '<p class="dv-aide ds-regles-eleve">Les étudiants lisent : « ' + e(DevoirAntitriche.phrasesEtudiant(r).join(' ')) + ' »</p>' +
     '</fieldset>';
   },
@@ -273,7 +275,7 @@ var DevoirSessions = {
       delai_perte_focus_ms: isNaN(delai) ? avant.delai_perte_focus_ms : delai,
       quota_remplacements: isNaN(quota) ? avant.quota_remplacements : quota,
       collage: champ('collage') ? (champ('collage').checked ? 'bloque' : 'permis') : avant.collage,
-      copie_enonce: champ('enonce') ? (champ('enonce').checked ? 'bloquee' : 'permise') : avant.copie_enonce
+      copie_enonce: 'bloquee'
     });
   },
 
@@ -585,6 +587,8 @@ var DevoirSessions = {
         cellule.push('<span class="dv-carte-meta">dernière : ' + e(S._heure(incidents[0].horodatage)) + ', ' + e(S._secondes(incidents[0].duree_absence_ms)) + '</span>');
       }
       var actions = '';
+      // Lancée, mais le départ de cette copie a échoué (tirage impossible) : relance possible.
+      if (ouverte && s.lancee_a && c.statut === 'en_attente' && c.uid) actions += '<button class="ap-save-btn" onclick="DevoirSessions._relancerDepart()" title="Tire de nouveau ses exercices ; il finit à la même heure que la classe">Relancer le départ</button>';
       if (incidents.length) actions += '<button class="dv-btn-secondaire" onclick="DevoirSessions._annulerIncident(\'' + e(incidents[0].id) + '\')" title="Faux positif : rétablit l\'exercice d\'origine et décrémente le compteur">Annuler le dernier incident</button>';
       if (c.statut === 'verrouillee' && ouverte) actions += '<button class="ap-save-btn" onclick="DevoirSessions._deverrouiller(\'' + e(c.id) + '\')">Déverrouiller</button>';
       if (ouverte && c.uid) actions += '<button class="dv-btn-secondaire" onclick="DevoirSessions._liberer(\'' + e(c.id) + '\')" title="Permet à l\'étudiant de reprendre sa copie sur un autre poste">Libérer le nom</button>';
@@ -612,6 +616,7 @@ var DevoirSessions = {
         '<button class="dv-btn-secondaire" onclick="DevoirSessions._prolonger()">Prolonger la durée…</button>' +
         '<button class="ap-reject-btn" onclick="DevoirSessions._fermer()">Fermer la session</button>' +
       '</div>' : '') +
+      (ouverte ? S._htmlEchecsDepart() : '') +
       (ouverte ? S._htmlRegles(DevoirAntitriche.deCopie(s), 'dsd') : '') +
       '<table class="dv-table ds-table"><thead><tr><th>Étudiant</th><th>État</th><th>Exercice en cours</th><th>Blocs remplis</th><th>Temps restant</th><th>Incidents</th><th></th></tr></thead><tbody>' + lignes + '</tbody></table>' +
       S._htmlJournal() +
@@ -665,7 +670,50 @@ var DevoirSessions = {
     if (!confirm(texte)) return;
     var bouton = document.getElementById('ds-lancer');
     if (bouton) bouton.disabled = true;
-    await S._action('updateSession', { session_id: s.id, action: 'lancer' }, 'Épreuve lancée.');
+    var r = await S._action('updateSession', { session_id: s.id, action: 'lancer' });
+    if (!r) { if (bouton) bouton.disabled = false; return; }
+    S._apresDepart(s.id, r, 'Épreuve lancée');
+  },
+
+  // Relance le départ des copies restées en salle d'attente après un échec du tirage (même
+  // action « lancer » : le serveur ne reprend que ces copies, avec la fin commune de la classe).
+  _relancerDepart: async function () {
+    var S = DevoirSessions;
+    var s = S._session;
+    if (!s) return;
+    var r = await S._action('updateSession', { session_id: s.id, action: 'lancer' });
+    if (r) S._apresDepart(s.id, r, 'Départ relancé');
+  },
+
+  // Bilan d'un lancement : les copies parties, et celles dont le départ a échoué, gardées à
+  // l'écran (bandeau au-dessus du tableau) tant qu'elles restent en salle d'attente.
+  _apresDepart: function (sessionId, r, intitule) {
+    var S = DevoirSessions;
+    var echecs = r.echecs || [];
+    S._echecsDepart = echecs.length ? { session_id: sessionId, liste: echecs } : null;
+    if (echecs.length) {
+      S._toast(intitule + ' : ' + (r.copies_lancees || 0) + ' copie(s) démarrée(s), ' + echecs.length + ' départ(s) impossible(s) — voir le détail au-dessus du tableau.', 'error');
+    } else {
+      S._toast(intitule + (r.copies_lancees ? ' : ' + r.copies_lancees + ' copie(s) démarrée(s).' : '.'), 'success');
+    }
+    if (S._vue === 'direct' && S._zone && S._session && S._session.id === sessionId) S._zone.innerHTML = S._htmlDirect();
+  },
+
+  // Bandeau des départs impossibles : seulement les copies encore en salle d'attente (une copie
+  // relancée, ou démarrée par le rechargement de la page de l'étudiant, en sort d'elle-même).
+  _htmlEchecsDepart: function () {
+    var S = DevoirSessions;
+    var e = S._esc;
+    var info = S._echecsDepart;
+    if (!info || !S._session || info.session_id !== S._session.id) return '';
+    var enAttente = {};
+    S._copies.forEach(function (c) { if (c.statut === 'en_attente' && c.uid) enAttente[c.id] = true; });
+    var restants = info.liste.filter(function (x) { return enAttente[x.copie_id]; });
+    if (!restants.length) return '';
+    return '<div class="dv-msg dv-msg--avert" role="status"><strong>Départ impossible pour ' + restants.length + ' étudiant' + (restants.length > 1 ? 's' : '') +
+      '</strong> : ' + (restants.length > 1 ? 'ils attendent' : 'il attend') + ' toujours, sans minuteur. Les autres composent normalement.<ul>' +
+      restants.map(function (x) { return '<li>' + e(x.nom) + ' <span class="dv-carte-meta">(' + e(x.message) + ')</span></li>'; }).join('') +
+      '</ul><div class="dv-boutons"><button class="ap-save-btn" onclick="DevoirSessions._relancerDepart()">Relancer le départ</button></div></div>';
   },
 
   // Journal de la session, du plus récent au plus ancien (entrées, reconnexions, rendus).
@@ -679,7 +727,8 @@ var DevoirSessions = {
       join: 'entrée', depart: 'début de l\'épreuve', nom_rendu: 'nom rendu par l\'étudiant', reconnect: 'reconnexion', submit: 'copie rendue', timeout: 'rendu automatique', nom_libere: 'nom libéré',
       blur: 'fenêtre inactive', visibility_hidden: 'onglet masqué', paste_blocked: 'collage bloqué', drop_blocked: 'glisser-déposer bloqué',
       incident_annule: 'incident annulé', copie_deverrouillee: 'copie déverrouillée', remplacement_manuel: 'exercice remplacé par l\'enseignant',
-      regles: 'règles modifiées'
+      regles: 'règles modifiées', depart_echec: 'départ impossible (tirage des exercices)',
+      brouillons_fin: 'dernière saisie reçue après la fin', brouillons_refuses: 'dernière saisie non enregistrée'
     };
     var EFFET = { remplacement: 'exercice remplacé', verrouillage: 'copie verrouillée', sans_remplacement: 'incident compté, plus d\'exercice de remplacement' };
     noms[''] = 'Enseignant';   // événements de la session elle-même (changement des règles)

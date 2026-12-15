@@ -4,12 +4,13 @@
 import { createHash, randomInt } from 'crypto';
 import { onCall, CallableRequest } from 'firebase-functions/v2/https';
 import {
-  db, COL, DEFAUTS, GRACE_MS, LONGUEUR_MAX_BLOC, LONGUEUR_MAX_BLOC_LONG, VERSIONS_BROUILLON, OPTIONS, Donnees,
+  db, COL, DEFAUTS, GRACE_MS, DELAI_BROUILLONS_FIN_MS, finBrouillonsTardifs,
+  LONGUEUR_MAX_BLOC, LONGUEUR_MAX_BLOC_LONG, VERSIONS_BROUILLON, OPTIONS, Donnees,
   HttpsError, Timestamp, FieldValue, uidDe, exigerEnseignant, texte, entier, millis, estActive,
   journaliser, refNouvelEvenement, donneesEvenement, estReveil, REVEIL
 } from './commun';
 import {
-  chargerExercices, choisirExercices, construireAttribution, validerExercice,
+  chargerExercices, tirerAttributions, validerExercice,
   COURS, estQuestionCours, construireAttributionCours, chargerQuestionsCours, tirerQuestionsCours, idsTires
 } from './tirage';
 import { traiterRetour } from './antitriche';
@@ -162,8 +163,11 @@ function minutesEnTexte(ms: number): string {
 
 // debutMs fourni : lancement par l'enseignant (départ commun). Absent : entrée après le lancement.
 // coursCharges : questions de cours de la session déjà lues (lancement de toute la classe).
+// relance : départ refait par l'enseignant pour une copie restée en salle d'attente après un échec
+// du tirage (updateSession « lancer » de nouveau) : fin commune, sans le message « vous êtes entré
+// après le lancement » (l'étudiant attendait bien avec les autres).
 export async function demarrerCopie(sessionId: string, session: Donnees, copieId: string,
-  debutMs?: number, exercicesCharges?: Donnees[], coursCharges?: Donnees[]): Promise<boolean> {
+  debutMs?: number, exercicesCharges?: Donnees[], coursCharges?: Donnees[], relance = false): Promise<boolean> {
   const copieRef = db().collection(COL.copies).doc(copieId);
   const avant = await copieRef.get();
   if (!avant.exists || (avant.data() as Donnees).statut !== 'en_attente') return false;
@@ -172,11 +176,8 @@ export async function demarrerCopie(sessionId: string, session: Donnees, copieId
   const exercices = (exercicesCharges || await chargerExercices(session.exercice_ids || [])).filter((ex) => ex.actif !== false);
   const hist = await histRef.get();
   const dejaFaits: string[] = hist.exists ? ((hist.data() as Donnees).exercice_ids || []) : [];
-  const choisis = choisirExercices(exercices as any, dejaFaits, [], session.exercices_par_etudiant);
-  if (choisis.length < session.exercices_par_etudiant) {
-    throw new HttpsError('failed-precondition', 'La session n\'a plus assez d\'exercices disponibles. Appelez votre enseignant.');
-  }
-  const attributions = choisis.map((ex, i) => construireAttribution(ex, i + 1, null, session.format_reponse === 'unique'));
+  // Même profil de difficultés pour toute la classe ; un exercice incalculable est remplacé.
+  const attributions = tirerAttributions(exercices, dejaFaits, session.exercices_par_etudiant, session.format_reponse === 'unique');
   // Questions de cours (2026-12-12) : en tête de copie, 3 questions tirées pour cet étudiant.
   const idsCours: string[] = session.cours && Array.isArray(session.cours.ids) ? session.cours.ids : [];
   if (idsCours.length) {
@@ -201,7 +202,7 @@ export async function demarrerCopie(sessionId: string, session: Donnees, copieId
         retard = Math.max(0, debut - millis(fraiche.lancee_a));
       }
     }
-    const enRetard = retard >= RETARD_SIGNALE_MS;
+    const enRetard = !relance && retard >= RETARD_SIGNALE_MS;
     const privees: Donnees = {};
     attributions.forEach((a) => { privees[a.publique.id] = a.privee; });
     const maj: Donnees = {
@@ -229,10 +230,41 @@ export async function demarrerCopie(sessionId: string, session: Donnees, copieId
     tx.set(histRef, { exercice_ids: FieldValue.arrayUnion(...attributions.reduce((t: string[], a) => t.concat(idsTires(a.privee)), [])), updated_at: FieldValue.serverTimestamp() }, { merge: true });
     tx.set(refNouvelEvenement(), donneesEvenement({
       session_id: sessionId, copie_id: copieId, etudiant_id: etudiantId, type: 'depart',
-      detail: enRetard ? 'entrée ' + minutesEnTexte(retard) + ' après le lancement, ' + minutesEnTexte(fin - debut) + ' pour composer' : null
+      detail: relance ? 'départ relancé par l\'enseignant après un échec du tirage, ' + minutesEnTexte(fin - debut) + ' pour composer'
+        : enRetard ? 'entrée ' + minutesEnTexte(retard) + ' après le lancement, ' + minutesEnTexte(fin - debut) + ' pour composer' : null
     }));
     return true;
   });
+}
+
+// Démarre les copies de la salle d'attente (nom choisi, poste présent). Chaque copie a son propre
+// essai (2026-12-15) : avant, un tirage impossible pour un étudiant (division par zéro sur une
+// combinaison rare) arrêtait la boucle, laissait tous les suivants en salle d'attente, et
+// « Lancer » répondait ensuite « déjà lancée ». L'échec est journalisé (« depart_echec ») et
+// renvoyé à l'enseignant ; la copie reste en salle d'attente, sans exercice ni minuteur : « Lancer »
+// de nouveau la relance (relance = true), et un rechargement de la page de l'étudiant aussi
+// (joinSession la démarre comme celle d'un retardataire).
+async function demarrerSalleAttente(sessionId: string, s: Donnees, debut: number | undefined, relance: boolean):
+  Promise<{ copies_lancees: number; echecs: Donnees[] }> {
+  const exercices = await chargerExercices(s.exercice_ids || []);
+  const cours = s.cours && Array.isArray(s.cours.ids) ? await chargerExercices(s.cours.ids) : [];
+  const attente = await db().collection(COL.copies).where('session_id', '==', sessionId).where('statut', '==', 'en_attente').get();
+  let n = 0;
+  const echecs: Donnees[] = [];
+  for (const doc of attente.docs) {
+    const c = doc.data();
+    if (c.statut !== 'en_attente' || !c.uid) continue;   // nom libéré : démarrera quand il sera repris
+    try {
+      if (await demarrerCopie(sessionId, s, doc.id, debut, exercices, cours, relance)) n++;
+    } catch (e) {
+      const message = String((e as Error).message || e).slice(0, 300);
+      console.error('[devoir] départ impossible, copie ' + doc.id + ' :', e);
+      echecs.push({ copie_id: doc.id, etudiant_id: c.etudiant_id, nom: c.nom || c.etudiant_id, message });
+      await journaliser({ session_id: sessionId, copie_id: doc.id, etudiant_id: c.etudiant_id, type: 'depart_echec', detail: message })
+        .catch((err) => console.error('[devoir] journal du départ impossible :', err));
+    }
+  }
+  return { copies_lancees: n, echecs };
 }
 
 // ── Enseignant : création et pilotage d'une session ──────────────────────────
@@ -408,6 +440,15 @@ export const updateSession = onCall(OPTIONS, async (req) => {
   if (action === 'lancer') {
     if (s.type === 'td') throw new HttpsError('failed-precondition', MESSAGE_LANCER_TD);
     if (s.type === 'entrainement') throw new HttpsError('failed-precondition', 'Un entraînement n\'a pas de lancement : chaque étudiant avance à son rythme.');
+    // Épreuve déjà lancée : « Lancer » de nouveau relance seulement les copies restées en salle
+    // d'attente après un échec de leur départ (fin commune de la classe). Rien à relancer : refus.
+    if (s.lancee_a) {
+      if (s.statut !== 'ouverte') throw new HttpsError('failed-precondition', 'La session n\'est pas ouverte.');
+      exigerTempsRestant(s);
+      const r = await demarrerSalleAttente(sessionId, s, undefined, true);
+      if (!r.copies_lancees && !r.echecs.length) throw new HttpsError('failed-precondition', 'L\'épreuve est déjà lancée.');
+      return { statut: 'ouverte', lancee: true, relance: true, copies_lancees: r.copies_lancees, echecs: r.echecs };
+    }
     // Marque d'abord la session : tout étudiant qui entre ensuite démarre directement.
     // Même heure de départ, donc même heure de fin, pour tous : ceux qui attendaient comme ceux
     // qui entreront ensuite (fin_prevue).
@@ -421,16 +462,8 @@ export const updateSession = onCall(OPTIONS, async (req) => {
         updated_at: FieldValue.serverTimestamp()
       });
     });
-    const exercices = await chargerExercices(s.exercice_ids || []);
-    const cours = s.cours && Array.isArray(s.cours.ids) ? await chargerExercices(s.cours.ids) : [];
-    const attente = await db().collection(COL.copies).where('session_id', '==', sessionId).get();
-    let n = 0;
-    for (const doc of attente.docs) {
-      const c = doc.data();
-      if (c.statut !== 'en_attente' || !c.uid) continue;   // nom libéré : démarrera quand il sera repris
-      if (await demarrerCopie(sessionId, s, doc.id, debut, exercices, cours)) n++;
-    }
-    return { statut: 'ouverte', lancee: true, copies_lancees: n };
+    const r = await demarrerSalleAttente(sessionId, s, debut, false);
+    return { statut: 'ouverte', lancee: true, copies_lancees: r.copies_lancees, echecs: r.echecs };
   }
 
   if (action === 'fermer') {
@@ -736,12 +769,10 @@ function memesBlocs(a: Record<string, string>, b: Record<string, string>): boole
   return ka.length === kb.length && ka.every((k) => a[k] === b[k]);
 }
 
-// Applique un brouillon dans une transaction déjà ouverte. Renvoie les mises à jour à écrire.
-function appliquerBrouillon(copie: Donnees, prive: Donnees, attributionId: string, brut: any, majCopie: Donnees, majPrive: Donnees): void {
-  const att = (copie.attributions || []).find((a: Donnees) => a.id === attributionId);
-  if (!att) throw new HttpsError('not-found', 'Exercice introuvable dans cette copie.');
-  if (att.statut !== 'active') return;   // exercice invalidé entre-temps : la saisie tardive est ignorée
-  const precedent = (copie.reponses || {})[attributionId] || { blocs: {}, version: 0 };
+// Blocs proposés par le navigateur pour une attribution, contrôlés (blocs inconnus, longueur), avec
+// les captures (TD) reprises de la valeur enregistrée.
+function blocsProposes(copie: Donnees, att: Donnees, brut: any): Record<string, string> {
+  const precedent = (copie.reponses || {})[att.id] || { blocs: {}, version: 0 };
   // Bloc « capture » (TD) : seul uploadCapture y écrit le chemin du fichier déposé. Une valeur
   // envoyée par le navigateur est écartée avant validation ; la valeur enregistrée est conservée.
   const captures: string[] = (att.blocs || []).filter((b: Donnees) => b.type === 'capture').map((b: Donnees) => b.id);
@@ -755,8 +786,42 @@ function appliquerBrouillon(copie: Donnees, prive: Donnees, attributionId: strin
     const v = (precedent.blocs || {})[k];
     if (typeof v === 'string') blocs[k] = v;
   });
+  return blocs;
+}
+
+// Applique un brouillon dans une transaction déjà ouverte. Renvoie les mises à jour à écrire.
+// apresCloture : copie déjà close par le temps ou par l'enseignant, dans le délai de la dernière
+// saisie (submitCopy) ; ses exercices actifs sont alors « rendue » (figer).
+function appliquerBrouillon(copie: Donnees, prive: Donnees, attributionId: string, brut: any, majCopie: Donnees, majPrive: Donnees,
+  apresCloture = false): void {
+  const att = (copie.attributions || []).find((a: Donnees) => a.id === attributionId);
+  if (!att) throw new HttpsError('not-found', 'Exercice introuvable dans cette copie.');
+  // Exercice invalidé entre-temps (remplacement) : la saisie tardive est ignorée.
+  if (att.statut !== 'active' && !(apresCloture && att.statut === 'rendue')) return;
+  const precedent = (copie.reponses || {})[attributionId] || { blocs: {}, version: 0 };
+  const blocs = blocsProposes(copie, att, brut);
   if (memesBlocs(precedent.blocs || {}, blocs)) return;
   enregistrerVersion(copie, prive, attributionId, blocs, majCopie, majPrive);
+}
+
+// Dernière saisie de la page (submitCopy) : au plus 20 exercices, ceux de la copie seulement.
+function attributionsJointes(copie: Donnees, brouillons: Donnees): string[] {
+  return Object.keys(brouillons).slice(0, 20).filter((attId) => (copie.attributions || []).some((a: Donnees) => a.id === attId));
+}
+
+// Saisie refusée (hors délai) : est-elle quand même déjà sur le serveur ? Vrai si chaque exercice
+// joint a déjà exactement ces réponses (une réponse perdue en route après l'enregistrement, page
+// rechargée), ou n'est plus noté (exercice remplacé). Une saisie invalide n'est pas enregistrée.
+function dejaEnregistres(copie: Donnees, brouillons: Donnees): boolean {
+  return attributionsJointes(copie, brouillons).every((attId) => {
+    const att = (copie.attributions || []).find((a: Donnees) => a.id === attId) as Donnees;
+    if (att.statut !== 'active' && att.statut !== 'rendue') return true;
+    try {
+      return memesBlocs(((copie.reponses || {})[attId] || {}).blocs || {}, blocsProposes(copie, att, brouillons[attId]));
+    } catch (e) {
+      return false;
+    }
+  });
 }
 
 // Nouvelle version des réponses d'un exercice : version + 1 dans la copie, et les
@@ -815,27 +880,70 @@ export const submitCopy = onCall(OPTIONS, async (req) => {
   const uid = uidDe(req);
   const d = req.data || {};
   const copieId = texte(d.copie_id, 'copie_id');
+  const brouillons: Donnees | null = d.brouillons && typeof d.brouillons === 'object' && !Array.isArray(d.brouillons) ? d.brouillons : null;
+  const joints = !!brouillons && Object.keys(brouillons).length > 0;
   return db().runTransaction(async (tx) => {
     const { copieRef, priveRef, copie, prive } = await lireCopieDe(tx, copieId, uid);
-    if (!estActive(copie)) return { statut: copie.statut, maintenant: Date.now() };
     const maintenant = Date.now();
     const fin = millis(copie.fin);
+    const majCopie: Donnees = {};
+    const majPrive: Donnees = {};
+    const ecrire = (): void => {
+      if (Object.keys(majCopie).length) tx.update(copieRef, majCopie);
+      if (Object.keys(majPrive).length) tx.update(priveRef, Object.assign(majPrive, { updated_at: FieldValue.serverTimestamp() }));
+    };
+    // Saisie refusée : consignée pour l'enseignant (la page dit à l'étudiant de le prévenir).
+    const consignerRefus = (raison: string): void => {
+      tx.set(refNouvelEvenement(), donneesEvenement({
+        session_id: copie.session_id, copie_id: copieId, etudiant_id: copie.etudiant_id, type: 'brouillons_refuses',
+        detail: raison + (maintenant >= fin ? ' (' + Math.round((maintenant - fin) / 1000) + ' s après la fin du temps)' : ' (copie close avant la fin du temps)')
+      }));
+    };
+    // brouillons_appliques : toute la saisie jointe est sur le serveur. La page n'efface sa copie
+    // locale qu'à cette condition, et ne dit « avec tout ce que vous aviez saisi » que si c'est vrai.
+    if (!estActive(copie)) {
+      // Copie déjà close par la fin du temps (balayage, tableau de bord, enregistrement tardif) ou
+      // par l'enseignant : la dernière saisie de la page est encore reçue pendant le délai dédié.
+      if (!joints) return { statut: copie.statut, maintenant, brouillons_appliques: true };
+      const limite = finBrouillonsTardifs(copie);
+      if (maintenant <= limite) {
+        attributionsJointes(copie, brouillons as Donnees).forEach((attId) => {
+          appliquerBrouillon(copie, prive, attId, (brouillons as Donnees)[attId], majCopie, majPrive, true);
+        });
+        // La page a livré sa dernière saisie : la pré-correction n'a plus à l'attendre (file.ts).
+        majCopie.rendu_par_la_page = true;
+        ecrire();
+        tx.set(refNouvelEvenement(), donneesEvenement({
+          session_id: copie.session_id, copie_id: copieId, etudiant_id: copie.etudiant_id, type: 'brouillons_fin',
+          detail: 'dernière saisie reçue après la clôture de la copie'
+        }));
+        return { statut: copie.statut, maintenant, brouillons_appliques: true };
+      }
+      const deja = dejaEnregistres(copie, brouillons as Donnees);
+      if (!deja && copie.statut !== 'verrouillee') consignerRefus('dernière saisie arrivée trop tard, non enregistrée');
+      return { statut: copie.statut, maintenant, brouillons_appliques: deja };
+    }
     // Rendu « automatique » demandé par un navigateur dont l'horloge avance : le serveur refuse,
     // le navigateur se resynchronise sur l'heure renvoyée.
     if (d.auto === true && maintenant < fin - 3000) return { statut: copie.statut, maintenant, trop_tot: true };
-    const majCopie: Donnees = {};
-    const majPrive: Donnees = {};
-    if (maintenant <= fin + GRACE_MS && d.brouillons && typeof d.brouillons === 'object') {
-      Object.keys(d.brouillons).slice(0, 20).forEach((attId) => {
-        if ((copie.attributions || []).some((a: Donnees) => a.id === attId)) {
-          appliquerBrouillon(copie, prive, attId, d.brouillons[attId], majCopie, majPrive);
-        }
-      });
+    // Délai de réception de la saisie jointe : celui du rendu automatique (démarrage à froid,
+    // capture en route) ; le rendu volontaire garde la tolérance réseau d'avant.
+    const limite = fin + (d.auto === true ? DELAI_BROUILLONS_FIN_MS : GRACE_MS);
+    let appliques = true;
+    if (joints) {
+      if (maintenant <= limite) {
+        attributionsJointes(copie, brouillons as Donnees).forEach((attId) => {
+          appliquerBrouillon(copie, prive, attId, (brouillons as Donnees)[attId], majCopie, majPrive);
+        });
+      } else {
+        appliques = dejaEnregistres(copie, brouillons as Donnees);
+        if (!appliques) consignerRefus('saisie jointe au rendu arrivée trop tard, non enregistrée');
+      }
     }
-    if (Object.keys(majCopie).length) tx.update(copieRef, majCopie);
-    if (Object.keys(majPrive).length) tx.update(priveRef, Object.assign(majPrive, { updated_at: FieldValue.serverTimestamp() }));
+    majCopie.rendu_par_la_page = true;
+    ecrire();
     const statut = maintenant >= fin ? 'rendue_auto' : 'rendue';
     figer(tx, copieRef, copie, statut, statut === 'rendue' ? 'submit' : 'timeout', statut === 'rendue' ? 'rendu anticipé' : 'temps écoulé');
-    return { statut, maintenant: Date.now() };
+    return { statut, maintenant: Date.now(), brouillons_appliques: appliques };
   });
 });

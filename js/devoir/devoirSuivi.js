@@ -1,6 +1,7 @@
 // Suivi dans le temps du module « devoir », pour l'enseignant seul (sous-onglet « Suivi » de
 // l'onglet Devoirs). Par étudiant et par chapitre : les notes validées, les critères où les
-// points se perdent, les erreurs qui reviennent d'un devoir à l'autre.
+// points se perdent, les erreurs qui reviennent d'un devoir à l'autre. Par devoir, TD ou
+// entraînement de la classe : le coût estimé de la pré-correction par l'IA (champ `ia_cout` des séances).
 // Ne lit que des corrections VALIDÉES par l'enseignant (cahier des charges §3, principe 5).
 // Rien n'est montré aux étudiants : lecture de collections que les règles Firestore réservent
 // à l'admin. Seule écriture : la suppression d'une note ou des notes d'une classe, par les
@@ -235,6 +236,66 @@ var DevoirSuivi = {
     })).join('\r\n') + '\r\n';
   },
 
+  // ── Coût de l'IA (fonctions pures) ──────────────────────────────────────
+  // Chaque séance (évaluation, TD, entraînement) porte `ia_cout`, cumulé par les Cloud Functions à
+  // chaque appel facturé (functions/src/correction.ts) : { appels, jetons_entree, jetons_sortie,
+  // jetons_cache_ecriture, jetons_cache_lecture, cout_usd, appels_sans_prix }. Le coût est une
+  // estimation (jetons × table de prix du serveur) : la facture d'Anthropic fait foi.
+
+  // « IA : 1,23 $ · 45 appels » ; vide si aucun appel.
+  texteCoutIa: function (c) {
+    if (!c || !(c.appels > 0)) return '';
+    var cout = typeof c.cout_usd === 'number' && isFinite(c.cout_usd) ? c.cout_usd : 0;
+    var montant = cout > 0 && cout < 0.005 ? 'moins de 0,01' : cout.toFixed(2).replace('.', ',');
+    var t = 'IA : ' + montant + ' $ · ' + c.appels + ' appel' + (c.appels > 1 ? 's' : '');
+    if (c.appels_sans_prix > 0) t += ' (dont ' + c.appels_sans_prix + ' sans prix connu)';
+    return t;
+  },
+
+  // Séances de la classe qui ont fait appel à l'IA, de la plus ancienne à la plus récente, et total :
+  // { lignes: [{ session_id, titre, type: 'evaluation'|'td'|'entrainement', date, cout }], total }.
+  coutsIaDeLaClasse: function (sessions, classeId, dateDe) {
+    var ms = dateDe || DevoirSuivi._ms;
+    var total = { appels: 0, cout_usd: 0, appels_sans_prix: 0, jetons_entree: 0, jetons_sortie: 0 };
+    var lignes = (sessions || []).filter(function (s) {
+      return s.classe_id === classeId && s.ia_cout && s.ia_cout.appels > 0;
+    }).map(function (s) {
+      var c = s.ia_cout;
+      total.appels += c.appels;
+      total.cout_usd += typeof c.cout_usd === 'number' ? c.cout_usd : 0;
+      total.appels_sans_prix += c.appels_sans_prix || 0;
+      total.jetons_entree += c.jetons_entree || 0;
+      total.jetons_sortie += c.jetons_sortie || 0;
+      return {
+        session_id: s.id,
+        titre: s.type === 'td' ? ((s.td && s.td.titre) || s.titre || 'TD') : (s.titre || (s.type === 'entrainement' ? 'Entraînement' : 'Devoir')),
+        type: s.type === 'td' ? 'td' : (s.type === 'entrainement' ? 'entrainement' : 'evaluation'),
+        date: ms(s.lancee_a) || ms(s.ouverte_a) || ms(s.created_at) || 0,
+        cout: c
+      };
+    }).sort(function (a, b) { return a.date - b.date; });
+    total.cout_usd = Math.round(total.cout_usd * 1e6) / 1e6;
+    return { lignes: lignes, total: total };
+  },
+
+  // Bloc « Coût de l'IA » sous le tableau : une ligne par devoir, TD ou entraînement de la classe.
+  _htmlCoutIa: function () {
+    var S = DevoirSuivi;
+    var e = S._esc;
+    var r = S.coutsIaDeLaClasse(S._sessions, S._classeId);
+    if (!r.lignes.length) return '';
+    var types = { evaluation: 'Évaluation', td: 'TD', entrainement: 'Entraînement' };
+    var lignes = r.lignes.map(function (x) {
+      return '<tr data-session="' + e(x.session_id) + '"><td>' + e(S._date(x.date)) + '</td><td>' + e(x.titre) + '</td><td>' + types[x.type] + '</td>' +
+        '<td class="su-cout-ia">' + e(S.texteCoutIa(x.cout)) + '</td></tr>';
+    }).join('');
+    return '<section class="su-bloc" id="su-cout-ia"><h4 class="dv-h4">Coût de l\'IA</h4>' +
+      '<table class="dv-table"><thead><tr><th>Date</th><th>Devoir</th><th>Type</th><th>Pré-correction</th></tr></thead><tbody>' + lignes + '</tbody>' +
+      '<tfoot><tr><td></td><td><strong>Total de la classe</strong></td><td></td><td class="su-cout-ia"><strong>' + e(S.texteCoutIa(r.total)) + '</strong></td></tr></tfoot></table>' +
+      '<p class="dv-aide">Estimation en dollars US d\'après les jetons comptés par l\'API à chaque appel (nouveaux essais et pré-corrections relancées compris) et la table de prix du serveur. ' +
+      'La facture d\'Anthropic fait foi. Les pré-corrections faites avant le 15/12/2026 ne sont pas comptées.</p></section>';
+  },
+
   // ── Écran ────────────────────────────────────────────────────────────────
   render: async function (zone) {
     var S = DevoirSuivi;
@@ -289,7 +350,7 @@ var DevoirSuivi = {
       '<p class="dv-aide">Suivi réservé à l\'enseignant : il ne repose que sur les copies que vous avez <strong>validées</strong>, et rien n\'est communiqué aux étudiants. ' +
       'Dans chaque case : la note sur 20 obtenue sur les exercices du chapitre, et le nombre d\'exercices notés.</p>';
     if (!avecDonnees.length) {
-      S._zone.innerHTML = entete + '<p class="dv-vide" id="su-vide">Aucune copie validée pour cette classe. Le suivi se remplit à mesure que vous validez des corrections (onglet Sessions → Corriger).</p>';
+      S._zone.innerHTML = entete + '<p class="dv-vide" id="su-vide">Aucune copie validée pour cette classe. Le suivi se remplit à mesure que vous validez des corrections (onglets Évaluations ou TD → Corriger).</p>' + S._htmlCoutIa();
       return;
     }
     var lignes = etudiants.map(function (x) {
@@ -318,6 +379,7 @@ var DevoirSuivi = {
     S._zone.innerHTML = entete +
       '<div class="su-defilement"><table class="dv-table ds-table su-table"><thead><tr><th>Étudiant</th><th>Moyenne des devoirs</th><th>TD (moy.)</th>' + titres + '<th>Erreurs</th></tr></thead><tbody>' + lignes + '</tbody></table></div>' +
       S._htmlPronote(etudiants.length) +
+      S._htmlCoutIa() +
       (frequentes.length ? '<section class="su-bloc" id="su-classe-erreurs"><h4 class="dv-h4">Erreurs partagées par plusieurs étudiants</h4><ul class="dc-liste">' + frequentes.map(function (g) {
         return '<li><strong>' + e(g.etiquette) + '</strong> — ' + g.etudiants + ' étudiants, ' + g.occurrences + ' fois</li>';
       }).join('') + '</ul><p class="dv-aide">Utile pour préparer une correction collective.</p></section>' : '') +
