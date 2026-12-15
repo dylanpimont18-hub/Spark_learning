@@ -19,7 +19,7 @@ import { onCall } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import {
   db, COL, REGION, OPTIONS, GRACE_MS, DELAI_BROUILLONS_FIN_MS, finBrouillonsTardifs, Donnees, HttpsError, FieldValue,
-  exigerEnseignant, estActive, millis
+  exigerEnseignant, estActive, millis, STATUTS_RENDUS
 } from './commun';
 import { finaliserExpirees, finCommune } from './session';
 
@@ -27,7 +27,6 @@ import { finaliserExpirees, finCommune } from './session';
 // au démarrage de ce module (import circulaire avec session.ts).
 const CLE_IA = defineSecret('ANTHROPIC_API_KEY');
 
-const RENDUES = ['rendue', 'rendue_auto'];
 const COPIES_MAX_PAR_APPEL = 200;
 const ESSAIS_MAX = 3;
 // Un document resté « en_file » plus longtemps que le délai d'une exécution (540 s) est en plan.
@@ -37,7 +36,7 @@ const EN_PLAN_MS = 15 * 60000;
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 function correction(): any { return require('./correction'); }
 
-function estRendue(c: Donnees): boolean { return RENDUES.indexOf(c.statut) !== -1; }
+function estRendue(c: Donnees): boolean { return STATUTS_RENDUS.indexOf(c.statut) !== -1; }
 
 // Pure. Copies à pré-corriger maintenant pour une évaluation à pré-correction automatique.
 // - Tant que le temps court et que la séance est ouverte : rien, sauf si toutes les copies

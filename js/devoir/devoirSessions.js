@@ -29,7 +29,7 @@ var DevoirSessions = {
 
   _esc: function (s) { return DevoirAdmin._esc(s); },
   _toast: function (m, t) { DevoirAdmin._toast(m, t); },
-  _ms: function (ts) { return ts && ts.toMillis ? ts.toMillis() : 0; },
+  _ms: function (ts) { return DevoirOutils.ms(ts); },
   _heure: function (ts) {
     var ms = DevoirSessions._ms(ts);
     return ms ? new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
@@ -43,17 +43,7 @@ var DevoirSessions = {
     return (s >= 3600 ? Math.floor(s / 3600) + ' h ' : '') + String(Math.floor((s % 3600) / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
   },
 
-  _action: async function (nom, donnees, succes) {
-    try {
-      var r = await DevoirFirebase.appeler(nom, donnees);
-      if (succes) DevoirSessions._toast(succes, 'success');
-      return r;
-    } catch (err) {
-      console.error('[DevoirSessions] ' + nom + ' :', err);
-      DevoirSessions._toast(err.message || 'Action impossible.', 'error');
-      return null;
-    }
-  },
+  _action: function (nom, donnees, succes) { return DevoirAdmin._action(nom, donnees, succes, 'DevoirSessions'); },
 
   // ── Entrée et sortie (appelées par DevoirAdmin) ──────────────────────────────
   render: async function (zone) {
@@ -543,7 +533,7 @@ var DevoirSessions = {
     S._afficher();
   },
 
-  _estActive: function (c) { return c.statut === 'connecte' || c.statut === 'en_cours'; },
+  _estActive: function (c) { return DevoirOutils.estActive(c); },
 
   _htmlDirect: function () {
     var S = DevoirSessions;

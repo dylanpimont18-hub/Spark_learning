@@ -1,6 +1,7 @@
 // Tests du moteur pur de l'entraînement en continu (js/devoir/devoirEntrainement.js).
 // Usage : node scripts/test-devoir-entrainement.js
 const assert = require('assert');
+global.DevoirOutils = require('../js/devoir/devoirOutils.js');   // fonctions communes (esc, ms, fr, duree…)
 const M = require('../js/devoir/devoirEntrainement.js');
 
 let passes = 0;

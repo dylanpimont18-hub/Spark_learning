@@ -5,6 +5,7 @@
 
 const Storage = {
   /* ── Clés ── */
+  // PROGRESS, THEME et RECENT : clés lues et écrites directement par js/state.js et js/app.js.
   KEYS: {
     PROGRESS:   'sparkProgress',
     THEME:      'sparkTheme',
@@ -34,37 +35,6 @@ const Storage = {
     const all = this.getBtsFedSeen();
     if (seen) all[videoId] = Date.now(); else delete all[videoId];
     this._set(this.KEYS.BTS_FED_SEEN, all);
-  },
-
-  /* ══════════════════════════════════════
-     PROGRESS (existant, migré depuis state.js)
-  ══════════════════════════════════════ */
-  getProgress() { return this._get(this.KEYS.PROGRESS, {}); },
-
-  saveProgress(moduleId, type, progressObj) {
-    const p = progressObj || this.getProgress();
-    if (!p[moduleId]) p[moduleId] = {};
-    p[moduleId][type] = true;
-    this._set(this.KEYS.PROGRESS, p);
-    return p;
-  },
-
-  /* ══════════════════════════════════════
-     THEME (existant, migré depuis app.js)
-  ══════════════════════════════════════ */
-  getTheme() { return localStorage.getItem(this.KEYS.THEME) || 'light'; },
-  setTheme(theme) { localStorage.setItem(this.KEYS.THEME, theme); },
-
-  /* ══════════════════════════════════════
-     RECENT MODULES (existant, migré depuis state.js)
-  ══════════════════════════════════════ */
-  getRecent() { return this._get(this.KEYS.RECENT, []); },
-
-  trackRecent(moduleId) {
-    let recent = this.getRecent().filter(id => id !== moduleId);
-    recent.unshift(moduleId);
-    if (recent.length > 5) recent = recent.slice(0, 5);
-    this._set(this.KEYS.RECENT, recent);
   },
 
   /* ══════════════════════════════════════
@@ -217,34 +187,6 @@ const Storage = {
   ══════════════════════════════════════ */
   getModuleStatuses() {
     return this._get(this.KEYS.MODULE_STATUS, {});
-  },
-
-  getModuleStatus(moduleId) {
-    const all = this.getModuleStatuses();
-    return all[moduleId] || { locked: false, maintenance: false };
-  },
-
-  setModuleStatus(moduleId, patch) {
-    const all = this.getModuleStatuses();
-    const current = all[moduleId] || { locked: false, maintenance: false };
-    const next = {
-      locked: !!(patch && patch.locked),
-      maintenance: !!(patch && patch.maintenance)
-    };
-
-    // locked et maintenance sont exclusifs
-    if (next.locked) next.maintenance = false;
-    if (next.maintenance) next.locked = false;
-
-    all[moduleId] = { ...current, ...next };
-    this._set(this.KEYS.MODULE_STATUS, all);
-    return all[moduleId];
-  },
-
-  resetModuleStatus(moduleId) {
-    const all = this.getModuleStatuses();
-    delete all[moduleId];
-    this._set(this.KEYS.MODULE_STATUS, all);
   },
 
   // Remplace le cache local par la carte de statuts reçue du serveur (Firestore = source de vérité)

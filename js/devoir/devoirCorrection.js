@@ -25,11 +25,14 @@ var DevoirCorrection = {
 
   LIBELLES_COPIE: { connecte: 'en cours', en_cours: 'en cours', rendue: 'rendue', rendue_auto: 'rendue (temps écoulé)', verrouillee: 'verrouillée' },
   LIBELLES_ALERTE: { reponse_vide: 'réponse vide', illisible: 'illisible', hors_sujet: 'hors sujet', incoherence: 'incohérence', autre: 'à vérifier' },
+  // Sous ce seuil, une proposition de l'IA est signalée « confiance basse » (même valeur que
+  // SEUIL_CONFIANCE de functions/src/ia.ts, qui fait remonter la copie en tête de la relecture).
+  SEUIL_CONFIANCE: 0.6,
   LIBELLES_ATTRIBUTION: { invalidee: 'exercice invalidé', remplacement_annule: 'remplacement annulé' },
 
   _esc: function (s) { return DevoirAdmin._esc(s); },
   _toast: function (m, t) { DevoirAdmin._toast(m, t); },
-  _fr: function (x) { return String(Math.round(x * 100) / 100).replace('.', ','); },
+  _fr: function (x) { return DevoirOutils.fr(x); },
 
   // ── Entrée et sortie (appelées par DevoirSessions et DevoirTdAdmin) ─────────────
   // options.retour : expression appelée par le lien de retour ; options.libelle : son texte.
@@ -169,7 +172,7 @@ var DevoirCorrection = {
     var pc = (DevoirCorrection._prives[c.id] || {}).pre_correction;
     if (!pc) return false;
     if (pc.etat === 'en_file') return true;
-    var depuis = pc.depuis && pc.depuis.toMillis ? pc.depuis.toMillis() : 0;
+    var depuis = DevoirOutils.ms(pc.depuis);
     return pc.etat === 'en_cours' && Date.now() - depuis < 600000;
   },
 
@@ -185,7 +188,7 @@ var DevoirCorrection = {
     if (erreurs) signalements.push(erreurs + ' erreur' + (erreurs > 1 ? 's' : '') + ' de pré-correction');
     fiches.forEach(function (f) {
       if (!f.ia) return;
-      if (f.ia.confiance < 0.6) signalements.push('confiance basse');
+      if (f.ia.confiance < C.SEUIL_CONFIANCE) signalements.push('confiance basse');
       (f.ia.alertes || []).forEach(function (a) { signalements.push(C.LIBELLES_ALERTE[a] || a); });
       if (f.ia.incertains) signalements.push('proposition incertaine');
       if ((f.ia.ecarts || []).some(C._ecartCitation)) signalements.push('citation à vérifier');
@@ -549,10 +552,26 @@ var DevoirCorrection = {
       // Questions de cours (2026-12-12) : onglet en tête, compté pour 4 sur 20 dans la note.
       '<div class="dc-exercice-titre">' + (a.cours
         ? e(a.titre) + ' <span class="dv-etat dv-etat--ok">compte pour ' + e(DevoirEngine.COURS.points) + ' points sur 20</span>'
-        : 'Exercice ' + e(copie.type === 'entrainement' && copie.numero ? copie.numero : a.rang) + ' — ' + e(a.titre)) +
+        : e(DevoirEngine.libelleAttribution(copie.type === 'entrainement' && copie.numero ? { rang: copie.numero } : a)) + ' — ' + e(a.titre)) +
         (marque ? ' <span class="dv-etat dv-etat--avert">' + e(marque) + (a.motif ? ' : ' + e(a.motif) : '') + '</span>' : '') + '</div>' +
       '<div class="dc-grille">' + gauche + '<div class="dc-colonne">' + C._htmlFiche(a, fiche, pa, C._texteCopie(reponses)) + '</div></div>' +
     '</article>';
+  },
+
+  // En-tête d'une proposition de l'IA (évaluation et partie de TD) : note proposée, confiance,
+  // signaux (confiance basse, alertes, réponses incertaines) puis écarts relevés par le serveur.
+  // o : { intitule (« Proposition »…), unite (« critère » | « réponse »), titreEcarts }.
+  _htmlSignauxIa: function (ia, o) {
+    var C = DevoirCorrection;
+    var e = C._esc;
+    var signaux = [];
+    if (ia.confiance < C.SEUIL_CONFIANCE) signaux.push('confiance basse');
+    (ia.alertes || []).forEach(function (x) { signaux.push(C.LIBELLES_ALERTE[x] || x); });
+    if (ia.incertains) signaux.push(ia.incertains + ' ' + o.unite + (ia.incertains > 1 ? 's' : '') + ' où la proposition est incertaine');
+    return '<div class="dc-prop-meta">' + o.intitule + ' : <strong>' + e(C._fr(ia.note_proposee)) + ' / ' + e(C._fr(ia.note_max)) + '</strong> · confiance ' + Math.round(ia.confiance * 100) + ' %' +
+      (signaux.length ? ' · ' + signaux.map(function (s) { return '<span class="dv-etat dv-etat--avert">' + e(s) + '</span>'; }).join(' ') : '') +
+      '</div>' +
+      ((ia.ecarts || []).length ? '<div class="dv-msg dv-msg--avert"><strong>' + o.titreEcarts + '</strong><ul>' + ia.ecarts.map(function (x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul></div>' : '');
   },
 
   _htmlFiche: function (a, fiche, pa, texteCopie) {
@@ -566,15 +585,11 @@ var DevoirCorrection = {
     } else if (fiche.statut === 'non_notee') {
       entete = '<div class="dv-msg dv-msg--avert">Exercice non pré-corrigé (écarté pendant l\'épreuve). À vous de décider s\'il compte dans la note.</div>';
     } else if (ia) {
-      var signaux = [];
-      if (ia.confiance < 0.6) signaux.push('confiance basse');
-      (ia.alertes || []).forEach(function (x) { signaux.push(C.LIBELLES_ALERTE[x] || x); });
-      if (ia.incertains) signaux.push(ia.incertains + ' critère' + (ia.incertains > 1 ? 's' : '') + ' où la proposition est incertaine');
-      var titreEcarts = (ia.ecarts || []).every(C._ecartCitation) ? 'Citations à vérifier' : 'Note recalculée par le serveur';
-      entete = '<div class="dc-prop-meta">Proposition : <strong>' + e(C._fr(ia.note_proposee)) + ' / ' + e(C._fr(ia.note_max)) + '</strong> · confiance ' + Math.round(ia.confiance * 100) + ' %' +
-        (signaux.length ? ' · ' + signaux.map(function (s) { return '<span class="dv-etat dv-etat--avert">' + e(s) + '</span>'; }).join(' ') : '') +
-        '</div>' +
-        ((ia.ecarts || []).length ? '<div class="dv-msg dv-msg--avert"><strong>' + titreEcarts + '</strong><ul>' + ia.ecarts.map(function (x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul></div>' : '');
+      entete = C._htmlSignauxIa(ia, {
+        intitule: 'Proposition',
+        unite: 'critère',
+        titreEcarts: (ia.ecarts || []).every(C._ecartCitation) ? 'Citations à vérifier' : 'Note recalculée par le serveur'
+      });
     } else {
       entete = '<div class="dc-prop-meta">Correction à la main (sans proposition).</div>';
     }

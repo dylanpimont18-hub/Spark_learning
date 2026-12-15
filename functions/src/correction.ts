@@ -5,12 +5,13 @@
 import { onCall } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import {
-  db, COL, REGION, Donnees, HttpsError, Timestamp, FieldValue, exigerEnseignant, texte, estActive, stockage, millis
+  db, COL, REGION, Donnees, HttpsError, Timestamp, FieldValue, exigerEnseignant, texte, estActive, stockage, millis,
+  NOTE_SUR, stable
 } from './commun';
 import { finaliserExpirees } from './session';
 import { consignesEnVigueur } from './consignes';
 import {
-  Demande, Critere, ImageCapture, VERSION_PROMPT, VERSION_PROMPT_TD, MODELE_PAR_DEFAUT, preCorriger, appelerModele, reponseVide, correctionReponseVide,
+  Demande, Critere, ImageCapture, MODELE_PAR_DEFAUT, preCorriger, appelerModele, reponseVide, correctionReponseVide,
   capturePourIa, texteEnonce, AppelIa, cumulerAppels
 } from './ia';
 
@@ -35,7 +36,6 @@ export function appelsMaxParJour(): number {
   return n > 0 ? n : 300;
 }
 
-const NOTE_SUR = 20;
 const ARRONDI_NOTE = 0.5;
 const PARALLELE = 3;
 const MODIFICATIONS_GARDEES = 20;
@@ -141,14 +141,6 @@ function finaleDepuis(proposition: Donnees | null, bareme: Critere[]): Donnees {
 }
 
 function arrondi(x: number): number { return Math.round(x * 100) / 100; }
-
-// Sérialisation à clés triées : deux lectures Firestore d'un même objet se comparent sans
-// dépendre de l'ordre des champs.
-function stable(v: any): string {
-  if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
-  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
-  return JSON.stringify(v === undefined ? null : v);
-}
 
 // ── TD : comparaison automatique des champs courts, puis l'IA pour le reste ──────────────────
 
@@ -624,13 +616,9 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
   return resultat;
 });
 
-export function noteSur20(points: number, max: number): number {
-  if (!(max > 0)) return 0;
-  return Math.round((points / max) * NOTE_SUR / ARRONDI_NOTE) * ARRONDI_NOTE;
-}
-
 // Note d'une copie d'évaluation d'après ses fiches comptées : l'onglet « Questions de cours »
-// pèse 4 sur 20, les exercices 16 ; sans lui, noteSur20 (le moteur fait le même calcul).
+// pèse 4 sur 20, les exercices 16 ; sans lui, points / maximum ramenés sur 20 au demi-point
+// (Moteur.noteSur20Ponderee).
 export function noteDesFiches(fiches: Donnees[]): number {
   return Moteur.noteSur20Ponderee(fiches.filter((f) => f.compte_dans_note && f.finale)
     .map((f) => ({ points: f.finale.note, max: f.finale.note_max, cours: f.cours === true })), ARRONDI_NOTE);

@@ -14,10 +14,7 @@ var DevoirConsignes = {
   _brouillons: {},   // texte en cours de modification, par mode (gardé en changeant d'onglet)
   _message: null,    // { type: 'ok' | 'erreur' | 'avert', texte }
 
-  _esc: function (s) {
-    return String(s === undefined || s === null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  },
+  _esc: function (s) { return DevoirAdmin._esc(s); },
 
   _date: function (ms) {
     if (!ms) return '';

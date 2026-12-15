@@ -7,7 +7,7 @@ SPA Vanilla JS sans bundler. Chargement des scripts via `index.html` (ordre crit
 ## index.html
 Point d'entrée unique. Déclare l'ordre de chargement de tous les scripts.
 - Chargement : `<script defer src="...">` dans l'ordre exact requis (Firebase → authService → views (authView, adminPanel) → data → engines → components → app) ; `defer` sur toutes les balises locales/externes pour ne plus bloquer le parsing HTML — l'ordre relatif d'exécution est préservé par la spec `defer`
-- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirEntrainement.js`, `devoirEntrainementAdmin.js`, `devoirCorrectionTd.js`, `devoirConsignes.js` avant `devoirAdmin.js` ; cache `?v=119`
+- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirOutils.js` en tête (avant `devoirFirebase.js` et `adminPanel.js`), `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirEntrainement.js`, `devoirEntrainementAdmin.js`, `devoirCorrectionTd.js`, `devoirConsignes.js` avant `devoirAdmin.js` ; cache `?v=119`
 - `preconnect` posés pour les 4 origines externes utilisées (`fonts.googleapis.com`/`fonts.gstatic.com`, `www.gstatic.com` Firebase, `cdn.jsdelivr.net` KaTeX)
 - Aucun bouton de connexion dans l'interface (retiré le 2026-11-22) : les comptes existants se connectent via l'adresse non listée `/connexion` (vue `connexion` → `AuthView.render(true)`, noindex, absente du sitemap)
 - Barre du haut (2026-11-23) : `#nav-parcours` renommé « Modules pré-bac » (bouton, vers `/subjects`) et `#nav-btsfed` « Génie climatique » (renommé le 2026-12-10, ex-« BTS FED » ; vrai lien `<a href="/bts-fed">`, crawlable, navigation SPA au clic) ; sous 600 px, libellés courts en texte (`.nav-short-text`) : « Pré-bac » / « Génie clim. », tient à 360 px
@@ -152,14 +152,13 @@ Lazy loading des fichiers de données par niveau/matière.
 
 ## js/storage.js
 Centralise toute la persistance localStorage.
-- `Storage.getProgress()` / `saveProgress(moduleId, type)` — lecture/écriture progression
+- Progression, thème et modules récents : clés `KEYS` seulement, lues/écrites par `js/state.js` (`saveProgress`, `trackRecentModule`) et `js/app.js`
 - `Storage.getTracking(moduleId)` / `trackAttempt(moduleId, section, isCorrect, durationMs)` / `trackQuizScore(...)` / `trackEvaluationScore(...)` — tentatives, temps cumulé, meilleur score par module/section (clé `sparkTracking`) ; consommé par `detectLacunes()` (`js/engines/companionEngine.js`) pour le score de lacune pondéré
 - `Storage.trackHintUsed(moduleId, section)` / `Storage.trackSolutionRevealed(moduleId, section)` — incrémentent `hintCount`/`solutionCount` sur l'entrée de tracking existante (créée si absente) ; appelés depuis `js/engines/exerciceEngine.js` (`showHint`/`showSolution`), alimentent la pondération 15%/10% du score de lacune
 - `Storage.getStreak()` / `updateStreak()` — suivi des séries journalières (streak affichée dès 1 jour, voir `js/views/home.js:renderStreakBadge()`)
 - `Storage.getExerciceStreak()` / `updateExerciceStreak(firstTry)` — série de réussites du premier coup en exercice, toast tous les 3
 - `Storage.getFlashcardState(moduleId)` / `saveFlashcardKnown(moduleId, knownIndices)` — état des flashcards
-- `Storage.getRecent()` / `trackRecent(moduleId)` — modules récemment visités
-- `Storage.getModuleStatuses()` / `setModuleStatus(id, patch)` / `resetModuleStatus(id)` — cache local verrouillage/maintenance par module
+- `Storage.getModuleStatuses()` — cache local verrouillage/maintenance par module
 - `Storage.setAllModuleStatuses(all)` — remplace tout le cache local par la carte reçue de Firestore (`config/moduleAccess`)
 - `Storage.getBtsFedSeen()` / `setBtsFedSeen(videoId, seen)` — vidéos BTS FED cochées « Vue » (clé `sparkBtsFedSeen`)
 - `Storage.getConsent(category)` / `setConsent(category, granted)` — consentement RGPD par catégorie (expire après 6 mois)
@@ -465,7 +464,7 @@ Panneau d'administration (espace enseignant retiré le 2026-11-22) : annonce glo
 - `AdminPanel._applyRoleFilter(users)` / `_setRoleFilter(role)` — filtre client-side par rôle (Tous/Élèves/Admins), combiné avec la recherche texte dans `_filterUsers`
 - `AdminPanel._renderModulesTab()` — onglet "Modules" : verrouillage/maintenance par matière (`setSubjectAccessMode`) ou par module (`setModuleAccessMode`) ; réintègre l'UI qui vivait auparavant dans la page morte `renderAdminPage()` (`js/views/home.js`, supprimée) — sans cet onglet, il n'existait plus aucun moyen dans l'interface de verrouiller un module
 - `AdminPanel._renderLogs(logs)` / `_renderLogsList()` — onglet Historique avec filtres par type d'action (`_logActionFilter`) et par admin (`_logAdminFilter`), calculés dynamiquement à partir des logs chargés (`_logsCache`)
-- `AdminPanel._setStatus(uid, status)` — modifie le statut d'un utilisateur
+- `AdminPanel._setStatus(uid, status)` — modifie le statut d'un utilisateur ; `_setRole(uid, role)` — bouton « → Admin » d'un compte élève (plus de rôle `teacher` ni de bouton « → Élève » depuis le 2026-12-15) ; `_logActionLabels` garde `teacher_*` pour les anciens journaux
 - `AdminPanel._saveSettings()` — enregistre `maintenanceMode` et `btsFedOpen` (case « Page Génie climatique (/bts-fed) ouverte au public ») dans `config/settings`, et met à jour `window.__sparkPlatformSettings` pour un effet immédiat ; la case « Inscription enseignants activée » (`teacherSignupEnabled`) a été retirée le 2026-10-12 avec l'inscription publique (elle n'était d'ailleurs lue nulle part)
 - `setSubjectAccessMode(subjectId, mode)` / `setModuleAccessMode(moduleId, mode)` — fonctions globales async (hors objet `AdminPanel`, extraites de `js/app.js`) : verrouillage/maintenance par matière ou par module ; calculent la carte cible puis **attendent la confirmation d'écriture** (`AuthService.saveModuleAccess()`) avant de mettre à jour `Storage`/`state.moduleAccess` et de re-render — sinon l'admin voyait le verrouillage confirmé localement même si l'écriture Firestore (lue par tous, y compris invités) avait échoué ; appelées désormais depuis l'onglet Modules d'`AdminPanel` (ex-`renderAdminPage()` de `home.js`, supprimée)
 
@@ -475,7 +474,7 @@ Moteur pur de la rubrique TD du module devoir (sans DOM) ; global `DevoirTd` + `
 - attributionsTd(td, corrige) — une attribution publique/privée par partie
 - comparerChamp(attendu, reponse) — juste, faux ou a_voir ; juste seulement à une demi-unité près de la dernière décimale écrite de l'attendu, entre cette demi-unité et 0,5 % → a_voir ; « 1.250 » pour « 1 250 » (point de milliers) → a_voir (2026-12-15) ; attendu composé (hors parenthèses, autre chose que nombre + un mot) → a_voir ; unité d'un seul côté et nombres différents → a_voir (réponse nue face à une unité : seulement sur un facteur puissance de 10)
 - corrigerAuto(privee, reponse) — décide les champs courts
-- cleErreur(etiquette) — clé d'erreur normalisée
+- cleErreur(etiquette) — clé d'erreur normalisée (aussi `DevoirSuivi.cleErreur`)
 - dedoublonner(fiches) — rend les points d'erreurs répétées (`deja_comptee_dans` : partie de la 1re occurrence ; une erreur sans `critere_ids` n'est pas « déjà vue »)
 - erreurPubliee(erreur, fiche) — vraie si l'erreur coûte des points dans `finale` d'une fiche comptée (ni propagée, ni remboursée, ni annulée) : règle du retour publié et de la mention « sera publiée »
 - noteTd(fiches) — note sur 20 avec bonus
@@ -503,7 +502,7 @@ Moteur de variantes du module devoir en classe (MVP-1, 2026-11-26). Pur, sans DO
 - `COURS` / `CATEGORIE_COURS` / `estQuestionCours(ex)` — questions de cours (2026-12-12, spec `docs/superpowers/specs/2026-12-12-questions-de-cours-design.md`) : `categorie: 'cours'`, `type: 'redige'`, sans paramètre, un seul bloc, sans média (contrôlé par `valider`) ; 3 par étudiant, 4 points sur 20
 - `assemblerQuestionsCours(questions, calc, opts)` — partie « Questions de cours » : énoncé (intro `.de-cours-intro`, `.de-cours-question` numérotées), blocs `q1…q3`, barème `q<N>_<élément>` avec `bloc`, chaque question sur 100
 - `noteSur20Ponderee(lignes, pas)` — lignes `{points, max, cours}` : 4 × cours + 16 × exercices (sans partie cours : 20 × points / max), arrondi au pas
-- `libelleAttribution(a, mot)` / `nouvelleQuestionCours()` — « Questions de cours » ou « Exercice N » ; gabarit de l'éditeur (ch02, conductivité thermique)
+- `libelleAttribution(a, mot)` / `nouvelleQuestionCours()` — « Questions de cours » ou « Exercice N » (« Partie N » ; rang absent ou null : « Exercice »), utilisé par devoirCorrection et devoirRapport ; gabarit de l'éditeur (ch02, conductivité thermique)
 - `blocsRedige(label)` / `blocsMixte(pointsElements, label)` / `nouvelExerciceRedige()` — bloc `long: true`, partage des points, gabarit
 - Tests : `node scripts/test-devoir-engine.js`
 - formaterNombre — sans `decimales`, écriture scientifique française sous 10⁻⁴ (texte « 1,2 × 10⁻⁷ », KaTeX `1{,}2 \times 10^{-7}`, selon le contexte de `rendreGabarit`)
@@ -539,6 +538,7 @@ Moteur pur des règles anti-triche d'une évaluation (2026-12-04) ; global `Devo
 ## js/devoir/devoirAdmin.js
 Onglet « Devoirs » du panneau admin (`AdminPanel._loadTab('devoirs')`). Charge mathjs 15.3.0 par CDN à la première ouverture.
 - `render(container)` — charge banque, classes, mathjs
+- `_esc(s)` → `DevoirOutils.esc` (les sous-onglets délèguent à `DevoirAdmin._esc`) ; `_action(nom, donnees, succes, origine)` — appel d'une Cloud Function avec toasts, `r || {}` ou `null` si échec ; utilisée par `_action` de DevoirSessions, DevoirTdAdmin, DevoirEntrainementAdmin et `_appeler` de DevoirSuivi
 - `_ouvrirExercice(id)` / `_previsualiser()` / `_enregistrerExercice()` — éditeur JSON, 3 variantes avec corrigé ; l'id ne change plus après création
 - `_enregistrerTousPrets()` — enregistre d'un coup les exercices de la file sans erreur (garde-fou compris), après confirmation
 - `_filtreChapitre` — filtre de la liste de la banque par chapitre (menu déroulant)
@@ -590,7 +590,7 @@ Helpers de rendu et utilitaires UI partagés.
 Sous-onglet « Pré-correction » du panneau admin (2026-12-04) : lire et modifier les consignes de la pré-correction automatique, par mode (Évaluations, TD) ; aucune mention de l'IA à l'écran. Global `DevoirConsignes`.
 - `render(zone)` — lit l'état par `correctionPrompts` (`action: 'lire'`)
 - `_afficher()` — zone `#dvc-texte`, compteur, « Annuler les changements » / « Revenir au texte d'origine » (confirmation) / « Enregistrer », versions précédentes (« Reprendre ce texte » remet un ancien texte dans la zone, à enregistrer) ; `#dvc-perime` : alerte quand le texte d'origine a évolué depuis la modification (`perime`, ex. règle 17 « écarts avec le corrigé »)
-- `_appeler(donnees, messageOk)` — `enregistrer` / `retablir`, message de résultat ; brouillons par mode dans `_brouillons`
+- `_appeler(donnees, messageOk)` — `enregistrer` / `retablir`, message de résultat ; brouillons par mode dans `_brouillons` ; `_esc` délègue à `DevoirAdmin._esc`
 
 ## Module devoir en classe — MVP-2 à 4 (2026-11-27)
 Rapport, décisions et gestes de mise en service : `docs/evaluation/RAPPORT-MVP-2-4.md`. Lancer : `node scripts/devoir-emulateurs.js` (essai local) ou `… test [ia|regles|fonctions|e2e]`.
@@ -602,6 +602,7 @@ Socle des Cloud Functions (europe-west1) : Firestore admin, constantes, journal.
 - `COL`, `DEFAUTS`, `GRACE_MS`, `estActive(copie)` — noms de collections, valeurs par défaut (`COL.td`/`tdCorriges`/`tdAcces`, `COL.config` = `devoir_config`, `DEFAUTS.duree_td_minutes` = 180)
 - `stockage()` — Storage admin chargé à la demande (démarrage à froid plus court ; mathjs et SDK Anthropic aussi différés dans `tirage.ts`/`ia.ts`)
 - `estReveil(req)` / `REVEIL` — `{ ping: true }` : réponse immédiate `{ pong: true }`, en tête des 8 fonctions de l'étudiant (réveil anticipé)
+- Petites fonctions communes (2026-12-15, plus de copies locales) : `STATUTS_RENDUS` (`rendue`, `rendue_auto`), `NOTE_SUR` (20), `etudiantsActifs(classe)` (sans `actif: false`), `pluriel(n, mot)`, `stable(v)` (JSON à clés triées), `millis(ts)` (0 si absente) / `millisOuNull(ts)` (null si absente)
 - `DELAI_BROUILLONS_FIN_MS` (90 s ; 15 s sous l'émulateur via `DEVOIR_DELAI_BROUILLONS_FIN_MS` de `.env.local`) / `finBrouillonsTardifs(copie)` — dernière saisie d'une copie close par le temps ou par l'enseignant, acceptée pendant ce délai (la grâce du rendu volontaire `GRACE_MS` ne change pas)
 
 ## functions/src/tirage.ts
@@ -722,7 +723,7 @@ MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.corre
 - `dedoublonnerCopie(copieId, copie)` — une erreur technique répétée, une pénalité ; jamais de remboursement d'une réponse vide ou jugée « absente » ; `fiche.dedoublonnage[]`
 - `reponseTdVide(copieId, nature, valeur)` — réponse vide (capture : aucun fichier déposé)
 - `saveCorrection` — modification manuelle, proposition IA conservée ; copie déjà publiée : `prive.correction.retour_obsolete = true`
-- `validateCorrection` / `noteSur20(points, max)` — note sur 20 au demi-point ; TD : `DevoirTd.noteTd` (bonus ajoutés aux points hors maximum, plafond 20)
+- `validateCorrection` — note sur 20 au demi-point (`noteDesFiches`) ; TD : `DevoirTd.noteTd` (bonus ajoutés aux points hors maximum, plafond 20)
 - `noterAppelSession(sessionId, appel)` — cumule chaque appel facturé sur `devoir_sessions.ia_cout` {appels, jetons_entree, jetons_sortie, jetons_cache_ecriture, jetons_cache_lecture, cout_usd, appels_sans_prix, maj_a} par `FieldValue.increment` ; `coutIaFiche(avant, appels)` — champ `cout_ia` de la fiche (20 derniers appels, total)
 - `saveCorrection` : fiche identique à celle enregistrée (points à ±0,005, commentaire, axes, compte_dans_note) → rien n'est écrit, `{inchangee: true}`, une copie validée garde sa note ; `validateCorrection` : lecture des fiches et écritures dans une transaction (2026-12-15)
 
@@ -744,7 +745,16 @@ Consignes de la pré-correction modifiables par l'enseignant (2026-12-04). Docum
 - `base_version` (version du texte d'origine à l'enregistrement) → `perime` dans `etat` : texte de l'enseignant écrit sur un texte d'origine plus ancien (ou avant le 2026-12-10, sans version retenue)
 
 ## devoir.html
-Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`, `devoirEleveEntrainement.js`. Cache `?v=119`.
+Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirOutils.js` (en premier), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`, `devoirEleveEntrainement.js`. Cache `?v=119`.
+
+## js/devoir/devoirOutils.js
+Petites fonctions d'affichage communes au module devoir (2026-12-15) ; global `DevoirOutils` + `module.exports`. Chargé par `index.html` et `devoir.html` AVANT les autres fichiers `js/devoir/` (et avant `adminPanel.js`). Jamais copié dans `functions/vendor/` : les moteurs purs partagés avec le serveur n'en dépendent pas. Tests Node : `global.DevoirOutils = require('../js/devoir/devoirOutils.js')` avant de charger un fichier qui s'en sert.
+- `ms(ts)` — Timestamp, Date, `{seconds}`, nombre → millisecondes ; 0 si absente
+- `estActive(copie)` — `connecte` ou `en_cours` ; copie absente : faux
+- `esc(x)` — échappement HTML ; `esc(0)` donne « 0 » (contrairement à `escapeHtml`)
+- `duree(minutes)` — « 1 h 30 », « 45 min » ; valeur non numérique = 0
+- `fr(n)` — deux décimales, virgule (texte simple, pas le `fr()` KaTeX de `js/data/helpers.js`)
+- Copies remplacées par une délégation : `_ms`, `_estActive`/`_active`, `_esc`, `_duree`, `_fr` de devoirEleve, devoirSessions, devoirStore, devoirTdAdmin, devoirEntrainementAdmin, devoirSuivi, devoirRapport, devoirAdmin, devoirEquation, devoirEditeurEquation, devoirCorrection, devoirEleveTd ; `AdminPanel._timeAgo`. `_fr` de devoirTdAdmin/devoirEleveTd : valeur absente → « 0 » ; `_fr` de devoirSuivi (1 décimale fixe) et `_duree` de devoirSessions (millisecondes, « 1 h 02:03 ») restent à part
 
 ## js/devoir/devoirEquation.js
 Mode équation, module pur (sans DOM) ; global `DevoirEquation` + `module.exports`, chargé par `devoir.html` et `index.html`. Une réponse reste une chaîne ; équations au fil du texte entre `$…$` (`\$` = dollar écrit), anciennes lignes entières `$$<latex>$$` toujours lues.
@@ -880,6 +890,7 @@ Relecture des copies : liste triée (confiance basse en tête), copie par copie,
 - Téléphone (≤ 700 px, `_mobile()`) : liste en cartes (`.dc-table`, `data-label`), boutons − / + (`_pas`), corrigé replié, barre fixe `.dc-barre-mobile` (précédente, valider, suivante), aussi affichée sur ordinateur (collée en bas, rappel des raccourcis, 2026-12-15)
 - `_htmlCopie()` / `_htmlFiche(a, fiche, pa)` — réponse à gauche, correction à droite ; élément attendu, passage cité, doute de l'IA ; bloc « Écarts avec le corrigé » (`ia.ecarts_corrige` : Dans la copie / Attendu / Manque, échappés) avant les étapes ; titre d'un exercice d'entraînement : « Exercice <numéro fixe> »
 - `_surligner(texte, extraits)` / `_ecartCitation(t)` — passages cités surlignés dans la copie ; écart de citation ou de points
+- `SEUIL_CONFIANCE` (0,6, comme `functions/src/ia.ts`) / `_htmlSignauxIa(ia, {intitule, unite, titreEcarts})` — en-tête d'une proposition (note proposée, confiance, signaux, écarts), commun à l'évaluation (« critère(s) ») et au TD (`DevoirCorrectionTd`, « réponse(s) », « À vérifier »)
 - `_htmlReponse(b, texte, extraits)` / `_htmlCitation(extrait, texteCopie)` / `_texteCopie(reponses)` — équations rendues par KaTeX via `DevoirEquation`, jamais de LaTeX brut ; passages cités (texte et équations) surlignés dans un bloc long seulement
 - `_enregistrer(ficheId, avecRetour)` / `_valider()` — saveCorrection, validateCorrection
 - `_rapport()` — « Télécharger le rapport (PDF) » (actif dès une copie validée) : `DevoirRapport.ouvrir`
@@ -904,6 +915,7 @@ Moteur pur de l'entraînement en continu ; global `DevoirEntrainement` + `module
 - `titre(chapitres)` — « Entraînement — chapitre(s) … »
 - `numero(listeIds, id)` — numéro fixe d'un exercice (position + 1 dans la liste figée)
 - `exerciceDeCopie(attributions, privees)` — `{attribution_id, exercice_id, ecartes}` de la copie (attribution active ou rendue)
+- `enCours(copie)` / `etudiantsDuTableau(etudiants, copies)` — copie en cours (verrouillée comprise ; aussi `functions/src/entrainement.ts`) ; liste de la classe puis étudiants partis (`parti: true`) ; utilisés par `grille` et `DevoirEntrainementAdmin.lignes`
 - `grille(etudiants, copies, prives, listeIds)` — tableau des notes : une ligne par étudiant (`parti` si hors classe), une case par numéro (`note` / `a_relire` / `en_cours` / `ecarte` / `vide`), `faits`, `notees`, `moyenne` ; correction lue dans la partie privée
 - `noteFr(n)` — note à la française (« 12,5 », vide sans note)
 
@@ -957,7 +969,7 @@ Relecture d'une copie de TD (appelée par DevoirCorrection).
 ## js/devoir/devoirSuivi.js
 Sous-onglet « Suivi », enseignant seul : corrections validées, suppression d'une note ou de toutes celles d'une classe (Cloud Functions `notes.ts`). Aucun appel à l'IA ; affiche son coût.
 - `agreger(fiches, copies, sessions, exercices)` — pure : par étudiant, devoirs, chapitres, critères, démarche (étapes de l’IA), erreurs ; `td:[{td_id,copie_id,titre,note,date}]` + `moyenneTd` (copies TD validées, note via `DevoirTd.noteTd`, hors chapitres et moyennes) ; `entrainement:[{session_id,copie_id,session_titre,titre,note,date}]` (séances `type: 'entrainement'`, hors devoirs, moyenne, chapitres, erreurs et export Pronote ; bloc « Entraînement » du détail étudiant)
-- `cleErreur(etiquette)` / `frequentes(donnees, ids)` — étiquette comparable ; erreurs partagées dans la classe
+- `cleErreur(etiquette)` / `frequentes(donnees, ids)` — étiquette comparable (délègue à `DevoirTd.cleErreur`, moteur lu par `_moteurTd()` : global ou `require`) ; erreurs partagées dans la classe
 - `render(zone)` / `_ouvrir(id)` / `_htmlEtudiant(id)` — tableau étudiants × chapitres (colonne « TD (moy.) »), détail d'un étudiant (bloc TD)
 - `_nbNotes(etudiants)` / `_celluleSupprimer(copieId)` — nombre de notes affichées ; bouton « Supprimer » par note (devoirs et TD, `data-copie`)
 - `_supprimerNote(copieId)` — confirmation, `deleteGrade`, relecture

@@ -23,12 +23,16 @@ var DevoirSuivi = {
 
   _esc: function (s) { return DevoirAdmin._esc(s); },
   _fr: function (x, d) { return Number(x).toFixed(d === undefined ? 1 : d).replace('.', ','); },
-  _ms: function (ts) { return ts && ts.toMillis ? ts.toMillis() : (ts instanceof Date ? ts.getTime() : (typeof ts === 'number' ? ts : 0)); },
+  _ms: function (ts) { return DevoirOutils.ms(ts); },
 
-  // Étiquette d'erreur comparable d'une copie à l'autre : casse, espaces et ponctuation finale.
-  cleErreur: function (etiquette) {
-    return String(etiquette || '').toLowerCase().replace(/[’‘ʼ`´]/g, "'").replace(/\s+/g, ' ').trim().replace(/[.;:!]+$/, '').trim();
+  // Moteur de la rubrique TD : global dans le navigateur, require sous Node (tests).
+  _moteurTd: function () {
+    return typeof DevoirTd !== 'undefined' ? DevoirTd : (typeof require === 'function' ? require('./devoirTd.js') : null);
   },
+
+  // Étiquette d'erreur comparable d'une copie à l'autre : casse, espaces et ponctuation finale
+  // (même normalisation que la déduplication des erreurs d'un TD : DevoirTd.cleErreur).
+  cleErreur: function (etiquette) { return DevoirSuivi._moteurTd().cleErreur(etiquette); },
 
   // fiches : devoir_corrections ; copies : devoir_copies_prive (avec id) ; sessions :
   // devoir_sessions (avec id) ; exercices : banque (pour retrouver le chapitre d'une fiche
@@ -39,7 +43,7 @@ var DevoirSuivi = {
   // (Node). Les TD n'entrent ni dans `devoirs`/`moyenne` ni dans les statistiques par chapitre.
   agreger: function (fiches, copies, sessions, exercices, dateDe) {
     var S = DevoirSuivi;
-    var moteurTd = typeof DevoirTd !== 'undefined' ? DevoirTd : (typeof require === 'function' ? require('./devoirTd.js') : null);
+    var moteurTd = S._moteurTd();
     var ms = dateDe || S._ms;
     var chapitreExo = {};
     (exercices || []).forEach(function (x) { chapitreExo[x.id] = x.chapitre; });
@@ -549,16 +553,12 @@ var DevoirSuivi = {
     return '<td><button class="dv-btn-lien su-supprimer" onclick="DevoirSuivi._supprimerNote(\'' + e(copieId) + '\')">Supprimer</button></td>';
   },
 
+  // Vrai si l'appel a réussi ; le message de succès est construit d'après la réponse.
   _appeler: async function (nom, donnees, succes) {
-    try {
-      var r = await DevoirFirebase.appeler(nom, donnees);
-      DevoirAdmin._toast(succes(r || {}), 'success');
-      return true;
-    } catch (err) {
-      console.error('[DevoirSuivi] ' + nom + ' :', err);
-      DevoirAdmin._toast(err.message || 'Action impossible.', 'error');
-      return false;
-    }
+    var r = await DevoirAdmin._action(nom, donnees, null, 'DevoirSuivi');
+    if (!r) return false;
+    DevoirAdmin._toast(succes(r), 'success');
+    return true;
   },
 
   _supprimerNote: async function (copieId) {

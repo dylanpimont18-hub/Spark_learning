@@ -2,6 +2,7 @@
 // d'exercices (titre, identifiant, étiquettes, chapitre ; sans casse ni accents).
 // Usage : node scripts/test-devoir-admin.js
 const assert = require('assert');
+global.DevoirOutils = require('../js/devoir/devoirOutils.js');   // fonctions communes (esc, ms, fr, duree…)
 global.DevoirEngine = require('../js/devoir/devoirEngine.js');   // intitulés des chapitres
 const A = require('../js/devoir/devoirAdmin.js');
 

@@ -160,14 +160,7 @@ var DevoirCorrectionTd = {
     } else if (fiche.statut === 'non_notee') {
       entete = '<div class="dv-msg dv-msg--avert">Partie non notée. À vous de décider si elle compte dans la note.</div>';
     } else if (ia) {
-      var signaux = [];
-      if (ia.confiance < 0.6) signaux.push('confiance basse');
-      (ia.alertes || []).forEach(function (x) { signaux.push(C.LIBELLES_ALERTE[x] || x); });
-      if (ia.incertains) signaux.push(ia.incertains + ' réponse' + (ia.incertains > 1 ? 's' : '') + ' où la proposition est incertaine');
-      entete = '<div class="dc-prop-meta">Proposition sur les réponses pré-corrigées : <strong>' + e(T._fr(ia.note_proposee)) + ' / ' + e(T._fr(ia.note_max)) + '</strong> · confiance ' + Math.round(ia.confiance * 100) + ' %' +
-        (signaux.length ? ' · ' + signaux.map(function (s) { return '<span class="dv-etat dv-etat--avert">' + e(s) + '</span>'; }).join(' ') : '') +
-        '</div>' +
-        ((ia.ecarts || []).length ? '<div class="dv-msg dv-msg--avert"><strong>À vérifier</strong><ul>' + ia.ecarts.map(function (x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul></div>' : '');
+      entete = C._htmlSignauxIa(ia, { intitule: 'Proposition sur les réponses pré-corrigées', unite: 'réponse', titreEcarts: 'À vérifier' });
     } else if (fiche.source === 'auto') {
       entete = '<div class="dc-prop-meta">Réponses courtes comparées automatiquement' + (compte.a_voir ? ' ; le reste est à noter à la main.' : '.') + '</div>';
     } else {

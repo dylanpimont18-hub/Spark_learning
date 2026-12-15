@@ -2665,27 +2665,10 @@ main { flex: 1; }
 /* ────────────────────────────────────────
    UTILITIES
 ──────────────────────────────────────── */
-.text-center   { text-align: center; }
 .text-muted    { color: var(--text-muted); }
-.mt-8  { margin-top: 8px; }
-.mt-16 { margin-top: 16px; }
-.mt-24 { margin-top: 24px; }
-.mt-32 { margin-top: 32px; }
-.mb-16 { margin-bottom: 16px; }
-.mb-24 { margin-bottom: 24px; }
-.gap-8 { gap: 8px; }
 
 .flex       { display: flex; }
 .flex-wrap  { flex-wrap: wrap; }
-.items-center { align-items: center; }
-.justify-between { justify-content: space-between; }
-.justify-center  { justify-content: center; }
-
-.divider {
-  height: 1px;
-  background: var(--border);
-  margin: 32px 0;
-}
 
 /* ── Toast notifications ── */
 .toast {
@@ -4174,27 +4157,6 @@ main { flex: 1; }
   gap: 1rem;
 }
 .ap-toggle-row:last-of-type { border-bottom: none; }
-.ap-field-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--border, rgba(0,0,0,0.07));
-  font-size: 0.88rem;
-  gap: 1rem;
-}
-.ap-number-input {
-  width: 72px;
-  padding: 0.3rem 0.5rem;
-  border: 2px solid var(--border, rgba(0,0,0,0.1));
-  border-radius: 6px;
-  background: var(--bg, #fff);
-  color: inherit;
-  font-size: 0.88rem;
-  text-align: center;
-  font-family: 'Inter', sans-serif;
-}
-.ap-number-input:focus { outline: none; border-color: var(--primary); }
 .ap-settings-save-row { margin-top: 0.75rem; }
 
 /* ── Bouton rôle ── */
@@ -4211,12 +4173,6 @@ main { flex: 1; }
   transition: all 0.2s;
 }
 .ap-role-btn:hover { background: rgba(99, 102, 241, 0.2); }
-.ap-role-btn--down {
-  background: rgba(107, 114, 128, 0.1);
-  border-color: rgba(107, 114, 128, 0.3);
-  color: #6b7280;
-}
-.ap-role-btn--down:hover { background: rgba(107, 114, 128, 0.2); }
 
 /* ── Audit log ── */
 .ap-logs-list { display: flex; flex-direction: column; gap: 0.5rem; }
@@ -5314,7 +5270,6 @@ textarea.dv-td-champ { display: block; width: 100%; min-height: 5.5rem; resize: 
 .dv-td-adm-import { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-md) var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm); margin-bottom: var(--space-lg); }
 .dv-td-adm-import input[type="file"] { padding: 0.35rem; }
 .dv-td-adm-suivi .ds-temps { font-variant-numeric: tabular-nums; }
-.dv-td-adm-publication { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
 /* Correction d'une partie : l'énoncé (large) avec les réponses à leur place, la fiche à droite. */
 .dv-td-corr-grille { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
 .dv-td-corr-fiche { position: sticky; top: 5rem; }
@@ -5360,22 +5315,14 @@ textarea.dv-td-champ { display: block; width: 100%; min-height: 5.5rem; resize: 
 
 /* ── Mode équation (devoirEditeurEquation.js, devoirEquation.js) ─────────── */
 .de-eq-pile { display: flex; flex-direction: column; gap: 0.4rem; }
-.de-eq-segments { display: flex; flex-direction: column; gap: 0.4rem; }
-/* Ligne de texte ajoutée après une équation : basse, même dans un bloc rédigé ou un TD. */
-.de-eq-texte.de-eq-texte--suite { min-height: 2.9rem; }
-.de-eq-ligne { display: flex; align-items: center; gap: 0.4rem; }
-.de-eq-ligne--fixe { padding: 0.3rem 0.75rem; border: 1px dashed var(--border); border-radius: 10px; background: var(--bg); overflow-x: auto; }
-.de-eq-ligne--fixe .katex-display { margin: 0.2rem 0; }
-.de-eq-ligne--fixe .katex-display > .katex, .dv-eq-ligne .katex-display > .katex { text-align: left; }
+.dv-eq-ligne .katex-display > .katex { text-align: left; }
 .de-eq-math { flex: 1; min-height: 2.9rem; box-sizing: border-box; padding: 0.45rem 0.75rem; font-size: 1.25rem; background: var(--bg-card); color: var(--text); border: var(--border-width-lg) solid var(--border); border-radius: 10px; --caret-color: var(--primary); --selection-background-color: color-mix(in srgb, var(--primary) 25%, transparent); --contains-highlight-background-color: color-mix(in srgb, var(--primary) 10%, transparent); --placeholder-color: var(--text-muted); }
 .de-eq-math:focus-within { outline: 3px solid color-mix(in srgb, var(--primary) 45%, transparent); outline-offset: 1px; border-color: var(--primary); }
 .de-eq-math::part(virtual-keyboard-toggle), .de-eq-math::part(menu-toggle) { display: none; }
-.de-eq-suppr { flex: none; width: 32px; height: 32px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); color: var(--text-muted); font-size: 1.1rem; line-height: 1; cursor: pointer; }
-.de-eq-suppr:hover { color: var(--error); border-color: var(--error); }
 .de-eq-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
 .de-eq-ajout { border: 1px dashed var(--border); border-radius: 8px; background: transparent; color: var(--primary); font: inherit; font-size: 0.88rem; font-weight: 600; padding: 0.3rem 0.7rem; cursor: pointer; }
 .de-eq-ajout:hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, transparent); }
-.de-eq-ajout:disabled, .de-eq-suppr:disabled { opacity: 0.5; cursor: default; }
+.de-eq-ajout:disabled { opacity: 0.5; cursor: default; }
 .de-eq-indispo { font-size: 0.85rem; font-style: italic; color: var(--text-muted); }
 .de-eq-btn { min-width: 38px; height: 38px; padding: 0 0.45rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); color: var(--text); font-size: 1rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .de-eq-btn:hover { border-color: var(--primary); }

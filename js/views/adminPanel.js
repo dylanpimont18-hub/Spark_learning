@@ -13,7 +13,7 @@ var AdminPanel = {
 
   _timeAgo: function(ts) {
     if (!ts) return '—';
-    var ms = ts.toMillis ? ts.toMillis() : (ts.seconds ? ts.seconds * 1000 : 0);
+    var ms = DevoirOutils.ms(ts);   // js/devoir/devoirOutils.js, chargé avant ce fichier
     if (!ms) return '—';
     var diff = Date.now() - ms;
     if (diff < 60000) return 'à l\'instant';
@@ -308,7 +308,7 @@ var AdminPanel = {
 
   _renderUsersList: function(users) {
     if (!users || !users.length) return '<p class="ap-empty">Aucun compte trouvé.</p>';
-    var roleLabel   = { student: 'Élève', teacher: 'Enseignant', admin: 'Admin' };
+    var roleLabel   = { student: 'Élève', admin: 'Admin' };
     var statusLabel = { active: '🟢 Actif', pending: '🟡 En attente', rejected: '🔴 Refusé' };
     return users.map(function(u) {
       var name    = AdminPanel._esc(u.displayName || 'Inconnu');
@@ -332,8 +332,6 @@ var AdminPanel = {
       if (u.status === 'active') actions += '<button class="ap-reject-btn" onclick="AdminPanel._setStatus(\'' + uid + '\',\'rejected\')">Désactiver</button>';
       if (u.role === 'student') {
         actions += '<button class="ap-role-btn" onclick="AdminPanel._setRole(\'' + uid + '\',\'admin\')">→ Admin</button>';
-      } else if (u.role === 'teacher') {
-        actions += '<button class="ap-role-btn ap-role-btn--down" onclick="AdminPanel._setRole(\'' + uid + '\',\'student\')">→ Élève</button>';
       }
 
       return '<div class="ap-user-card">' +
@@ -360,6 +358,8 @@ var AdminPanel = {
   },
 
   /* ── Tab : Historique ── */
+  // Les libellés teacher_* et class_archived restent pour lire les anciens journaux
+  // (espace enseignant supprimé le 2026-11-22).
   _logActionLabels: {
     teacher_approved:    '✅ Enseignant approuvé',
     teacher_rejected:    '❌ Enseignant refusé',
@@ -462,7 +462,7 @@ var AdminPanel = {
   },
 
   _setRole: async function(uid, role) {
-    var roleLabel = { student: 'Élève', teacher: 'Enseignant', admin: 'Admin' }[role] || role;
+    var roleLabel = { student: 'Élève', admin: 'Admin' }[role] || role;
     try {
       await AuthService.setUserRole(uid, role);
       await AuthService.logAdminAction('role_changed', uid, 'Nouveau rôle : ' + roleLabel);

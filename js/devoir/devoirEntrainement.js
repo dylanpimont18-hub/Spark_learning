@@ -78,6 +78,24 @@ var DevoirEntrainement = (function () {
     return retenue;
   }
 
+  // Copie qui compte comme « en cours » : l'étudiant ne reçoit pas d'autre exercice tant qu'elle
+  // dure (une copie verrouillée par l'anti-triche attend l'enseignant). Serveur, tableau des notes
+  // et suivi de l'enseignant.
+  function enCours(c) {
+    return !!c && (c.statut === 'connecte' || c.statut === 'en_cours' || c.statut === 'verrouillee');
+  }
+
+  // Étudiants des tableaux de l'enseignant : la liste de la classe (ordre de la classe), puis les
+  // étudiants partis qui ont des copies dans l'entraînement ({ id, nom, parti: true }).
+  function etudiantsDuTableau(etudiants, copies) {
+    var vus = {};
+    var lignes = (etudiants || []).map(function (x) { vus[x.id] = true; return { id: x.id, nom: x.nom }; });
+    (copies || []).forEach(function (c) {
+      if (c && !vus[c.etudiant_id]) { vus[c.etudiant_id] = true; lignes.push({ id: c.etudiant_id, nom: c.nom || c.etudiant_id, parti: true }); }
+    });
+    return lignes;
+  }
+
   // Tableau des notes d'un entraînement (pur) : une ligne par étudiant, une case par exercice de la
   // liste figée. etudiants : [{id, nom}] (ordre de la classe) ; copies : copies de l'entraînement ;
   // prives : copieId → partie privée ; listeIds : exercice_ids de la séance.
@@ -85,13 +103,7 @@ var DevoirEntrainement = (function () {
   // Une note est celle de la correction validée (partie privée : correction.note_finale, sur 20).
   function grille(etudiants, copies, prives, listeIds) {
     var liste = listeIds || [];
-    var vus = {};
-    var lignes = (etudiants || []).map(function (x) { vus[x.id] = true; return { id: x.id, nom: x.nom }; });
-    (copies || []).forEach(function (c) {
-      if (c && !vus[c.etudiant_id]) { vus[c.etudiant_id] = true; lignes.push({ id: c.etudiant_id, nom: c.nom || c.etudiant_id, parti: true }); }
-    });
-    var actif = function (c) { return c.statut === 'connecte' || c.statut === 'en_cours' || c.statut === 'verrouillee'; };
-    return lignes.map(function (x) {
+    return etudiantsDuTableau(etudiants, copies).map(function (x) {
       var cases = liste.map(function () { return { etat: 'vide', note: null, copie_id: null }; });
       var siennes = (copies || []).filter(function (c) { return c && c.etudiant_id === x.id; })
         .sort(function (a, b) { return (a.rang || 0) - (b.rang || 0); });
@@ -106,7 +118,7 @@ var DevoirEntrainement = (function () {
         if (i === -1) return;
         // La correction (statut, note sur 20) est tenue dans la partie privée de la copie.
         var corr = ((prives || {})[c.id] || {}).correction || c.correction;
-        if (actif(c)) cases[i] = { etat: 'en_cours', note: null, copie_id: c.id };
+        if (enCours(c)) cases[i] = { etat: 'en_cours', note: null, copie_id: c.id };
         else if (corr && corr.statut === 'validee' && typeof corr.note_finale === 'number') cases[i] = { etat: 'note', note: corr.note_finale, copie_id: c.id };
         else cases[i] = { etat: 'a_relire', note: null, copie_id: c.id };
       });
@@ -138,6 +150,8 @@ var DevoirEntrainement = (function () {
     avancement: avancement,
     numero: numero,
     exerciceDeCopie: exerciceDeCopie,
+    enCours: enCours,
+    etudiantsDuTableau: etudiantsDuTableau,
     grille: grille,
     noteFr: noteFr,
     titre: titre

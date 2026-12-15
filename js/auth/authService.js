@@ -19,9 +19,6 @@ const AuthService = {
     this._db = firebase.firestore();
   },
 
-  getAuth() { return this._auth; },
-  getDb()   { return this._db; },
-
   /* ── Auth state ── */
   onAuthStateChanged(callback) {
     return this._auth.onAuthStateChanged(callback);

@@ -1,6 +1,7 @@
 // Tests de l'agrégation du suivi dans le temps (js/devoir/devoirSuivi.js, fonction pure agreger).
 // Usage : node scripts/test-devoir-suivi.js
 const assert = require('assert');
+global.DevoirOutils = require('../js/devoir/devoirOutils.js');   // fonctions communes (esc, ms, fr, duree…)
 global.DevoirAdmin = { _esc: (s) => String(s) };   // seul l'écran s'en sert ; agreger n'y touche pas
 const S = require('../js/devoir/devoirSuivi.js');
 

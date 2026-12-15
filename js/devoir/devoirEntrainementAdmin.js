@@ -24,21 +24,11 @@ var DevoirEntrainementAdmin = {
 
   _esc: function (s) { return DevoirAdmin._esc(s); },
   _toast: function (m, t) { DevoirAdmin._toast(m, t); },
-  _ms: function (ts) { return ts && ts.toMillis ? ts.toMillis() : (ts instanceof Date ? ts.getTime() : 0); },
-  _estActive: function (c) { return c.statut === 'connecte' || c.statut === 'en_cours'; },
+  _ms: function (ts) { return DevoirOutils.ms(ts); },
+  _estActive: function (c) { return DevoirOutils.estActive(c); },
   _heure: function (ms) { return ms ? new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''; },
 
-  _action: async function (nom, donnees, succes) {
-    try {
-      var r = await DevoirFirebase.appeler(nom, donnees);
-      if (succes) DevoirEntrainementAdmin._toast(succes, 'success');
-      return r || {};
-    } catch (err) {
-      console.error('[DevoirEntrainementAdmin] ' + nom + ' :', err);
-      DevoirEntrainementAdmin._toast(err.message || 'Action impossible.', 'error');
-      return null;
-    }
-  },
+  _action: function (nom, donnees, succes) { return DevoirAdmin._action(nom, donnees, succes, 'DevoirEntrainementAdmin'); },
 
   quitter: function () {
     var A = DevoirEntrainementAdmin;
@@ -242,16 +232,11 @@ var DevoirEntrainementAdmin = {
   // Pure : une ligne par étudiant (liste de la classe, puis étudiants partis qui ont des copies).
   // copies : copies de l'entraînement ; prives : copieId → partie privée ; evenements : journal.
   lignes: function (etudiants, copies, prives, evenements, total) {
-    var vus = {};
-    var liste = (etudiants || []).map(function (x) { vus[x.id] = true; return { id: x.id, nom: x.nom }; });
-    (copies || []).forEach(function (c) {
-      if (!vus[c.etudiant_id]) { vus[c.etudiant_id] = true; liste.push({ id: c.etudiant_id, nom: c.nom || c.etudiant_id }); }
-    });
-    var actif = function (c) { return c.statut === 'connecte' || c.statut === 'en_cours' || c.statut === 'verrouillee'; };
-    return liste.map(function (x) {
+    var M = DevoirEntrainement;
+    return M.etudiantsDuTableau(etudiants, copies).map(function (x) {
       var siennes = (copies || []).filter(function (c) { return c.etudiant_id === x.id; });
-      var enCours = siennes.find(actif) || null;
-      var rendues = siennes.filter(function (c) { return !actif(c); });
+      var enCours = siennes.find(M.enCours) || null;
+      var rendues = siennes.filter(function (c) { return !M.enCours(c); });
       var aRelire = rendues.filter(function (c) { var corr = ((prives || {})[c.id] || {}).correction; return !corr || corr.statut !== 'validee'; }).length;
       var postes = (evenements || []).filter(function (ev) { return ev.type === 'changement_poste' && ev.etudiant_id === x.id; });
       return {

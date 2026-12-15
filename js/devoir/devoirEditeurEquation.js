@@ -104,10 +104,7 @@ var DevoirEditeurEquation = (function () {
   var MAX_ETATS = 300;
   var historiques = {};        // clé de l'hôte → historique : il survit à la reconstruction de l'écran
 
-  function esc(s) {
-    return String(s === undefined || s === null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
+  function esc(s) { return DevoirOutils.esc(s); }
 
   // ── Chargement de MathLive ─────────────────────────────────────────────────
   function configurer() {

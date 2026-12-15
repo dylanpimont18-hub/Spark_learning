@@ -6,7 +6,7 @@ import { onCall, CallableRequest } from 'firebase-functions/v2/https';
 import {
   db, COL, DEFAUTS, GRACE_MS, DELAI_BROUILLONS_FIN_MS, finBrouillonsTardifs,
   LONGUEUR_MAX_BLOC, LONGUEUR_MAX_BLOC_LONG, VERSIONS_BROUILLON, OPTIONS, Donnees,
-  HttpsError, Timestamp, FieldValue, uidDe, exigerEnseignant, texte, entier, millis, estActive,
+  HttpsError, Timestamp, FieldValue, uidDe, exigerEnseignant, texte, entier, millis, estActive, etudiantsActifs,
   journaliser, refNouvelEvenement, donneesEvenement, estReveil, REVEIL
 } from './commun';
 import {
@@ -286,7 +286,7 @@ async function creerSessionTd(d: Donnees): Promise<Donnees> {
   if (!corrige.exists) throw new HttpsError('failed-precondition', 'Le corrigé de ce TD est introuvable : importez-le de nouveau.');
   const cl = classe.data() as Donnees;
   const sujet = td.data() as Donnees;
-  const etudiants = (cl.etudiants || []).filter((s: Donnees) => s.actif !== false).map((s: Donnees) => ({ id: s.id, nom: s.nom }));
+  const etudiants = etudiantsActifs(cl).map((s: Donnees) => ({ id: s.id, nom: s.nom }));
   if (!etudiants.length) throw new HttpsError('failed-precondition', 'La classe ne contient aucun étudiant actif.');
   const parties = Array.isArray(sujet.parties) ? sujet.parties : [];
   if (!parties.length) throw new HttpsError('failed-precondition', 'Ce TD ne contient aucune partie.');
@@ -340,7 +340,7 @@ export const createSession = onCall(OPTIONS, async (req) => {
   const classe = await db().collection(COL.classes).doc(classeId).get();
   if (!classe.exists) throw new HttpsError('not-found', 'Classe introuvable.');
   const cl = classe.data() as Donnees;
-  const etudiants = (cl.etudiants || []).filter((s: Donnees) => s.actif !== false).map((s: Donnees) => ({ id: s.id, nom: s.nom }));
+  const etudiants = etudiantsActifs(cl).map((s: Donnees) => ({ id: s.id, nom: s.nom }));
   if (!etudiants.length) throw new HttpsError('failed-precondition', 'La classe ne contient aucun étudiant actif.');
 
   const exercices = await chargerExercices(ids);

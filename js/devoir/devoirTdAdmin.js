@@ -28,8 +28,8 @@ var DevoirTdAdmin = {
 
   _esc: function (s) { return DevoirAdmin._esc(s); },
   _toast: function (m, t) { DevoirAdmin._toast(m, t); },
-  _ms: function (ts) { return ts && ts.toMillis ? ts.toMillis() : (ts instanceof Date ? ts.getTime() : 0); },
-  _estActive: function (c) { return c.statut === 'connecte' || c.statut === 'en_cours'; },
+  _ms: function (ts) { return DevoirOutils.ms(ts); },
+  _estActive: function (c) { return DevoirOutils.estActive(c); },
 
   // 2:59:58 — même présentation que le minuteur de l'étudiant.
   _temps: function (ms) {
@@ -39,23 +39,9 @@ var DevoirTdAdmin = {
     var ss = String(s % 60).padStart(2, '0');
     return h ? h + ':' + mm + ':' + ss : mm + ':' + ss;
   },
-  _duree: function (minutes) {
-    var h = Math.floor(minutes / 60);
-    var m = minutes % 60;
-    return h ? h + ' h' + (m ? ' ' + String(m).padStart(2, '0') : '') : m + ' min';
-  },
+  _duree: function (minutes) { return DevoirOutils.duree(minutes); },
 
-  _action: async function (nom, donnees, succes) {
-    try {
-      var r = await DevoirFirebase.appeler(nom, donnees);
-      if (succes) DevoirTdAdmin._toast(succes, 'success');
-      return r || {};
-    } catch (err) {
-      console.error('[DevoirTdAdmin] ' + nom + ' :', err);
-      DevoirTdAdmin._toast(err.message || 'Action impossible.', 'error');
-      return null;
-    }
-  },
+  _action: function (nom, donnees, succes) { return DevoirAdmin._action(nom, donnees, succes, 'DevoirTdAdmin'); },
 
   // ── Entrée et sortie (appelées par DevoirAdmin) ──────────────────────────────
   render: async function (zone) {
@@ -319,7 +305,7 @@ var DevoirTdAdmin = {
     }).catch(function (err) { console.error('[DevoirTdAdmin] corrections :', err); });
   },
 
-  _fr: function (x) { return String(Math.round((Number(x) || 0) * 100) / 100).replace('.', ','); },
+  _fr: function (x) { return DevoirOutils.fr(Number(x) || 0); },   // valeur absente : « 0 »
 
   // État du retour d'une copie : à publier (validée), publié, ou modifié depuis la publication.
   _etatRetour: function (c) {

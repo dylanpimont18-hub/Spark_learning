@@ -262,7 +262,7 @@ function renderHome() {
 
 				<!-- Bannière rotative : trois faces d'un prisme qui pivote.
 				     Mise en mouvement par initHero3D() (js/hero3d.js). -->
-				<div class="promo" id="promo" role="region" aria-roledescription="carrousel" aria-label="Le site et les manuels">
+				<div class="promo" id="promo" role="region" aria-roledescription="carrousel" aria-label="Présentation du site">
 					<div class="promo-stage">
 						<div class="promo-drum" id="promoDrum">
 

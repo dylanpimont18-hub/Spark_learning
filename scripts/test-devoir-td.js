@@ -4,6 +4,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+global.DevoirOutils = require('../js/devoir/devoirOutils.js');   // fonctions communes (esc, ms, fr, duree…)
 const T = require('../js/devoir/devoirTd.js');
 const EcranTd = require('../js/devoir/devoirEleveTd.js');
 

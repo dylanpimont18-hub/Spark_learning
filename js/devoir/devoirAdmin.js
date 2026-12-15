@@ -22,13 +22,25 @@ var DevoirAdmin = {
   },
   _filtreGenre: '',   // '' = tout, 'cours' = questions de cours, 'exercices' = le reste
 
-  _esc: function (s) {
-    return String(s === undefined || s === null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  },
+  _esc: function (s) { return DevoirOutils.esc(s); },
 
   _toast: function (msg, type) { if (typeof showToast === 'function') showToast(msg, type); },
+
+  // Appel d'une Cloud Function depuis un sous-onglet du panneau : toast de succès (si un message est
+  // donné), toast d'erreur et null en cas d'échec. Les fonctions appelées renvoient toujours un
+  // objet ; une réponse vide devient {} (les appelants ne testent que sa vérité).
+  // origine : nom du fichier appelant, pour la console.
+  _action: async function (nom, donnees, succes, origine) {
+    try {
+      var r = await DevoirFirebase.appeler(nom, donnees);
+      if (succes) DevoirAdmin._toast(succes, 'success');
+      return r || {};
+    } catch (err) {
+      console.error('[' + (origine || 'DevoirAdmin') + '] ' + nom + ' :', err);
+      DevoirAdmin._toast(err.message || 'Action impossible.', 'error');
+      return null;
+    }
+  },
   _katex: function () { if (typeof renderMath === 'function') renderMath(); },
 
   _anneeScolaire: function () {

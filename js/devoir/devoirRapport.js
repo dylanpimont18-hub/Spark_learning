@@ -19,21 +19,10 @@ var DevoirRapport = (function () {
   var STATUTS = { rendue: 'rendue', rendue_auto: 'rendue (temps écoulé)', verrouillee: 'verrouillée', en_cours: 'en cours', connecte: 'en cours', en_attente: 'salle d\'attente' };
   var TYPES = { td: 'Séance de TD' };
 
-  function esc(s) {
-    return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-  // Virgule française, deux décimales au plus.
-  function fr(x) { return String(Math.round(Number(x) * 100) / 100).replace('.', ','); }
-  // Horodatage Firestore (navigateur), objet {seconds} ou nombre de millisecondes (tests).
-  function ms(ts) {
-    if (!ts) return 0;
-    if (typeof ts === 'number') return ts;
-    if (typeof ts.toMillis === 'function') return ts.toMillis();
-    if (typeof ts.seconds === 'number') return ts.seconds * 1000;
-    return 0;
-  }
+  // Échappement, virgule française et horodatages : js/devoir/devoirOutils.js.
+  function esc(s) { return DevoirOutils.esc(s); }
+  function fr(x) { return DevoirOutils.fr(x); }
+  function ms(ts) { return DevoirOutils.ms(ts); }
   function dateFr(m) {
     if (!m) return '';
     var d = new Date(m);
@@ -105,7 +94,7 @@ var DevoirRapport = (function () {
       var f = x.fiche;
       // Questions de cours (2026-12-12) : « Questions de cours (4 points sur 20) », sans numéro.
       var tete = '<div class="r-ex-titre">' + (x.a.cours ? esc(x.a.titre || 'Questions de cours') + ' (' + esc(typeof DevoirEngine !== 'undefined' ? DevoirEngine.COURS.points : 4) + ' points sur 20)'
-        : esc(libelleExercice) + ' ' + esc(x.a.rang) + (x.a.titre ? ' — ' + esc(x.a.titre) : '')) +
+        : esc(DevoirEngine.libelleAttribution(x.a, libelleExercice)) + (x.a.titre ? ' — ' + esc(x.a.titre) : '')) +
         (f ? '<span class="r-ex-note">' + esc(fr(f.finale.note)) + ' / ' + esc(fr(f.finale.note_max)) + (f.compte_dans_note === false ? ' · non compté' : '') + '</span>' : '') + '</div>';
       if (!f) return '<div class="r-ex">' + tete + '<p class="r-vide">Pas de fiche de correction.</p></div>';
       var axes = (f.finale.axes_progression || []).filter(function (y) { return y && (y.axe || y.action_concrete); });
@@ -160,7 +149,7 @@ var DevoirRapport = (function () {
     var reussite = groupes.map(function (g) {
       var taux = g.max ? Math.round(100 * g.points / g.max) : 0;
       var classe = taux >= 70 ? 'ok' : taux >= 45 ? 'avert' : 'ko';
-      return '<tr><td>' + (g.cours ? 'Cours' : esc(libelleExercice) + ' ' + esc(g.rang)) + '</td><td>' + esc(g.titres.join(' / ')) + '</td>' +
+      return '<tr><td>' + (g.cours ? 'Cours' : esc(DevoirEngine.libelleAttribution(g, libelleExercice))) + '</td><td>' + esc(g.titres.join(' / ')) + '</td>' +
         '<td class="r-num">' + esc(fr(g.points / g.n)) + ' / ' + esc(fr(g.max / g.n)) + '</td>' +
         '<td class="r-num"><span class="r-taux r-taux--' + classe + '">' + taux + ' %</span></td></tr>';
     }).join('');

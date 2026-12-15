@@ -6,7 +6,7 @@
 import { onCall } from 'firebase-functions/v2/https';
 import {
   db, COL, DEFAUTS, GRACE_MS, OPTIONS, Donnees, HttpsError, Timestamp, FieldValue, uidDe, exigerEnseignant,
-  texte, entier, millis, estActive, refNouvelEvenement, donneesEvenement, stockage, estReveil, REVEIL
+  texte, entier, millis, estActive, refNouvelEvenement, donneesEvenement, stockage, estReveil, REVEIL, etudiantsActifs
 } from './commun';
 import { idCopie, figer, normaliserCode, clesTentatives, verifierTentatives, noterEchec, lireCopieDe, enregistrerVersion } from './session';
 import { accesPermis, poserAcces, refAcces } from './retour';
@@ -24,10 +24,6 @@ const MESSAGE_DEJA_COMPOSE = 'Vous avez déjà une copie de ce TD dans une autre
 const MESSAGE_RAZ_CORRIGEE = 'Cette copie a déjà une correction : elle ne peut plus être réinitialisée.';
 
 type EtatTd = 'a_faire' | 'en_cours' | 'rendu' | 'corrige';
-
-function etudiantsActifs(classe: Donnees): Donnees[] {
-  return (classe.etudiants || []).filter((s: Donnees) => s.actif !== false);
-}
 
 // État vu par l'étudiant : le retour publié (champ « retour ») prime sur le statut de la copie.
 function etatCopie(c: Donnees | null): EtatTd {

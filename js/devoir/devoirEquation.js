@@ -10,11 +10,7 @@ var DevoirEquation = (function () {
   var LIGNE_EQUATION = /^\s*\$\$(.+)\$\$\s*$/;
   var BLOCS_SIMPLES = { resultat: true, unite: true };   // contrôles : comparés tels quels, jamais d'équation
 
-  function esc(s) {
-    return String(s === undefined || s === null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
+  function esc(s) { return DevoirOutils.esc(s); }
 
   // ── Format ──────────────────────────────────────────────────────────────────
   // Segments : { type: 'texte', texte } ; { type: 'equation', latex, enLigne: true } (équation au fil

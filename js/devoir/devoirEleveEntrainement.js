@@ -11,8 +11,6 @@ var DevoirEleveEntrainement = {
   // Mes corrigés : séance dont la liste est affichée (retour depuis un corrigé).
   _sessionCorriges: null,
 
-  estEntrainement: function (copie) { return !!copie && copie.type === 'entrainement'; },
-
   // « 4 exercices faits sur 17 ».
   avancement: function (faits, total) {
     var f = Number(faits) || 0;

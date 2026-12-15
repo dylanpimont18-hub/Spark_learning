@@ -1,6 +1,6 @@
 # Règles anti-triche par devoir, pré-correction groupée — conception
 
-Date : 2026-12-04 · Statut : validée par Dylan le 2026-12-04, implémentée (plan : `docs/superpowers/plans/2026-12-04-regles-devoir.md`)
+Date : 2026-12-04 · Statut : validée par Dylan le 2026-12-04, implémentée
 
 ## Intention
 

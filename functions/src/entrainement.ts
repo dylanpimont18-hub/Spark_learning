@@ -6,8 +6,8 @@
 // décide de la liste et de l'exercice suivant.
 import { onCall } from 'firebase-functions/v2/https';
 import {
-  db, COL, OPTIONS, Donnees, HttpsError, Timestamp, FieldValue, uidDe, texte, estActive,
-  refNouvelEvenement, donneesEvenement, estReveil, REVEIL
+  db, COL, OPTIONS, Donnees, HttpsError, Timestamp, FieldValue, uidDe, texte,
+  refNouvelEvenement, donneesEvenement, estReveil, REVEIL, etudiantsActifs, STATUTS_RENDUS, millisOuNull
 } from './commun';
 import { chargerExercices, construireAttribution, validerExercice } from './tirage';
 import { idCopie } from './session';
@@ -25,13 +25,8 @@ const MESSAGE_NOM = 'Nom introuvable dans la liste de la classe.';
 // Pas de minuteur : la fin d'une copie d'entraînement est repoussée d'un an (les contrôles de
 // temps des brouillons et du rendu restent ceux d'une copie ordinaire).
 const SANS_LIMITE_MS = 365 * 24 * 3600 * 1000;
-// Copie qui compte comme « en cours » : l'étudiant ne reçoit pas d'autre exercice tant qu'elle dure
-// (une copie verrouillée par l'anti-triche attend l'enseignant).
-function enCours(c: Donnees): boolean { return estActive(c) || c.statut === 'verrouillee'; }
-
-function etudiantsActifs(classe: Donnees): Donnees[] {
-  return (classe.etudiants || []).filter((s: Donnees) => s.actif !== false);
-}
+// Copie qui compte comme « en cours » (verrouillée comprise) : moteur partagé avec le panneau.
+function enCours(c: Donnees): boolean { return Entrainement.enCours(c); }
 
 // ── Enseignant : création (appelée par createSession, type « entrainement ») ─────
 export async function creerSessionEntrainement(d: Donnees): Promise<Donnees> {
@@ -108,7 +103,7 @@ export async function ligneEspace(sessionId: string, session: Donnees, etudiantI
     session_id: sessionId, titre: session.titre, statut: session.statut,
     faits, total: av.total, en_cours: courante ? courante.id : null,
     // Exercices rendus, dont l'étudiant peut relire le corrigé (getTrainingCorrection).
-    rendus: lu.docs.filter((doc) => ['rendue', 'rendue_auto'].indexOf(doc.data().statut) !== -1).length,
+    rendus: lu.docs.filter((doc) => STATUTS_RENDUS.indexOf(doc.data().statut) !== -1).length,
     termine: !courante && Entrainement.suivant(session.exercice_ids || [], lu.faits, actifs, () => 0) === null
   };
 }
@@ -235,11 +230,8 @@ export const nextTrainingExercise = onCall(OPTIONS, async (req) => {
 // Identification : celle de l'espace TD (séance d'entraînement + étudiant de la classe), sans lien
 // au poste : l'étudiant revoit ses corrigés depuis n'importe quel poste, comme il reprend son
 // exercice en cours depuis n'importe quel poste (décision du 2026-12-08).
-const STATUTS_RENDUS = ['rendue', 'rendue_auto'];
 const ATTRIBUTIONS_ECARTEES = ['invalidee', 'remplacement_annule'];
 const MESSAGE_CORRIGE_INTROUVABLE = 'Corrigé introuvable.';
-
-function millis(ts: any): number | null { return ts && typeof ts.toMillis === 'function' ? ts.toMillis() : null; }
 
 // Titre affiché d'une copie : celui de l'exercice retenu (pas celui d'un exercice écarté).
 function titreCopie(c: Donnees): string {
@@ -280,7 +272,7 @@ export const getTrainingCorrection = onCall(OPTIONS, async (req) => {
     const snap = await db().collection(COL.copies).where('session_id', '==', sessionId).where('etudiant_id', '==', etudiantId).get();
     const rendus = snap.docs.map((doc) => ({ id: doc.id, c: doc.data() as Donnees }))
       .filter((x) => STATUTS_RENDUS.indexOf(x.c.statut) !== -1)
-      .map((x) => ({ copie_id: x.id, numero: x.c.numero || null, rang: x.c.rang || null, titre: titreCopie(x.c), rendue_a: millis(x.c.rendue_a) }))
+      .map((x) => ({ copie_id: x.id, numero: x.c.numero || null, rang: x.c.rang || null, titre: titreCopie(x.c), rendue_a: millisOuNull(x.c.rendue_a) }))
       .sort((a, b) => (b.rang || 0) - (a.rang || 0));
     return { session_id: sessionId, titre: session.titre, statut: session.statut, rendus, maintenant: Date.now() };
   }
@@ -310,7 +302,7 @@ export const getTrainingCorrection = onCall(OPTIONS, async (req) => {
     }));
   return {
     copie_id: copieId, session_id: sessionId, titre: titreCopie(c),
-    numero: c.numero || null, rang: c.rang || null, statut: c.statut, rendue_a: millis(c.rendue_a),
+    numero: c.numero || null, rang: c.rang || null, statut: c.statut, rendue_a: millisOuNull(c.rendue_a),
     exercices, maintenant: Date.now()
   };
 });

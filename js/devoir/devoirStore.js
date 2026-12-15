@@ -120,7 +120,7 @@ var DevoirStore = {
 
   // ── Sessions et copies (lecture seule) ──
   _avecId: function (d) { return Object.assign({}, d.data(), { id: d.id }); },
-  _ms: function (ts) { return ts && ts.toMillis ? ts.toMillis() : 0; },
+  _ms: function (ts) { return DevoirOutils.ms(ts); },
 
   listSessions: async function () {
     var self = this;
@@ -196,7 +196,7 @@ var DevoirStore = {
   // déjà dans la file du serveur) ; pré-corrigée mais pas
   // validée, « à valider ». Séance la plus récente d'abord, puis ordre alphabétique.
   trierACorriger: function (sessions, copies, prives) {
-    var ms = function (ts) { return ts && ts.toMillis ? ts.toMillis() : (typeof ts === 'number' ? ts : 0); };
+    var ms = DevoirOutils.ms;
     var parSession = {};
     (sessions || []).forEach(function (s) { if (s.statut !== 'archivee') parSession[s.id] = s; });
     var correction = {};

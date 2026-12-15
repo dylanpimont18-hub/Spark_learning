@@ -24,12 +24,9 @@ var AuthGuard = {
   reset: function() { this._currentUser = null; this._currentProfile = null; },
 
   getCurrentUser:    function() { return this._currentUser; },
-  getCurrentProfile: function() { return this._currentProfile; },
   getRole:   function() { return this._currentProfile ? this._currentProfile.role : null; },
   getStatus: function() { return this._currentProfile ? this._currentProfile.status : null; },
 
   isAuthenticated: function() { return !!this._currentUser; },
-  isAdmin:   function() { return !!(this._currentProfile && this._currentProfile.role === 'admin'); },
-  isStudent: function() { return !!(this._currentProfile && this._currentProfile.role === 'student'); },
-  isActive:  function() { return !!(this._currentProfile && this._currentProfile.status === 'active'); },
+  isAdmin:   function() { return !!(this._currentProfile && this._currentProfile.role === 'admin'); }
 };

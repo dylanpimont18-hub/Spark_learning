@@ -6,7 +6,7 @@
 // Suppression d'une classe ou d'un étudiant entiers (deleteClass, deleteStudent, 2026-12-10) :
 // là, tout part, journal et historique compris, sauf un événement anonyme de synthèse.
 import { onCall } from 'firebase-functions/v2/https';
-import { db, COL, OPTIONS, Donnees, HttpsError, FieldValue, exigerEnseignant, texte, estActive, refNouvelEvenement, donneesEvenement, stockage } from './commun';
+import { db, COL, OPTIONS, Donnees, HttpsError, FieldValue, exigerEnseignant, texte, estActive, refNouvelEvenement, donneesEvenement, stockage, pluriel } from './commun';
 import { refAcces } from './retour';
 
 const MESSAGE_ACTIVE = 'Cette copie est en cours de composition : attendez qu\'elle soit rendue.';
@@ -130,8 +130,6 @@ async function supprimerTout(refs: FirebaseFirestore.DocumentReference[]): Promi
     await lot.commit();
   }
 }
-
-function pluriel(n: number, mot: string): string { return n + ' ' + mot + (n > 1 ? 's' : ''); }
 
 // Copies (visibles et privées) d'une liste de séances, ou d'un étudiant dans ces séances.
 async function copiesDe(sessionIds: Set<string>, etudiantId?: string): Promise<{ id: string; c: Donnees }[]> {

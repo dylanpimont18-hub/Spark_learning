@@ -935,10 +935,11 @@ var DevoirEngine = (function () {
     return Math.round(note / arrondi) * arrondi;
   }
 
-  // Intitulé d'une attribution dans le panneau : « Questions de cours », sinon « Exercice 2 ».
+  // Intitulé d'une attribution dans le panneau et le rapport : « Questions de cours », sinon
+  // « Exercice 2 » (mot : « Partie » pour un TD). Rang absent : « Exercice ».
   function libelleAttribution(a, mot) {
     if (a && a.cours) return COURS.titre;
-    return (mot || 'Exercice') + ' ' + (a && a.rang !== undefined ? a.rang : '');
+    return (mot || 'Exercice') + ' ' + (a && a.rang !== undefined && a.rang !== null ? a.rang : '');
   }
 
   // Exemple de départ d'une question de cours (chapitre 02) : trois éléments attendus.

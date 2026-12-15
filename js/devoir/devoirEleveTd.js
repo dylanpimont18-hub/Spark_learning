@@ -41,13 +41,7 @@ var DevoirEleveTd = {
   },
 
   // 180 → « 3 h » ; 90 → « 1 h 30 » ; 45 → « 45 min ».
-  _duree: function (minutes) {
-    var m = Math.max(0, Math.round(Number(minutes) || 0));
-    var h = Math.floor(m / 60);
-    var r = m % 60;
-    if (!h) return m + ' min';
-    return h + ' h' + (r ? ' ' + String(r).padStart(2, '0') : '');
-  },
+  _duree: function (minutes) { return DevoirOutils.duree(minutes); },
 
   // Reprise après rafraîchissement d'une copie en cours : code et nom mémorisés avec la copie.
   restaurer: function (m) {
@@ -804,11 +798,8 @@ var DevoirEleveTd = {
     T._chargerListe();
   },
 
-  // 14.5 → « 14,5 » (virgule française).
-  _fr: function (n) {
-    var x = Math.round((Number(n) || 0) * 100) / 100;
-    return String(x).replace('.', ',');
-  },
+  // 14.5 → « 14,5 » (virgule française) ; valeur absente : « 0 ».
+  _fr: function (n) { return DevoirOutils.fr(Number(n) || 0); },
 
   CHEMIN_CORRIGE: function (tdId) { return 'devoir_td_corriges/' + tdId + '/corrige.pdf'; },
   MESSAGE_CORRIGE_INDISPONIBLE: 'Le corrigé n\'est pas encore disponible. Réessayez un peu plus tard, ou demandez-le à votre enseignant.',

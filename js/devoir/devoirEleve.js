@@ -69,16 +69,12 @@ var DevoirEleve = {
   _texteASoi: '',        // dernier texte copié ou coupé dans une réponse de cette page (normalisé)
   _collageASoiA: 0,      // heure du dernier collage reconnu comme « texte à soi »
 
-  _esc: function (s) {
-    return String(s === undefined || s === null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  },
+  _esc: function (s) { return DevoirOutils.esc(s); },
 
   _maintenant: function () { return Date.now() + DevoirEleve._decalage; },
   _caler: function (heureServeur) { if (typeof heureServeur === 'number') DevoirEleve._decalage = heureServeur - Date.now(); },
-  _ms: function (ts) { return ts && ts.toMillis ? ts.toMillis() : 0; },
-  _active: function (c) { return !!c && (c.statut === 'connecte' || c.statut === 'en_cours'); },
+  _ms: function (ts) { return DevoirOutils.ms(ts); },
+  _active: function (c) { return DevoirOutils.estActive(c); },   // copie absente : non active
 
   _katex: function () {
     if (!window.renderMathInElement) return;

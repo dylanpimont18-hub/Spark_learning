@@ -7,12 +7,11 @@
 // Republier remplace le retour et efface la marque « retour_obsolete » posée par saveCorrection ;
 // une copie déjà publiée à l'identique n'est pas réécrite (comptée dans « inchangees »).
 import { onCall } from 'firebase-functions/v2/https';
-import { db, COL, OPTIONS, Donnees, HttpsError, FieldValue, exigerEnseignant, texte, estActive } from './commun';
+import { db, COL, OPTIONS, Donnees, HttpsError, FieldValue, exigerEnseignant, texte, estActive, NOTE_SUR, stable } from './commun';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const DevoirTd: any = require('../vendor/devoirTd.js');
 
-const NOTE_SUR = 20;
 const MESSAGE_PAS_TD = 'La publication des retours n\'existe que pour les TD.';
 
 // Document d'accès au corrigé PDF : un par poste (uid anonyme) et par TD.
@@ -81,13 +80,6 @@ function sansDate(r: Donnees): Donnees {
   const copie = Object.assign({}, r);
   delete copie.publie_a;
   return copie;
-}
-
-// Sérialisation à clés triées (comparaison indépendante de l'ordre des champs lus).
-function stable(v: any): string {
-  if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
-  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
-  return JSON.stringify(v === undefined ? null : v);
 }
 
 export const publishFeedback = onCall(OPTIONS, async (req) => {

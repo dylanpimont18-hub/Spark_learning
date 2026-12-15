@@ -17,6 +17,7 @@ const BANC = `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.css" />
 <link rel="stylesheet" href="/css/styles.css" />
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.js"></script>
+<script src="/js/devoir/devoirOutils.js"></script>
 <script src="/js/devoir/devoirEquation.js"></script>
 <script src="/js/devoir/devoirEditeurEquation.js"></script>
 </head><body class="de-page"><div id="devoir"><div id="racine"></div></div>

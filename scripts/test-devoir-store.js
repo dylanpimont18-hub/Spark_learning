@@ -1,6 +1,7 @@
 // Tests de la partie pure de js/devoir/devoirStore.js : copies à pré-corriger et à valider.
 // Usage : node scripts/test-devoir-store.js
 const assert = require('assert');
+global.DevoirOutils = require('../js/devoir/devoirOutils.js');   // fonctions communes (esc, ms, fr, duree…)
 const S = require('../js/devoir/devoirStore.js');
 
 let passes = 0;

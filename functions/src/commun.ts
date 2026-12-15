@@ -106,6 +106,29 @@ export const STATUTS_ACTIFS = ['connecte', 'en_cours'];
 export function estActive(copie: any): boolean {
   return STATUTS_ACTIFS.indexOf(copie.statut) !== -1;
 }
+// Copie rendue : par l'étudiant (« rendue ») ou au temps écoulé (« rendue_auto »).
+export const STATUTS_RENDUS = ['rendue', 'rendue_auto'];
+
+// Note finale d'une copie (évaluation, TD) : toujours sur 20.
+export const NOTE_SUR = 20;
+
+// Étudiants de la liste d'une classe qui n'ont pas été retirés (actif: false).
+export function etudiantsActifs(classe: Donnees): Donnees[] {
+  return (classe.etudiants || []).filter((s: Donnees) => s.actif !== false);
+}
+
+// « 1 collage », « 3 collages ».
+export function pluriel(n: number, mot: string): string {
+  return n + ' ' + mot + (n > 1 ? 's' : '');
+}
+
+// Sérialisation à clés triées : deux lectures Firestore d'un même objet se comparent sans
+// dépendre de l'ordre des champs.
+export function stable(v: any): string {
+  if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+}
 
 export type Donnees = Record<string, any>;
 
@@ -142,6 +165,10 @@ export function entier(v: any, nom: string, min: number, max: number, defaut?: n
 
 export function millis(ts: any): number {
   return ts && typeof ts.toMillis === 'function' ? ts.toMillis() : 0;
+}
+// Variante qui renvoie null pour une date absente (date renvoyée telle quelle au navigateur).
+export function millisOuNull(ts: any): number | null {
+  return ts && typeof ts.toMillis === 'function' ? ts.toMillis() : null;
 }
 
 // Journal en ajout seul, horodaté par le serveur. Les règles Firestore n'autorisent aucune

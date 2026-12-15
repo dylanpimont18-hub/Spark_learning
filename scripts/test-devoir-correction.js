@@ -3,6 +3,7 @@
 // regroupées par étudiant, raccourcis clavier de la relecture.
 // Usage : node scripts/test-devoir-correction.js
 const assert = require('assert');
+global.DevoirOutils = require('../js/devoir/devoirOutils.js');   // fonctions communes (esc, ms, fr, duree…)
 const C = require('../js/devoir/devoirCorrection.js');
 
 let passes = 0;

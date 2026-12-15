@@ -5,7 +5,7 @@
 import { onCall } from 'firebase-functions/v2/https';
 import {
   db, COL, OPTIONS, Donnees, HttpsError, Timestamp, FieldValue, uidDe, exigerEnseignant, texte,
-  millis, estActive, refNouvelEvenement, donneesEvenement, estReveil, REVEIL
+  millis, estActive, refNouvelEvenement, donneesEvenement, estReveil, REVEIL, pluriel
 } from './commun';
 import {
   chargerExercices, choisirExercices, construireAttribution, melanger,
@@ -21,10 +21,6 @@ const COLLAGES_JOURNALISES_MAX = 300;   // au-delà, un script qui spamme n'écr
 
 function sourceValide(v: any): 'blur' | 'visibility_hidden' {
   return v === 'visibility_hidden' ? 'visibility_hidden' : 'blur';
-}
-
-function pluriel(n: number, mot: string): string {
-  return n + ' ' + mot + (n > 1 ? 's' : '');
 }
 
 function secondes(ms: number): string {

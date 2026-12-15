@@ -233,7 +233,8 @@ var DevoirTd = (function () {
   }
 
   // ---------- Dédoublonnage des erreurs d'une copie ----------
-  // Même normalisation que DevoirSuivi.cleErreur (regroupement identique dans l'écran de suivi).
+  // Étiquette d'erreur normalisée (casse, apostrophes, espaces, ponctuation finale) ; aussi
+  // utilisée par DevoirSuivi.cleErreur pour regrouper les erreurs de l'écran de suivi.
   function cleErreur(etiquette) {
     return String(etiquette || '').toLowerCase().replace(/[’‘ʼ`´]/g, "'").replace(/\s+/g, ' ').trim().replace(/[.;:!]+$/, '').trim();
   }

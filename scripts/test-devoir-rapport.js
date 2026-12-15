@@ -3,6 +3,8 @@
 'use strict';
 const assert = require('assert');
 const path = require('path');
+global.DevoirOutils = require('../js/devoir/devoirOutils.js');   // fonctions communes (esc, ms, fr, duree…)
+global.DevoirEngine = require('../js/devoir/devoirEngine.js');   // libellés « Exercice 2 », « Partie 1 »
 const R = require(path.join(__dirname, '..', 'js', 'devoir', 'devoirRapport.js'));
 
 let ok = 0;
