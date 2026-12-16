@@ -356,8 +356,8 @@ export async function ecrireNoteEstimee(copieId: string): Promise<number | null>
     note = noteDesFiches(fiches);
   }
   await db().collection(COL.prive).doc(copieId).set({ correction: { note_estimee: note } }, { merge: true });
-  // Rangs de l'entraînement : le jeu ne casse jamais une note.
-  try { await majRangCopie(copieId); } catch (e) { console.warn('rang : ' + (e as Error).message); }
+  // Rangs de l'entraînement : la note estimée ne compte plus pour le rang (décision du
+  // 2026-12-16) ; seule la validation (validateCorrection) crée ou met à jour l'événement.
   return note;
 }
 
@@ -683,7 +683,7 @@ export const validateCorrection = onCall({ region: REGION, maxInstances: 10 }, a
     }, { merge: true });
     return { note_finale: note, note_sur: NOTE_SUR, points, points_max: max };
   });
-  // Rangs de l'entraînement : la note validée remplace l'estimée ; le jeu ne casse jamais une note.
+  // Rangs de l'entraînement : seule la note validée compte (2026-12-16) ; le jeu ne casse jamais une note.
   try { await majRangCopie(copieId); } catch (e) { console.warn('rang : ' + (e as Error).message); }
   return resultat;
 });

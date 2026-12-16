@@ -6,9 +6,12 @@
 // Règles fixées par le plan :
 // - Interrupteur (D1) : devoir_config/rangs = { classes: { [classeId]: { actif, maj_a } }, pauses: { [classeId]: [{ debut, fin }] } },
 //   écrit par le serveur seul. Classe éteinte : majRangCopie n'écrit rien, aucun document devoir_rang* créé.
-// - Un événement par copie (id = celui de la copie) : une copie notée plusieurs fois (estimée,
-//   re-sauvée, validée, dévalidée) garde un seul événement ; le b de sa case n'est mis à jour
-//   qu'à la création de l'événement (Review Focus 1).
+// - Seule une note VALIDÉE par l'enseignant compte (décision du 2026-12-16) : la note estimée par
+//   l'IA ne crée ni ne modifie aucun événement. La validation crée l'événement, une revalidation
+//   avec une autre note le met à jour ; une copie dévalidée (saveCorrection, pré-correction
+//   relancée) garde son événement avec la dernière note validée, jusqu'à la validation suivante.
+// - Un événement par copie (id = celui de la copie) : une copie validée plusieurs fois garde un
+//   seul événement ; le b de sa case n'est mis à jour qu'à la création de l'événement (Review Focus 1).
 // - Aucune requête à index composite (C10) : égalité sur un seul champ, le reste filtré en mémoire
 //   (pas de firestore.indexes.json dans le dépôt, et l'émulateur ne vérifie pas les index).
 // - Les appelants (correction, suppressions) entourent chaque appel d'un try/catch : le jeu ne
@@ -193,22 +196,13 @@ export function longueurUtile(reponses: Donnees): number {
   return n;
 }
 
-// Note retenue : finale si la copie est validée, sinon estimée ; null sans note.
-// erreurIa : une fiche de la copie est en « erreur IA ». Sa note estimée (0 faute de proposition)
-// n'est pas une note : la copie attend la correction de l'enseignant (décision Q3, 2026-12-16).
-export function noteDe(correction: Donnees | undefined, erreurIa = false): { note: number; source: 'finale' | 'estimee' } | null {
+// Note retenue pour le rang : la note finale d'une copie VALIDÉE par l'enseignant, sinon null.
+// La note estimée par l'IA ne compte jamais (décision du 2026-12-16) : une fiche en « erreur IA »
+// (note estimée 0 faute de proposition) ne peut donc plus fausser le rang (Q3).
+export function noteDe(correction: Donnees | undefined): { note: number; source: 'finale' } | null {
   const c = correction || {};
   if (c.statut === 'validee' && typeof c.note_finale === 'number' && isFinite(c.note_finale)) return { note: c.note_finale, source: 'finale' };
-  if (erreurIa) return null;
-  if (typeof c.note_estimee === 'number' && isFinite(c.note_estimee)) return { note: c.note_estimee, source: 'estimee' };
   return null;
-}
-
-// Fiches de correction d'une copie en « erreur IA » (lues dans la transaction si tx est donné).
-export async function ficheEnErreurIa(copieId: string, tx?: FirebaseFirestore.Transaction): Promise<boolean> {
-  const q = db().collection(COL.corrections).where('copie_id', '==', copieId);
-  const snap = tx ? await tx.get(q) : await q.get();
-  return snap.docs.some((d) => (d.data() as Donnees).statut === 'erreur_ia');
 }
 
 function difficulteValide(d: any): number | null {
@@ -236,28 +230,28 @@ async function lireSession(sessionId: string, o: OptionsEcriture): Promise<Donne
   return s;
 }
 
-// Copie retenue pour le jeu : entraînement rendu et noté. null sinon.
-function copieNotee(cs: FirebaseFirestore.DocumentSnapshot, ps: FirebaseFirestore.DocumentSnapshot, erreurIa: boolean):
-  { copie: Donnees; prive: Donnees; note: { note: number; source: 'finale' | 'estimee' } } | null {
+// Copie retenue pour le jeu : entraînement rendu et validé. null sinon.
+function copieNotee(cs: FirebaseFirestore.DocumentSnapshot, ps: FirebaseFirestore.DocumentSnapshot):
+  { copie: Donnees; prive: Donnees; note: { note: number; source: 'finale' } } | null {
   if (!cs.exists) return null;
   const copie = cs.data() as Donnees;
   if (copie.type !== TYPE_ENTRAINEMENT || STATUTS_RENDUS.indexOf(copie.statut) === -1) return null;
   const prive = ps.exists ? ps.data() as Donnees : {};
-  const note = noteDe(prive.correction, erreurIa);
+  const note = noteDe(prive.correction);
   return note ? { copie, prive, note } : null;
 }
 
-// Crée ou met à jour l'événement d'une copie d'entraînement notée. Ne rejoue pas.
-// Première lecture hors transaction : sortie rapide (évaluations, TD, classe éteinte) et recherche
-// du chapitre. La copie, sa partie privée et l'événement sont relus DANS la transaction, qui
-// recalcule la note : une note estimée en vol n'écrase pas un événement déjà validé (la transaction
-// est rejouée sur la note à jour), et une copie supprimée entre-temps (deleteGrade) ne laisse
+// Crée ou met à jour l'événement d'une copie d'entraînement validée. Ne rejoue pas.
+// Première lecture hors transaction : sortie rapide (évaluations, TD, copie non validée, classe
+// éteinte) et recherche du chapitre. La copie, sa partie privée et l'événement sont relus DANS la
+// transaction, qui recalcule la note : une copie dévalidée entre-temps n'écrit rien (son événement
+// garde la dernière note validée), et une copie supprimée entre-temps (deleteGrade) ne laisse
 // aucun événement orphelin.
 async function ecrireEvenement(copieId: string, o: OptionsEcriture = {}): Promise<ResultatEcriture> {
   const refCopie = db().collection(COL.copies).doc(copieId);
   const refPrive = db().collection(COL.prive).doc(copieId);
   const [cs0, ps0] = await db().getAll(refCopie, refPrive);
-  const lue = copieNotee(cs0, ps0, false);
+  const lue = copieNotee(cs0, ps0);
   if (!lue) return { statut: 'ignore' };
   const { copie, prive } = lue;
   const session = await lireSession(copie.session_id, o);
@@ -286,7 +280,7 @@ async function ecrireEvenement(copieId: string, o: OptionsEcriture = {}): Promis
 
   const fait = await db().runTransaction(async (tx) => {
     const [cs, ps, evtSnap] = await tx.getAll(refCopie, refPrive, refEvt);
-    const aJour = copieNotee(cs, ps, await ficheEnErreurIa(copieId, tx));
+    const aJour = copieNotee(cs, ps);
     if (!aJour) return { statut: 'ignore' as const, b: null, s: 0, vide: false, promo: null, rendue: 0 };
     const note = aJour.note;
     const s = Math.min(1, Math.max(0, note.note / NOTE_SUR));
@@ -296,7 +290,7 @@ async function ecrireEvenement(copieId: string, o: OptionsEcriture = {}): Promis
     const base = { s, vide, promo, rendue: rendueA.toMillis() };
     if (evtSnap.exists) {
       if (o.creationSeule) return Object.assign({ statut: 'ignore' as const, b: null }, base);
-      // Copie notée de nouveau : seule la note change ; b_au_moment et la case restent ceux de la création.
+      // Copie revalidée : seule la note change ; b_au_moment et la case restent ceux de la création.
       tx.update(refEvt, { s, source: note.source, vide, promo, maj_a: FieldValue.serverTimestamp() });
       return Object.assign({ statut: 'maj' as const, b: (evtSnap.data() as Donnees).b_au_moment }, base);
     }
@@ -339,8 +333,8 @@ async function ecrireEvenement(copieId: string, o: OptionsEcriture = {}): Promis
   };
 }
 
-// Appelée après chaque note posée (note estimée, validation). Ne lève jamais : une panne du jeu
-// ne doit pas faire échouer la correction (Review Focus 2).
+// Appelée après chaque validation (validateCorrection), jamais après une note estimée. Ne lève
+// jamais : une panne du jeu ne doit pas faire échouer la correction (Review Focus 2).
 export async function majRangCopie(copieId: string): Promise<void> {
   try {
     const r = await ecrireEvenement(copieId);
@@ -428,7 +422,7 @@ export async function purgerRangClasse(classeId: string): Promise<void> {
 }
 
 // ── Import de l'historique (D3) ─────────────────────────────────────────────
-// Crée les événements des copies d'entraînement déjà notées de la classe, une à une dans l'ordre
+// Crée les événements des copies d'entraînement déjà VALIDÉES de la classe, une à une dans l'ordre
 // de rendue_a (le b des cases dépend de l'ordre), puis rejoue la classe. θ de chaque étudiant
 // suivi en mémoire par le moteur, pour calibrer les cases comme en direct. Un second import est
 // sans effet : l'id de l'événement est celui de la copie (C34). Aucun PS : les copies importées
@@ -492,7 +486,9 @@ function enMs(v: any): any {
   return o;
 }
 
-// Copies d'entraînement rendues de l'étudiant dans cette classe qui n'ont encore ni note estimée ni finale.
+// Copies d'entraînement rendues de l'étudiant dans cette classe qui attendent la validation de
+// l'enseignant (vuePublique.en_attente). Une copie dévalidée y revient, même si son événement
+// garde la dernière note validée : elle attend de nouveau la validation.
 async function compterEnAttente(classeId: string, etudiantId: string): Promise<number> {
   const sessions = (await db().collection(COL.sessions).where('classe_id', '==', classeId).get()).docs
     .filter((d) => (d.data() as Donnees).type === TYPE_ENTRAINEMENT);
@@ -523,17 +519,6 @@ export async function vueRang(classeId: string, etudiantId: string,
   return Rang.vuePublique(Object.assign({}, etat, { classe: ctx.classe, en_attente }));
 }
 
-// Vue légère (suivi du gain après le rendu, I2) : l'état stocké seul, sans relire la classe
-// (saisons, événements, séances, copies) ni recompter les copies en attente. Même liste blanche
-// (vuePublique) que la vue complète ; le raid est celui du dernier rejeu, en_attente vaut 0.
-// Sans état stocké : null (l'appelant prend la vue complète, qui le crée).
-async function vueRangLegere(classeId: string, etudiantId: string): Promise<Donnees | null> {
-  const snap = await refRang(classeId, etudiantId).get();
-  if (!snap.exists) return null;
-  const etat = snap.data() as Donnees;
-  return Rang.vuePublique(Object.assign({}, etat, { en_attente: 0 }));
-}
-
 // Même contrôle d'accès que getTrainingCorrection (C35) : séance d'entraînement + étudiant actif de la classe.
 async function accesEntrainement(d: Donnees): Promise<{ sessionId: string; etudiantId: string; classeId: string }> {
   const sessionId = texte(d.session_id, 'session_id');
@@ -557,10 +542,8 @@ export const getMyRank = onCall(OPTIONS, async (req) => {
   const d = req.data || {};
   const { etudiantId, classeId } = await accesEntrainement(d);
   await exigerRangsActifs(classeId);
-  // Mode léger (suivi du gain toutes les 10 s, js/devoir/devoirEleveRang.js) : état stocké seul.
-  // marquer_vus écrit : toujours la vue complète.
-  const legere = d.leger === true && d.marquer_vus !== true ? await vueRangLegere(classeId, etudiantId) : null;
-  const vue = legere || await vueRang(classeId, etudiantId, { marquer_vus: d.marquer_vus === true, actifVerifie: true });
+  // Plus de mode léger (le suivi du gain après le rendu est retiré, 2026-12-16) : toujours la vue complète.
+  const vue = await vueRang(classeId, etudiantId, { marquer_vus: d.marquer_vus === true, actifVerifie: true });
   if (!vue) throw new HttpsError('failed-precondition', MESSAGE_RANGS_FERMES);
   return { rang: vue, maintenant: Date.now() };
 });

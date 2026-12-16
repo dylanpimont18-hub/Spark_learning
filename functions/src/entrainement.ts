@@ -14,7 +14,7 @@ import { idCopie } from './session';
 import { traiterRetour } from './antitriche';
 // Rangs (Task 6) : entrainement.ts dépend de rang.ts, jamais l'inverse (pas de cycle, C7).
 import {
-  rangsActifs, exigerRangsActifs, refRang, idCase, banquePromo, compterParNiveau, noteDe, ficheEnErreurIa, longueurUtile
+  rangsActifs, exigerRangsActifs, refRang, idCase, banquePromo, compterParNiveau, noteDe, longueurUtile
 } from './rang';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -41,8 +41,10 @@ function estPromo(c: Donnees | null | undefined): boolean { return !!c && estObj
 function promoPublique(c: Donnees | null | undefined): Donnees | null {
   return c && estPromo(c) ? { palier_vise: c.promo.palier_vise, essai: c.promo.essai } : null;
 }
-const MESSAGE_PROMO_ATTENTE = 'Votre copie de promotion est en cours de correction, revenez dans une minute.';
-const MESSAGE_PROMO_PREVENIR = 'Votre copie de promotion attend sa correction : prévenez votre enseignant.';
+// Copie de promotion rendue, pas encore validée (décision du 2026-12-16) : startPromotion le dit,
+// nextTrainingExercise donne un exercice de la liste en attendant.
+const MESSAGE_PROMO_ATTENTE = 'Votre copie de promotion attend la validation de votre enseignant. En attendant, continuez l\'entraînement.';
+const MESSAGE_PROMO_PREVENIR = 'Votre copie de promotion attend sa correction : prévenez votre enseignant. En attendant, continuez l\'entraînement.';
 const MESSAGE_PROMO_BANQUE = 'Pas assez d\'exercices pour votre promotion : prévenez votre enseignant.';
 const MESSAGE_TERMINEZ = 'Terminez d\'abord votre exercice en cours.';
 // Essai suivant d'une promo lancée impossible à créer : la vraie raison, pour startPromotion.
@@ -210,6 +212,13 @@ function reprendreSurCePoste(tx: FirebaseFirestore.Transaction, doc: FirebaseFir
 }
 
 // ── Promotion (rangs, Task 6) ────────────────────────────────────────────────
+// Fiches de correction d'une copie en « erreur IA » (lues dans la transaction) : la copie attend
+// une correction à la main, l'étudiant est invité à prévenir son enseignant.
+async function ficheEnErreurIa(copieId: string, tx: FirebaseFirestore.Transaction): Promise<boolean> {
+  const snap = await tx.get(db().collection(COL.corrections).where('copie_id', '==', copieId));
+  return snap.docs.some((d) => (d.data() as Donnees).statut === 'erreur_ia');
+}
+
 // Banque d'un chapitre lue hors transaction, une fois par appel (indicative, comme la liste).
 type Banques = Map<string, Donnees[]>;
 async function banqueDe(cache: Banques, chapitre: string): Promise<Donnees[]> {
@@ -238,8 +247,9 @@ interface ContextePromo {
 }
 
 // Suite d'une promo lancée : copie de promo en cours (quelle que soit la séance), attente de sa
-// note (sans limite de temps, Q3), essai suivant (même niveau, même seuil), null quand la série
-// est jouée (reprise normale), ou { indisponible } quand l'essai suivant ne peut pas être créé.
+// validation par l'enseignant (sans limite de temps, Q3 ; seule une note validée compte,
+// 2026-12-16), essai suivant (même niveau, même seuil), null quand la série est jouée (reprise
+// normale), ou { indisponible } quand l'essai suivant ne peut pas être créé.
 // Lectures seulement avant les écritures (transaction).
 async function etapePromo(tx: FirebaseFirestore.Transaction, x: ContextePromo): Promise<Donnees | null> {
   const etudiantId: string = x.etudiant.id;
@@ -266,7 +276,7 @@ async function etapePromo(tx: FirebaseFirestore.Transaction, x: ContextePromo): 
     const i = rendues.indexOf(doc);
     if (i === -1) return { copie_id: doc.id, en_cours: enCours(c), s: null, vide: false, annule: false, bloquee: false };
     const p = priveDe(k);
-    const note = noteDe(p.correction, erreursIa[i]);
+    const note = noteDe(p.correction);
     const s = note ? Math.min(1, Math.max(0, note.note / 20)) : null;
     const etat = estObjet(p.pre_correction) ? p.pre_correction.etat : null;
     return {
@@ -363,10 +373,11 @@ async function finir(r: Donnees, uid: string): Promise<Donnees> {
 // ── Étudiant : « Commencer », « Continuer » ou « Exercice suivant » ──────────
 // Renvoie l'exercice en cours de l'étudiant (rattaché à ce poste, même s'il l'a commencé ailleurs)
 // ou, s'il n'en a pas, en tire un nouveau parmi ceux qu'il n'a pas encore faits.
-// Rangs allumés pour la classe (D9) : promo lancée → copie de promo, attente de sa note ou essai
-// suivant, jamais un exercice normal ; sinon choix adaptatif (réussite attendue proche de 0,7),
-// et le tirage habituel faute de θ. Classe éteinte : tirage habituel, une seule lecture de plus
-// (l'interrupteur).
+// Rangs allumés pour la classe (D9) : promo lancée → copie de promo en cours ou essai suivant ;
+// un essai rendu qui attend la validation de l'enseignant ne bloque pas (2026-12-16) : exercice
+// de la liste, la série reprend dès la validation. Sinon choix adaptatif (réussite attendue proche
+// de 0,7), et le tirage habituel faute de θ. Classe éteinte : tirage habituel, une seule lecture
+// de plus (l'interrupteur).
 export const nextTrainingExercise = onCall(OPTIONS, async (req) => {
   if (estReveil(req)) return REVEIL;
   const uid = uidDe(req);
@@ -410,7 +421,8 @@ export const nextTrainingExercise = onCall(OPTIONS, async (req) => {
           // lancée (startPromotion en donne la raison) jusqu'à ce que l'enseignant y remédie.
           console.warn('[rang] essai de promotion impossible (' + p.indisponible + ') : exercice de la liste',
             { classe_id: session.classe_id || session0.classe_id, etudiant_id: etudiantId, saison_id: etatRang.promo_lancee.saison_id });
-        } else if (p) return Object.assign({ faits: av.faits, total: av.total }, p);
+        } else if (p && !p.attente_promo) return Object.assign({ faits: av.faits, total: av.total }, p);
+        // Essai rendu, en attente de validation : exercice de la liste (startPromotion dit pourquoi).
       }
     }
     let id: string | null = null;
