@@ -1,6 +1,6 @@
 # Cahier des charges — Rangs de l'entraînement (« Spark Ranked »)
 
-> Rédigé le 2026-12-15. Statut : **à valider par Dylan**, rien n'est codé.
+> Rédigé le 2026-12-15. Statut (2026-12-16) : **codé, éteint, prêt pour janvier**. Toutes les classes sont éteintes par défaut (`devoir_config/rangs`) ; mise en route : `docs/rang/MISE-EN-ROUTE.md`. Plan suivi : `docs/rang/PLAN-IMPLEMENTATION-RANGS.md`.
 > Emblèmes générés : `images/devoir/emblemes/*.webp` (site, 256 px) et `docs/rang/emblemes-source/*.png` (512 px, détourés). Plaquette : `docs/rang/plaquette-emblemes.png`. Scripts de génération : `docs/rang/sources/`.
 
 ---
@@ -31,6 +31,15 @@ Deux choses doivent quand même être solides dès le départ :
 | Emblèmes | Blason métal thématisé FED, 25 images (6 paliers × 4 divisions + Maître) |
 | Pilote | BTS1 |
 | RGPD | Écarté : usage strictement interne |
+
+### 1.1 bis Décisions de l'enseignant (2026-12-16)
+
+| Question | Décision |
+|---|---|
+| Q1 — Niveau des promotions Or et Platine | **Niveau 4**, au-dessus de la liste d'entraînement (niveaux 1 à 3) : les exercices de promotion sont pris **hors de la liste**, qui n'est pas touchée. Banque sans niveau 4 : repli sur le niveau en dessous, seuil 0,75 |
+| Q2 — Banque insuffisante | Rester au niveau 4 : **le même exercice peut revenir** jusqu'à 3 fois dans une série, avec d'autres valeurs |
+| Q3 — Délai d'une copie de promotion | **Aucune limite de temps** : la copie attend sa note, posée par l'IA ou à la main par l'enseignant ; pas d'expiration automatique |
+| Q4 — Ton | **Tous les textes des rangs au « vous »** (messages de ce cahier convertis au vouvoiement, sens inchangé) |
 
 ### 1.2 Hors périmètre (protection de la pédagogie)
 
@@ -278,6 +287,8 @@ DevoirRang = {
 | `startPromotion({session_id, etudiant_id})` | appelable étudiant | Vérifie `peutLancerPromo`, ouvre la promo (`promo.resultats = []`) et crée la **copie de l'exercice de promotion**. |
 | `manageRankSeason({action, classe_id, chapitre?, saison_id?, reglages?})` | appelable enseignant | `ouvrir` (refusé si une saison est déjà ouverte pour la classe), `fermer` (rejoue toute la classe, fige les emblèmes, écrit `bilan`), `rouvrir`, `regler`. |
 | `rankAdmin({action, …})` | appelable enseignant | `liste` (classe : états **avec θ**), `annuler` / `retablir` un événement (puis rejeu), `rejouer` (toute une classe), `disponibilite` (exercices de niveau 2 à 5 par chapitre). |
+
+> **Écart accepté (C35, 2026-12-16)** : `getMyRank` et `setRankGoal` prennent `{session_id, etudiant_id}` (et non `classe_id`), avec **le même contrôle que `getTrainingCorrection`** : séance d'entraînement existante, étudiant actif de sa classe ; la classe est lue dans la séance. Un poste anonyme ne peut donc lire le rang que par une séance d'entraînement de la classe.
 
 **Ne pas utiliser un déclencheur Firestore sur `devoir_copies_prive`** : cette collection est réécrite à chaque brouillon (`enregistrerVersion`), donc un déclencheur serait appelé des centaines de fois pour rien. On appelle plutôt `majRangCopie` **explicitement**, toujours dans un `try/catch` : une panne du jeu ne doit jamais casser une correction. Points d'appel :
 

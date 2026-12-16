@@ -76,12 +76,15 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | storage.rules | Règles Firebase Storage : captures de TD (`devoir_td/`) et PDF corrigés (`devoir_td_corriges/`) |
 | scripts/test-devoir-td.js, scripts/test-devoir-td-extract.js | Tests du moteur TD et de l'extraction Typst |
 | js/devoir/devoirEntrainement.js | Moteur pur de l'entraînement en continu (copié dans `functions/vendor/`) : liste (difficulté 1 à 3, hors papier), exercice suivant, avancement, numéro fixe, tableau des notes (grille) |
+| js/devoir/devoirRang.js | Moteur pur des rangs de l'entraînement (copié dans `functions/vendor/`) : rejeu des saisons depuis les événements (θ, emblèmes Fer IV … Maître, PS, portes, promotions au meilleur des 3), quêtes, série, raid, badges, choix adaptatif, vue publique sans θ ni b |
 | js/devoir/devoirEleveEntrainement.js | Écran étudiant de l'entraînement (espace TD) : liste, « Exercice suivant », comparaison « Votre réponse » / « Corrigé détaillé » après le rendu (sans note), « Mes corrigés », sans minuteur |
 | js/devoir/devoirEleveRang.js | Rangs de l'entraînement côté étudiant (devoir.html) : widget en tête de la section Entraînement, bandeau du gain après le rendu, promotion, objectif, couleur du palier visé (`body[data-palier-vise]`) ; rien si la classe est éteinte |
 | js/devoir/devoirEntrainementAdmin.js | Entraînement côté enseignant (sous-onglet TD) : ouverture (chapitres, règles, case « Ouvrir la saison » des rangs), onglets Avancement / Notes (une colonne par exercice numéroté, consultable sur le site seulement) / Rangs, fermeture, correction |
 | js/devoir/devoirRangAdmin.js | Onglet « Rangs » de l'enseignant (index.html) : interrupteur par classe, saison (réglages, fermer, rouvrir), banque des promotions, projection, tableau par étudiant (θ visible ici seulement), raid et pauses, bilan sans noms, indicateurs, recalcul |
 | functions/src/entrainement.ts | Cloud Functions de l'entraînement : création de la séance, `nextTrainingExercise` (exercice en cours ou suivant, changement de poste), `getTrainingCorrection` (corrigé détaillé de sa variante, après le rendu, sans note), `startPromotion` (rangs : promotion au meilleur des 3, hors liste) ; rangs allumés : promo en cours ou choix adaptatif dans `nextTrainingExercise` |
+| functions/src/rang.ts | Cloud Functions des rangs : interrupteur par classe (`devoir_config/rangs`, éteint par défaut), événements et rejeu, import de l'historique, purges ; `getMyRank`, `setRankGoal` (étudiant, par `session_id`), `manageRankSeason`, `rankAdmin` (enseignant) |
 | scripts/test-devoir-entrainement.js | Tests du moteur de l'entraînement |
+| scripts/test-devoir-rang.js | Tests Node des rangs (moteur, vues étudiant et enseignant, contraste, balises) ; e2e : `DEVOIR_E2E_SEULE=rang` |
 | docs/evaluation/RAPPORT-TD.md | Rubrique TD : état, tests, choix, gestes de mise en production |
 | docs/evaluation/RAPPORT-MVP-2-4.md | État, décisions, gestes de mise en service, essai local |
 

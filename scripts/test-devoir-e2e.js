@@ -2780,6 +2780,274 @@ async function suiteEntrainement(test, ctx) {
   });
 }
 
+// ── Rangs de l'entraînement (docs/rang/, Task 9) ─────────────────────────────────
+// L'enseignant allume la classe et ouvre la saison du chapitre 01 en créant l'entraînement ;
+// un étudiant voit son widget (Fer IV), le bandeau de gain après un rendu, change d'objectif
+// (couleur du palier visé), puis entre dans une évaluation (couleur retirée). Un second étudiant,
+// placé à la porte de l'Or par des événements écrits directement, lance sa promotion. Enfin la
+// classe éteinte n'affiche plus rien du jeu. La classe de démonstration est TOUJOURS rendue
+// éteinte à la fin (try/finally) : les autres rubriques gardent leur comportement d'origine.
+// Version de cache minimale : la rubrique échoue tant que les pages chargent l'ancien ?v (120).
+const VERSION_CACHE_MIN = 121;
+
+// Version ?v des balises locales d'une page (script src, link href) : une seule attendue.
+function versionsCache(chemin) {
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', chemin), 'utf8');
+  const versions = new Set();
+  const re = /<(?:script|link)\b[^>]*\b(?:src|href)="(?!https?:|\/\/)([^"]+?)\?v=(\d+)"/g;
+  let m;
+  while ((m = re.exec(html))) versions.add(Number(m[2]));
+  return Array.from(versions);
+}
+
+async function suiteRang(test, ctx) {
+  console.log('Rangs de l\'entraînement — widget, bandeau de gain, objectif, promotion, classe éteinte');
+  const jeton = ctx.profCompte.jeton;
+  const CLASSE = ctx.classe.id;
+  const ID_N4 = 'e2e-rang-promo-n4';
+  const TEXTE_ATTENTE = 'Vos PS arrivent dès que votre copie est corrigée…';
+  const etudiant = ctx.classe.etudiants[10];     // widget, bandeau, objectif, évaluation, classe éteinte
+  const promu = ctx.classe.etudiants[8];         // promotion (événements écrits directement)
+  const contextes = [];
+  let prof, sessionId, saisonId, evaluationId, etu;
+  const corps = (page) => page.evaluate(() => document.body.getAttribute('data-palier-vise'));
+  const attendreLibelle = (page, motif, quoi) => attendreTexte(page, '.dv-rang-widget .dv-rang-libelle', motif, quoi);
+
+  try {
+    await test('rang : index.html et devoir.html chargent leurs scripts locaux avec un seul ?v, ' + VERSION_CACHE_MIN + ' ou plus', async () => {
+      for (const page of ['index.html', 'devoir.html']) {
+        const v = versionsCache(page);
+        assert.strictEqual(v.length, 1, page + ' : une seule version de cache (' + v.join(', ') + ')');
+        assert.ok(v[0] >= VERSION_CACHE_MIN, page + ' : ?v=' + v[0] + ' — incrémentez le cache (≥ ' + VERSION_CACHE_MIN + ')');
+      }
+      assert.deepStrictEqual(versionsCache('index.html'), versionsCache('devoir.html'), 'même version sur les deux pages');
+    });
+
+    await test('rang : l\'enseignant allume la classe (onglet Rangs), puis crée l\'entraînement du chapitre 01, case « Ouvrir la saison » cochée', async () => {
+      prof = ctx.prof || await ouvrirPanneauDevoirs(ctx.navigateur);
+      ctx.prof = prof;
+      const nouveau = async () => {
+        await cliquerTexte(prof, '.dv-subtab', 'TD');
+        await prof.waitForSelector('#dv-ent-adm-nouveau', { timeout: ATTENTE });
+        await prof.click('#dv-ent-adm-nouveau');
+        await prof.waitForSelector('.dv-ent-adm-creer input[data-chapitre="01"]', { timeout: ATTENTE });
+        await prof.select('#dv-ent-adm-classe', CLASSE);
+        await prof.click('.dv-ent-adm-creer input[data-chapitre="01"]');
+        await attendreTexte(prof, '#dv-ent-adm-resume', /^6 exercices faciles et moyens/, 'résumé de la liste');
+      };
+      // Classe éteinte : pas de case ; l'onglet « Rangs » d'un entraînement sert à l'allumer.
+      await nouveau();
+      await prof.waitForSelector('#dv-ent-adm-rang', { timeout: ATTENTE });
+      await E.attendre(1000);   // état des rangs (rankAdmin « etat ») lu sans bloquer
+      assert.strictEqual(await prof.$('#dv-ent-adm-saison'), null, 'classe éteinte : pas de case de saison');
+      await cliquerEnDirect(prof, '#dv-ent-adm-ouvrir');
+      await prof.waitForSelector('.dv-ent-adm-suivi', { timeout: ATTENTE });
+      const amorce = await prof.$eval('.dv-ent-adm-suivi', (d) => d.getAttribute('data-session'));
+      await cliquerEnDirect(prof, '#dv-ent-adm-onglet-rangs');
+      await cliquerEnDirect(prof, '#dv-rang-adm-allumer');   // confirm() (allumer, importer) acceptés d'office
+      await attendreTexte(prof, '#dv-rang-adm .dv-rang-adm-interrupteur', /Rangs pour cette classe : allumés/, 'classe allumée');
+      const cfg = (await E.lire('devoir_config/rangs')).donnees;
+      assert.strictEqual(cfg.classes[CLASSE].actif, true, 'interrupteur écrit par le serveur');
+      // Cet entraînement n'a servi qu'à atteindre l'onglet : fermé.
+      await cliquerEnDirect(prof, '#dv-ent-adm-onglet-suivi');
+      await cliquerEnDirect(prof, '#dv-ent-adm-fermer');
+      await prof.waitForSelector('#dv-ent-adm-rouvrir', { timeout: ATTENTE });
+      assert.strictEqual((await E.lire('devoir_sessions/' + amorce)).donnees.statut, 'terminee');
+      await cliquerTexte(prof, '.ds-retour', '← TD');
+      // Classe allumée, un chapitre, aucune saison : la case est proposée, cochée par défaut.
+      await nouveau();
+      await prof.waitForSelector('#dv-ent-adm-saison', { timeout: ATTENTE });
+      assert.ok(await prof.$eval('#dv-ent-adm-saison', (c) => c.checked), 'case cochée par défaut');
+      assert.ok(/Ouvrir la saison du chapitre 01 pour cette classe/.test(await texte(prof, '#dv-ent-adm-rang')));
+      await cliquerEnDirect(prof, '#dv-ent-adm-ouvrir');
+      await prof.waitForSelector('.dv-ent-adm-suivi', { timeout: ATTENTE });
+      sessionId = await prof.$eval('.dv-ent-adm-suivi', (d) => d.getAttribute('data-session'));
+      let saisons = [];
+      for (let i = 0; i < 40 && !saisons.length; i++) {
+        saisons = (await E.chercher('devoir_rang_saisons', 'classe_id', CLASSE)).docs.filter((s) => s.etat === 'ouverte');
+        if (!saisons.length) await E.attendre(250);
+      }
+      assert.strictEqual(saisons.length, 1, 'une saison ouverte');
+      assert.strictEqual(saisons[0].chapitre, '01');
+      saisonId = saisons[0]._id;
+    });
+
+    await test('rang : l\'étudiant entre dans l\'espace TD — widget « Fer IV · 0 PS », couleur du palier visé (fer)', async () => {
+      etu = await entrerTd(ctx.navigateur, etudiant);
+      contextes.push(etu.contexte);
+      etu.page.on('dialog', (d) => d.accept());
+      await etu.page.waitForSelector('.dv-rang-widget', { timeout: ATTENTE });
+      assert.strictEqual(await texte(etu.page, '.dv-rang-widget .dv-rang-libelle'), 'Fer IV · 0 PS');
+      assert.ok(/Saison du chapitre 01/.test(await texte(etu.page, '.dv-rang-widget .dv-rang-chapitre')));
+      assert.strictEqual(await corps(etu.page), 'fer', 'objectif par défaut : Fer III');
+      assert.ok(/Objectif : Fer III/.test(await texte(etu.page, '.dv-rang-objectif-texte')));
+      const widget = await texte(etu.page, '.dv-rang-widget');
+      assert.ok(!/\btheta\b|θ|\bb\s*=/.test(widget), 'ni θ ni b à l\'écran');
+      await capture(etu.page, 'rang-widget');
+    });
+
+    await test('rang : exercice rendu — bandeau « Vos PS arrivent… », puis « +… PS » après la fausse IA', async () => {
+      await etu.page.click('.dv-ent-lancer[data-session="' + sessionId + '"]');
+      await etu.page.waitForSelector('.de-champ[data-bloc="reponse"]', { timeout: ATTENTE });
+      await remplir(etu.page, 'reponse', 'P = U x I donc P = 230 x 10 = 2300 W');
+      await etu.page.evaluate(() => document.activeElement && document.activeElement.blur());
+      await attendreEnregistre(etu.page);
+      // Chaque texte du bandeau est relevé : l'attente peut ne durer qu'un instant.
+      await etu.page.evaluate(() => {
+        window.__bandeaux = [];
+        new MutationObserver(() => {
+          const z = document.getElementById('dv-rang-bandeau');
+          const t = z ? z.textContent.trim() : '';
+          if (t && window.__bandeaux[window.__bandeaux.length - 1] !== t) window.__bandeaux.push(t);
+        }).observe(document.body, { childList: true, subtree: true, characterData: true });
+      });
+      await rendreExercice(etu.page);
+      await etu.page.waitForFunction(() => (window.__bandeaux || []).some((t) => /^\+\d+ PS · /.test(t)), { timeout: 90000 })
+        .catch(async () => { throw new Error('gain jamais affiché — bandeaux : ' + JSON.stringify(await etu.page.evaluate(() => window.__bandeaux))); });
+      const vus = await etu.page.evaluate(() => window.__bandeaux);
+      assert.strictEqual(vus[0], TEXTE_ATTENTE, 'attente d\'abord : ' + JSON.stringify(vus));
+      assert.ok(/^\+\d+ PS · /.test(await texte(etu.page, '#dv-rang-bandeau .dv-rang-effet--gain')), 'ligne du gain');
+      assert.ok(/ · \d+ PS$/.test(await texte(etu.page, '#dv-rang-bandeau .dv-rang-bandeau-rang')), 'rang à jour sous le gain');
+      const copie = (await E.chercher('devoir_copies', 'session_id', sessionId)).docs.find((c) => c.etudiant_id === etudiant.id);
+      assert.ok((await E.lire('devoir_rang_evenements/' + copie._id)).ok, 'événement de rang de la copie');
+      await capture(etu.page, 'rang-bandeau');
+    });
+
+    await test('rang : « Changer » d\'objectif — body[data-palier-vise] passe du palier visé par défaut à argent', async () => {
+      await etu.page.click('#dv-ent-retour');
+      await etu.page.waitForSelector('.dv-rang-widget', { timeout: ATTENTE });
+      // Après le premier gain, l'objectif par défaut est la division suivante (Bronze après Fer I).
+      const avant = await corps(etu.page);
+      assert.ok(['fer', 'bronze'].indexOf(avant) !== -1, 'palier visé par défaut : ' + avant);
+      await etu.page.click('.dv-rang-changer');
+      await etu.page.waitForSelector('.dv-rang-cible[data-index="8"]', { timeout: ATTENTE });
+      await etu.page.click('.dv-rang-cible[data-index="8"]');
+      await etu.page.waitForFunction(() => document.body.getAttribute('data-palier-vise') === 'argent', { timeout: ATTENTE });
+      assert.notStrictEqual(await corps(etu.page), avant, 'couleur changée');
+      await attendreTexte(etu.page, '.dv-rang-objectif-texte', /^Objectif : Argent IV$/, 'objectif affiché');
+      const etat = (await E.lire('devoir_rang/' + CLASSE + '_' + etudiant.id)).donnees;
+      assert.strictEqual(etat.objectif && (etat.objectif.index !== undefined ? etat.objectif.index : etat.objectif), 8, 'objectif enregistré');
+    });
+
+    await test('rang : entrée dans une évaluation — l\'attribut data-palier-vise est retiré', async () => {
+      const c = await E.appeler('createSession', { titre: 'Évaluation sans couleur', classe_id: CLASSE, exercice_ids: ctx.exercices.map((x) => x.id) }, jeton);
+      assert.ok(c.ok, c.message);
+      evaluationId = c.resultat.session_id;
+      const o = await E.appeler('updateSession', { session_id: evaluationId, action: 'ouvrir' }, jeton);
+      assert.ok(o.ok, o.message);
+      assert.ok((await E.appeler('updateSession', { session_id: evaluationId, action: 'lancer' }, jeton)).ok);
+      assert.strictEqual(await corps(etu.page), 'argent');
+      // Même page, sans rechargement : premier écran, puis Évaluation.
+      await etu.page.click('#dv-td-pas-moi');
+      await etu.page.waitForSelector('#dv-td-retour-code', { timeout: ATTENTE });
+      await etu.page.click('#dv-td-retour-code');
+      await etu.page.waitForSelector('#dv-td-retour-accueil', { timeout: ATTENTE });
+      await etu.page.click('#dv-td-retour-accueil');
+      await etu.page.waitForSelector('#de-entree-evaluation', { timeout: ATTENTE });
+      await etu.page.click('#de-entree-evaluation');
+      await etu.page.waitForSelector('.de-classe[data-id="' + CLASSE + '"]', { timeout: ATTENTE });
+      await etu.page.click('.de-classe[data-id="' + CLASSE + '"]');
+      await etu.page.waitForSelector('#de-code', { timeout: ATTENTE });
+      await etu.page.type('#de-code', o.resultat.code);
+      // Couleur restée d'un écran précédent : l'entrée dans l'évaluation la retire quand même.
+      await etu.page.evaluate(() => document.body.setAttribute('data-palier-vise', 'argent'));
+      await etu.page.click('#de-valider-code');
+      await etu.page.waitForSelector('.de-nom[data-id="' + etudiant.id + '"]', { timeout: ATTENTE });
+      await etu.page.click('.de-nom[data-id="' + etudiant.id + '"]');
+      await etu.page.waitForSelector('#de-confirmer', { timeout: ATTENTE });
+      await etu.page.click('#de-confirmer');
+      await etu.page.waitForSelector('.de-champ', { timeout: ATTENTE });
+      assert.strictEqual(await corps(etu.page), null, 'évaluation neutre : aucune couleur de palier');
+      assert.strictEqual(await etu.page.$('.dv-rang-widget'), null);
+      await etu.contexte.close();
+      contextes.splice(contextes.indexOf(etu.contexte), 1);
+    });
+
+    await test('rang : promotion — Argent I à 100 PS (événements écrits), « Lancer ma promo vers Or » ouvre « Promotion vers Or · essai 1/3 »', async () => {
+      // Promotion vers l'Or : niveau 4, hors de la liste (décision Q1) ; la banque de démonstration
+      // n'a que des exercices de niveau 1 : un exercice de niveau 4 est ajouté pour la rubrique.
+      const Moteur = require('../js/devoir/devoirEngine.js');
+      const modele = require('./lib/devoir-demo.js').EXERCICES[0];
+      await E.ecrire('devoir_exercices/' + ID_N4, Object.assign({}, Moteur.pourStockage(Object.assign({}, modele, { id: ID_N4, titre: 'Promotion — niveau 4', difficulte: 4 })),
+        { actif: true, created_at: new Date(), updated_at: new Date() }));
+      const dispo = await E.appeler('rankAdmin', { action: 'disponibilite', classe_id: CLASSE, chapitre: '01' }, jeton);
+      assert.ok(dispo.ok && dispo.resultat.disponibilite[4] >= 1, 'banque : au moins un exercice de niveau 4 — ' + JSON.stringify(dispo));
+      // 15 exercices réussis (S = 1), dans la saison ouverte : la porte de l'Or (le rejeu bloque à 100 PS).
+      const maintenant = Date.now();
+      for (let i = 0; i < 15; i++) {
+        await E.ecrire('devoir_rang_evenements/e2e-rang-' + promu.id + '-' + i, {
+          classe_id: CLASSE, etudiant_id: promu.id, session_id: sessionId, copie_id: 'e2e-rang-' + promu.id + '-' + i, exercice_id: 'demo-loi-ohm',
+          chapitre: '01', difficulte: 2, case_id: 'ch01_2', b_au_moment: 1000, s: 1, source: 'finale', vide: false, promo: null, annule: false,
+          rendue_a: new Date(maintenant - 2000 + i), cree_a: new Date(), maj_a: new Date()
+        });
+      }
+      // Sans rejeu, devoir_rang ne bouge pas : « Recalculer la classe » côté serveur.
+      const r = await E.appeler('rankAdmin', { action: 'rejouer', classe_id: CLASSE }, jeton);
+      assert.ok(r.ok, r.message);
+      const etat = (await E.lire('devoir_rang/' + CLASSE + '_' + promu.id)).donnees;
+      assert.deepStrictEqual([etat.saison.index, etat.saison.ps], [11, 100], 'contrôle : Argent I à 100 PS');
+      const p = await entrerTd(ctx.navigateur, promu);
+      contextes.push(p.contexte);
+      await p.page.waitForSelector('.dv-rang-widget .dv-rang-promo-lancer', { timeout: ATTENTE });
+      assert.strictEqual(await texte(p.page, '.dv-rang-widget .dv-rang-libelle'), 'Argent I · 100 PS');
+      assert.strictEqual(await texte(p.page, '.dv-rang-promo-lancer'), 'Lancer ma promo vers Or');
+      assert.ok(/Votre promo vous attend/.test(await texte(p.page, '.dv-rang-promo-etat')));
+      await p.page.click('.dv-rang-promo-lancer');
+      await p.page.waitForSelector('.dv-rang-confirmation .de-confirmation', { timeout: ATTENTE });
+      assert.ok(/^3 exercices de niveau 4 au maximum, 2 réussites pour passer\./.test(await texte(p.page, '.dv-rang-confirmation .de-confirmation p')));
+      await capture(p.page, 'rang-promo-confirmation');
+      await p.page.click('.dv-rang-promo-confirmer');
+      await p.page.waitForSelector('.de-champ[data-bloc="reponse"]', { timeout: ATTENTE });
+      await attendreTexte(p.page, '.de-onglet.active', /^Promotion vers Or · essai 1\/3$/, 'titre de la copie de promotion');
+      const copie = (await E.chercher('devoir_copies', 'etudiant_id', promu.id)).docs.find((c) => c.promo);
+      assert.ok(copie, 'copie de promotion créée');
+      assert.deepStrictEqual([copie.promo.palier_vise, copie.promo.essai, copie.promo.niveau], ['or', 1, 4]);
+      const prive = (await E.lire('devoir_copies_prive/' + copie._id)).donnees;
+      assert.strictEqual(prive.attributions[copie.attributions[0].id].exercice_id, ID_N4, 'exercice de niveau 4, hors de la liste');
+      await capture(p.page, 'rang-promo-copie');
+    });
+
+    await test('rang : classe éteinte (onglet Rangs) — ni widget, ni couleur, ni bandeau', async () => {
+      await cliquerEnDirect(prof, '#dv-ent-adm-onglet-rangs');
+      await cliquerEnDirect(prof, '#dv-rang-adm-eteindre');
+      await attendreTexte(prof, '#dv-rang-adm .dv-rang-adm-interrupteur', /Rangs pour cette classe : éteints/, 'classe éteinte');
+      assert.strictEqual((await E.lire('devoir_config/rangs')).donnees.classes[CLASSE].actif, false);
+      const x = await entrerTd(ctx.navigateur, etudiant);
+      contextes.push(x.contexte);
+      await x.page.waitForSelector('.dv-ent-liste .dv-ent-lancer[data-session="' + sessionId + '"]', { timeout: ATTENTE });
+      assert.strictEqual(await x.page.$('.dv-rang-widget'), null, 'aucun widget');
+      assert.strictEqual(await corps(x.page), null, 'aucune couleur');
+      await x.page.click('.dv-ent-lancer[data-session="' + sessionId + '"]');
+      await x.page.waitForSelector('.de-champ[data-bloc="reponse"]', { timeout: ATTENTE });
+      assert.strictEqual(await corps(x.page), null);
+      await remplir(x.page, 'reponse', 'Rangs éteints : rien du jeu ne doit paraître.');
+      await x.page.evaluate(() => document.activeElement && document.activeElement.blur());
+      await attendreEnregistre(x.page);
+      await rendreExercice(x.page);
+      await E.attendre(3000);
+      assert.strictEqual(await x.page.$('#dv-rang-bandeau, .dv-rang-bandeau, .dv-rang-widget'), null, 'aucun bandeau');
+      assert.strictEqual(await corps(x.page), null);
+      await x.page.click('#dv-ent-retour');
+      await x.page.waitForSelector('.dv-ent-liste', { timeout: ATTENTE });
+      assert.strictEqual(await x.page.$('.dv-rang-widget'), null, 'toujours aucun widget');
+      await capture(x.page, 'rang-eteint');
+    });
+  } finally {
+    // La classe de démonstration revient à son état d'origine, quoi qu'il arrive : éteinte, saison
+    // fermée, entraînement et évaluation fermés, exercice de niveau 4 retiré de la banque.
+    const essayer = async (quoi, f) => { try { await f(); } catch (e) { console.error('    [rang : remise en état] ' + quoi + ' : ' + e.message); } };
+    for (const c of contextes) await essayer('contexte', () => c.close());
+    if (saisonId) await essayer('saison', () => E.appeler('manageRankSeason', { action: 'fermer', classe_id: CLASSE, saison_id: saisonId }, jeton));
+    await essayer('interrupteur', async () => {
+      const r = await E.appeler('rankAdmin', { action: 'interrupteur', classe_id: CLASSE, actif: false }, jeton);
+      if (!r.ok) throw new Error(r.message);
+    });
+    for (const id of [sessionId, evaluationId]) if (id) await essayer('séance ' + id, () => E.appeler('updateSession', { session_id: id, action: 'fermer' }, jeton));
+    await essayer('exercice de niveau 4', () => E.supprimer('devoir_exercices/' + ID_N4));
+    if (prof) await essayer('panneau', async () => { await cliquerTexte(prof, '.dv-subtab', 'Évaluations'); });
+  }
+}
+
 // Données des étudiants (décision de Dylan du 2026-12-10) : supprimer un étudiant, puis une classe
 // entière, depuis le sous-onglet Classes, en tapant le nom pour confirmer.
 async function suiteDonnees(test, ctx) {
@@ -3021,6 +3289,8 @@ async function lancer() {
     // DEVOIR_E2E_SEULE=auto : la seule pré-correction automatique et la relecture sur téléphone.
     // DEVOIR_E2E_SEULE=entrainement : le seul entraînement en continu (espace TD).
     // DEVOIR_E2E_SEULE=donnees : la seule suppression d'un étudiant et d'une classe (onglet Classes).
+    // DEVOIR_E2E_SEULE=rang : les seuls rangs de l'entraînement (widget, bandeau de gain, objectif,
+    //   promotion, classe éteinte) ; la classe de démonstration est rendue éteinte à la fin.
     // Plusieurs rubriques : DEVOIR_E2E_SEULE=td,auto
     const seules = (process.env.DEVOIR_E2E_SEULE || '').split(',').filter(Boolean);
     const seule = seules.length > 0;
@@ -3043,6 +3313,7 @@ async function lancer() {
     }
     if (veut('auto')) await suiteAuto(test, ctx);
     if (veut('entrainement')) await suiteEntrainement(test, ctx);
+    if (veut('rang')) await suiteRang(test, ctx);
     if (veut('donnees')) await suiteDonnees(test, ctx);
     // DEVOIR_E2E_SEULE=direct : le seul suivi en direct et anti-triche du 2026-12-15 (« Voir »,
     // saisie en rafale, plein écran, voile).
