@@ -3483,199 +3483,221 @@ async function suiteRang(test, prof, exercices, fausseIa) {
   // file (chapitre 01) ne touche pas les cases observées ici.
   const base = (await E.lire('devoir_exercices/demo-loi-ohm')).donnees;
   const EX_RANG = ['rang-ex-1', 'rang-ex-2', 'rang-ex-3'];
-  for (const id of EX_RANG) {
-    await E.ecrire('devoir_exercices/' + id, Object.assign({}, base, { titre: 'Rangs ' + id, chapitre: '09', difficulte: 2 }));
+  // try/finally : quoi qu'il arrive, la classe de démonstration est éteinte à la fin (C32) et les
+  // données de rang de la suite sont effacées (les collections étaient vides au départ, test 1).
+  try {
+    for (const id of EX_RANG) {
+      await E.ecrire('devoir_exercices/' + id, Object.assign({}, base, { titre: 'Rangs ' + id, chapitre: '09', difficulte: 2 }));
+    }
+    await interrupteur({ 'classe-demo': { actif: true, maj_a: new Date() } });
+    await saisonDeTest('saison-test-demo', 'classe-demo', '09');
+    ent = await creerEntrainement(prof, ['09']);
+
+    await test('rang : note estimée → événement + état rejoué', async () => {
+      const u = await E.connexionAnonyme();
+      copie8 = await exerciceNote(u, ent.session_id, 'etu-08');
+      const evt = await attendreQue(() => evenementRang(copie8));
+      assert.ok(evt, 'événement créé par la note estimée');
+      const p = await prive(copie8);
+      const c = await copie(copie8);
+      const s = p.correction.note_estimee / 20;
+      assert.strictEqual(evt.s, s);
+      assert.deepStrictEqual(
+        [evt.classe_id, evt.etudiant_id, evt.session_id, evt.copie_id, evt.source, evt.vide, evt.annule, evt.promo],
+        ['classe-demo', 'etu-08', ent.session_id, copie8, 'estimee', false, false, null]);
+      assert.strictEqual(evt.exercice_id, p.attributions[c.attributions[0].id].exercice_id);
+      assert.deepStrictEqual([evt.chapitre, evt.difficulte, evt.case_id], ['09', 2, 'ch09_2']);
+      assert.strictEqual(evt.b_au_moment, Rang.bInitial(2), 'case neuve : b initial du niveau');
+      assert.strictEqual(new Date(evt.rendue_a).getTime(), new Date(c.rendue_a).getTime());
+      // Case : b ← b − Kb(0)·(S − E), E avec θ de départ (1000).
+      const cas = await lireDoc('devoir_rang_cases/ch09_2');
+      assert.strictEqual(cas.n, 1);
+      assert.strictEqual(cas.b, arrondi1(1000 - Rang.kCase(0) * (s - Rang.attendu(1000, 1000))));
+      const etat = await attendreQue(async () => { const e = await etatRang('classe-demo', 'etu-08'); return e && e.theta && e.theta.n === 1 ? e : null; });
+      assert.ok(etat, 'état rejoué');
+      assert.deepStrictEqual([etat.classe_id, etat.etudiant_id], ['classe-demo', 'etu-08']);
+      assert.ok(etat.maj_a, 'maj_a');
+      assert.strictEqual(etat.theta.chapitres.ch09.n, 1);
+      assert.strictEqual(etat.saison.saison_id, 'saison-test-demo');
+      assert.strictEqual(etat.saison.exercices_comptes, 1);
+      assert.strictEqual(etat.derniers_gains.length, 1);
+      assert.strictEqual(etat.derniers_gains[0].copie_id, copie8);
+    });
+
+    await test('rang : note re-sauvée et validée : un seul événement, b de la case mis à jour une seule fois', async () => {
+      const casAvant = await lireDoc('devoir_rang_cases/ch09_2');
+      const evtAvant = await evenementRang(copie8);
+      const f = (await fiches(copie8))[0];
+      const k = f.finale.criteres.find((x) => x.points_max > 0);
+      // Re-sauvée : un critère à 0 → nouvelle note estimée.
+      let r = await E.appeler('saveCorrection', { attribution_id: f._id, criteres: [{ critere_id: k.critere_id, points_obtenus: 0 }] }, prof.jeton);
+      assert.ok(r.ok, r.message);
+      const estimee = (await prive(copie8)).correction.note_estimee;
+      assert.ok(estimee < 20, 'contrôle : note baissée (' + estimee + ')');
+      let evt = await evenementRang(copie8);
+      assert.deepStrictEqual([evt.s, evt.source], [estimee / 20, 'estimee']);
+      // Validée : la note finale remplace l'estimée.
+      r = await E.appeler('validateCorrection', { copie_id: copie8 }, prof.jeton);
+      assert.ok(r.ok, r.message);
+      evt = await evenementRang(copie8);
+      assert.deepStrictEqual([evt.s, evt.source], [r.resultat.note_finale / 20, 'finale']);
+      // Dévalidée par une nouvelle modification : retour à l'estimée (le critère est rendu).
+      r = await E.appeler('saveCorrection', { attribution_id: f._id, criteres: [{ critere_id: k.critere_id, points_obtenus: k.points_max }] }, prof.jeton);
+      assert.ok(r.ok, r.message);
+      const p = await prive(copie8);
+      assert.deepStrictEqual([p.correction.statut, p.correction.note_finale], ['pre_corrigee', null]);
+      evt = await evenementRang(copie8);
+      const s = p.correction.note_estimee / 20;
+      assert.deepStrictEqual([evt.s, evt.source], [s, 'estimee']);
+      assert.strictEqual((await E.chercher('devoir_rang_evenements', 'copie_id', copie8)).docs.length, 1, 'un seul événement');
+      assert.strictEqual(evt.b_au_moment, evtAvant.b_au_moment, 'b_au_moment figé à la création');
+      const cas = await lireDoc('devoir_rang_cases/ch09_2');
+      assert.deepStrictEqual([cas.b, cas.n], [casAvant.b, casAvant.n], 'case mise à jour une seule fois');
+      const etat = await etatRang('classe-demo', 'etu-08');
+      assert.strictEqual(etat.theta.n, 1);
+      assert.strictEqual(etat.derniers_gains.length, 1, 'un seul gain');
+      assert.strictEqual(etat.derniers_gains[0].message, Rang.messageDe(s), 'gain recalculé sur la dernière note');
+      assert.strictEqual(etat.saison.exercices_comptes, 1);
+    });
+
+    await test('rang : config corrompue → validateCorrection réussit quand même', async () => {
+      // Vraie panne (C11) : une case illisible fait lever l'écriture de l'événement.
+      const saine = await lireDoc('devoir_rang_cases/ch09_2');
+      await E.ecrire('devoir_rang_cases/ch09_2', Object.assign({}, saine, { b: 'abc' }));
+      const u = await E.connexionAnonyme();
+      const id = await exerciceNote(u, ent.session_id, 'etu-09');
+      assert.strictEqual(await evenementRang(id), null, 'pré-correction faite, aucun événement');
+      let v = await E.appeler('validateCorrection', { copie_id: id }, prof.jeton);
+      assert.ok(v.ok, v.message);
+      assert.strictEqual(typeof v.resultat.note_finale, 'number');
+      const p = await prive(id);
+      assert.deepStrictEqual([p.correction.statut, p.correction.note_finale], ['validee', v.resultat.note_finale], 'note finale écrite');
+      assert.strictEqual(await evenementRang(id), null, 'toujours aucun événement');
+      // Case réparée : un nouvel appel crée l'événement.
+      await E.ecrire('devoir_rang_cases/ch09_2', saine);
+      v = await E.appeler('validateCorrection', { copie_id: id }, prof.jeton);
+      assert.ok(v.ok, v.message);
+      const evt = await evenementRang(id);
+      assert.ok(evt, 'événement créé après réparation');
+      assert.deepStrictEqual([evt.source, evt.s, evt.b_au_moment], ['finale', v.resultat.note_finale / 20, saine.b]);
+      assert.strictEqual((await lireDoc('devoir_rang_cases/ch09_2')).n, saine.n + 1);
+    });
+
+    await test('rang : deleteGrade → événement retiré, état rejoué', async () => {
+      const cas = await lireDoc('devoir_rang_cases/ch09_2');
+      const r = await E.appeler('deleteGrade', { copie_id: copie8 }, prof.jeton);
+      assert.ok(r.ok, r.message);
+      assert.strictEqual(await evenementRang(copie8), null, 'événement retiré');
+      const etat = await etatRang('classe-demo', 'etu-08');
+      assert.deepStrictEqual([etat.theta.n, etat.derniers_gains.length, etat.saison.exercices_comptes, etat.saison.ps], [0, 0, 0, 0], 'état rejoué sans la copie');
+      assert.ok(etat.effets_par_copie[copie8] === undefined, 'plus d\'effet pour la copie');
+      assert.deepStrictEqual(await lireDoc('devoir_rang_cases/ch09_2'), cas, 'la case garde ses passages');
+    });
+
+    await test('rang : copie d\'évaluation ou de TD → aucun événement', async () => {
+      const s = await ouvrirSession(prof, exercices, { titre: 'Évaluation (rangs)' });
+      const u = await entrer(s.code, 'etu-10');
+      await composerEtRendre(u, [COMPLET, COMPLET, COMPLET]);
+      const pc = await E.appeler('runPreCorrection', { copie_id: u.copieId }, prof.jeton);
+      assert.ok(pc.ok, pc.message);
+      assert.strictEqual(typeof (await prive(u.copieId)).correction.note_estimee, 'number', 'contrôle : note estimée');
+      const v = await E.appeler('validateCorrection', { copie_id: u.copieId }, prof.jeton);
+      assert.ok(v.ok, v.message);
+      assert.strictEqual(await evenementRang(u.copieId), null, 'évaluation : aucun événement');
+      assert.ok((await E.appeler('updateSession', { session_id: s.sessionId, action: 'fermer' }, prof.jeton)).ok);
+      // TD déjà validé par les suites précédentes : nouvelle validation, toujours aucun événement.
+      let td = null;
+      for (const c of (await E.chercher('devoir_copies', 'type', 'td')).docs) {
+        const p = await prive(c._id);
+        if (p && p.correction && p.correction.statut === 'validee') { td = c._id; break; }
+      }
+      assert.ok(td, 'contrôle : une copie de TD validée');
+      const vt = await E.appeler('validateCorrection', { copie_id: td }, prof.jeton);
+      assert.ok(vt.ok, vt.message);
+      assert.strictEqual(await evenementRang(td), null, 'TD : aucun événement');
+      const etu10 = await etatRang('classe-demo', 'etu-10');
+      assert.strictEqual(etu10, null, 'aucun état de rang pour l\'évaluation');
+    });
+
+    // Classe à part pour les suppressions (la classe de démonstration sert aux suites suivantes).
+    const maintenant = new Date();
+    await E.ecrire('devoir_classes/classe-rang', { nom: 'Classe des rangs', annee_scolaire: '2026-2027', code_td: 'RANG', etudiants: [
+      { id: 'etu-r1', nom: 'Rita R.', actif: true }, { id: 'etu-r2', nom: 'Rémi R.', actif: true }], created_at: maintenant, updated_at: maintenant });
+    await interrupteur({ 'classe-demo': { actif: true, maj_a: maintenant }, 'classe-rang': { actif: true, maj_a: maintenant } },
+      { 'classe-rang': [{ debut: maintenant.getTime() + 86400000, fin: null }] });
+    await saisonDeTest('saison-test-rang', 'classe-rang', '09');
+    const ids = {};
+    const posteR = await E.connexionAnonyme();
+    const etatN = (etu, n) => attendreQue(async () => { const e = await etatRang('classe-rang', etu); return e && e.theta.n === n ? e : null; });
+
+    await test('rang : supprimer un entraînement entier → ses événements retirés, chaque étudiant rejoué', async () => {
+      const entR = await creerEntrainement(prof, ['09'], { classe_id: 'classe-rang' });
+      for (const etu of ['etu-r1', 'etu-r2']) {
+        ids[etu] = await exerciceNote(posteR, entR.session_id, etu);
+        assert.ok(await etatN(etu, 1), 'contrôle : état de ' + etu);
+      }
+      assert.ok((await E.appeler('updateSession', { session_id: entR.session_id, action: 'fermer' }, prof.jeton)).ok);
+      // Second entraînement, supprimé en entier : rejeu une fois par étudiant, à la fin.
+      const entS = await creerEntrainement(prof, ['09'], { classe_id: 'classe-rang' });
+      const enTrop = await exerciceNote(posteR, entS.session_id, 'etu-r2');
+      assert.ok(await etatN('etu-r2', 2), 'contrôle : deuxième exercice compté');
+      assert.ok((await E.appeler('updateSession', { session_id: entS.session_id, action: 'fermer' }, prof.jeton)).ok);
+      const r = await E.appeler('deleteSession', { session_id: entS.session_id }, prof.jeton);
+      assert.ok(r.ok, r.message);
+      assert.strictEqual(await evenementRang(enTrop), null, 'événement retiré');
+      const etat = await etatRang('classe-rang', 'etu-r2');
+      assert.deepStrictEqual([etat.theta.n, etat.derniers_gains.map((g) => g.copie_id)], [1, [ids['etu-r2']]], 'état rejoué sans la copie supprimée');
+    });
+
+    await test('rang : deleteStudent / deleteClass → aucune donnée de rang orpheline', async () => {
+      let r = await E.appeler('deleteStudent', { classe_id: 'classe-rang', etudiant_id: 'etu-r1' }, prof.jeton);
+      assert.ok(r.ok, r.message);
+      assert.deepStrictEqual((await E.chercher('devoir_rang_evenements', 'etudiant_id', 'etu-r1')).docs, [], 'événements de l\'étudiant supprimés');
+      assert.strictEqual(await etatRang('classe-rang', 'etu-r1'), null, 'état de l\'étudiant supprimé');
+      assert.ok(await etatRang('classe-rang', 'etu-r2'), 'l\'autre étudiant garde son rang');
+      assert.ok(await evenementRang(ids['etu-r2']), 'et son événement');
+
+      r = await E.appeler('deleteClass', { classe_id: 'classe-rang' }, prof.jeton);
+      assert.ok(r.ok, r.message);
+      for (const col of ['devoir_rang', 'devoir_rang_evenements', 'devoir_rang_saisons']) {
+        assert.deepStrictEqual((await E.chercher(col, 'classe_id', 'classe-rang')).docs, [], col + ' de la classe supprimés');
+      }
+      const cfg = await lireDoc('devoir_config/rangs');
+      assert.ok(!('classe-rang' in cfg.classes), 'interrupteur de la classe retiré');
+      assert.ok(!('classe-rang' in (cfg.pauses || {})), 'pauses de la classe retirées');
+      assert.strictEqual(cfg.classes['classe-demo'].actif, true, 'les autres classes gardent leur interrupteur');
+      assert.ok(await etatRang('classe-demo', 'etu-09'), 'les rangs des autres classes restent');
+    });
+
+    await test('rang : aucune saison ouverte, classe allumée → θ mis à jour sans PS, sans erreur', async () => {
+      // Saison de la classe fermée : période terminée avant le rendu.
+      const fin = new Date(Date.now() - 1000);
+      await E.majChamps('devoir_rang_saisons/saison-test-demo', { etat: 'fermee', fermee_a: fin, periodes: [{ debut: new Date(fin.getTime() - 3600000), fin }] });
+      const u = await E.connexionAnonyme();
+      const id = await exerciceNote(u, ent.session_id, 'etu-11');
+      const etat = await attendreQue(async () => { const e = await etatRang('classe-demo', 'etu-11'); return e && e.theta && e.theta.n === 1 ? e : null; });
+      assert.ok(etat, 'état rejoué : θ mis à jour');
+      assert.ok(await evenementRang(id), 'événement créé');
+      assert.strictEqual(etat.theta.chapitres.ch09.n, 1);
+      assert.deepStrictEqual([etat.saison, etat.derniers_gains, etat.emblemes], [null, [], []], 'aucun PS, aucun emblème');
+    });
+  } finally {
+    // C32 : la classe de démonstration est éteinte pour les suites suivantes (avant tout nettoyage :
+    // une copie encore dans la file ne peut plus rien écrire).
+    await interrupteur({ 'classe-demo': { actif: false, maj_a: new Date() } });
+    if (ent) await E.appeler('updateSession', { session_id: ent.session_id, action: 'fermer' }, prof.jeton);
+    for (const id of EX_RANG) await E.supprimer('devoir_exercices/' + id);
+    // Données de rang créées par la suite : états, événements, saisons, cases.
+    for (const col of COLLECTIONS_RANG) {
+      for (const d of (await E.lister(col)).docs) await E.supprimer(col + '/' + d._id);
+    }
+    // Traces anonymes des suppressions de classe-rang : suiteSuppressionDonnees compte les siennes.
+    for (const type of ['suppression_etudiant', 'suppression_classe']) {
+      for (const ev of (await E.chercher('devoir_evenements', 'type', type)).docs) {
+        if (/« Classe des rangs »/.test(ev.detail || '')) await E.supprimer('devoir_evenements/' + ev._id);
+      }
+    }
   }
-  await interrupteur({ 'classe-demo': { actif: true, maj_a: new Date() } });
-  await saisonDeTest('saison-test-demo', 'classe-demo', '09');
-  ent = await creerEntrainement(prof, ['09']);
-
-  await test('rang : note estimée → événement + état rejoué', async () => {
-    const u = await E.connexionAnonyme();
-    copie8 = await exerciceNote(u, ent.session_id, 'etu-08');
-    const evt = await attendreQue(() => evenementRang(copie8));
-    assert.ok(evt, 'événement créé par la note estimée');
-    const p = await prive(copie8);
-    const c = await copie(copie8);
-    const s = p.correction.note_estimee / 20;
-    assert.strictEqual(evt.s, s);
-    assert.deepStrictEqual(
-      [evt.classe_id, evt.etudiant_id, evt.session_id, evt.copie_id, evt.source, evt.vide, evt.annule, evt.promo],
-      ['classe-demo', 'etu-08', ent.session_id, copie8, 'estimee', false, false, null]);
-    assert.strictEqual(evt.exercice_id, p.attributions[c.attributions[0].id].exercice_id);
-    assert.deepStrictEqual([evt.chapitre, evt.difficulte, evt.case_id], ['09', 2, 'ch09_2']);
-    assert.strictEqual(evt.b_au_moment, Rang.bInitial(2), 'case neuve : b initial du niveau');
-    assert.strictEqual(new Date(evt.rendue_a).getTime(), new Date(c.rendue_a).getTime());
-    // Case : b ← b − Kb(0)·(S − E), E avec θ de départ (1000).
-    const cas = await lireDoc('devoir_rang_cases/ch09_2');
-    assert.strictEqual(cas.n, 1);
-    assert.strictEqual(cas.b, arrondi1(1000 - Rang.kCase(0) * (s - Rang.attendu(1000, 1000))));
-    const etat = await attendreQue(async () => { const e = await etatRang('classe-demo', 'etu-08'); return e && e.theta && e.theta.n === 1 ? e : null; });
-    assert.ok(etat, 'état rejoué');
-    assert.deepStrictEqual([etat.classe_id, etat.etudiant_id], ['classe-demo', 'etu-08']);
-    assert.ok(etat.maj_a, 'maj_a');
-    assert.strictEqual(etat.theta.chapitres.ch09.n, 1);
-    assert.strictEqual(etat.saison.saison_id, 'saison-test-demo');
-    assert.strictEqual(etat.saison.exercices_comptes, 1);
-    assert.strictEqual(etat.derniers_gains.length, 1);
-    assert.strictEqual(etat.derniers_gains[0].copie_id, copie8);
-  });
-
-  await test('rang : note re-sauvée et validée : un seul événement, b de la case mis à jour une seule fois', async () => {
-    const casAvant = await lireDoc('devoir_rang_cases/ch09_2');
-    const evtAvant = await evenementRang(copie8);
-    const f = (await fiches(copie8))[0];
-    const k = f.finale.criteres.find((x) => x.points_max > 0);
-    // Re-sauvée : un critère à 0 → nouvelle note estimée.
-    let r = await E.appeler('saveCorrection', { attribution_id: f._id, criteres: [{ critere_id: k.critere_id, points_obtenus: 0 }] }, prof.jeton);
-    assert.ok(r.ok, r.message);
-    const estimee = (await prive(copie8)).correction.note_estimee;
-    assert.ok(estimee < 20, 'contrôle : note baissée (' + estimee + ')');
-    let evt = await evenementRang(copie8);
-    assert.deepStrictEqual([evt.s, evt.source], [estimee / 20, 'estimee']);
-    // Validée : la note finale remplace l'estimée.
-    r = await E.appeler('validateCorrection', { copie_id: copie8 }, prof.jeton);
-    assert.ok(r.ok, r.message);
-    evt = await evenementRang(copie8);
-    assert.deepStrictEqual([evt.s, evt.source], [r.resultat.note_finale / 20, 'finale']);
-    // Dévalidée par une nouvelle modification : retour à l'estimée (le critère est rendu).
-    r = await E.appeler('saveCorrection', { attribution_id: f._id, criteres: [{ critere_id: k.critere_id, points_obtenus: k.points_max }] }, prof.jeton);
-    assert.ok(r.ok, r.message);
-    const p = await prive(copie8);
-    assert.deepStrictEqual([p.correction.statut, p.correction.note_finale], ['pre_corrigee', null]);
-    evt = await evenementRang(copie8);
-    const s = p.correction.note_estimee / 20;
-    assert.deepStrictEqual([evt.s, evt.source], [s, 'estimee']);
-    assert.strictEqual((await E.chercher('devoir_rang_evenements', 'copie_id', copie8)).docs.length, 1, 'un seul événement');
-    assert.strictEqual(evt.b_au_moment, evtAvant.b_au_moment, 'b_au_moment figé à la création');
-    const cas = await lireDoc('devoir_rang_cases/ch09_2');
-    assert.deepStrictEqual([cas.b, cas.n], [casAvant.b, casAvant.n], 'case mise à jour une seule fois');
-    const etat = await etatRang('classe-demo', 'etu-08');
-    assert.strictEqual(etat.theta.n, 1);
-    assert.strictEqual(etat.derniers_gains.length, 1, 'un seul gain');
-    assert.strictEqual(etat.derniers_gains[0].message, Rang.messageDe(s), 'gain recalculé sur la dernière note');
-    assert.strictEqual(etat.saison.exercices_comptes, 1);
-  });
-
-  await test('rang : config corrompue → validateCorrection réussit quand même', async () => {
-    // Vraie panne (C11) : une case illisible fait lever l'écriture de l'événement.
-    const saine = await lireDoc('devoir_rang_cases/ch09_2');
-    await E.ecrire('devoir_rang_cases/ch09_2', Object.assign({}, saine, { b: 'abc' }));
-    const u = await E.connexionAnonyme();
-    const id = await exerciceNote(u, ent.session_id, 'etu-09');
-    assert.strictEqual(await evenementRang(id), null, 'pré-correction faite, aucun événement');
-    let v = await E.appeler('validateCorrection', { copie_id: id }, prof.jeton);
-    assert.ok(v.ok, v.message);
-    assert.strictEqual(typeof v.resultat.note_finale, 'number');
-    const p = await prive(id);
-    assert.deepStrictEqual([p.correction.statut, p.correction.note_finale], ['validee', v.resultat.note_finale], 'note finale écrite');
-    assert.strictEqual(await evenementRang(id), null, 'toujours aucun événement');
-    // Case réparée : un nouvel appel crée l'événement.
-    await E.ecrire('devoir_rang_cases/ch09_2', saine);
-    v = await E.appeler('validateCorrection', { copie_id: id }, prof.jeton);
-    assert.ok(v.ok, v.message);
-    const evt = await evenementRang(id);
-    assert.ok(evt, 'événement créé après réparation');
-    assert.deepStrictEqual([evt.source, evt.s, evt.b_au_moment], ['finale', v.resultat.note_finale / 20, saine.b]);
-    assert.strictEqual((await lireDoc('devoir_rang_cases/ch09_2')).n, saine.n + 1);
-  });
-
-  await test('rang : deleteGrade → événement retiré, état rejoué', async () => {
-    const cas = await lireDoc('devoir_rang_cases/ch09_2');
-    const r = await E.appeler('deleteGrade', { copie_id: copie8 }, prof.jeton);
-    assert.ok(r.ok, r.message);
-    assert.strictEqual(await evenementRang(copie8), null, 'événement retiré');
-    const etat = await etatRang('classe-demo', 'etu-08');
-    assert.deepStrictEqual([etat.theta.n, etat.derniers_gains.length, etat.saison.exercices_comptes, etat.saison.ps], [0, 0, 0, 0], 'état rejoué sans la copie');
-    assert.ok(etat.effets_par_copie[copie8] === undefined, 'plus d\'effet pour la copie');
-    assert.deepStrictEqual(await lireDoc('devoir_rang_cases/ch09_2'), cas, 'la case garde ses passages');
-  });
-
-  await test('rang : copie d\'évaluation ou de TD → aucun événement', async () => {
-    const s = await ouvrirSession(prof, exercices, { titre: 'Évaluation (rangs)' });
-    const u = await entrer(s.code, 'etu-10');
-    await composerEtRendre(u, [COMPLET, COMPLET, COMPLET]);
-    const pc = await E.appeler('runPreCorrection', { copie_id: u.copieId }, prof.jeton);
-    assert.ok(pc.ok, pc.message);
-    assert.strictEqual(typeof (await prive(u.copieId)).correction.note_estimee, 'number', 'contrôle : note estimée');
-    const v = await E.appeler('validateCorrection', { copie_id: u.copieId }, prof.jeton);
-    assert.ok(v.ok, v.message);
-    assert.strictEqual(await evenementRang(u.copieId), null, 'évaluation : aucun événement');
-    assert.ok((await E.appeler('updateSession', { session_id: s.sessionId, action: 'fermer' }, prof.jeton)).ok);
-    // TD déjà validé par les suites précédentes : nouvelle validation, toujours aucun événement.
-    let td = null;
-    for (const c of (await E.chercher('devoir_copies', 'type', 'td')).docs) {
-      const p = await prive(c._id);
-      if (p && p.correction && p.correction.statut === 'validee') { td = c._id; break; }
-    }
-    assert.ok(td, 'contrôle : une copie de TD validée');
-    const vt = await E.appeler('validateCorrection', { copie_id: td }, prof.jeton);
-    assert.ok(vt.ok, vt.message);
-    assert.strictEqual(await evenementRang(td), null, 'TD : aucun événement');
-    const etu10 = await etatRang('classe-demo', 'etu-10');
-    assert.strictEqual(etu10, null, 'aucun état de rang pour l\'évaluation');
-  });
-
-  // Classe à part pour les suppressions (la classe de démonstration sert aux suites suivantes).
-  const maintenant = new Date();
-  await E.ecrire('devoir_classes/classe-rang', { nom: 'Classe des rangs', annee_scolaire: '2026-2027', code_td: 'RANG', etudiants: [
-    { id: 'etu-r1', nom: 'Rita R.', actif: true }, { id: 'etu-r2', nom: 'Rémi R.', actif: true }], created_at: maintenant, updated_at: maintenant });
-  await interrupteur({ 'classe-demo': { actif: true, maj_a: maintenant }, 'classe-rang': { actif: true, maj_a: maintenant } },
-    { 'classe-rang': [{ debut: maintenant.getTime() + 86400000, fin: null }] });
-  await saisonDeTest('saison-test-rang', 'classe-rang', '09');
-  const ids = {};
-  const posteR = await E.connexionAnonyme();
-  const etatN = (etu, n) => attendreQue(async () => { const e = await etatRang('classe-rang', etu); return e && e.theta.n === n ? e : null; });
-
-  await test('rang : supprimer un entraînement entier → ses événements retirés, chaque étudiant rejoué', async () => {
-    const entR = await creerEntrainement(prof, ['09'], { classe_id: 'classe-rang' });
-    for (const etu of ['etu-r1', 'etu-r2']) {
-      ids[etu] = await exerciceNote(posteR, entR.session_id, etu);
-      assert.ok(await etatN(etu, 1), 'contrôle : état de ' + etu);
-    }
-    assert.ok((await E.appeler('updateSession', { session_id: entR.session_id, action: 'fermer' }, prof.jeton)).ok);
-    // Second entraînement, supprimé en entier : rejeu une fois par étudiant, à la fin.
-    const entS = await creerEntrainement(prof, ['09'], { classe_id: 'classe-rang' });
-    const enTrop = await exerciceNote(posteR, entS.session_id, 'etu-r2');
-    assert.ok(await etatN('etu-r2', 2), 'contrôle : deuxième exercice compté');
-    assert.ok((await E.appeler('updateSession', { session_id: entS.session_id, action: 'fermer' }, prof.jeton)).ok);
-    const r = await E.appeler('deleteSession', { session_id: entS.session_id }, prof.jeton);
-    assert.ok(r.ok, r.message);
-    assert.strictEqual(await evenementRang(enTrop), null, 'événement retiré');
-    const etat = await etatRang('classe-rang', 'etu-r2');
-    assert.deepStrictEqual([etat.theta.n, etat.derniers_gains.map((g) => g.copie_id)], [1, [ids['etu-r2']]], 'état rejoué sans la copie supprimée');
-  });
-
-  await test('rang : deleteStudent / deleteClass → aucune donnée de rang orpheline', async () => {
-    let r = await E.appeler('deleteStudent', { classe_id: 'classe-rang', etudiant_id: 'etu-r1' }, prof.jeton);
-    assert.ok(r.ok, r.message);
-    assert.deepStrictEqual((await E.chercher('devoir_rang_evenements', 'etudiant_id', 'etu-r1')).docs, [], 'événements de l\'étudiant supprimés');
-    assert.strictEqual(await etatRang('classe-rang', 'etu-r1'), null, 'état de l\'étudiant supprimé');
-    assert.ok(await etatRang('classe-rang', 'etu-r2'), 'l\'autre étudiant garde son rang');
-    assert.ok(await evenementRang(ids['etu-r2']), 'et son événement');
-
-    r = await E.appeler('deleteClass', { classe_id: 'classe-rang' }, prof.jeton);
-    assert.ok(r.ok, r.message);
-    for (const col of ['devoir_rang', 'devoir_rang_evenements', 'devoir_rang_saisons']) {
-      assert.deepStrictEqual((await E.chercher(col, 'classe_id', 'classe-rang')).docs, [], col + ' de la classe supprimés');
-    }
-    const cfg = await lireDoc('devoir_config/rangs');
-    assert.ok(!('classe-rang' in cfg.classes), 'interrupteur de la classe retiré');
-    assert.ok(!('classe-rang' in (cfg.pauses || {})), 'pauses de la classe retirées');
-    assert.strictEqual(cfg.classes['classe-demo'].actif, true, 'les autres classes gardent leur interrupteur');
-    assert.ok(await etatRang('classe-demo', 'etu-09'), 'les rangs des autres classes restent');
-  });
-
-  // Traces anonymes de ces suppressions retirées : suiteSuppressionDonnees compte les siennes.
-  for (const type of ['suppression_etudiant', 'suppression_classe']) {
-    for (const ev of (await E.chercher('devoir_evenements', 'type', type)).docs) {
-      if (/« Classe des rangs »/.test(ev.detail || '')) await E.supprimer('devoir_evenements/' + ev._id);
-    }
-  }
-  // C32 : la classe de démonstration est éteinte pour les suites suivantes.
-  await E.appeler('updateSession', { session_id: ent.session_id, action: 'fermer' }, prof.jeton);
-  await interrupteur({ 'classe-demo': { actif: false, maj_a: new Date() } });
-  for (const id of EX_RANG) await E.supprimer('devoir_exercices/' + id);
 }
 
 async function lancer() {

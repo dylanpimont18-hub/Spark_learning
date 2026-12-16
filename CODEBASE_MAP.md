@@ -738,12 +738,12 @@ MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.corre
 ## functions/src/rang.ts
 Rangs de l'entraînement, partie interne (docs/rang/, moteur `functions/vendor/devoirRang.js`) : interrupteur par classe `devoir_config/rangs` (`classes[id].actif`, `pauses[id]`), un événement par copie notée (`devoir_rang_evenements/{copieId}`), cases b (`devoir_rang_cases/ch05_3`), état rejoué (`devoir_rang/{classe}_{étudiant}`). Aucune requête à index composite (égalité sur un champ, filtre en mémoire).
 - `rangsActifs(classeId)` — classe allumée ? (config illisible : éteinte)
-- `majRangCopie(copieId)` — copie d'entraînement rendue et notée (finale si validée, sinon estimée), classe allumée → crée l'événement (b de la case lu, case mise à jour par `kCase`, E avec θ du chapitre stocké ; copie vide : case intacte) ou met à jour `s`/`source`/`vide`/`promo` ; chapitre et difficulté lus dans la banque, puis `session.exercices`, puis `copie.promo.niveau` (défaut 1) ; puis `rejouerEtudiant` ; ne lève jamais (`console.warn`)
+- `majRangCopie(copieId)` — copie d'entraînement rendue et notée (finale si validée, sinon estimée), classe allumée → crée l'événement (b de la case lu, case mise à jour par `kCase`, E avec θ du chapitre stocké ; copie vide : case intacte) ou met à jour `s`/`source`/`vide`/`promo` (copie, partie privée et événement relus dans la transaction : copie supprimée ou sans note → rien) ; chapitre et difficulté lus dans la banque, puis `session.exercices`, puis `copie.promo.niveau` (défaut 1) ; puis `rejouerEtudiant` ; ne lève jamais (`console.warn`)
 - `rejouerEtudiant(classeId, etudiantId, {contexte?, marquer_vus?, objectif?})` — événements de l'étudiant + `devoir_rang` lus et écrits dans une transaction ; `DevoirRang.rejouer` ; garde objectif, gains vus, `promo_lancee` (effacée quand la série est jouée)
 - `chargerContexteClasse(classeId, evenements?)` — saisons (dates en ms, réglages complétés), pauses, taille, comptes hebdomadaires de toute l'histoire de la classe (raid)
 - `retirerRangCopie(copieId, {rejouer, differes?})` / `rejouerDifferes(differes)` — événement supprimé, rejeu immédiat ou différé (un par étudiant) ; classe éteinte : rejeu seulement si un état existe
 - `purgerRangEtudiant(classeId, etudiantId)` / `purgerRangClasse(classeId)` — états, événements (et saisons, entrée de l'interrupteur pour une classe)
-- `importerHistorique(classeId)` — copies d'entraînement notées de la classe, dans l'ordre de `rendue_a`, θ suivi en mémoire ; second import sans effet ; `{crees}`
+- `importerHistorique(classeId)` — copies d'entraînement notées de la classe, dans l'ordre de `rendue_a` ; θ de calibrage = rejeu des seuls événements importés de l'étudiant rendus strictement avant la copie ; second import sans effet ; `{crees}`
 - `rejouerClasse(classeId)` — tous les étudiants de la classe, lecture partagée
 
 ## functions/src/file.ts

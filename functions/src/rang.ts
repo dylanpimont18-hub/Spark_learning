@@ -193,7 +193,7 @@ interface OptionsEcriture {
   creationSeule?: boolean;                       // import : un événement déjà là n'est pas touché
   interrupteurVerifie?: boolean;                 // import : classe déjà vérifiée allumée
   sessions?: Map<string, Donnees | null>;        // import : séances déjà lues
-  thetaDe?: (etudiantId: string, chapitre: string) => number;  // import : θ suivi en mémoire
+  thetaDe?: (etudiantId: string, chapitre: string, avant: number) => number;  // import : θ avant `avant` (ms), suivi en mémoire
 }
 interface ResultatEcriture {
   statut: 'cree' | 'maj' | 'ignore';
@@ -210,26 +210,36 @@ async function lireSession(sessionId: string, o: OptionsEcriture): Promise<Donne
   return s;
 }
 
-// Crée ou met à jour l'événement d'une copie d'entraînement notée. Ne rejoue pas.
-async function ecrireEvenement(copieId: string, o: OptionsEcriture = {}): Promise<ResultatEcriture> {
-  const [cs, ps] = await db().getAll(db().collection(COL.copies).doc(copieId), db().collection(COL.prive).doc(copieId));
-  if (!cs.exists) return { statut: 'ignore' };
+// Copie retenue pour le jeu : entraînement rendu et noté. null sinon.
+function copieNotee(cs: FirebaseFirestore.DocumentSnapshot, ps: FirebaseFirestore.DocumentSnapshot):
+  { copie: Donnees; prive: Donnees; note: { note: number; source: 'finale' | 'estimee' } } | null {
+  if (!cs.exists) return null;
   const copie = cs.data() as Donnees;
-  // Sortie rapide : évaluations et TD ne lisent rien d'autre.
-  if (copie.type !== TYPE_ENTRAINEMENT) return { statut: 'ignore' };
-  if (STATUTS_RENDUS.indexOf(copie.statut) === -1) return { statut: 'ignore' };
+  if (copie.type !== TYPE_ENTRAINEMENT || STATUTS_RENDUS.indexOf(copie.statut) === -1) return null;
   const prive = ps.exists ? ps.data() as Donnees : {};
   const note = noteDe(prive.correction);
-  if (!note) return { statut: 'ignore' };
+  return note ? { copie, prive, note } : null;
+}
+
+// Crée ou met à jour l'événement d'une copie d'entraînement notée. Ne rejoue pas.
+// Première lecture hors transaction : sortie rapide (évaluations, TD, classe éteinte) et recherche
+// du chapitre. La copie, sa partie privée et l'événement sont relus DANS la transaction, qui
+// recalcule la note : une note estimée en vol n'écrase pas un événement déjà validé (la transaction
+// est rejouée sur la note à jour), et une copie supprimée entre-temps (deleteGrade) ne laisse
+// aucun événement orphelin.
+async function ecrireEvenement(copieId: string, o: OptionsEcriture = {}): Promise<ResultatEcriture> {
+  const refCopie = db().collection(COL.copies).doc(copieId);
+  const refPrive = db().collection(COL.prive).doc(copieId);
+  const [cs0, ps0] = await db().getAll(refCopie, refPrive);
+  const lue = copieNotee(cs0, ps0);
+  if (!lue) return { statut: 'ignore' };
+  const { copie, prive } = lue;
   const session = await lireSession(copie.session_id, o);
   if (!session || !session.classe_id) return { statut: 'ignore' };
   const classeId: string = session.classe_id;
   const etudiantId: string = copie.etudiant_id;
   if (!o.interrupteurVerifie && !(await rangsActifs(classeId))) return { statut: 'ignore' };
 
-  const s = Math.min(1, Math.max(0, note.note / NOTE_SUR));
-  const vide = Rang.estVide(s, longueurUtile(copie.reponses));
-  const promo = estObjet(copie.promo) ? copie.promo : null;
   const refEvt = db().collection(COL.rangEvenements).doc(copieId);
 
   // Exercice retenu (l'exercice écarté par l'anti-triche ne compte pas) ; chapitre et difficulté
@@ -244,18 +254,25 @@ async function ecrireEvenement(copieId: string, o: OptionsEcriture = {}): Promis
   if (!chapitreBrut) throw new Error('chapitre introuvable pour la copie ' + copieId);
   const chapitre = String(chapitreBrut);
   const difficulte = difficulteValide(banque && banque.difficulte) || difficulteValide(deSession && deSession.difficulte) ||
-    difficulteValide(promo && promo.niveau) || 1;
+    difficulteValide(estObjet(copie.promo) ? copie.promo.niveau : null) || 1;
   const caseId = idCase(chapitre, difficulte);
   const refCase = db().collection(COL.rangCases).doc(caseId);
-  const rendueA = Timestamp.fromMillis(millis(copie.rendue_a) || Date.now());
 
   const fait = await db().runTransaction(async (tx) => {
-    const evtSnap = await tx.get(refEvt);
+    const [cs, ps, evtSnap] = await tx.getAll(refCopie, refPrive, refEvt);
+    const aJour = copieNotee(cs, ps);
+    if (!aJour) return { statut: 'ignore' as const, b: null, s: 0, vide: false, promo: null, rendue: 0 };
+    const note = aJour.note;
+    const s = Math.min(1, Math.max(0, note.note / NOTE_SUR));
+    const vide: boolean = Rang.estVide(s, longueurUtile(aJour.copie.reponses));
+    const promo = estObjet(aJour.copie.promo) ? aJour.copie.promo : null;
+    const rendueA = Timestamp.fromMillis(millis(aJour.copie.rendue_a) || Date.now());
+    const base = { s, vide, promo, rendue: rendueA.toMillis() };
     if (evtSnap.exists) {
-      if (o.creationSeule) return { statut: 'ignore' as const, b: null };
+      if (o.creationSeule) return Object.assign({ statut: 'ignore' as const, b: null }, base);
       // Copie notée de nouveau : seule la note change ; b_au_moment et la case restent ceux de la création.
       tx.update(refEvt, { s, source: note.source, vide, promo, maj_a: FieldValue.serverTimestamp() });
-      return { statut: 'maj' as const, b: (evtSnap.data() as Donnees).b_au_moment };
+      return Object.assign({ statut: 'maj' as const, b: (evtSnap.data() as Donnees).b_au_moment }, base);
     }
     const [casSnap, rangSnap] = await Promise.all([tx.get(refCase), o.thetaDe ? Promise.resolve(null) : tx.get(refRang(classeId, etudiantId))]);
     let b = Rang.bInitial(difficulte);
@@ -275,7 +292,7 @@ async function ecrireEvenement(copieId: string, o: OptionsEcriture = {}): Promis
     // Copie vide : ni θ ni b (CdC §3.1).
     if (!vide) {
       let theta = Rang.THETA_DEPART;
-      if (o.thetaDe) theta = o.thetaDe(etudiantId, chapitre);
+      if (o.thetaDe) theta = o.thetaDe(etudiantId, chapitre, rendueA.toMillis());
       else if (rangSnap && rangSnap.exists) {
         const t = (rangSnap.data() as Donnees).theta;
         const tCh = estObjet(t) && estObjet(t.chapitres) ? t.chapitres['ch' + chapitre] : null;
@@ -287,12 +304,12 @@ async function ecrireEvenement(copieId: string, o: OptionsEcriture = {}): Promis
         chapitre, niveau: difficulte, b: arrondi1(b - Rang.kCase(n) * (s - attendu)), n: n + 1, maj_a: FieldValue.serverTimestamp()
       });
     }
-    return { statut: 'cree' as const, b };
+    return Object.assign({ statut: 'cree' as const, b }, base);
   });
   if (fait.statut === 'ignore') return { statut: fait.statut, classeId, etudiantId };
   return {
     statut: fait.statut, classeId, etudiantId,
-    evenement: { id: copieId, etudiant_id: etudiantId, chapitre, difficulte, case_id: caseId, b_au_moment: fait.b, s, vide, promo, annule: false, rendue_a: rendueA.toMillis() }
+    evenement: { id: copieId, etudiant_id: etudiantId, chapitre, difficulte, case_id: caseId, b_au_moment: fait.b, s: fait.s, vide: fait.vide, promo: fait.promo, annule: false, rendue_a: fait.rendue }
   };
 }
 
@@ -404,14 +421,11 @@ export async function importerHistorique(classeId: string): Promise<{ crees: num
   }
   copies.sort((x, y) => x.a - y.a || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
 
-  // Événements déjà présents (notes posées depuis l'allumage) : ils comptent dans θ.
+  // θ de calibrage d'une copie importée : rejeu des seuls événements importés de l'étudiant rendus
+  // strictement avant elle (jamais un événement plus récent, ni une note posée en direct depuis l'allumage).
   const parEtudiant = new Map<string, Donnees[]>();
-  (await evenementsClasse(classeId)).forEach((e) => {
-    if (!parEtudiant.has(e.etudiant_id)) parEtudiant.set(e.etudiant_id, []);
-    (parEtudiant.get(e.etudiant_id) as Donnees[]).push(e);
-  });
-  const thetaDe = (etudiantId: string, chapitre: string): number => {
-    const t = Rang.rejouer(parEtudiant.get(etudiantId) || [], [], {}).theta;
+  const thetaDe = (etudiantId: string, chapitre: string, avant: number): number => {
+    const t = Rang.rejouer((parEtudiant.get(etudiantId) || []).filter((e) => e.rendue_a < avant), [], {}).theta;
     const ch = t.chapitres['ch' + chapitre];
     return ch ? ch.t : t.global;
   };

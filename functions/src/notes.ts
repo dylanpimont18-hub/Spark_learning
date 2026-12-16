@@ -87,7 +87,7 @@ export const deleteSession = onCall(OPTIONS, async (req) => {
   for (const id of ids) {
     if (await effacerCopie(id, 'devoir « ' + (s.titre || '') + ' » supprimé par l\'enseignant', true, rejeux)) supprimees++;
   }
-  await rejouerDifferes(rejeux);
+  try { await rejouerDifferes(rejeux); } catch (e) { console.warn('rang : ' + (e as Error).message); }
   const lot = db().batch();
   if (s.code) lot.delete(db().collection(COL.codes).doc(s.code));
   lot.delete(ref);
@@ -121,7 +121,7 @@ export const resetClassGrades = onCall(OPTIONS, async (req) => {
       refusees.push(id);
     }
   }
-  await rejouerDifferes(rejeux);
+  try { await rejouerDifferes(rejeux); } catch (e) { console.warn('rang : ' + (e as Error).message); }
   return { ok: true, supprimees, refusees: refusees.length };
 });
 
