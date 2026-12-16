@@ -45,6 +45,12 @@ const MESSAGE_PROMO_ATTENTE = 'Votre copie de promotion est en cours de correcti
 const MESSAGE_PROMO_PREVENIR = 'Votre copie de promotion attend sa correction : prévenez votre enseignant.';
 const MESSAGE_PROMO_BANQUE = 'Pas assez d\'exercices pour votre promotion : prévenez votre enseignant.';
 const MESSAGE_TERMINEZ = 'Terminez d\'abord votre exercice en cours.';
+// Essai suivant d'une promo lancée impossible à créer : la vraie raison, pour startPromotion.
+const MESSAGES_PROMO_INDISPONIBLE: Record<string, string> = {
+  saison_absente: 'Pas de saison en cours',
+  saison_fermee: 'La saison est fermée : votre promotion reprendra à sa réouverture.',
+  banque: MESSAGE_PROMO_BANQUE
+};
 
 // ── Enseignant : création (appelée par createSession, type « entrainement ») ─────
 export async function creerSessionEntrainement(d: Donnees): Promise<Donnees> {
@@ -219,8 +225,9 @@ interface ContextePromo {
 }
 
 // Suite d'une promo lancée : copie de promo en cours (quelle que soit la séance), attente de sa
-// note (sans limite de temps, Q3), essai suivant (même niveau, même seuil), ou null quand la série
-// est jouée (reprise normale). Lectures seulement avant les écritures (transaction).
+// note (sans limite de temps, Q3), essai suivant (même niveau, même seuil), null quand la série
+// est jouée (reprise normale), ou { indisponible } quand l'essai suivant ne peut pas être créé.
+// Lectures seulement avant les écritures (transaction).
 async function etapePromo(tx: FirebaseFirestore.Transaction, x: ContextePromo): Promise<Donnees | null> {
   const etudiantId: string = x.etudiant.id;
   const pl = x.pl;
@@ -268,16 +275,20 @@ async function etapePromo(tx: FirebaseFirestore.Transaction, x: ContextePromo): 
     return { copie_id: doc.id, session_id: c.session_id, rang: c.rang || null, numero: null, promo: promoPublique(c), reprise: true };
   }
   // Essai suivant : chapitre de la saison de la promo, même niveau et même seuil que l'essai 1.
+  // Impossible à créer (saison disparue ou fermée, plus d'exercice à ce niveau) : on le signale à
+  // l'appelant, sans rien écrire — nextTrainingExercise ne bloque jamais l'entraînement pour ça.
   const saison = await tx.get(db().collection(COL.rangSaisons).doc(pl.saison_id));
-  if (!saison.exists) throw new HttpsError('failed-precondition', MESSAGE_PROMO_BANQUE);
+  if (!saison.exists) return { indisponible: 'saison_absente' };
+  if ((saison.data() as Donnees).etat !== 'ouverte') return { indisponible: 'saison_fermee' };
   const banque = (await banqueDe(x.banques, String((saison.data() as Donnees).chapitre))).filter((e) => (e.difficulte || 1) === pl.niveau);
+  if (!banque.length) return { indisponible: 'banque' };
   const hist = await tx.get(db().collection(COL.historique).doc(etudiantId));
   const dejaSerie = serie.map((doc, k) => {
     const retenu = Entrainement.exerciceDeCopie((doc.data() as Donnees).attributions, priveDe(k).attributions || {});
     return retenu ? retenu.exercice_id : null;
   }).filter(Boolean);
   const id = Rang.exercicePromo(banque, hist.exists ? ((hist.data() as Donnees).exercice_ids || []) : [], dejaSerie, Math.random);
-  if (!id) throw new HttpsError('failed-precondition', MESSAGE_PROMO_BANQUE);
+  if (!id) return { indisponible: 'banque' };
   const ex = banque.find((e) => e.id === id) as Donnees;
   return creerEssaiPromo(tx, x, ex, suite.essai, pl);
 }
@@ -380,7 +391,12 @@ export const nextTrainingExercise = onCall(OPTIONS, async (req) => {
       etatRang = rs.exists ? rs.data() as Donnees : null;
       if (etatRang && estObjet(etatRang.promo_lancee)) {
         const p = await etapePromo(tx, { sessionId, session, etudiant, uid, docsSeance: lu.docs, pl: etatRang.promo_lancee, banques });
-        if (p) return Object.assign({ faits: av.faits, total: av.total }, p);
+        if (p && p.indisponible) {
+          // L'étudiant n'est jamais privé d'entraînement : exercice de la liste ; la série reste
+          // lancée (startPromotion en donne la raison) jusqu'à ce que l'enseignant y remédie.
+          console.warn('[rang] essai de promotion impossible (' + p.indisponible + ') : exercice de la liste',
+            { classe_id: session.classe_id || session0.classe_id, etudiant_id: etudiantId, saison_id: etatRang.promo_lancee.saison_id });
+        } else if (p) return Object.assign({ faits: av.faits, total: av.total }, p);
       }
     }
     let id: string | null = null;
@@ -441,6 +457,7 @@ export const startPromotion = onCall(OPTIONS, async (req) => {
     if (estObjet(etat.promo_lancee)) {
       const p = await etapePromo(tx, Object.assign(ctx, { pl: etat.promo_lancee }));
       if (!p) throw new HttpsError('failed-precondition', 'Votre promotion est jouée : reprenez l\'entraînement.');
+      if (p.indisponible) throw new HttpsError('failed-precondition', MESSAGES_PROMO_INDISPONIBLE[p.indisponible as string] || MESSAGE_PROMO_BANQUE);
       return Object.assign({ faits: av.faits, total: av.total }, p);
     }
     if (courante) {

@@ -130,7 +130,7 @@ export async function traiterRetour(copieId: string, uid: string,
   const mesure0 = p0.absence ? Date.now() - millis(p0.absence.debut) : 0;
   const r0 = Antitriche.deCopie(c0);
   // Copie de promotion (rangs) : jamais remplacée par un exercice de la liste (autre niveau) ;
-  // l'incident compte, l'exercice reste (même chemin que « sélection épuisée »).
+  // l'incident compte, l'exercice reste (même chemin que « sélection épuisée », voir plus bas).
   const cand = !c0.promo && r0.sorties === 'interdites' && estActive(c0) && Math.max(mesure0, declaree) >= r0.delai_perte_focus_ms - 500 && c0.changements_utilises < r0.quota_remplacements
     ? await chargerCandidats(c0) : null;
 
@@ -190,8 +190,12 @@ export async function traiterRetour(copieId: string, uid: string,
 
     const numero = (copie.changements_utilises || 0) + 1;
     majCopie.changements_utilises = numero;
-    if (numero <= regles.quota_remplacements && cand) {
-      const r = remplacerDans(copie, prive, cible.id, 'sortie de la page (' + secondes(duree) + ')', cand, majCopie, majPrive);
+    // Copie de promotion : dans le quota, jamais de remplacement ni de verrouillage — l'incident
+    // compte et l'exercice reste (chemin « sélection épuisée ») ; au-delà, verrouillage comme toute copie.
+    if (numero <= regles.quota_remplacements && (cand || copie.promo)) {
+      const r = cand && !copie.promo
+        ? remplacerDans(copie, prive, cible.id, 'sortie de la page (' + secondes(duree) + ')', cand, majCopie, majPrive)
+        : { remplacementId: null, exerciceIds: [] as string[] };
       if (r.remplacementId) {
         majCopie.message = { type: 'remplacement', texte: messageRemplacement(regles.delai_perte_focus_ms, regles.quota_remplacements - numero, !!cible.cours), a: Timestamp.now() };
         tx.set(db().collection(COL.historique).doc(copie.etudiant_id), { exercice_ids: FieldValue.arrayUnion(...r.exerciceIds), updated_at: FieldValue.serverTimestamp() }, { merge: true });

@@ -3982,7 +3982,7 @@ async function suiteRang(test, prof, exercices, fausseIa) {
     // Banque du chapitre : niveaux 1 à 3 (la liste) et un seul exercice de niveau 4 (promos Or,
     // Platine, Diamant, hors liste, décision Q1) ; il revient jusqu'à 3 fois dans une série (Q2).
     const CP = 'classe-promo';
-    const ETU_P = ['etu-p1', 'etu-p2', 'etu-p3', 'etu-p4', 'etu-p5', 'etu-p6', 'etu-p7', 'etu-p8', 'etu-p9'];
+    const ETU_P = ['etu-p1', 'etu-p2', 'etu-p3', 'etu-p4', 'etu-p5', 'etu-p6', 'etu-p7', 'etu-p8', 'etu-p9', 'etu-p10', 'etu-p11', 'etu-p12'];
     const tP = new Date();
     await E.ecrire('devoir_classes/' + CP, { nom: 'Classe des rangs promo', annee_scolaire: '2026-2027', code_td: 'RPRO',
       etudiants: ETU_P.map((id, i) => ({ id, nom: 'Élève P' + (i + 1), actif: true })), created_at: tP, updated_at: tP });
@@ -3999,6 +3999,7 @@ async function suiteRang(test, prof, exercices, fausseIa) {
     const MSG_PREVENIR = 'Votre copie de promotion attend sa correction : prévenez votre enseignant.';
     const MSG_ATTENTE = 'Votre copie de promotion est en cours de correction, revenez dans une minute.';
     const MSG_BANQUE = 'Pas assez d\'exercices pour votre promotion : prévenez votre enseignant.';
+    const MSG_SAISON_FERMEE = 'La saison est fermée : votre promotion reprendra à sa réouverture.';
     const posteP = await E.connexionAnonyme();
     let entP;
     const adminP = (action, extra) => E.appeler('rankAdmin', Object.assign({ action, classe_id: CP }, extra || {}), prof.jeton);
@@ -4243,6 +4244,84 @@ async function suiteRang(test, prof, exercices, fausseIa) {
         assert.ok(n.ok, n.message);
         assert.strictEqual(await exerciceDe(n.resultat.copie_id), 'promo-n2', etu + ' : 1 exercice sur ' + LISTE_P.length + ' au hasard');
       }
+    });
+
+    // ── Fix round 1 (revue de Task 6) ──────────────────────────────────────────
+    await test('rang : copie de promo en sorties interdites → l\'incident compte, l\'exercice reste ; au-delà du quota, verrouillage comme toute copie', async () => {
+      const m = await E.appeler('updateSession', { session_id: entP.session_id, action: 'regles', regles: { sorties: 'interdites', delai_perte_focus_ms: DELAI, quota_remplacements: 2 } }, prof.jeton);
+      assert.ok(m.ok, m.message);
+      try {
+        await evenementFabrique('etu-p10', 1);
+        assert.ok((await adminP('rejouer')).ok);
+        const r = await promo('etu-p10');
+        assert.ok(r.ok, r.message);
+        const id = r.resultat.copie_id;
+        const avant = await copie(id);
+        assert.strictEqual(avant.regles.sorties, 'interdites', 'contrôle : sorties interdites');
+        const exo = await exerciceDe(id);
+        const etu = { copieId: id, jeton: posteP.jeton };
+        for (const numero of [1, 2]) {
+          const s = await sortir(etu, DELAI + 300);
+          assert.deepStrictEqual([s.incident, s.effet, s.numero], [true, 'sans_remplacement', numero], 'incident ' + numero);
+          const c = await copie(id);
+          assert.deepStrictEqual([c.statut, c.changements_utilises, actives(c).map((a) => a.id)], [avant.statut, numero, [avant.attributions[0].id]], 'copie ni verrouillée ni remplacée');
+          assert.strictEqual(await exerciceDe(id), exo, 'même exercice');
+        }
+        const s3 = await sortir(etu, DELAI + 300);
+        assert.deepStrictEqual([s3.incident, s3.effet, s3.numero], [true, 'verrouillage', 3], 'quota dépassé : comportement habituel');
+        assert.strictEqual((await copie(id)).statut, 'verrouillee');
+      } finally {
+        await E.appeler('updateSession', { session_id: entP.session_id, action: 'regles', regles: { sorties: 'libres' } }, prof.jeton);
+      }
+    });
+
+    // Série en cours (essai 1 rendu, non réussi) : l'essai suivant ne peut pas être créé.
+    const serieEntamee = async (etu) => {
+      await evenementFabrique(etu, 1);
+      assert.ok((await adminP('rejouer')).ok);
+      const r = await promo(etu);
+      assert.ok(r.ok, r.message);
+      await rendreVide(r.resultat.copie_id);
+      await notee(r.resultat.copie_id);
+    };
+    const exerciceDeLaListe = async (etu) => {
+      const n = await suivantP(etu);
+      assert.ok(n.ok, 'jamais bloqué : ' + n.message);
+      assert.strictEqual(n.resultat.promo, null);
+      assert.ok(n.resultat.numero > 0 && LISTE_P.indexOf(await exerciceDe(n.resultat.copie_id)) !== -1, 'exercice de la liste');
+      assert.strictEqual((await copiesPromo(etu)).length, etu === 'etu-p6' ? 0 : 1, 'aucun essai créé');
+      assert.ok((await etatRang(CP, etu)).promo_lancee, 'la série reste lancée');
+    };
+
+    await test('rang : série en cours, plus aucun exercice au niveau de la promo → startPromotion le dit ; nextTrainingExercise donne un exercice de la liste', async () => {
+      await serieEntamee('etu-p11');
+      await E.majChamps('devoir_exercices/promo-n4', { actif: false });
+      try {
+        const p = await promo('etu-p11');
+        assert.deepStrictEqual([p.code, p.message], ['FAILED_PRECONDITION', MSG_BANQUE]);
+        await exerciceDeLaListe('etu-p11');
+      } finally {
+        await E.majChamps('devoir_exercices/promo-n4', { actif: true });
+      }
+    });
+
+    await test('rang : saison fermée en pleine série → startPromotion le dit ; nextTrainingExercise donne un exercice de la liste', async () => {
+      await serieEntamee('etu-p12');
+      await E.majChamps('devoir_rang_saisons/' + SAISON_P, { etat: 'fermee' });
+      try {
+        const p = await promo('etu-p12');
+        assert.deepStrictEqual([p.code, p.message], ['FAILED_PRECONDITION', MSG_SAISON_FERMEE]);
+        await exerciceDeLaListe('etu-p12');
+      } finally {
+        await E.majChamps('devoir_rang_saisons/' + SAISON_P, { etat: 'ouverte' });
+      }
+    });
+
+    await test('rang : saison de la promo introuvable → « Pas de saison en cours » ; nextTrainingExercise donne un exercice de la liste', async () => {
+      await E.majChamps('devoir_rang/' + CP + '_etu-p6', { promo_lancee: { saison_id: 'saison-disparue', palier_vise: 'or', niveau: 4, seuil: 0.6, a: new Date(Date.now() - 60000) } });
+      const p = await promo('etu-p6');
+      assert.deepStrictEqual([p.code, p.message], ['FAILED_PRECONDITION', 'Pas de saison en cours']);
+      await exerciceDeLaListe('etu-p6');
     });
   } finally {
     // C32 : la classe de démonstration est éteinte pour les suites suivantes (avant tout nettoyage :
