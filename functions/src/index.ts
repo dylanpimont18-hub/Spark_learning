@@ -8,6 +8,6 @@ export { onCopieEcrite, traiterFile, balayerDevoirs, queuePreCorrection } from '
 export { correctionPrompts } from './consignes';
 export { joinTdSpace, startTdCopy, extendTdCopy, resetTdCopy, uploadCapture } from './td';
 export { publishFeedback, listTdFeedback } from './retour';
-export { nextTrainingExercise, getTrainingCorrection } from './entrainement';
+export { nextTrainingExercise, getTrainingCorrection, startPromotion } from './entrainement';
 export { getMyRank, setRankGoal, manageRankSeason, rankAdmin } from './rang';
 export { deleteGrade, resetClassGrades, deleteSession, deleteClass, deleteStudent } from './notes';

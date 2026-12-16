@@ -510,7 +510,7 @@ async function suiteMvp2(test, prof, exercices, classe) {
   // Réveil anticipé (js/devoir/devoirEleve.js) : la page étudiant appelle ces fonctions avec
   // { ping: true } dès son ouverture, pour que le clic de l'étudiant ne paie pas leur démarrage.
   await test('réveil anticipé : { ping: true } répond aussitôt, sans compte, sans rien écrire ni compter', async () => {
-    const REVEILLEES = ['listOpenClasses', 'joinSession', 'saveDraft', 'submitCopy', 'logEvent', 'joinTdSpace', 'startTdCopy', 'uploadCapture', 'nextTrainingExercise', 'getMyRank'];
+    const REVEILLEES = ['listOpenClasses', 'joinSession', 'saveDraft', 'submitCopy', 'logEvent', 'joinTdSpace', 'startTdCopy', 'uploadCapture', 'nextTrainingExercise', 'getMyRank', 'startPromotion'];
     for (const nom of REVEILLEES) {
       const r = await E.appeler(nom, { ping: true });
       assert.ok(r.ok, nom + ' : ' + r.message);
@@ -3977,12 +3977,283 @@ async function suiteRang(test, prof, exercices, fausseIa) {
       assert.ok(d.ok, d.message);
       assert.deepStrictEqual((await E.chercher('devoir_rang_saisons', 'classe_id', CL)).docs, []);
     });
+
+    // ── Promotions et choix adaptatif (Task 6) : classe à part, chapitre 13 ─────
+    // Banque du chapitre : niveaux 1 à 3 (la liste) et un seul exercice de niveau 4 (promos Or,
+    // Platine, Diamant, hors liste, décision Q1) ; il revient jusqu'à 3 fois dans une série (Q2).
+    const CP = 'classe-promo';
+    const ETU_P = ['etu-p1', 'etu-p2', 'etu-p3', 'etu-p4', 'etu-p5', 'etu-p6', 'etu-p7', 'etu-p8', 'etu-p9'];
+    const tP = new Date();
+    await E.ecrire('devoir_classes/' + CP, { nom: 'Classe des rangs promo', annee_scolaire: '2026-2027', code_td: 'RPRO',
+      etudiants: ETU_P.map((id, i) => ({ id, nom: 'Élève P' + (i + 1), actif: true })), created_at: tP, updated_at: tP });
+    const EX_PROMO = { 'promo-n1-a': 1, 'promo-n1-b': 1, 'promo-n1-c': 1, 'promo-n2': 2, 'promo-n3-a': 3, 'promo-n3-b': 3, 'promo-n3-c': 3, 'promo-n4': 4 };
+    for (const id of Object.keys(EX_PROMO)) {
+      await E.ecrire('devoir_exercices/' + id, Object.assign({}, base, { titre: 'Promo ' + id, chapitre: '13', difficulte: EX_PROMO[id] }));
+    }
+    const LISTE_P = Object.keys(EX_PROMO).filter((id) => EX_PROMO[id] <= 3).sort();
+    const SAISON_P = 'saison-test-promo';
+    // Réglages de test : un seul exercice réussi (S = 1) mène à la porte de l'Or (Argent I, 100 PS).
+    const debutP = new Date(Date.now() - 3600000);
+    await E.ecrire('devoir_rang_saisons/' + SAISON_P, { classe_id: CP, chapitre: '13', etat: 'ouverte', periodes: [{ debut: debutP, fin: null }],
+      reglages: Object.assign({}, Rang.REGLAGES_DEFAUT, { exercices_attendus: 3, coef_gain: 2, plafond_jour: 20 }), ouverte_a: debutP, fermee_a: null, bilan: null });
+    const MSG_PREVENIR = 'Votre copie de promotion attend sa correction : prévenez votre enseignant.';
+    const MSG_ATTENTE = 'Votre copie de promotion est en cours de correction, revenez dans une minute.';
+    const MSG_BANQUE = 'Pas assez d\'exercices pour votre promotion : prévenez votre enseignant.';
+    const posteP = await E.connexionAnonyme();
+    let entP;
+    const adminP = (action, extra) => E.appeler('rankAdmin', Object.assign({ action, classe_id: CP }, extra || {}), prof.jeton);
+    const promo = (etu) => E.appeler('startPromotion', { session_id: entP.session_id, etudiant_id: etu }, posteP.jeton);
+    const suivantP = (etu) => suivantEnt(posteP, entP.session_id, etu);
+    const copiesPromo = async (etu) => (await E.chercher('devoir_copies', 'etudiant_id', etu)).docs.filter((c) => c.promo);
+    const exerciceDe = async (copieId) => { const c = await copie(copieId); return (await prive(copieId)).attributions[c.attributions[0].id].exercice_id; };
+    const espaceP = async (etu) => {
+      const r = await E.appeler('joinTdSpace', { code: 'RPRO', etudiant_id: etu }, posteP.jeton);
+      assert.ok(r.ok, r.message);
+      return r.resultat.entrainements.find((x) => x.session_id === entP.session_id);
+    };
+    const rendreVide = async (copieId) => {
+      const r = await E.appeler('submitCopy', { copie_id: copieId }, posteP.jeton);
+      assert.strictEqual(r.resultat.statut, 'rendue');
+    };
+    // Événement fabriqué (copie fictive), puis rejeu de la classe : place un étudiant sans la file.
+    let nFaux = 0;
+    const evenementFabrique = (etu, s) => E.ecrire('devoir_rang_evenements/faux-' + etu + '-' + (++nFaux), {
+      classe_id: CP, etudiant_id: etu, session_id: 'aucune', copie_id: 'faux', exercice_id: 'promo-n2', chapitre: '13', difficulte: 2,
+      case_id: 'ch13_2', b_au_moment: 1000, s, source: 'finale', vide: false, promo: null, annule: false,
+      rendue_a: new Date(Date.now() - 1800000), cree_a: new Date(), maj_a: new Date()
+    });
+    // Copie notée (pré-correction de la file) et son événement de rang.
+    const notee = async (copieId) => {
+      assert.ok(await preCorrigee(copieId), 'contrôle : copie pré-corrigée ' + copieId);
+      const evt = await attendreQue(() => evenementRang(copieId));
+      assert.ok(evt, 'événement de ' + copieId);
+      return evt;
+    };
+    const etatQue = (etu, f) => attendreQue(async () => { const e = await etatRang(CP, etu); return e && f(e) ? e : null; });
+
+    await test('rang : classe éteinte → startPromotion refusé (D1) ; nextTrainingExercise inchangé, sans état de rang', async () => {
+      entP = await creerEntrainement(prof, ['13'], { classe_id: CP });
+      const s = await lireDoc('devoir_sessions/' + entP.session_id);
+      assert.deepStrictEqual(s.exercice_ids.slice().sort(), LISTE_P, 'liste : niveaux 1 à 3, sans le niveau 4');
+      const r = await promo('etu-p7');
+      assert.deepStrictEqual([r.code, r.message], ['FAILED_PRECONDITION', 'Les rangs ne sont pas encore ouverts pour votre classe.']);
+      const n = await suivantP('etu-p7');
+      assert.ok(n.ok, n.message);
+      assert.strictEqual(n.resultat.promo, null);
+      assert.ok(LISTE_P.indexOf(await exerciceDe(n.resultat.copie_id)) !== -1 && n.resultat.numero > 0, 'exercice de la liste');
+      assert.deepStrictEqual((await E.chercher('devoir_rang', 'classe_id', CP)).docs, [], 'aucun état de rang lu ni écrit');
+    });
+
+    let p1Essai1;
+    await test('rang : startPromotion refusé hors porte ; accepté en Argent I à 100 PS ; copie hors liste (numero null, promo.essai 1)', async () => {
+      assert.ok((await adminP('interrupteur', { actif: true })).ok);
+      await evenementFabrique('etu-p6', 0);
+      for (const etu of ['etu-p1', 'etu-p2', 'etu-p3', 'etu-p4', 'etu-p5']) await evenementFabrique(etu, 1);
+      assert.ok((await adminP('rejouer')).ok);
+      const e6 = await etatRang(CP, 'etu-p6');
+      assert.ok(e6.saison.index < 11, 'contrôle : etu-p6 sous la porte');
+      const r6 = await promo('etu-p6');
+      assert.deepStrictEqual([r6.code, r6.message], ['FAILED_PRECONDITION', 'Votre promotion s\'ouvre à 100 PS, en division I.']);
+      assert.strictEqual((await etatRang(CP, 'etu-p6')).promo_lancee, null, 'refus : rien d\'écrit');
+      const e1 = await etatRang(CP, 'etu-p1');
+      assert.deepStrictEqual([e1.saison.index, e1.saison.ps, Rang.emblemeDe(11).libelle], [11, 100, 'Argent I'], 'contrôle : à la porte de l\'Or');
+      const r = await promo('etu-p1');
+      assert.ok(r.ok, r.message);
+      p1Essai1 = r.resultat.copie_id;
+      assert.strictEqual(p1Essai1, entP.session_id + '_etu-p1_1');
+      assert.deepStrictEqual([r.resultat.numero, r.resultat.promo], [null, { palier_vise: 'or', essai: 1 }]);
+      const c = await copie(p1Essai1);
+      assert.strictEqual(c.numero, null);
+      assert.deepStrictEqual(c.promo, { saison_id: SAISON_P, palier_vise: 'or', essai: 1, niveau: 4, seuil: 0.6, difficulte: 4 });
+      assert.strictEqual(await exerciceDe(p1Essai1), 'promo-n4', 'niveau 4, hors de la liste');
+      assert.ok((await lireDoc('devoir_historique/etu-p1')).exercice_ids.indexOf('promo-n4') !== -1, 'historique');
+      const etat = await etatRang(CP, 'etu-p1');
+      assert.deepStrictEqual([etat.promo_lancee.saison_id, etat.promo_lancee.palier_vise, etat.promo_lancee.niveau, etat.promo_lancee.seuil], [SAISON_P, 'or', 4, 0.6]);
+      assert.ok(etat.promo_lancee.a, 'date du lancement');
+      assert.strictEqual(new Date(etat.promo_lancee.a).getTime(), new Date(c.debut).getTime(), 'écrit avec la copie');
+      const g = await E.appeler('getMyRank', { session_id: entP.session_id, etudiant_id: 'etu-p1' }, posteP.jeton);
+      assert.strictEqual(g.resultat.rang.saison.peut_promo.raison, 'promo_en_cours', 'le bouton disparaît');
+      const ligne = await espaceP('etu-p1');
+      assert.deepStrictEqual([ligne.faits, ligne.total, ligne.en_cours], [0, LISTE_P.length, p1Essai1], 'la liste n\'est pas touchée (C8)');
+    });
+
+    await test('rang : deux startPromotion simultanés : une seule copie', async () => {
+      const [a, b] = await Promise.all([promo('etu-p2'), promo('etu-p2')]);
+      assert.ok(a.ok && b.ok, (a.message || '') + (b.message || ''));
+      assert.strictEqual(a.resultat.copie_id, b.resultat.copie_id);
+      assert.strictEqual((await copiesPromo('etu-p2')).length, 1, 'une seule copie de promo');
+      assert.strictEqual((await promo('etu-p2')).resultat.copie_id, a.resultat.copie_id, 'idempotent');
+      const n = await suivantP('etu-p2');
+      assert.deepStrictEqual([n.resultat.copie_id, n.resultat.promo], [a.resultat.copie_id, { palier_vise: 'or', essai: 1 }], 'la promo, jamais un exercice normal');
+      assert.strictEqual((await E.chercher('devoir_copies', 'etudiant_id', 'etu-p2')).docs.length, 1);
+    });
+
+    let p1Essai2;
+    await test('rang : promo rendue, pas notée → attente sans limite ; l\'enseignant la note à la main → essai 2 (même exercice)', async () => {
+      const jour = new Date().toISOString().slice(0, 10);
+      await E.ecrire('devoir_tentatives/ia_entrainement_' + jour, { appels: 100000 });
+      try {
+        const n = await suivantP('etu-p1');
+        assert.deepStrictEqual([n.resultat.copie_id, n.resultat.promo], [p1Essai1, { palier_vise: 'or', essai: 1 }]);
+        await rendreEnt(posteP, p1Essai1);
+        assert.ok(await attendreQue(async () => { const p = await prive(p1Essai1); return p && p.pre_correction && p.pre_correction.etat === 'en_pause'; }), 'contrôle : plafond IA, copie en pause');
+        const att = await suivantP('etu-p1');
+        assert.ok(att.ok, att.message);
+        assert.deepStrictEqual([att.resultat.attente_promo, att.resultat.copie_id, att.resultat.message, att.resultat.promo],
+          [true, p1Essai1, MSG_PREVENIR, { palier_vise: 'or', essai: 1 }]);
+        assert.strictEqual((await E.chercher('devoir_copies', 'etudiant_id', 'etu-p1')).docs.length, 1, 'aucun autre exercice pendant l\'attente');
+        // Corrigé (C13) : la copie de promo est titrée par { palier_vise, essai }, sans seuil.
+        const liste = await E.appeler('getTrainingCorrection', { session_id: entP.session_id, etudiant_id: 'etu-p1' }, posteP.jeton);
+        assert.deepStrictEqual(liste.resultat.rendus.map((x) => [x.copie_id, x.numero, x.promo]), [[p1Essai1, null, { palier_vise: 'or', essai: 1 }]]);
+        const vue = await E.appeler('getTrainingCorrection', { session_id: entP.session_id, etudiant_id: 'etu-p1', copie_id: p1Essai1 }, posteP.jeton);
+        assert.deepStrictEqual(vue.resultat.promo, { palier_vise: 'or', essai: 1 });
+      } finally {
+        await E.supprimer('devoir_tentatives/ia_entrainement_' + jour);
+      }
+      // Pas de limite de temps (Q3) : l'enseignant corrige à la main, comme aujourd'hui.
+      const pc = await E.appeler('runPreCorrection', { copie_id: p1Essai1, sans_ia: true }, prof.jeton);
+      assert.ok(pc.ok, pc.message);
+      assert.strictEqual((await suivantP('etu-p1')).resultat.attente_promo, true, 'fiche préparée, pas encore de note');
+      for (const f of await fiches(p1Essai1)) {
+        const s = await E.appeler('saveCorrection', { attribution_id: f._id, criteres: f.finale.criteres.map((k) => ({ critere_id: k.critere_id, points_obtenus: k.points_max })) }, prof.jeton);
+        assert.ok(s.ok, s.message);
+      }
+      const v = await E.appeler('validateCorrection', { copie_id: p1Essai1 }, prof.jeton);
+      assert.ok(v.ok, v.message);
+      const evt = await attendreQue(() => evenementRang(p1Essai1));
+      assert.ok(evt && evt.s >= 0.6, 'essai 1 réussi : ' + (evt && evt.s));
+      assert.deepStrictEqual(evt.promo, { saison_id: SAISON_P, palier_vise: 'or', essai: 1, niveau: 4, seuil: 0.6, difficulte: 4 });
+      assert.deepStrictEqual([evt.difficulte, evt.case_id], [4, 'ch13_4']);
+      const n2 = await suivantP('etu-p1');
+      assert.ok(n2.ok, n2.message);
+      p1Essai2 = n2.resultat.copie_id;
+      assert.strictEqual(p1Essai2, entP.session_id + '_etu-p1_2');
+      assert.deepStrictEqual([n2.resultat.numero, n2.resultat.promo], [null, { palier_vise: 'or', essai: 2 }]);
+      assert.strictEqual(await exerciceDe(p1Essai2), 'promo-n4', 'un seul exercice de niveau 4 : il revient (Q2)');
+      assert.notStrictEqual((await copie(p1Essai2)).attributions[0].id, (await copie(p1Essai1)).attributions[0].id, 'nouvelle variante');
+      assert.deepStrictEqual((await copie(p1Essai2)).promo, { saison_id: SAISON_P, palier_vise: 'or', essai: 2, niveau: 4, seuil: 0.6, difficulte: 4 });
+    });
+
+    await test('rang : promo gagnée en 2 → Or IV ; nextTrainingExercise reprend la liste', async () => {
+      await rendreEnt(posteP, p1Essai2);
+      const evt = await notee(p1Essai2);
+      assert.ok(evt.s >= 0.6, 'contrôle : essai 2 réussi (' + evt.s + ')');
+      const etat = await etatQue('etu-p1', (e) => !e.promo_lancee && e.effets_par_copie && e.effets_par_copie[p1Essai2]);
+      assert.ok(etat, 'série jouée');
+      // Promotion gagnée : Or IV à 0 PS ; la quête de la semaine, bouclée par cet essai avec les
+      // réglages de test (base 970), fait ensuite monter les divisions de l'Or.
+      assert.deepStrictEqual(etat.effets_par_copie[p1Essai2][0], { type: 'promo_gagnee', palier_vise: 'or', index: 12, libelle: 'Or IV' });
+      assert.ok(etat.saison.index >= 12 && etat.saison.promo === null, 'palier Or atteint, plus de promo en cours');
+      const n = await suivantP('etu-p1');
+      assert.ok(n.ok, n.message);
+      assert.strictEqual(n.resultat.promo, null);
+      assert.ok(n.resultat.numero > 0 && LISTE_P.indexOf(await exerciceDe(n.resultat.copie_id)) !== -1, 'exercice de la liste');
+      assert.strictEqual((await copiesPromo('etu-p1')).length, 2, 'série jouée en 2 : pas de 3e essai');
+      const ligne = await espaceP('etu-p1');
+      assert.deepStrictEqual([ligne.faits, ligne.total], [0, LISTE_P.length], 'les copies de promo ne comptent pas dans la liste');
+    });
+
+    await test('rang : promo manquée en 2 (copies vides = essais non réussis) → 75 PS ; reprise de la liste', async () => {
+      const [c1] = (await copiesPromo('etu-p2')).map((c) => c._id);
+      await rendreVide(c1);
+      const imm = await suivantP('etu-p2');
+      assert.ok(imm.ok, imm.message);
+      if (imm.resultat.attente_promo) {
+        assert.strictEqual(imm.resultat.message, MSG_ATTENTE, 'pré-correction en cours : simple attente');
+        assert.strictEqual(imm.resultat.copie_id, c1);
+      }
+      const evt1 = await notee(c1);
+      assert.strictEqual(evt1.vide, true, 'contrôle : copie vide');
+      const n2 = imm.resultat.attente_promo ? await suivantP('etu-p2') : imm;
+      assert.deepStrictEqual(n2.resultat.promo, { palier_vise: 'or', essai: 2 });
+      await rendreVide(n2.resultat.copie_id);
+      await notee(n2.resultat.copie_id);
+      const etat = await etatQue('etu-p2', (e) => !e.promo_lancee && e.saison && e.saison.ps === 75);
+      assert.ok(etat, 'promo manquée : retour à 75 PS');
+      assert.strictEqual(etat.saison.index, 11);
+      const n = await suivantP('etu-p2');
+      assert.strictEqual(n.resultat.promo, null, 'reprise de la liste');
+      assert.ok(n.resultat.numero > 0);
+      assert.strictEqual((await copiesPromo('etu-p2')).length, 2);
+    });
+
+    await test('rang : trois essais au plus, le même exercice revient, aucune 4e copie', async () => {
+      const r = await promo('etu-p3');
+      assert.ok(r.ok, r.message);
+      const ids = [r.resultat.copie_id];
+      await rendreEnt(posteP, ids[0]);
+      assert.ok((await notee(ids[0])).s >= 0.6, 'contrôle : essai 1 réussi');
+      for (const essai of [2, 3]) {
+        const n = await suivantP('etu-p3');
+        assert.deepStrictEqual(n.resultat.promo, { palier_vise: 'or', essai }, 'essai ' + essai);
+        ids.push(n.resultat.copie_id);
+        await rendreVide(n.resultat.copie_id);
+        await notee(n.resultat.copie_id);
+      }
+      const etat = await etatQue('etu-p3', (e) => !e.promo_lancee);
+      assert.ok(etat, 'série jouée en 3');
+      assert.deepStrictEqual([etat.saison.index, etat.saison.ps], [11, 75], '1 réussite, 2 essais non réussis : promo manquée');
+      const promos = await copiesPromo('etu-p3');
+      assert.deepStrictEqual(promos.map((c) => c.promo.essai).sort(), [1, 2, 3]);
+      for (const id of ids) assert.strictEqual(await exerciceDe(id), 'promo-n4', 'le même exercice, 3 fois au plus');
+      const n = await suivantP('etu-p3');
+      assert.strictEqual(n.resultat.promo, null, 'pas de 4e copie : la liste reprend');
+      assert.strictEqual((await copiesPromo('etu-p3')).length, 3);
+    });
+
+    await test('rang : banque insuffisante → repli niveau 3 à 0,75 ; aucune → message ; replaceAssignment refusé ; copie normale en cours → refus', async () => {
+      const auDessus = Object.keys(EX_PROMO).filter((id) => EX_PROMO[id] >= 2);
+      await E.majChamps('devoir_exercices/promo-n4', { actif: false });
+      try {
+        const r4 = await promo('etu-p4');
+        assert.ok(r4.ok, r4.message);
+        const c = await copie(r4.resultat.copie_id);
+        assert.deepStrictEqual([c.promo.niveau, c.promo.seuil, c.promo.difficulte], [3, 0.75, 3]);
+        assert.strictEqual(EX_PROMO[await exerciceDe(r4.resultat.copie_id)], 3);
+        const ligne = await espaceP('etu-p4');
+        assert.deepStrictEqual([ligne.faits, ligne.total], [0, LISTE_P.length], 'exercice de niveau 3 tiré en promo : la liste n\'est pas touchée');
+        const rp = await E.appeler('replaceAssignment', { copie_id: r4.resultat.copie_id, attribution_id: c.attributions[0].id }, prof.jeton);
+        assert.deepStrictEqual([rp.code, rp.message], ['FAILED_PRECONDITION', 'Copie de promotion : retirez-la du jeu dans l\'onglet Rangs']);
+        for (const id of auDessus) await E.majChamps('devoir_exercices/' + id, { actif: false });
+        const r5 = await promo('etu-p5');
+        assert.deepStrictEqual([r5.code, r5.message], ['FAILED_PRECONDITION', MSG_BANQUE]);
+        assert.strictEqual((await etatRang(CP, 'etu-p5')).promo_lancee, null, 'refus : rien d\'écrit');
+        assert.deepStrictEqual(await copiesPromo('etu-p5'), []);
+      } finally {
+        for (const id of auDessus) await E.majChamps('devoir_exercices/' + id, { actif: true });
+      }
+      const n5 = await suivantP('etu-p5');
+      assert.strictEqual(n5.resultat.promo, null);
+      const refus = await promo('etu-p5');
+      assert.deepStrictEqual([refus.code, refus.message], ['FAILED_PRECONDITION', 'Terminez d\'abord votre exercice en cours.']);
+    });
+
+    await test('rang : choix adaptatif (classe allumée) → l\'exercice dont E est le plus proche de 0,7', async () => {
+      for (const etu of ['etu-p8', 'etu-p9']) await evenementFabrique(etu, 0.5);
+      assert.ok((await adminP('rejouer')).ok);
+      for (const etu of ['etu-p8', 'etu-p9']) {
+        const theta = (await etatRang(CP, etu)).theta.chapitres.ch13.t;
+        // b des cases : niveau 1 très facile, niveau 2 à E ≈ 0,7, niveau 3 très difficile.
+        const cible = theta - 400 * Math.log10(0.7 / 0.3);
+        for (const [niv, b] of [[1, theta - 600], [2, cible], [3, theta + 500]]) {
+          await E.ecrire('devoir_rang_cases/ch13_' + niv, { chapitre: '13', niveau: niv, b, n: 5, maj_a: new Date() });
+        }
+        assert.ok(Math.abs(Rang.attendu(theta, cible) - 0.7) < 0.001, 'contrôle : E = 0,7');
+        const n = await suivantP(etu);
+        assert.ok(n.ok, n.message);
+        assert.strictEqual(await exerciceDe(n.resultat.copie_id), 'promo-n2', etu + ' : 1 exercice sur ' + LISTE_P.length + ' au hasard');
+      }
+    });
   } finally {
     // C32 : la classe de démonstration est éteinte pour les suites suivantes (avant tout nettoyage :
     // une copie encore dans la file ne peut plus rien écrire).
     await interrupteur({ 'classe-demo': { actif: false, maj_a: new Date() } });
     if (ent) await E.appeler('updateSession', { session_id: ent.session_id, action: 'fermer' }, prof.jeton);
     for (const id of EX_RANG) await E.supprimer('devoir_exercices/' + id);
+    // Promotions (Task 6) : la classe à part et sa banque du chapitre 13.
+    if ((await E.lire('devoir_classes/classe-promo')).ok) await E.appeler('deleteClass', { classe_id: 'classe-promo' }, prof.jeton);
+    for (const id of ['promo-n1-a', 'promo-n1-b', 'promo-n1-c', 'promo-n2', 'promo-n3-a', 'promo-n3-b', 'promo-n3-c', 'promo-n4']) await E.supprimer('devoir_exercices/' + id);
+    await E.supprimer('devoir_tentatives/ia_entrainement_' + new Date().toISOString().slice(0, 10));
     // Données de rang créées par la suite : états, événements, saisons, cases.
     for (const col of COLLECTIONS_RANG) {
       for (const d of (await E.lister(col)).docs) await E.supprimer(col + '/' + d._id);
@@ -3990,7 +4261,7 @@ async function suiteRang(test, prof, exercices, fausseIa) {
     // Traces anonymes des suppressions de classe-rang : suiteSuppressionDonnees compte les siennes.
     for (const type of ['suppression_etudiant', 'suppression_classe']) {
       for (const ev of (await E.chercher('devoir_evenements', 'type', type)).docs) {
-        if (/« Classe des rangs( API)? »/.test(ev.detail || '')) await E.supprimer('devoir_evenements/' + ev._id);
+        if (/« Classe des rangs( API| promo)? »/.test(ev.detail || '')) await E.supprimer('devoir_evenements/' + ev._id);
       }
     }
   }

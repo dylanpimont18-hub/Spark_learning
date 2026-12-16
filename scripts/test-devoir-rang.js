@@ -590,6 +590,40 @@ test('indicateurs : médiane, part d\'actifs, tiers', () => {
   eq(M.indicateurs([], [], {}).semaines, []);
 });
 
+// ── Série de promotion côté serveur (Task 6) ──
+test('suitePromo : reprise, attente (bloquée ou non), nouvel essai, série jouée', () => {
+  const e = (id, o) => Object.assign({ copie_id: id, en_cours: false, s: null, vide: false, annule: false, bloquee: false }, o);
+  eq(M.suitePromo([], 0.6), { action: 'nouvel_essai', essai: 1 });
+  eq(M.suitePromo([e('a', { en_cours: true })], 0.6), { action: 'reprendre', copie_id: 'a' });
+  eq(M.suitePromo([e('a')], 0.6), { action: 'attendre', copie_id: 'a', bloquee: false });
+  eq(M.suitePromo([e('a', { bloquee: true })], 0.6), { action: 'attendre', copie_id: 'a', bloquee: true });
+  eq(M.suitePromo([e('a', { s: 0.6 })], 0.6), { action: 'nouvel_essai', essai: 2 });
+  eq(M.suitePromo([e('a', { s: 0.6 }), e('b', { s: 0.9 })], 0.6), { action: 'terminee', gagnee: true });
+  eq(M.suitePromo([e('a', { s: 0.7 }), e('b', { s: 0.7 })], 0.75), { action: 'terminee', gagnee: false }, 'seuil relevé');
+  eq(M.suitePromo([e('a', { s: 1 }), e('b', { s: 0, vide: true })], 0.6), { action: 'nouvel_essai', essai: 3 }, 'copie vide = essai non réussi (C19)');
+  eq(M.suitePromo([e('a', { s: 1 }), e('b', { s: 0, vide: true }), e('c', { s: 0.2 })], 0.6), { action: 'terminee', gagnee: false });
+  // Série jouée : jamais d'autre essai, même si une note arrive en retard sur un essai suivant.
+  eq(M.suitePromo([e('a', { s: 1 }), e('b', { s: 1 }), e('c')], 0.6), { action: 'terminee', gagnee: true });
+});
+
+test('suitePromo : jamais de 4e copie ; un essai retiré du jeu ne compte pas', () => {
+  const e = (id, o) => Object.assign({ copie_id: id, en_cours: false, s: null, vide: false, annule: false, bloquee: false }, o);
+  eq(M.suitePromo([e('a', { s: 1 }), e('b', { s: 0.1 }), e('c', { s: 1, annule: true })], 0.6), { action: 'terminee', gagnee: false, incomplete: true });
+  eq(M.suitePromo([e('a', { s: 1 }), e('b', { s: 1, annule: true })], 0.6), { action: 'nouvel_essai', essai: 3 });
+  eq(M.suitePromo([e('a', { s: 1 }), e('b', { s: 1, annule: true }), e('c', { s: 1 })], 0.6), { action: 'terminee', gagnee: true });
+});
+
+test('exercicePromo : jamais fait d\'abord, puis le moins récent, puis le même exercice (3 fois au plus)', () => {
+  const x = (id) => ({ id });
+  eq(M.exercicePromo([], [], [], () => 0), null);
+  eq(M.exercicePromo([x('a'), x('b'), x('c')], ['a', 'c'], [], () => 0), 'b');
+  eq(M.exercicePromo([x('a'), x('b'), x('c'), x('d')], ['a'], [], () => 0.99), 'd', 'au hasard parmi les jamais faits');
+  eq(M.exercicePromo([x('a'), x('b'), x('c')], ['c', 'b', 'a'], [], () => 0), 'c', 'le moins récent (ordre de l\'historique)');
+  eq(M.exercicePromo([x('a'), x('b')], ['b', 'a'], ['b'], () => 0), 'a', 'un exercice de la série passe après les autres');
+  eq(M.exercicePromo([x('a')], ['a'], ['a'], () => 0), 'a', 'un seul exercice : il revient');
+  eq(M.exercicePromo([x('a'), x('b')], ['a', 'b'], ['a', 'b', 'a'], () => 0), 'b', 'le moins utilisé dans la série');
+});
+
 test('htmlEmbleme : chemin, alt échappé, taille', () => {
   const h = M.htmlEmbleme(24, 96, (x) => x);
   if (h.indexOf('images/devoir/emblemes/maitre.webp') === -1 || h.indexOf('alt="Maître"') === -1) throw new Error(h);

@@ -517,6 +517,40 @@ var DevoirRang = (function () {
     return null;
   }
 
+  // Suite d'une série de promotion lancée (serveur, nextTrainingExercise et startPromotion).
+  // essais : copies de la série dans l'ordre, { copie_id, en_cours, s (0..1, null sans note), vide,
+  // annule (événement retiré du jeu), bloquee (pré-correction en échec ou en pause) }.
+  // Même règle que rejouer : réussi si non vide et S ≥ seuil ; une copie vide compte comme un essai
+  // non réussi (C19). Trois copies au plus : une 4e ouvrirait une seconde série au rejeu.
+  function suitePromo(essais, seuil) {
+    essais = essais || [];
+    var enCours = essais.filter(function (e) { return e.en_cours; })[0];
+    if (enCours) return { action: 'reprendre', copie_id: enCours.copie_id };
+    var ok = 0, ko = 0;
+    essais.forEach(function (e) {
+      if (e.en_cours || e.annule || typeof e.s !== 'number') return;
+      if (!e.vide && e.s >= seuil) ok++; else ko++;
+    });
+    if (ok >= 2 || ko >= 2) return { action: 'terminee', gagnee: ok >= 2 };
+    var attente = essais.filter(function (e) { return !e.en_cours && !e.annule && typeof e.s !== 'number'; });
+    if (attente.length) return { action: 'attendre', copie_id: attente[0].copie_id, bloquee: attente.some(function (e) { return !!e.bloquee; }) };
+    if (essais.length >= 3) return { action: 'terminee', gagnee: false, incomplete: true };
+    return { action: 'nouvel_essai', essai: essais.length + 1 };
+  }
+
+  // Exercice d'un essai de promotion parmi candidats [{ id }] (déjà filtrés : chapitre, niveau,
+  // actifs, hors papier, hors cours). Jamais fait d'abord (au hasard) ; sinon hors de la série, le
+  // moins récent dans l'historique ; sinon (banque d'un seul exercice) le moins utilisé de la série.
+  function exercicePromo(candidats, historiqueIds, serieIds, rng) {
+    var c = candidats || [], hist = historiqueIds || [], serie = serieIds || [];
+    if (!c.length) return null;
+    var jamais = c.filter(function (x) { return hist.indexOf(x.id) === -1 && serie.indexOf(x.id) === -1; });
+    if (jamais.length) return jamais[Math.min(jamais.length - 1, Math.floor((rng ? rng() : Math.random()) * jamais.length))].id;
+    function anciennete(x) { var i = hist.indexOf(x.id); return i === -1 ? Infinity : i; }
+    function usages(x) { return serie.filter(function (id) { return id === x.id; }).length; }
+    return c.slice().sort(function (a, b) { return usages(a) - usages(b) || anciennete(a) - anciennete(b) || (a.id < b.id ? -1 : 1); })[0].id;
+  }
+
   // Choix adaptatif (D9) : parmi les candidats libres, celui dont la réussite attendue E est la plus proche de 0,7 ;
   // tirage au hasard parmi ceux dont E est dans [0,6 ; 0,8]. θ par chapitre sous 'ch05' (θ de rejouer ou carte simple) ;
   // b de la case sous 'ch05_3' (b initial du niveau si la case est inconnue). Aucun chapitre à θ connu → null.
@@ -679,7 +713,7 @@ var DevoirRang = (function () {
     emblemeDe: emblemeDe, refPalier: refPalier, porteAvant: porteAvant, messageDe: messageDe,
     arrondi5: arrondi5, base: base, facteurs: facteurs, jourParis: jourParis, semaineParis: semaineParis,
     semaineDeJour: semaineDeJour, lundiDe: lundiDe, semaineAvant: semaineAvant, semaineApres: semaineApres, semaineNeutre: semaineNeutre,
-    rejouer: rejouer, peutLancerPromo: peutLancerPromo, niveauPromo: niveauPromo,
+    rejouer: rejouer, peutLancerPromo: peutLancerPromo, niveauPromo: niveauPromo, suitePromo: suitePromo, exercicePromo: exercicePromo,
     rangAnnee: rangAnnee, serie: serie, quetes: quetes, raid: raid, comptesSemaineClasse: comptesSemaineClasse, raidDeLaSemaine: raidDeLaSemaine,
     badges: badges, choisirAdaptatif: choisirAdaptatif, vuePublique: vuePublique, indicateurs: indicateurs, htmlEmbleme: htmlEmbleme
   };

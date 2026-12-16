@@ -129,7 +129,9 @@ export async function traiterRetour(copieId: string, uid: string,
   const p0 = ((await priveRef.get()).data() || {}) as Donnees;
   const mesure0 = p0.absence ? Date.now() - millis(p0.absence.debut) : 0;
   const r0 = Antitriche.deCopie(c0);
-  const cand = r0.sorties === 'interdites' && estActive(c0) && Math.max(mesure0, declaree) >= r0.delai_perte_focus_ms - 500 && c0.changements_utilises < r0.quota_remplacements
+  // Copie de promotion (rangs) : jamais remplacée par un exercice de la liste (autre niveau) ;
+  // l'incident compte, l'exercice reste (même chemin que « sélection épuisée »).
+  const cand = !c0.promo && r0.sorties === 'interdites' && estActive(c0) && Math.max(mesure0, declaree) >= r0.delai_perte_focus_ms - 500 && c0.changements_utilises < r0.quota_remplacements
     ? await chargerCandidats(c0) : null;
 
   return db().runTransaction(async (tx) => {
@@ -310,6 +312,8 @@ export const replaceAssignment = onCall(OPTIONS, async (req) => {
   if (!avant.exists) throw new HttpsError('not-found', 'Copie introuvable.');
   // Copie de TD : chaque partie est fixe, il n'y a rien à tirer à la place — sans effet.
   if ((avant.data() as Donnees).type === 'td') return { remplacement_id: null, ignore: true };
+  // Copie de promotion (rangs) : la liste de la séance n'est pas au niveau de la promo (C29).
+  if ((avant.data() as Donnees).promo) throw new HttpsError('failed-precondition', 'Copie de promotion : retirez-la du jeu dans l\'onglet Rangs');
   const cand = await chargerCandidats(avant.data() as Donnees);
   return db().runTransaction(async (tx) => {
     const [cs, ps] = await Promise.all([tx.get(copieRef), tx.get(priveRef)]);

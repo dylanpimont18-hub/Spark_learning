@@ -20,12 +20,12 @@ const index = require(path.join(LIB, 'index.js'));
 // 34 depuis l'entraînement en continu et la gestion des notes : nextTrainingExercise,
 // getTrainingCorrection, resetClassGrades, deleteStudent ; 35 avec listTdFeedback (« Mes
 // corrections » pendant un TD, 2026-12-15) ; 39 avec les rangs : getMyRank, setRankGoal,
-// manageRankSeason, rankAdmin (startPromotion viendra ensuite).
-test('les 39 fonctions sont toujours exportées', () => {
+// manageRankSeason, rankAdmin ; 40 avec startPromotion (promotions, Task 6).
+test('les 40 fonctions sont toujours exportées', () => {
   const noms = Object.keys(index).sort();
-  assert.strictEqual(noms.length, 39, noms.join());
+  assert.strictEqual(noms.length, 40, noms.join());
   ['listOpenClasses', 'joinSession', 'joinTdSpace', 'startTdCopy', 'uploadCapture', 'runPreCorrection', 'correctionPrompts', 'deleteGrade',
-    'nextTrainingExercise', 'getTrainingCorrection', 'resetClassGrades', 'deleteStudent', 'listTdFeedback', 'getMyRank', 'setRankGoal', 'manageRankSeason', 'rankAdmin']
+    'nextTrainingExercise', 'getTrainingCorrection', 'resetClassGrades', 'deleteStudent', 'listTdFeedback', 'getMyRank', 'setRankGoal', 'manageRankSeason', 'rankAdmin', 'startPromotion']
     .forEach((n) => assert.ok(noms.indexOf(n) !== -1, n));
 });
 

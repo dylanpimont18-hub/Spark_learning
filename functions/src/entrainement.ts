@@ -7,16 +7,22 @@
 import { onCall } from 'firebase-functions/v2/https';
 import {
   db, COL, OPTIONS, Donnees, HttpsError, Timestamp, FieldValue, uidDe, texte,
-  refNouvelEvenement, donneesEvenement, estReveil, REVEIL, etudiantsActifs, STATUTS_RENDUS, millisOuNull
+  refNouvelEvenement, donneesEvenement, estReveil, REVEIL, etudiantsActifs, STATUTS_RENDUS, millisOuNull, millis
 } from './commun';
 import { chargerExercices, construireAttribution, validerExercice } from './tirage';
 import { idCopie } from './session';
 import { traiterRetour } from './antitriche';
+// Rangs (Task 6) : entrainement.ts dépend de rang.ts, jamais l'inverse (pas de cycle, C7).
+import {
+  rangsActifs, exigerRangsActifs, refRang, idCase, banquePromo, compterParNiveau, noteDe, ficheEnErreurIa, longueurUtile
+} from './rang';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const Entrainement: any = require('../vendor/devoirEntrainement.js');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const Antitriche: any = require('../vendor/devoirAntitriche.js');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const Rang: any = require('../vendor/devoirRang.js');
 
 export const TYPE_ENTRAINEMENT = 'entrainement';
 const MESSAGE_FERME = 'Cet entraînement est fermé.';
@@ -27,6 +33,18 @@ const MESSAGE_NOM = 'Nom introuvable dans la liste de la classe.';
 const SANS_LIMITE_MS = 365 * 24 * 3600 * 1000;
 // Copie qui compte comme « en cours » (verrouillée comprise) : moteur partagé avec le panneau.
 function enCours(c: Donnees): boolean { return Entrainement.enCours(c); }
+
+// Copie de promotion (rangs) : hors de la liste figée, elle ne compte ni dans « faits » ni dans
+// « total » (C8) ; l'étudiant et le front n'en reçoivent que { palier_vise, essai } (C13).
+function estObjet(v: any): boolean { return !!v && typeof v === 'object' && !Array.isArray(v); }
+function estPromo(c: Donnees | null | undefined): boolean { return !!c && estObjet(c.promo); }
+function promoPublique(c: Donnees | null | undefined): Donnees | null {
+  return c && estPromo(c) ? { palier_vise: c.promo.palier_vise, essai: c.promo.essai } : null;
+}
+const MESSAGE_PROMO_ATTENTE = 'Votre copie de promotion est en cours de correction, revenez dans une minute.';
+const MESSAGE_PROMO_PREVENIR = 'Votre copie de promotion attend sa correction : prévenez votre enseignant.';
+const MESSAGE_PROMO_BANQUE = 'Pas assez d\'exercices pour votre promotion : prévenez votre enseignant.';
+const MESSAGE_TERMINEZ = 'Terminez d\'abord votre exercice en cours.';
 
 // ── Enseignant : création (appelée par createSession, type « entrainement ») ─────
 export async function creerSessionEntrainement(d: Donnees): Promise<Donnees> {
@@ -81,7 +99,9 @@ async function lireCopiesEtudiant(sessionId: string, etudiantId: string, tx?: Fi
   const refsPrives = snap.docs.map((doc) => db().collection(COL.prive).doc(doc.id));
   const prives = refsPrives.length ? (tx ? await tx.getAll(...refsPrives) : await db().getAll(...refsPrives)) : [];
   const faits: string[] = [];
-  prives.forEach((p) => {
+  prives.forEach((p, i) => {
+    // Copie de promotion : la liste de l'entraînement n'est pas touchée (C8).
+    if (estPromo(snap.docs[i].data())) return;
     const atts = ((p.data() || {}) as Donnees).attributions || {};
     Object.keys(atts).forEach((k) => { if (atts[k] && atts[k].exercice_id && faits.indexOf(atts[k].exercice_id) === -1) faits.push(atts[k].exercice_id); });
   });
@@ -97,8 +117,9 @@ export async function ligneEspace(sessionId: string, session: Donnees, etudiantI
   const [lu, actifs] = await Promise.all([lireCopiesEtudiant(sessionId, etudiantId), idsActifs(session)]);
   const courante = lu.docs.find((doc) => enCours(doc.data()));
   const av = Entrainement.avancement(session.exercice_ids || [], lu.faits, actifs);
-  // Exercice en cours compté comme « fait » dans les parties privées : on ne compte que les rendus.
-  const faits = Math.max(0, av.faits - (courante ? 1 : 0));
+  // Exercice en cours compté comme « fait » dans les parties privées : on ne compte que les rendus
+  // (une copie de promotion n'y est jamais comptée).
+  const faits = Math.max(0, av.faits - (courante && !estPromo(courante.data()) ? 1 : 0));
   return {
     session_id: sessionId, titre: session.titre, statut: session.statut,
     faits, total: av.total, en_cours: courante ? courante.id : null,
@@ -108,103 +129,193 @@ export async function ligneEspace(sessionId: string, session: Donnees, etudiantI
   };
 }
 
-// ── Étudiant : « Commencer », « Continuer » ou « Exercice suivant » ──────────
-// Renvoie l'exercice en cours de l'étudiant (rattaché à ce poste, même s'il l'a commencé ailleurs)
-// ou, s'il n'en a pas, en tire un nouveau parmi ceux qu'il n'a pas encore faits.
-export const nextTrainingExercise = onCall(OPTIONS, async (req) => {
-  if (estReveil(req)) return REVEIL;
-  const uid = uidDe(req);
-  const d = req.data || {};
+// ── Création d'une copie d'exercice (liste ou promotion) ──────────────────────
+// Extrait de nextTrainingExercise : copie, partie privée, historique, événement « depart » et,
+// au besoin, « changement_poste ». Partagé avec la promotion (startPromotion, essais suivants).
+// tx.create : deux demandes simultanées ne créent pas deux fois le même rang ; la seconde échoue,
+// est rejouée et retrouve alors l'exercice en cours.
+export function creerCopieExercice(tx: FirebaseFirestore.Transaction, p: {
+  sessionId: string; session: Donnees; etudiant: Donnees; uid: string; exercice: Donnees;
+  rang: number; numero: number | null; precedente: Donnees | null; promo?: Donnees | null; maintenant?: number
+}): { copie_id: string } {
+  const { sessionId, session, etudiant, uid, exercice: ex, rang, numero, precedente } = p;
+  const etudiantId: string = etudiant.id;
+  const copieId = idCopie(sessionId, etudiantId) + '_' + rang;
+  const a = construireAttribution(ex, 1, null, session.format_reponse === 'unique');
+  const maintenant = p.maintenant || Date.now();
+  const copie: Donnees = {
+    type: TYPE_ENTRAINEMENT, session_id: sessionId, etudiant_id: etudiantId, nom: etudiant.nom, uid, rang, numero,
+    titre: session.titre,
+    statut: 'connecte',
+    debut: Timestamp.fromMillis(maintenant),
+    fin: Timestamp.fromMillis(maintenant + SANS_LIMITE_MS),
+    rendue_a: null,
+    attributions: [a.publique],
+    reponses: {},
+    exercice_courant: a.publique.id,
+    changements_utilises: 0,
+    collages_bloques: 0,
+    quota_remplacements: session.quota_remplacements,
+    delai_perte_focus_ms: session.delai_perte_focus_ms,
+    regles: Antitriche.deCopie(session),
+    message: null,
+    absence_depuis: null,
+    created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp()
+  };
+  // Copie de promotion : { saison_id, palier_vise, essai, niveau, seuil, difficulte } (C9).
+  if (p.promo) copie.promo = p.promo;
+  tx.create(db().collection(COL.copies).doc(copieId), copie);
+  tx.set(db().collection(COL.prive).doc(copieId), {
+    session_id: sessionId, etudiant_id: etudiantId,
+    attributions: { [a.publique.id]: a.privee }, historique: {}, absence: null,
+    created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp()
+  });
+  // Historique de l'étudiant : une évaluation suivante préférera les exercices jamais vus.
+  tx.set(db().collection(COL.historique).doc(etudiantId), { exercice_ids: FieldValue.arrayUnion(ex.id), updated_at: FieldValue.serverTimestamp() }, { merge: true });
+  tx.set(refNouvelEvenement(), donneesEvenement({
+    session_id: sessionId, copie_id: copieId, etudiant_id: etudiantId, type: 'depart',
+    detail: p.promo ? 'essai ' + p.promo.essai + ' de la promotion' : 'exercice ' + rang + ' de l\'entraînement'
+  }));
+  // Nouvel exercice sur un autre poste que le précédent : journalisé aussi (un camarade qui aurait
+  // pris le nom d'un autre entre deux exercices se voit dans le suivi).
+  if (precedente && precedente.uid && precedente.uid !== uid) {
+    tx.set(refNouvelEvenement(), donneesEvenement({
+      session_id: sessionId, copie_id: copieId, etudiant_id: etudiantId, type: 'changement_poste', detail: 'nouvel exercice sur un autre poste'
+    }));
+  }
+  return { copie_id: copieId };
+}
+
+// Rang suivant le plus haut (et non le nombre de copies) : une note supprimée par l'enseignant
+// laisse un trou, que le rang ne doit pas réutiliser.
+function rangSuivant(docs: FirebaseFirestore.QueryDocumentSnapshot[]): { rang: number; precedente: Donnees | null } {
+  const precedente = docs.reduce((m: Donnees | null, doc) => (!m || (doc.data().rang || 0) > (m.rang || 0)) ? doc.data() : m, null);
+  return { rang: (precedente ? (precedente.rang || 0) : 0) + 1, precedente };
+}
+
+// Changement de poste sur une copie reprise : l'exercice suit l'étudiant, l'ancien poste perd la main.
+function reprendreSurCePoste(tx: FirebaseFirestore.Transaction, doc: FirebaseFirestore.DocumentSnapshot, uid: string, etudiantId: string): void {
+  const c = doc.data() as Donnees;
+  if (c.uid === uid) return;
+  tx.update(doc.ref, { uid, updated_at: FieldValue.serverTimestamp() });
+  tx.set(refNouvelEvenement(), donneesEvenement({
+    session_id: c.session_id, copie_id: doc.id, etudiant_id: etudiantId, type: 'changement_poste', detail: 'reprise sur un autre poste'
+  }));
+}
+
+// ── Promotion (rangs, Task 6) ────────────────────────────────────────────────
+// Banque d'un chapitre lue hors transaction, une fois par appel (indicative, comme la liste).
+type Banques = Map<string, Donnees[]>;
+async function banqueDe(cache: Banques, chapitre: string): Promise<Donnees[]> {
+  if (!cache.has(chapitre)) cache.set(chapitre, await banquePromo(chapitre));
+  return cache.get(chapitre) as Donnees[];
+}
+
+interface ContextePromo {
+  sessionId: string; session: Donnees; etudiant: Donnees; uid: string;
+  docsSeance: FirebaseFirestore.QueryDocumentSnapshot[];    // copies de l'étudiant dans cette séance
+  pl: Donnees;                                               // promo_lancee de devoir_rang
+  banques: Banques;
+}
+
+// Suite d'une promo lancée : copie de promo en cours (quelle que soit la séance), attente de sa
+// note (sans limite de temps, Q3), essai suivant (même niveau, même seuil), ou null quand la série
+// est jouée (reprise normale). Lectures seulement avant les écritures (transaction).
+async function etapePromo(tx: FirebaseFirestore.Transaction, x: ContextePromo): Promise<Donnees | null> {
+  const etudiantId: string = x.etudiant.id;
+  const pl = x.pl;
+  const depuis = millis(pl.a);
+  // Copies de la série : copies de promo de l'étudiant pour cette saison et ce palier, créées
+  // depuis le lancement (une série manquée plus tôt dans la saison n'en fait pas partie).
+  const toutes = await tx.get(db().collection(COL.copies).where('etudiant_id', '==', etudiantId));
+  const serie = toutes.docs.filter((doc) => {
+    const c = doc.data() as Donnees;
+    return c.type === TYPE_ENTRAINEMENT && estPromo(c) && c.promo.saison_id === pl.saison_id && c.promo.palier_vise === pl.palier_vise &&
+      millis(c.debut) >= depuis;
+  }).sort((a, b) => ((a.data().promo.essai || 0) - (b.data().promo.essai || 0)) || (millis(a.data().debut) - millis(b.data().debut)));
+  const rendues = serie.filter((doc) => STATUTS_RENDUS.indexOf(doc.data().statut) !== -1);
+  // Parties privées de toute la série (exercice tiré, note, état de la pré-correction) et
+  // événements des copies rendues (un essai retiré du jeu par l'enseignant ne compte pas).
+  const prives = serie.length ? await tx.getAll(...serie.map((doc) => db().collection(COL.prive).doc(doc.id))) : [];
+  const evts = rendues.length ? await tx.getAll(...rendues.map((doc) => db().collection(COL.rangEvenements).doc(doc.id))) : [];
+  const erreursIa: boolean[] = [];
+  for (const doc of rendues) erreursIa.push(await ficheEnErreurIa(doc.id, tx));
+  const priveDe = (i: number): Donnees => (prives[i].exists ? prives[i].data() : {}) as Donnees;
+  const essais = serie.map((doc, k) => {
+    const c = doc.data() as Donnees;
+    const i = rendues.indexOf(doc);
+    if (i === -1) return { copie_id: doc.id, en_cours: enCours(c), s: null, vide: false, annule: false, bloquee: false };
+    const p = priveDe(k);
+    const note = noteDe(p.correction, erreursIa[i]);
+    const s = note ? Math.min(1, Math.max(0, note.note / 20)) : null;
+    const etat = estObjet(p.pre_correction) ? p.pre_correction.etat : null;
+    return {
+      copie_id: doc.id, en_cours: false, s, vide: s !== null && Rang.estVide(s, longueurUtile(c.reponses)),
+      annule: evts[i].exists && (evts[i].data() as Donnees).annule === true,
+      // Pré-correction en échec, en pause (plafond IA du jour) ou fiche en erreur : l'enseignant doit agir.
+      bloquee: erreursIa[i] || etat === 'echec' || etat === 'en_pause'
+    };
+  });
+  const suite = Rang.suitePromo(essais, pl.seuil);
+  if (suite.action === 'terminee') return null;
+  if (suite.action === 'reprendre' || suite.action === 'attendre') {
+    const doc = serie.find((d) => d.id === suite.copie_id) as FirebaseFirestore.QueryDocumentSnapshot;
+    const c = doc.data() as Donnees;
+    if (suite.action === 'attendre') {
+      return { attente_promo: true, copie_id: doc.id, promo: promoPublique(c), message: suite.bloquee ? MESSAGE_PROMO_PREVENIR : MESSAGE_PROMO_ATTENTE };
+    }
+    reprendreSurCePoste(tx, doc, x.uid, etudiantId);
+    return { copie_id: doc.id, session_id: c.session_id, rang: c.rang || null, numero: null, promo: promoPublique(c), reprise: true };
+  }
+  // Essai suivant : chapitre de la saison de la promo, même niveau et même seuil que l'essai 1.
+  const saison = await tx.get(db().collection(COL.rangSaisons).doc(pl.saison_id));
+  if (!saison.exists) throw new HttpsError('failed-precondition', MESSAGE_PROMO_BANQUE);
+  const banque = (await banqueDe(x.banques, String((saison.data() as Donnees).chapitre))).filter((e) => (e.difficulte || 1) === pl.niveau);
+  const hist = await tx.get(db().collection(COL.historique).doc(etudiantId));
+  const dejaSerie = serie.map((doc, k) => {
+    const retenu = Entrainement.exerciceDeCopie((doc.data() as Donnees).attributions, priveDe(k).attributions || {});
+    return retenu ? retenu.exercice_id : null;
+  }).filter(Boolean);
+  const id = Rang.exercicePromo(banque, hist.exists ? ((hist.data() as Donnees).exercice_ids || []) : [], dejaSerie, Math.random);
+  if (!id) throw new HttpsError('failed-precondition', MESSAGE_PROMO_BANQUE);
+  const ex = banque.find((e) => e.id === id) as Donnees;
+  return creerEssaiPromo(tx, x, ex, suite.essai, pl);
+}
+
+function creerEssaiPromo(tx: FirebaseFirestore.Transaction, x: ContextePromo, ex: Donnees, essai: number, pl: Donnees, maintenant?: number): Donnees {
+  const { rang, precedente } = rangSuivant(x.docsSeance);
+  const promo = {
+    saison_id: pl.saison_id, palier_vise: pl.palier_vise, essai, niveau: pl.niveau, seuil: pl.seuil,
+    difficulte: ex.difficulte || 1
+  };
+  const r = creerCopieExercice(tx, {
+    sessionId: x.sessionId, session: x.session, etudiant: x.etudiant, uid: x.uid, exercice: ex,
+    rang, numero: null, precedente, promo,
+    // Jamais avant le lancement : la série se reconnaît à debut ≥ promo_lancee.a.
+    maintenant: maintenant || Math.max(Date.now(), millis(pl.a))
+  });
+  return { copie_id: r.copie_id, session_id: x.sessionId, rang, numero: null, promo: promoPublique({ promo }) };
+}
+
+// Étudiant et séance d'entraînement d'un appel (liste de la classe à jour : un étudiant ajouté
+// après l'ouverture peut entrer).
+async function lireAppel(d: Donnees): Promise<{ sessionId: string; etudiantId: string; sessionRef: FirebaseFirestore.DocumentReference; session0: Donnees; etudiant: Donnees }> {
   const sessionId = texte(d.session_id, 'session_id');
   const etudiantId = texte(d.etudiant_id, 'etudiant_id');
   const sessionRef = db().collection(COL.sessions).doc(sessionId);
   const ss = await sessionRef.get();
   if (!ss.exists || (ss.data() as Donnees).type !== TYPE_ENTRAINEMENT) throw new HttpsError('not-found', MESSAGE_INTROUVABLE);
   const session0 = ss.data() as Donnees;
-  // Liste de la classe à jour : un étudiant ajouté après l'ouverture peut entrer.
   const classe = await db().collection(COL.classes).doc(session0.classe_id).get();
   const etudiants: Donnees[] = classe.exists ? etudiantsActifs(classe.data() as Donnees) : (session0.etudiants || []);
   const etudiant = etudiants.find((s) => s.id === etudiantId);
   if (!etudiant) throw new HttpsError('not-found', MESSAGE_NOM);
+  return { sessionId, etudiantId, sessionRef, session0, etudiant };
+}
 
-  const exercices = (await chargerExercices(session0.exercice_ids || [])).filter((ex) => ex.actif !== false);
-  const actifs = exercices.map((ex) => ex.id);
-  const copies = db().collection(COL.copies);
-
-  const essai = () => db().runTransaction(async (tx) => {
-    const session = ((await tx.get(sessionRef)).data() || session0) as Donnees;
-    const lu = await lireCopiesEtudiant(sessionId, etudiantId, tx);
-    const liste: string[] = session.exercice_ids || [];
-    const courante = lu.docs.find((doc) => enCours(doc.data()));
-    if (courante) {
-      const c = courante.data();
-      const av = Entrainement.avancement(liste, lu.faits, actifs);
-      if (c.uid !== uid) {
-        // Changement de poste : l'exercice suit l'étudiant, l'ancien poste perd la main.
-        tx.update(courante.ref, { uid, updated_at: FieldValue.serverTimestamp() });
-        tx.set(refNouvelEvenement(), donneesEvenement({
-          session_id: sessionId, copie_id: courante.id, etudiant_id: etudiantId, type: 'changement_poste', detail: 'reprise sur un autre poste'
-        }));
-      }
-      return { copie_id: courante.id, rang: c.rang || lu.docs.length, numero: c.numero || null, faits: Math.max(0, av.faits - 1), total: av.total, reprise: true } as Donnees;
-    }
-    if (session.statut !== 'ouverte') throw new HttpsError('failed-precondition', MESSAGE_FERME);
-    const id = Entrainement.suivant(liste, lu.faits, actifs, Math.random);
-    const av = Entrainement.avancement(liste, lu.faits, actifs);
-    if (!id) return { termine: true, faits: av.faits, total: av.total } as Donnees;
-    const ex = exercices.find((x) => x.id === id) as Donnees;
-    // Rang suivant le plus haut (et non le nombre de copies) : une note supprimée par
-    // l'enseignant laisse un trou, que le rang ne doit pas réutiliser.
-    const precedente = lu.docs.reduce((m: Donnees | null, doc) => (!m || (doc.data().rang || 0) > (m.rang || 0)) ? doc.data() : m, null);
-    const rang = (precedente ? (precedente.rang || 0) : 0) + 1;
-    const copieId = idCopie(sessionId, etudiantId) + '_' + rang;
-    // Numéro fixe de l'exercice dans la liste de l'entraînement (Ex. 1 à N) : le même pour
-    // l'enseignant (tableau des notes) et pour l'étudiant, quel que soit l'ordre du tirage.
-    const numero = Entrainement.numero(liste, id);
-    const a = construireAttribution(ex, 1, null, session.format_reponse === 'unique');
-    const maintenant = Date.now();
-    // tx.create : deux demandes simultanées ne créent pas deux fois le même rang ; la seconde
-    // échoue, est rejouée et retrouve alors l'exercice en cours.
-    tx.create(copies.doc(copieId), {
-      type: TYPE_ENTRAINEMENT, session_id: sessionId, etudiant_id: etudiantId, nom: etudiant.nom, uid, rang, numero,
-      titre: session.titre,
-      statut: 'connecte',
-      debut: Timestamp.fromMillis(maintenant),
-      fin: Timestamp.fromMillis(maintenant + SANS_LIMITE_MS),
-      rendue_a: null,
-      attributions: [a.publique],
-      reponses: {},
-      exercice_courant: a.publique.id,
-      changements_utilises: 0,
-      collages_bloques: 0,
-      quota_remplacements: session.quota_remplacements,
-      delai_perte_focus_ms: session.delai_perte_focus_ms,
-      regles: Antitriche.deCopie(session),
-      message: null,
-      absence_depuis: null,
-      created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp()
-    });
-    tx.set(db().collection(COL.prive).doc(copieId), {
-      session_id: sessionId, etudiant_id: etudiantId,
-      attributions: { [a.publique.id]: a.privee }, historique: {}, absence: null,
-      created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp()
-    });
-    // Historique de l'étudiant : une évaluation suivante préférera les exercices jamais vus.
-    tx.set(db().collection(COL.historique).doc(etudiantId), { exercice_ids: FieldValue.arrayUnion(id), updated_at: FieldValue.serverTimestamp() }, { merge: true });
-    tx.set(refNouvelEvenement(), donneesEvenement({
-      session_id: sessionId, copie_id: copieId, etudiant_id: etudiantId, type: 'depart', detail: 'exercice ' + rang + ' de l\'entraînement'
-    }));
-    // Nouvel exercice sur un autre poste que le précédent : journalisé aussi (un camarade qui aurait
-    // pris le nom d'un autre entre deux exercices se voit dans le suivi).
-    if (precedente && precedente.uid && precedente.uid !== uid) {
-      tx.set(refNouvelEvenement(), donneesEvenement({
-        session_id: sessionId, copie_id: copieId, etudiant_id: etudiantId, type: 'changement_poste', detail: 'nouvel exercice sur un autre poste'
-      }));
-    }
-    return { copie_id: copieId, rang, numero, faits: av.faits, total: av.total } as Donnees;
-  });
-  // Deux demandes simultanées (double clic, deux onglets) : la seconde trouve le rang déjà créé
-  // et, rejouée, renvoie l'exercice en cours au lieu d'en créer un autre.
+// Deux demandes simultanées (double clic, deux onglets) : la seconde trouve le rang déjà créé
+// et, rejouée, renvoie l'exercice en cours au lieu d'en créer un autre.
+async function avecRejeu(essai: () => Promise<Donnees>): Promise<Donnees> {
   let r: Donnees | null = null;
   for (let i = 0; !r; i++) {
     try { r = await essai(); } catch (e) {
@@ -213,13 +324,154 @@ export const nextTrainingExercise = onCall(OPTIONS, async (req) => {
       throw e;
     }
   }
-  // Reprise (rafraîchissement, autre poste) : une absence restée ouverte est soldée maintenant.
-  const fini = r as Donnees;
-  if (fini.reprise) {
-    try { await traiterRetour(fini.copie_id, uid, { detail: 'constaté à la reprise de l\'entraînement' }); } catch (e) { /* copie verrouillée ou déjà rendue */ }
-    delete fini.reprise;
+  return r;
+}
+
+// Reprise (rafraîchissement, autre poste) : une absence restée ouverte est soldée maintenant.
+async function finir(r: Donnees, uid: string): Promise<Donnees> {
+  if (r.reprise) {
+    try { await traiterRetour(r.copie_id, uid, { detail: 'constaté à la reprise de l\'entraînement' }); } catch (e) { /* copie verrouillée ou déjà rendue */ }
+    delete r.reprise;
   }
-  return Object.assign(fini, { maintenant: Date.now() });
+  return Object.assign(r, { maintenant: Date.now() });
+}
+
+// ── Étudiant : « Commencer », « Continuer » ou « Exercice suivant » ──────────
+// Renvoie l'exercice en cours de l'étudiant (rattaché à ce poste, même s'il l'a commencé ailleurs)
+// ou, s'il n'en a pas, en tire un nouveau parmi ceux qu'il n'a pas encore faits.
+// Rangs allumés pour la classe (D9) : promo lancée → copie de promo, attente de sa note ou essai
+// suivant, jamais un exercice normal ; sinon choix adaptatif (réussite attendue proche de 0,7),
+// et le tirage habituel faute de θ. Classe éteinte : tirage habituel, une seule lecture de plus
+// (l'interrupteur).
+export const nextTrainingExercise = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;
+  const uid = uidDe(req);
+  const { sessionId, etudiantId, sessionRef, session0, etudiant } = await lireAppel(req.data || {});
+
+  const exercices = (await chargerExercices(session0.exercice_ids || [])).filter((ex) => ex.actif !== false);
+  const actifs = exercices.map((ex) => ex.id);
+  const actif = await rangsActifs(session0.classe_id);
+  // Cases (b) des exercices de la liste, indices du choix adaptatif : lues hors transaction.
+  const cases: Record<string, Donnees> = {};
+  if (actif) {
+    const cles = Array.from(new Set(exercices.filter((ex) => ex.chapitre).map((ex) => idCase(String(ex.chapitre), ex.difficulte || 1))));
+    if (cles.length) (await db().getAll(...cles.map((k) => db().collection(COL.rangCases).doc(k)))).forEach((doc) => { if (doc.exists) cases[doc.id] = doc.data() as Donnees; });
+  }
+  const banques: Banques = new Map();
+
+  const r = await avecRejeu(() => db().runTransaction(async (tx) => {
+    const session = ((await tx.get(sessionRef)).data() || session0) as Donnees;
+    const lu = await lireCopiesEtudiant(sessionId, etudiantId, tx);
+    const liste: string[] = session.exercice_ids || [];
+    const av = Entrainement.avancement(liste, lu.faits, actifs);
+    const courante = lu.docs.find((doc) => enCours(doc.data()));
+    if (courante) {
+      const c = courante.data();
+      reprendreSurCePoste(tx, courante, uid, etudiantId);
+      return {
+        copie_id: courante.id, rang: c.rang || lu.docs.length, numero: c.numero || null,
+        faits: Math.max(0, av.faits - (estPromo(c) ? 0 : 1)), total: av.total, promo: promoPublique(c), reprise: true
+      } as Donnees;
+    }
+    if (session.statut !== 'ouverte') throw new HttpsError('failed-precondition', MESSAGE_FERME);
+    let etatRang: Donnees | null = null;
+    if (actif) {
+      const rs = await tx.get(refRang(session.classe_id || session0.classe_id, etudiantId));
+      etatRang = rs.exists ? rs.data() as Donnees : null;
+      if (etatRang && estObjet(etatRang.promo_lancee)) {
+        const p = await etapePromo(tx, { sessionId, session, etudiant, uid, docsSeance: lu.docs, pl: etatRang.promo_lancee, banques });
+        if (p) return Object.assign({ faits: av.faits, total: av.total }, p);
+      }
+    }
+    let id: string | null = null;
+    if (etatRang && estObjet(etatRang.theta)) {
+      const libres = liste.filter((x) => lu.faits.indexOf(x) === -1 && actifs.indexOf(x) !== -1);
+      const candidats = libres.map((x) => exercices.find((e) => e.id === x) as Donnees)
+        .filter((e) => e && e.chapitre).map((e) => ({ id: e.id, chapitre: String(e.chapitre), difficulte: e.difficulte || 1 }));
+      id = Rang.choisirAdaptatif(candidats, etatRang.theta, cases, Math.random);
+    }
+    if (!id) id = Entrainement.suivant(liste, lu.faits, actifs, Math.random);
+    if (!id) return { termine: true, faits: av.faits, total: av.total } as Donnees;
+    const ex = exercices.find((x) => x.id === id) as Donnees;
+    const { rang, precedente } = rangSuivant(lu.docs);
+    // Numéro fixe de l'exercice dans la liste de l'entraînement (Ex. 1 à N) : le même pour
+    // l'enseignant (tableau des notes) et pour l'étudiant, quel que soit l'ordre du tirage.
+    const numero = Entrainement.numero(liste, id);
+    const cree = creerCopieExercice(tx, { sessionId, session, etudiant, uid, exercice: ex, rang, numero, precedente });
+    return { copie_id: cree.copie_id, rang, numero, faits: av.faits, total: av.total, promo: null } as Donnees;
+  }));
+  return finir(r, uid);
+});
+
+// ── Étudiant : « Lancer ma promo » ───────────────────────────────────────────
+// Classe allumée, saison ouverte, porte atteinte (peutLancerPromo). Exercice du chapitre de la
+// saison au niveau de niveauPromo (hors de la liste, qui s'arrête au niveau 3 : décision Q1),
+// jamais fait d'abord. promo_lancee est écrit dans la même transaction que la copie. Idempotent
+// (C6, Review Focus 4) : une promo déjà lancée renvoie sa copie en cours (ou son attente, ou son
+// essai suivant) ; seule une copie NORMALE en cours dans la séance est refusée.
+function messageRefusPromo(p: Donnees): string {
+  if (p.raison === 'pas_de_saison') return 'Pas de saison en cours';
+  if (p.raison === 'maitre') return 'Vous êtes déjà au rang Maître.';
+  if (p.raison === 'attente') return 'Encore ' + p.restant + ' exercice' + (p.restant > 1 ? 's' : '') + ' avant de retenter votre promotion.';
+  if (p.raison === 'promo_en_cours') return 'Votre promotion est déjà en cours.';
+  return 'Votre promotion s\'ouvre à 100 PS, en division I.';
+}
+
+export const startPromotion = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;
+  const uid = uidDe(req);
+  const { sessionId, etudiantId, sessionRef, session0, etudiant } = await lireAppel(req.data || {});
+  const classeId: string = session0.classe_id;
+  await exigerRangsActifs(classeId);
+  if (session0.statut !== 'ouverte') throw new HttpsError('failed-precondition', MESSAGE_FERME);
+  const actifs = (await chargerExercices(session0.exercice_ids || [])).filter((ex) => ex.actif !== false).map((ex) => ex.id);
+  const banques: Banques = new Map();
+
+  const r = await avecRejeu(() => db().runTransaction(async (tx) => {
+    const session = ((await tx.get(sessionRef)).data() || session0) as Donnees;
+    if (session.statut !== 'ouverte') throw new HttpsError('failed-precondition', MESSAGE_FERME);
+    const lu = await lireCopiesEtudiant(sessionId, etudiantId, tx);
+    const av = Entrainement.avancement(session.exercice_ids || [], lu.faits, actifs);
+    const ref = refRang(classeId, etudiantId);
+    const rs = await tx.get(ref);
+    const etat = (rs.exists ? rs.data() : {}) as Donnees;
+    const courante = lu.docs.find((doc) => enCours(doc.data()));
+    if (courante && !estPromo(courante.data())) throw new HttpsError('failed-precondition', MESSAGE_TERMINEZ);
+    const ctx: ContextePromo = { sessionId, session, etudiant, uid, docsSeance: lu.docs, pl: {}, banques };
+    if (estObjet(etat.promo_lancee)) {
+      const p = await etapePromo(tx, Object.assign(ctx, { pl: etat.promo_lancee }));
+      if (!p) throw new HttpsError('failed-precondition', 'Votre promotion est jouée : reprenez l\'entraînement.');
+      return Object.assign({ faits: av.faits, total: av.total }, p);
+    }
+    if (courante) {
+      // Copie de promo en cours sans promo_lancee (état réécrit entre-temps) : on la rend telle quelle.
+      const c = courante.data();
+      reprendreSurCePoste(tx, courante, uid, etudiantId);
+      return { copie_id: courante.id, session_id: sessionId, rang: c.rang || null, numero: null, faits: av.faits, total: av.total, promo: promoPublique(c), reprise: true };
+    }
+    const saisonEtat = estObjet(etat.saison) ? Object.assign({}, etat.saison, { promo_lancee: null }) : null;
+    const peut = Rang.peutLancerPromo(saisonEtat);
+    if (!peut.ok) throw new HttpsError('failed-precondition', messageRefusPromo(peut));
+    const ss = await tx.get(db().collection(COL.rangSaisons).doc(saisonEtat.saison_id));
+    if (!ss.exists || (ss.data() as Donnees).etat !== 'ouverte' || (ss.data() as Donnees).classe_id !== classeId) {
+      throw new HttpsError('failed-precondition', 'Pas de saison en cours');
+    }
+    const banque = await banqueDe(banques, String((ss.data() as Donnees).chapitre));
+    const niveau = Rang.niveauPromo(peut.palier_vise, compterParNiveau(banque));
+    if (!niveau) throw new HttpsError('failed-precondition', MESSAGE_PROMO_BANQUE);
+    const hist = await tx.get(db().collection(COL.historique).doc(etudiantId));
+    const auNiveau = banque.filter((e) => (e.difficulte || 1) === niveau.niveau);
+    const id = Rang.exercicePromo(auNiveau, hist.exists ? ((hist.data() as Donnees).exercice_ids || []) : [], [], Math.random);
+    const ex = auNiveau.find((e) => e.id === id) as Donnees;
+    const maintenant = Date.now();
+    const pl = { saison_id: saisonEtat.saison_id, palier_vise: peut.palier_vise, niveau: niveau.niveau, seuil: niveau.seuil, a: Timestamp.fromMillis(maintenant) };
+    const p = creerEssaiPromo(tx, Object.assign(ctx, { pl }), ex, 1, pl, maintenant);
+    // Le rejeu garde promo_lancee tant que la série n'est pas jouée (C4) ; la saison stockée le
+    // reçoit aussi : le bouton disparaît sans attendre le prochain rejeu.
+    tx.set(ref, { promo_lancee: pl, saison: { promo_lancee: pl } }, { merge: true });
+    return Object.assign({ faits: av.faits, total: av.total }, p);
+  }));
+  return finir(r, uid);
 });
 
 // ── Étudiant : corrigé détaillé d'un exercice rendu ─────────────────────────────
@@ -272,7 +524,7 @@ export const getTrainingCorrection = onCall(OPTIONS, async (req) => {
     const snap = await db().collection(COL.copies).where('session_id', '==', sessionId).where('etudiant_id', '==', etudiantId).get();
     const rendus = snap.docs.map((doc) => ({ id: doc.id, c: doc.data() as Donnees }))
       .filter((x) => STATUTS_RENDUS.indexOf(x.c.statut) !== -1)
-      .map((x) => ({ copie_id: x.id, numero: x.c.numero || null, rang: x.c.rang || null, titre: titreCopie(x.c), rendue_a: millisOuNull(x.c.rendue_a) }))
+      .map((x) => ({ copie_id: x.id, numero: x.c.numero || null, rang: x.c.rang || null, titre: titreCopie(x.c), rendue_a: millisOuNull(x.c.rendue_a), promo: promoPublique(x.c) }))
       .sort((a, b) => (b.rang || 0) - (a.rang || 0));
     return { session_id: sessionId, titre: session.titre, statut: session.statut, rendus, maintenant: Date.now() };
   }
@@ -311,7 +563,7 @@ export const getTrainingCorrection = onCall(OPTIONS, async (req) => {
     }));
   return {
     copie_id: copieId, session_id: sessionId, titre: titreCopie(c),
-    numero: c.numero || null, rang: c.rang || null, statut: c.statut, rendue_a: millisOuNull(c.rendue_a),
+    numero: c.numero || null, rang: c.rang || null, statut: c.statut, rendue_a: millisOuNull(c.rendue_a), promo: promoPublique(c),
     exercices, maintenant: Date.now()
   };
 });

@@ -35,7 +35,7 @@ const LOT_MAX = 400;
 
 function refConfig() { return db().collection(COL.config).doc('rangs'); }
 function idRang(classeId: string, etudiantId: string): string { return classeId + '_' + etudiantId; }
-function refRang(classeId: string, etudiantId: string) { return db().collection(COL.rang).doc(idRang(classeId, etudiantId)); }
+export function refRang(classeId: string, etudiantId: string) { return db().collection(COL.rang).doc(idRang(classeId, etudiantId)); }
 export function idCase(chapitre: string, niveau: number): string { return 'ch' + chapitre + '_' + niveau; }
 
 function estObjet(v: any): boolean { return !!v && typeof v === 'object' && !Array.isArray(v); }
@@ -172,7 +172,7 @@ export async function rejouerEtudiant(classeId: string, etudiantId: string,
 
 // ── Événement d'une copie ────────────────────────────────────────────────────
 // Longueur utile de la réponse : somme des longueurs des blocs, espaces retirés.
-function longueurUtile(reponses: Donnees): number {
+export function longueurUtile(reponses: Donnees): number {
   let n = 0;
   Object.keys(estObjet(reponses) ? reponses : {}).forEach((k) => {
     const blocs = estObjet(reponses[k]) && estObjet(reponses[k].blocs) ? reponses[k].blocs : {};
@@ -182,11 +182,21 @@ function longueurUtile(reponses: Donnees): number {
 }
 
 // Note retenue : finale si la copie est validée, sinon estimée ; null sans note.
-function noteDe(correction: Donnees | undefined): { note: number; source: 'finale' | 'estimee' } | null {
+// erreurIa : une fiche de la copie est en « erreur IA ». Sa note estimée (0 faute de proposition)
+// n'est pas une note : la copie attend la correction de l'enseignant (décision Q3, 2026-12-16).
+export function noteDe(correction: Donnees | undefined, erreurIa = false): { note: number; source: 'finale' | 'estimee' } | null {
   const c = correction || {};
   if (c.statut === 'validee' && typeof c.note_finale === 'number' && isFinite(c.note_finale)) return { note: c.note_finale, source: 'finale' };
+  if (erreurIa) return null;
   if (typeof c.note_estimee === 'number' && isFinite(c.note_estimee)) return { note: c.note_estimee, source: 'estimee' };
   return null;
+}
+
+// Fiches de correction d'une copie en « erreur IA » (lues dans la transaction si tx est donné).
+export async function ficheEnErreurIa(copieId: string, tx?: FirebaseFirestore.Transaction): Promise<boolean> {
+  const q = db().collection(COL.corrections).where('copie_id', '==', copieId);
+  const snap = tx ? await tx.get(q) : await q.get();
+  return snap.docs.some((d) => (d.data() as Donnees).statut === 'erreur_ia');
 }
 
 function difficulteValide(d: any): number | null {
@@ -215,13 +225,13 @@ async function lireSession(sessionId: string, o: OptionsEcriture): Promise<Donne
 }
 
 // Copie retenue pour le jeu : entraînement rendu et noté. null sinon.
-function copieNotee(cs: FirebaseFirestore.DocumentSnapshot, ps: FirebaseFirestore.DocumentSnapshot):
+function copieNotee(cs: FirebaseFirestore.DocumentSnapshot, ps: FirebaseFirestore.DocumentSnapshot, erreurIa: boolean):
   { copie: Donnees; prive: Donnees; note: { note: number; source: 'finale' | 'estimee' } } | null {
   if (!cs.exists) return null;
   const copie = cs.data() as Donnees;
   if (copie.type !== TYPE_ENTRAINEMENT || STATUTS_RENDUS.indexOf(copie.statut) === -1) return null;
   const prive = ps.exists ? ps.data() as Donnees : {};
-  const note = noteDe(prive.correction);
+  const note = noteDe(prive.correction, erreurIa);
   return note ? { copie, prive, note } : null;
 }
 
@@ -235,7 +245,7 @@ async function ecrireEvenement(copieId: string, o: OptionsEcriture = {}): Promis
   const refCopie = db().collection(COL.copies).doc(copieId);
   const refPrive = db().collection(COL.prive).doc(copieId);
   const [cs0, ps0] = await db().getAll(refCopie, refPrive);
-  const lue = copieNotee(cs0, ps0);
+  const lue = copieNotee(cs0, ps0, false);
   if (!lue) return { statut: 'ignore' };
   const { copie, prive } = lue;
   const session = await lireSession(copie.session_id, o);
@@ -264,7 +274,7 @@ async function ecrireEvenement(copieId: string, o: OptionsEcriture = {}): Promis
 
   const fait = await db().runTransaction(async (tx) => {
     const [cs, ps, evtSnap] = await tx.getAll(refCopie, refPrive, refEvt);
-    const aJour = copieNotee(cs, ps);
+    const aJour = copieNotee(cs, ps, await ficheEnErreurIa(copieId, tx));
     if (!aJour) return { statut: 'ignore' as const, b: null, s: 0, vide: false, promo: null, rendue: 0 };
     const note = aJour.note;
     const s = Math.min(1, Math.max(0, note.note / NOTE_SUR));
@@ -513,7 +523,7 @@ async function accesEntrainement(d: Donnees): Promise<{ sessionId: string; etudi
   return { sessionId, etudiantId, classeId: session.classe_id };
 }
 
-async function exigerRangsActifs(classeId: string): Promise<void> {
+export async function exigerRangsActifs(classeId: string): Promise<void> {
   if (!(await rangsActifs(classeId))) throw new HttpsError('failed-precondition', MESSAGE_RANGS_FERMES);
 }
 
@@ -684,17 +694,26 @@ export const manageRankSeason = onCall(OPTIONS, async (req) => {
   throw new HttpsError('invalid-argument', 'Action inconnue.');
 });
 
+// ── Banque des promotions ────────────────────────────────────────────────────
+// Exercices d'un chapitre utilisables en promotion : actifs, hors papier, hors questions de cours,
+// niveau 2 à 5 (difficulté absente = 1). Partagé par la disponibilité (enseignant) et startPromotion.
+export async function banquePromo(chapitre: string): Promise<Donnees[]> {
+  const banque = await db().collection(COL.exercices).where('chapitre', '==', chapitre).get();
+  return banque.docs.map((doc) => Object.assign({}, doc.data(), { id: doc.id }) as Donnees).filter((x) => {
+    const niv = x.difficulte || 1;
+    return x.actif !== false && x.categorie !== 'cours' && !Entrainement.surPapier(x) && niv >= 2 && niv <= 5;
+  });
+}
+
+export function compterParNiveau(exercices: Donnees[]): Record<string, number> {
+  const n: Record<string, number> = { 2: 0, 3: 0, 4: 0, 5: 0 };
+  exercices.forEach((x) => { n[x.difficulte || 1]++; });
+  return n;
+}
+
 // ── Administration (enseignant) ──────────────────────────────────────────────
 async function disponibilite(chapitre: string): Promise<Record<string, number>> {
-  const banque = await db().collection(COL.exercices).where('chapitre', '==', chapitre).get();
-  const n: Record<string, number> = { 2: 0, 3: 0, 4: 0, 5: 0 };
-  banque.docs.forEach((doc) => {
-    const x = doc.data() as Donnees;
-    const niv = x.difficulte || 1;
-    if (x.actif === false || x.categorie === 'cours' || Entrainement.surPapier(x) || niv < 2 || niv > 5) return;
-    n[niv]++;
-  });
-  return n;
+  return compterParNiveau(await banquePromo(chapitre));
 }
 
 async function modifierPauses(classeId: string, f: (liste: Donnees[]) => Donnees[]): Promise<Donnees[]> {
