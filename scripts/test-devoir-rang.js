@@ -160,9 +160,10 @@ test('promo gagnée en 2 (S 0,7 ; 0,8) → Or IV à 0 PS, effet promo_gagnee', (
   eq(M.peutLancerPromo(e1.saison).raison, 'promo_en_cours');
 });
 
+const SEM0 = 7 * 1440;
 test('promo gagnée en 3 (0,7 ; 0,3 ; 0,9)', () => {
   const m = 5000 * JOUR;
-  const evts = gravir(11).concat([promoEvt('pa', m, 0.7), promoEvt('pb', m + 1, 0.3, { essai: 2 }), promoEvt('pc', m + 2, 0.9, { essai: 3 })]);
+  const evts = gravir(11).concat([promoEvt('pa', m, 0.7), promoEvt('pb', m + SEM0, 0.3, { essai: 2 }), promoEvt('pc', m + 2 * SEM0, 0.9, { essai: 3 })]);   // une semaine d'écart : pas de quête commune
   const e = rej(evts);
   eq(e.saison.index, 12); eq(e.saison.ps, 0);
   eq(e.effets_par_copie.pc.map(x => x.type), ['promo_gagnee']);
@@ -295,6 +296,274 @@ test('même id : une seule copie, la dernière note compte', () => {
 test('s non fini sur un événement non vide : ignoré', () => {
   const e = rej([evt('a', { s: NaN }), evt('b', { s: undefined, minute: 1 }), evt('c', { s: Infinity, minute: 2 }), evt('d', { s: '0.5', minute: 3 })]);
   eq(e.theta.n, 0); eq(e.saison.ps, 0); eq(e.saison.exercices_comptes, 0); eq(e.effets_par_copie, {});
+});
+
+
+// ---------- Rang de l'année, séries, quêtes, raid, badges, choix adaptatif, vues ----------
+const W0 = M.semaineParis(T0);   // semaine de T0 (lundi 11 janvier 2027)
+const SEM = 7 * JOUR;            // minutes dans une semaine
+
+test('semaines : lundi, semaine précédente/suivante', () => {
+  eq(W0, '2027-W02');
+  eq(M.semaineAvant('2027-W01'), '2026-W53'); eq(M.semaineApres('2026-W53'), '2027-W01');
+  eq(M.semaineAvant(W0), '2027-W01');
+});
+
+test('rangAnnee : 2/3 meilleurs, arrondi ; 0 chapitre → null', () => {
+  eq(M.rangAnnee([]), null); eq(M.rangAnnee(null), null);
+  eq(M.rangAnnee([{ index: 12 }, { index: 4 }, { index: 9 }]), { index: 11, chapitres_comptes: 3 });   // N = 2 → (12+9)/2 = 10,5 → 11
+  eq(M.rangAnnee([{ index: 7 }]).index, 7);
+  eq(M.rangAnnee([{ index: 8 }, { index: 3 }]).index, 6);   // N = 2 : plafond(4/3) → (8+3)/2 = 5,5 → 6
+});
+
+test('série : 3 semaines actives → bonus 1,1 ; une semaine neutre ne casse pas', () => {
+  eq(M.serie(['2027-W01', '2027-W02', '2027-W03'], [], '2027-W04'), { longueur: 3, bonus: 1.1 });
+  eq(M.serie(['2027-W02', '2027-W03'], [], '2027-W04'), { longueur: 2, bonus: 1 });
+  // W02 neutre (vacances) : W01, W03, W04 actives → 3 semaines non neutres actives avant W05
+  eq(M.serie(['2027-W01', '2027-W03', '2027-W04'], ['2027-W02'], '2027-W05'), { longueur: 3, bonus: 1.1 });
+  // la semaine courante active allonge la série sans changer le bonus
+  eq(M.serie(['2027-W01', '2027-W02', '2027-W03', '2027-W04'], [], '2027-W04'), { longueur: 4, bonus: 1.1 });
+});
+
+test('série : une semaine inactive casse la série', () => {
+  eq(M.serie(['2027-W01', '2027-W03', '2027-W04'], [], '2027-W05'), { longueur: 2, bonus: 1 });
+  eq(M.serie([], [], '2027-W05'), { longueur: 0, bonus: 1 });
+});
+
+function troisParSemaine(nbSemaines, s) {
+  const evts = [];
+  for (let w = 0; w < nbSemaines; w++) for (let i = 0; i < 3; i++) evts.push(evt('w' + w + 'i' + i, { s: s === undefined ? 0.5 : s, minute: w * SEM + i }));
+  return evts;
+}
+
+test('série dans le rejeu : gains × 1,1 après 3 semaines actives (pause = même θ, bonus 1)', () => {
+  const evts = troisParSemaine(3).concat([evt('e4', { s: 0.5, minute: 3 * SEM })]);
+  const avecSerie = rej(evts);
+  const pause = { debut: T0 - 1, fin: T0 + 3 * SEM * 60e3 - 1 };   // couvre les 3 premières semaines : neutres
+  const sansSerie = rej(evts, [saison()], { objectif: null, pauses: [pause], vus: {}, classe: null });
+  const g = e => e.effets_par_copie.e4.find(x => x.type === 'gain').brut;
+  eq(Math.abs(g(avecSerie) / g(sansSerie) - 1.1) < 1e-9, true);
+  eq(avecSerie.series.longueur, 3); eq(avecSerie.series.bonus, 1.1);
+  eq(sansSerie.series.bonus, 1);
+});
+
+test('quête commune achevée au 3e exercice de la semaine : +0,5 × base, une fois', () => {
+  const evts = [0, 1, 2, 3].map(i => evt('q' + i, { s: 0, minute: i }));
+  const e = rej(evts);
+  const quetesFx = [].concat.apply([], evts.map(x => e.effets_par_copie[x.id])).filter(x => x.type === 'quete');
+  eq(quetesFx, [{ type: 'quete', id: 'commune', gain_affiche: 60 }]);
+  eq(e.effets_par_copie.q2.some(x => x.type === 'quete'), true);
+  const brutTotal = evts.reduce((a, x) => a + e.effets_par_copie[x.id].find(f => f.type === 'gain').brut, 0) + 0.5 * M.base(REG);
+  eq(e.saison.index * 100 + e.saison.ps, Math.round(brutTotal));
+  const q = M.quetes(e, W0);
+  eq(q[0], { id: 'commune', libelle: 'Rendez 3 exercices cette semaine', cible: 3, fait: 3, achevee: true });
+  eq(q[1].id, 'perso'); eq(q[1].libelle, 'Rendez 2 exercices de niveau 3'); eq(q[1].fait, 0); eq(q[1].achevee, false);
+});
+
+test('quête perso : chapitre au θ le plus bas, hors saison, figé au lundi ; repli niveau 3', () => {
+  const prec = [
+    evt('p5', { chapitre: '05', s: 0, minute: -SEM }),      // chapitre de la saison : exclu même s'il est le plus bas
+    evt('p6', { chapitre: '06', s: 0.5, minute: -SEM + 1 }),
+    evt('p7', { chapitre: '07', s: 1, minute: -SEM + 2 })
+  ];
+  const e0 = rej(prec);
+  const q0 = M.quetes(e0, W0);
+  eq(q0[1], { id: 'perso', libelle: 'Rendez 2 exercices du chapitre 06', cible: 2, fait: 0, achevee: false, chapitre: '06' });
+  // 2 exercices du chapitre 06 la semaine courante : quête achevée, et le chapitre reste figé
+  // même si θ du chapitre 06 dépasse maintenant celui du chapitre 07
+  const e = rej(prec.concat([evt('c1', { chapitre: '06', s: 1, minute: 10 }), evt('c2', { chapitre: '06', s: 1, minute: 11 })]));
+  eq(e.theta.chapitres.ch06.t > e.theta.chapitres.ch07.t, true);
+  const q = M.quetes(e, W0);
+  eq(q[1].chapitre, '06'); eq(q[1].fait, 2); eq(q[1].achevee, true);
+  eq(e.effets_par_copie.c2.some(x => x.type === 'quete' && x.id === 'perso'), true);
+  // sans chapitre déjà travaillé : repli niveau 3 ; 2 exercices de niveau 3 achèvent la quête
+  const e3 = rej([evt('n1', { s: 0.5, difficulte: 3, minute: 0 }), evt('n2', { s: 0.5, difficulte: 3, minute: 1 })]);
+  eq(M.quetes(e3, W0)[1], { id: 'perso', libelle: 'Rendez 2 exercices de niveau 3', cible: 2, fait: 2, achevee: true });
+  // semaine sans aucun événement : quêtes à zéro, calculées sur le θ final
+  const q1 = M.quetes(e0, M.semaineApres(W0));
+  eq(q1[0].fait, 0); eq(q1[1].chapitre, '06');
+});
+
+test('quête bloquée par une porte : PS plafonnés à 100', () => {
+  const evts = gravir(11);
+  const m = 9999 * JOUR;
+  const e = rej(evts.concat([evt('b1', { s: 1, minute: m }), evt('b2', { s: 1, minute: m + 1 }), evt('b3', { s: 1, minute: m + 2 })]));
+  eq(e.saison.index, 11); eq(e.saison.ps, 100);
+  eq(e.effets_par_copie.b3.some(x => x.type === 'quete'), true);
+});
+
+test('raid : objectif = 3 × taille ; réussi à 60 sur 20', () => {
+  eq(M.raid(60, 20, M.REGLAGES_DEFAUT), { objectif: 60, fait: 60, reussi: true });
+  eq(M.raid(59, 20, M.REGLAGES_DEFAUT), { objectif: 60, fait: 59, reussi: false });
+  eq(M.raid(5, 0, M.REGLAGES_DEFAUT), { objectif: 0, fait: 5, reussi: false });   // classe vide : pas de raid
+  eq(M.raid(8, 2, { raid_par_etudiant: 4 }), { objectif: 8, fait: 8, reussi: true });
+});
+
+test('raidDeLaSemaine : compteur calculé à la volée sur les événements de la classe', () => {
+  const evts = [];
+  for (let i = 0; i < 6; i++) evts.push({ id: 'r' + i, etudiant_id: 'e' + (i % 2), rendue_a: T0 + i * 60e3, s: 0.5 });
+  evts.push({ id: 'vide', etudiant_id: 'e0', rendue_a: T0, s: 0, vide: true });
+  evts.push({ id: 'ann', etudiant_id: 'e0', rendue_a: T0, s: 1, annule: true });
+  evts.push({ id: 'r0', etudiant_id: 'e0', rendue_a: T0 + 5 * 60e3, s: 0.9 });   // même id : une seule copie
+  evts.push({ id: 'autre', etudiant_id: 'e1', rendue_a: T0 + 20 * SEM * 60e3, s: 0.5 });
+  eq(M.comptesSemaineClasse(evts)[W0], 6);
+  eq(M.raidDeLaSemaine(evts, W0, 2, M.REGLAGES_DEFAUT), { objectif: 6, fait: 6, reussi: true });
+  eq(M.raidDeLaSemaine(evts, W0, 3, M.REGLAGES_DEFAUT).reussi, false);
+});
+
+test('badges : maîtrise (θ ≥ 1150, n ≥ 8), une fois par chapitre', () => {
+  const huit = []; for (let i = 0; i < 8; i++) huit.push(evt('m' + i, { s: 1, difficulte: 3, minute: i * JOUR }));
+  const e = rej(huit);
+  eq(e.theta.chapitres.ch05.t >= 1150, true);
+  const b = M.badges(e, []);
+  eq(b.length, 1);
+  eq(b[0], { id: 'maitrise_ch05', libelle: 'Maîtrise · Ch 05', chapitre: '05', obtenu_a: huit[7].rendue_a });
+  eq(M.badges(rej(huit.slice(0, 7)), []).length, 0);
+  eq(M.badges(rej(huit.concat([evt('m9', { s: 1, difficulte: 3, minute: 9 * JOUR })])), []).length, 1);
+});
+
+test('badges : résilience = promo gagnée après une promo manquée de la même saison', () => {
+  const m = 5000 * JOUR;
+  const ids = e => M.badges(e, []).map(x => x.id).filter(id => id.indexOf('maitrise') !== 0);   // gravir() donne aussi la maîtrise
+  const manquee = gravir(11).concat([promoEvt('pa', m, 0.3), promoEvt('pb', m + 1, 0.5, { essai: 2 })]);
+  eq(ids(rej(manquee)), []);
+  const reprise = manquee.concat([
+    evt('x1', { s: 1, minute: m + JOUR }), evt('x2', { s: 1, minute: m + 2 * JOUR }),
+    promoEvt('pc', m + 3 * JOUR, 0.7), promoEvt('pd', m + 3 * JOUR + 1, 0.8, { essai: 2 })
+  ]);
+  const e = rej(reprise);
+  eq(e.saison.index, 12);
+  eq(ids(e), ['resilience']);
+  eq(M.badges(e, []).find(x => x.id === 'resilience').libelle, 'Résilience');
+  // promo gagnée du premier coup : pas de badge
+  eq(ids(rej(gravir(11).concat([promoEvt('pa', m, 0.7), promoEvt('pb', m + 1, 0.8, { essai: 2 })]))), []);
+});
+
+test('badges : régulier = 4 semaines actives de suite', () => {
+  eq(M.badges(rej(troisParSemaine(3)), []).map(x => x.id), []);
+  const e = rej(troisParSemaine(4));
+  eq(M.badges(e, []).map(x => x.id), ['regulier']);
+  eq(M.badges(e, [])[0].obtenu_a, T0 + 3 * SEM * 60e3 + 2 * 60e3);
+  // une semaine inactive entre les deux casse la série
+  const cassee = troisParSemaine(2).concat(troisParSemaine(2).map(x => Object.assign({}, x, { id: 'z' + x.id, rendue_a: x.rendue_a + 3 * SEM * 60e3 })));
+  eq(M.badges(rej(cassee), []).length, 0);
+});
+
+test('badges : raid réussi (classe) = au moins 1 exercice dans la semaine, une seule fois', () => {
+  const opts = (n) => ({ objectif: null, pauses: [], vus: {}, classe: { taille: 20, comptes_semaine: { [W0]: n } } });
+  const evts = [evt('r1', { s: 0.5, minute: 0 })];
+  eq(M.badges(rej(evts, [saison()], opts(59)), []).length, 0);
+  const e = rej(evts, [saison()], opts(60));
+  eq(M.badges(e, []).map(x => x.id), ['raid']);
+  eq(M.badges(e, []), M.badges(rej(evts, [saison()], opts(60)), []));
+  // pas d'exercice cette semaine-là : pas de badge, même si le raid est réussi
+  eq(M.badges(rej([evt('r2', { s: 0.5, minute: SEM })], [saison()], opts(60)), []).length, 0);
+  // raids passés en argument (semaines réussies)
+  eq(M.badges(rej(evts), [W0]).map(x => x.id), ['raid']);
+  eq(M.badges(rej(evts), ['2030-W01']).length, 0);
+});
+
+test('palier_vise : objectif, sinon index + 1, sinon maître', () => {
+  eq(rej([]).saison.palier_vise, 'fer');
+  eq(rej(gravir(11)).saison.palier_vise, 'or');
+  eq(rej(gravir(11), [saison()], { objectif: 16, pauses: [], vus: {}, classe: null }).saison.palier_vise, 'platine');
+  eq(rej(gravir(24)).saison.palier_vise, 'maitre');
+});
+
+test('choisirAdaptatif : E le plus proche de 0,7 ; tirage entre ceux de [0,6 ; 0,8] ; sans θ → null', () => {
+  const th = { chapitres: { ch05: { t: 1000, n: 3 } } };
+  const c = (id, d, ch) => ({ id, chapitre: ch || '05', difficulte: d });
+  // E = 0,5 (b 1000), 0,7 (b 850), 0,36 (b 1100)
+  const cases = { ch05_1: { b: 850 }, ch05_2: { b: 1000 }, ch05_3: { b: 1100 } };
+  eq(M.choisirAdaptatif([c('a', 2), c('b', 1), c('c', 3)], th, cases, () => 0.5), 'b');
+  // deux exercices dans la zone [0,6 ; 0,8] : tirage au hasard entre eux
+  const zone = { ch05_1: { b: 900 }, ch05_2: { b: 800 }, ch05_3: { b: 1100 } };   // E 0,64 et 0,76 ; 0,36 hors zone
+  const l = [c('x', 1), c('y', 2), c('z', 3)];
+  eq(M.choisirAdaptatif(l, th, zone, () => 0), 'x'); eq(M.choisirAdaptatif(l, th, zone, () => 0.99), 'y');
+  // aucun dans la zone : le plus proche de 0,7 (E 0,85 contre 0,4)
+  eq(M.choisirAdaptatif([c('h', 1), c('k', 3)], th, { ch05_1: { b: 700 }, ch05_3: { b: 1060 } }, () => 0), 'h');
+  // case inconnue : b initial du niveau ; θ accepté sous forme de carte simple
+  eq(M.choisirAdaptatif([c('i', 1)], { ch05: 1000 }, {}, () => 0), 'i');
+  // chapitre jamais travaillé : pas de θ connu → null (le tirage actuel continue) ; liste vide → null
+  eq(M.choisirAdaptatif([c('u', 2, '09')], th, cases, () => 0), null);
+  eq(M.choisirAdaptatif([], th, cases, () => 0), null);
+  eq(M.choisirAdaptatif([c('a', 2)], null, cases, () => 0), null);
+  // un exercice d'un chapitre travaillé est préféré à un chapitre inconnu (non évaluable)
+  eq(M.choisirAdaptatif([c('u', 2, '09'), c('a', 2)], th, cases, () => 0), 'a');
+});
+
+function feuilles(o, chemin, sortie) {
+  sortie = sortie || [];
+  if (o !== null && typeof o === 'object') Object.keys(o).forEach(k => feuilles(o[k], chemin.concat(k), sortie));
+  else sortie.push({ chemin, valeur: o });
+  return sortie;
+}
+
+test('vuePublique : aucun θ ni b nulle part (parcours récursif des clés et des valeurs)', () => {
+  const s0 = saison({ id: 's0', chapitre: '04', etat: 'fermee', periodes: [{ debut: T0 - 1, fin: T0 + 1e6 }] });
+  const evts = gravir(11).concat([
+    evt('old', { chapitre: '04', s: 0.37, minute: 5 }), evt('autre', { chapitre: '07', s: 0.41, minute: 6 })
+  ]);
+  const e = rej(evts, [saison(), s0], { objectif: 16, pauses: [], vus: { n1: true }, classe: { taille: 20, comptes_semaine: { [W0]: 12 } } });
+  e.en_attente = 2;
+  const maintenant = e.derniers_gains[0].a + 1000;
+  const v = M.vuePublique(e, maintenant);
+  const interdites = ['theta', 'b', 'b_au_moment', 'brut', 'chapitres_theta', 'theta_semaines'];
+  feuilles(v, []).forEach(f => f.chemin.forEach(k => { if (interdites.includes(k)) throw new Error('fuite : ' + f.chemin.join('.')); }));
+  const secrets = [e.theta.global].concat(Object.values(e.theta.chapitres).map(c => c.t)).filter(x => x > 1000 || x < 1000);
+  feuilles(v, []).forEach(f => { if (typeof f.valeur === 'number' && secrets.includes(f.valeur) && !/ps|index|a|obtenu_a|fermee_a|debut|fin/.test(f.chemin[f.chemin.length - 1])) throw new Error('valeur θ : ' + f.chemin.join('.') + '=' + f.valeur); });
+  if (/theta|b_au_moment/.test(JSON.stringify(v))) throw new Error('theta dans la vue');
+  // contenu
+  eq(v.saison.chapitre, '05'); eq(v.saison.embleme.libelle, 'Argent I'); eq(v.saison.ps, 100); eq(v.saison.progression, 100);
+  eq(v.saison.peut_promo, { ok: true, raison: null, palier_vise: 'or' });
+  eq(v.palier_vise, 'platine'); eq(v.objectif.embleme.index, 16);
+  eq(v.collection.length, 1); eq(v.collection[0].chapitre, '04'); eq(v.annee.embleme.index, v.collection[0].embleme.index);
+  eq(v.raid, { objectif: 60, fait: 12, reussi: false });
+  eq(v.en_attente, 2); eq(v.quetes.length, 2); eq(Object.keys(v.serie).sort(), ['bonus', 'longueur']);
+  eq(Object.keys(v.effets_par_copie).length <= 10, true);
+  v.gains_non_vus.forEach(g => eq(Object.keys(g).sort(), ['a', 'copie_id', 'gain_affiche', 'message']));
+  eq(v.gains_non_vus.some(g => g.copie_id === 'n1'), false);
+  // pas de saison ni de classe
+  const vide = M.vuePublique(rej([]), T0);
+  eq(vide.annee, null); eq(vide.objectif, null); eq(vide.raid, null); eq(vide.collection, []); eq(vide.saison.ps, 0);
+  eq(M.vuePublique(rej([], []), T0).saison, null);
+});
+
+test('vuePublique : effets_par_copie limités aux 10 dernières copies, sans brut', () => {
+  const evts = []; for (let i = 0; i < 14; i++) evts.push(evt('g' + i, { s: 0.5, minute: i * JOUR }));
+  const v = M.vuePublique(rej(evts), T0 + 20 * JOUR * 60e3);
+  eq(Object.keys(v.effets_par_copie).sort(), ['g10', 'g11', 'g12', 'g13', 'g4', 'g5', 'g6', 'g7', 'g8', 'g9']);
+  v.effets_par_copie.g13.forEach(x => eq(x.brut, undefined));
+  eq(v.effets_par_copie.g13[0].type, 'gain'); eq(typeof v.effets_par_copie.g13[0].affiche, 'number');
+});
+
+test('indicateurs : médiane, part d\'actifs, tiers', () => {
+  const mk = (id, etu, semaine, k) => ({ id, etudiant_id: etu, rendue_a: T0 + (semaine * SEM + k) * 60e3, s: 0.5 });
+  const evts = [];
+  // semaine 0 (avant) : a=1, b=3, c=0 ; semaine 1 (après) : a=2, b=4, c=6
+  const plan = [['a', 0, 1], ['b', 0, 3], ['a', 1, 2], ['b', 1, 4], ['c', 1, 6]];
+  plan.forEach(([etu, w, n]) => { for (let k = 0; k < n; k++) evts.push(mk(etu + w + k, etu, w, k)); });
+  const lanc = { a: T0 + SEM * 60e3, etudiants: ['a', 'b', 'c'], theta_depart: { a: 900, b: 1000, c: 1100 } };
+  const r = M.indicateurs(evts, [{ s: 0.01, vide: true }, { s: 0.5 }, { s: 0.03 }, { s: 0.9 }], lanc);
+  eq(r.semaines.map(x => x.semaine), [W0, M.semaineApres(W0)]);
+  eq(r.semaines[0].mediane, 1); eq(r.semaines[1].mediane, 4);
+  eq(Math.round(r.semaines[0].part_actifs * 100), 67); eq(r.semaines[1].part_actifs, 1);
+  eq(r.semaines[1].par_tiers, { bas: 2, milieu: 4, haut: 6 });
+  eq(r.courbe, [{ semaine: W0, total: 4 }, { semaine: M.semaineApres(W0), total: 12 }]);
+  eq(r.mediane_avant, 1); eq(r.mediane_apres, 4); eq(r.variation, 3);
+  eq(r.tiers, { bas: { avant: 1, apres: 2 }, milieu: { avant: 3, apres: 4 }, haut: { avant: 0, apres: 6 } });
+  eq(r.part_veille_ds, null); eq(r.part_vides, 0.5);   // 1 copie vide + 1 copie à S < 0,05 sur 4
+  const sansTiers = M.indicateurs(evts, [], { a: lanc.a });
+  eq(sansTiers.tiers, null); eq(sansTiers.part_vides, null); eq(sansTiers.semaines[0].par_tiers, null);
+  eq(M.indicateurs([], [], {}).semaines, []);
+});
+
+test('htmlEmbleme : chemin, alt échappé, taille', () => {
+  const h = M.htmlEmbleme(24, 96, (x) => x);
+  if (h.indexOf('images/devoir/emblemes/maitre.webp') === -1 || h.indexOf('alt="Maître"') === -1) throw new Error(h);
+  eq(h, '<img class="dv-rang-embleme" src="images/devoir/emblemes/maitre.webp" width="96" height="96" alt="Maître">');
+  eq(M.htmlEmbleme(13, 48, (x) => x.toUpperCase()).indexOf('alt="OR III"') > 0, true);
+  eq(M.htmlEmbleme(13, 48, (x) => x).indexOf('or-3.webp') > 0, true);
 });
 
 console.log('\n' + passes + ' test(s) réussi(s)');
