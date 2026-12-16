@@ -26,6 +26,8 @@ import { chargerExercices } from './tirage';
 const Rang: any = require('../vendor/devoirRang.js');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const Entrainement: any = require('../vendor/devoirEntrainement.js');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const Moteur: any = require('../vendor/devoirEngine.js');
 
 const TYPE_ENTRAINEMENT = 'entrainement';
 const NOTE_SUR = 20;
@@ -531,12 +533,15 @@ export const setRankGoal = onCall(OPTIONS, async (req) => {
   uidDe(req);
   const d = req.data || {};
   const { etudiantId, classeId } = await accesEntrainement(d);
-  const index = entier(d.index, 'index', 1, Rang.INDEX_MAITRE);
   await exigerRangsActifs(classeId);
+  const index = entier(d.index, 'index', 1, Rang.INDEX_MAITRE);
+  // Tous les refus avant la moindre écriture : un appel refusé n'écrit rien.
   const ctx = await chargerContexteClasse(classeId);
-  const etat = await rejouerEtudiant(classeId, etudiantId, { contexte: ctx });
-  if (!etat.saison) throw new HttpsError('failed-precondition', 'Pas de saison en cours');
-  if (index <= etat.saison.index) throw new HttpsError('invalid-argument', 'Choisissez un rang au-dessus du vôtre.');
+  if (!ctx.saisons.some((x) => x.etat === 'ouverte')) throw new HttpsError('failed-precondition', 'Pas de saison en cours');
+  const stocke = await refRang(classeId, etudiantId).get();
+  const saisonStockee = stocke.exists ? (stocke.data() as Donnees).saison : null;
+  const rangActuel: number = estObjet(saisonStockee) && typeof saisonStockee.index === 'number' ? saisonStockee.index : 0;
+  if (index <= rangActuel) throw new HttpsError('invalid-argument', 'Choisissez un rang au-dessus du vôtre.');
   const vue = await vueRang(classeId, etudiantId, { objectif: index, contexte: ctx });
   return { rang: vue, maintenant: Date.now() };
 });
@@ -619,6 +624,7 @@ export const manageRankSeason = onCall(OPTIONS, async (req) => {
 
   if (action === 'ouvrir') {
     const chapitre = texte(d.chapitre, 'chapitre', 20);
+    if (!(Moteur.CHAPITRES as Donnees[]).some((c) => c.id === chapitre)) throw new HttpsError('invalid-argument', 'Chapitre inconnu.');
     await exigerRangsActifs(classeId);
     const attendus = await exercicesAttendusDefaut(classeId, chapitre);
     const reglages = Object.assign({}, Rang.REGLAGES_DEFAUT, { exercices_attendus: attendus }, d.reglages !== undefined ? reglagesValides(d.reglages) : {});
@@ -636,14 +642,19 @@ export const manageRankSeason = onCall(OPTIONS, async (req) => {
   if (action === 'fermer') {
     const s = await saisonVisee(classeId, d.saison_id);
     const sd = s.data() as Donnees;
-    if (sd.etat !== 'ouverte') throw new HttpsError('failed-precondition', 'Cette saison est déjà fermée.');
-    const maintenant = Timestamp.now();
-    const periodes: Donnees[] = (sd.periodes as Donnees[]).map((p) => Object.assign({}, p));
-    periodes[periodes.length - 1].fin = maintenant;
-    await s.ref.update({ etat: 'fermee', fermee_a: maintenant, periodes });
+    // Une saison fermée dont le bilan manque (rejeu tombé en panne) peut être refermée.
+    const aRefermer = sd.etat === 'fermee' && !sd.bilan;
+    if (sd.etat !== 'ouverte' && !aRefermer) throw new HttpsError('failed-precondition', 'Cette saison est déjà fermée.');
+    let fermeeA: any = sd.fermee_a;
+    if (!aRefermer) {
+      fermeeA = Timestamp.now();
+      const periodes: Donnees[] = (sd.periodes as Donnees[]).map((p) => Object.assign({}, p));
+      periodes[periodes.length - 1].fin = fermeeA;
+      await s.ref.update({ etat: 'fermee', fermee_a: fermeeA, periodes });
+    }
     await rejouerClasse(classeId);
     const bilan = await bilanSaison(classeId, s.id);
-    await s.ref.update({ bilan: Object.assign(bilan, { fermee_a: maintenant.toMillis() }) });
+    await s.ref.update({ bilan: Object.assign(bilan, { fermee_a: millis(fermeeA) }) });
     return { saison_id: s.id, bilan };
   }
 
@@ -663,6 +674,7 @@ export const manageRankSeason = onCall(OPTIONS, async (req) => {
 
   if (action === 'regler') {
     const s = await saisonVisee(classeId, d.saison_id);
+    if ((s.data() as Donnees).etat !== 'ouverte') throw new HttpsError('failed-precondition', 'Cette saison est fermée : rouvrez-la pour la régler.');
     const maj = reglagesValides(d.reglages);
     const reglages = Object.assign({}, Rang.REGLAGES_DEFAUT, estObjet((s.data() as Donnees).reglages) ? (s.data() as Donnees).reglages : {}, maj);
     await s.ref.update({ reglages });
@@ -753,7 +765,7 @@ export const rankAdmin = onCall(OPTIONS, async (req) => {
     const snap = await ref.get();
     if (!snap.exists || (snap.data() as Donnees).classe_id !== classeId) throw new HttpsError('not-found', 'Événement introuvable.');
     await ref.update({ annule: action === 'annuler', maj_a: FieldValue.serverTimestamp() });
-    await rejouerEtudiant(classeId, (snap.data() as Donnees).etudiant_id);
+    await rejouerClasse(classeId);   // toute la classe : les badges Raid des autres restent justes
     return { copie_id: copieId, annule: action === 'annuler' };
   }
 

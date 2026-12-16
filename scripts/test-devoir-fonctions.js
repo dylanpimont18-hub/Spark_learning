@@ -3771,6 +3771,11 @@ async function suiteRang(test, prof, exercices, fausseIa) {
     let saison1;
     await test('rang : deux saisons ouvertes refusées ; exercices attendus = ceux du chapitre dans la liste', async () => {
       const liste = (await lireDoc('devoir_sessions/' + entA.session_id)).exercices.filter((x) => x.chapitre === '09').length;
+      assert.ok(liste > 0, 'contrôle : la liste contient des exercices du chapitre 09');
+      for (const mauvais of ['99', '9', 'abc', '10']) {
+        assert.strictEqual((await E.appeler('manageRankSeason', { action: 'ouvrir', classe_id: CL, chapitre: mauvais }, prof.jeton)).code, 'INVALID_ARGUMENT', mauvais);
+      }
+      assert.deepStrictEqual(await saisons(), [], 'aucune saison créée par un chapitre invalide');
       const o = await E.appeler('manageRankSeason', { action: 'ouvrir', classe_id: CL, chapitre: '09' }, prof.jeton);
       assert.ok(o.ok, o.message);
       saison1 = o.resultat.saison_id;
@@ -3778,7 +3783,7 @@ async function suiteRang(test, prof, exercices, fausseIa) {
       const doc = await lireDoc('devoir_rang_saisons/' + saison1);
       assert.deepStrictEqual([doc.classe_id, doc.chapitre, doc.etat, doc.periodes.length, doc.periodes[0].fin], [CL, '09', 'ouverte', 1, null]);
       assert.deepStrictEqual((await admin('etat')).resultat, { actif: true, saison_ouverte: { chapitre: '09' } });
-      const encore = await E.appeler('manageRankSeason', { action: 'ouvrir', classe_id: CL, chapitre: '10' }, prof.jeton);
+      const encore = await E.appeler('manageRankSeason', { action: 'ouvrir', classe_id: CL, chapitre: '10a' }, prof.jeton);
       assert.strictEqual(encore.code, 'FAILED_PRECONDITION');
       assert.strictEqual((await saisons()).length, 1);
     });
@@ -3870,8 +3875,10 @@ async function suiteRang(test, prof, exercices, fausseIa) {
       assert.strictEqual((await E.appeler('manageRankSeason', { action: 'fermer', classe_id: CL, saison_id: saison1 }, prof.jeton)).code, 'FAILED_PRECONDITION');
       assert.strictEqual((await E.appeler('manageRankSeason', { action: 'rouvrir', classe_id: CL }, prof.jeton)).code, 'INVALID_ARGUMENT', 'saison_id requis');
       // Une autre saison ouverte bloque la réouverture.
-      const o2 = await E.appeler('manageRankSeason', { action: 'ouvrir', classe_id: CL, chapitre: '09' }, prof.jeton);
+      // Chapitre sans exercice dans la liste de l'entraînement : repli sur 12 exercices attendus.
+      const o2 = await E.appeler('manageRankSeason', { action: 'ouvrir', classe_id: CL, chapitre: '16' }, prof.jeton);
       assert.ok(o2.ok, o2.message);
+      assert.strictEqual(o2.resultat.reglages.exercices_attendus, 12, 'liste vide : 12');
       assert.strictEqual((await E.appeler('manageRankSeason', { action: 'rouvrir', classe_id: CL, saison_id: saison1 }, prof.jeton)).code, 'FAILED_PRECONDITION');
       assert.strictEqual((await E.appeler('manageRankSeason', { action: 'fermer', classe_id: CL, saison_id: o2.resultat.saison_id }, prof.jeton)).ok, true);
       const r = await E.appeler('manageRankSeason', { action: 'rouvrir', classe_id: CL, saison_id: saison1 }, prof.jeton);
@@ -3879,6 +3886,28 @@ async function suiteRang(test, prof, exercices, fausseIa) {
       const re = await lireDoc('devoir_rang_saisons/' + saison1);
       assert.deepStrictEqual([re.etat, re.periodes.length, re.periodes[1].fin, re.fermee_a], ['ouverte', 2, null, null]);
       assert.strictEqual((await E.appeler('manageRankSeason', { action: 'rouvrir', classe_id: CL, saison_id: saison1 }, prof.jeton)).code, 'FAILED_PRECONDITION', 'déjà ouverte');
+    });
+
+    await test('rang : regler refusé sur une saison fermée ; setRankGoal refusé n\'écrit rien ; refermer une saison sans bilan', async () => {
+      // Saison de test fermée à la main : son bilan est null (rejeu tombé en panne).
+      const o = await E.appeler('manageRankSeason', { action: 'fermer', classe_id: CL }, prof.jeton);
+      assert.ok(o.ok, o.message);
+      const r = await E.appeler('manageRankSeason', { action: 'regler', classe_id: CL, saison_id: saison1, reglages: { plafond_jour: 5 } }, prof.jeton);
+      assert.deepStrictEqual([r.code, r.message], ['FAILED_PRECONDITION', 'Cette saison est fermée : rouvrez-la pour la régler.']);
+      assert.strictEqual((await lireDoc('devoir_rang_saisons/' + saison1)).reglages.plafond_jour, Rang.REGLAGES_DEFAUT.plafond_jour, 'réglages inchangés');
+      // Aucune saison ouverte : setRankGoal refusé, aucun document d'état créé pour un étudiant neuf.
+      await E.supprimer('devoir_rang/' + CL + '_etu-a3');
+      const g = await E.appeler('setRankGoal', { session_id: entA.session_id, etudiant_id: 'etu-a3', index: 3 }, posteA.jeton);
+      assert.deepStrictEqual([g.code, g.message], ['FAILED_PRECONDITION', 'Pas de saison en cours']);
+      assert.strictEqual(await etatRang(CL, 'etu-a3'), null, 'rien écrit par un appel refusé');
+      // Refermer une saison fermée sans bilan est permis ; avec bilan, c'est refusé.
+      await E.majChamps('devoir_rang_saisons/' + saison1, { bilan: null });
+      const re = await E.appeler('manageRankSeason', { action: 'fermer', classe_id: CL, saison_id: saison1 }, prof.jeton);
+      assert.ok(re.ok, re.message);
+      assert.ok((await lireDoc('devoir_rang_saisons/' + saison1)).bilan, 'bilan réécrit');
+      assert.strictEqual((await E.appeler('manageRankSeason', { action: 'fermer', classe_id: CL, saison_id: saison1 }, prof.jeton)).code, 'FAILED_PRECONDITION');
+      const ro = await E.appeler('manageRankSeason', { action: 'rouvrir', classe_id: CL, saison_id: saison1 }, prof.jeton);
+      assert.ok(ro.ok, ro.message);
     });
 
     await test('rang : rankAdmin : liste avec θ, événements, annuler / rétablir, disponibilité, pause, indicateurs', async () => {
