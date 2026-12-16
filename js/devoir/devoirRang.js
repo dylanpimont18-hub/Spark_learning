@@ -54,8 +54,8 @@ var DevoirRang = (function () {
   function messageDe(s) {
     if (s >= 0.8) return 'Excellente copie';
     if (s >= 0.6) return 'Belle copie';
-    if (s >= 0.35) return 'Bon effort, le corrigé va t\'aider';
-    return 'Chaque essai compte : relis bien le corrigé';
+    if (s >= 0.35) return 'Bon effort, le corrigé va vous aider';
+    return 'Chaque essai compte : relisez bien le corrigé';
   }
 
   function arrondi5(x) { return Math.max(5, Math.round(x / 5) * 5); }
@@ -72,16 +72,13 @@ var DevoirRang = (function () {
     return { fDiff: fDiff, fEcart: fEcart };
   }
 
-  function partiesParis(ms) {
-    var p = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date(ms));
-    return p; // AAAA-MM-JJ
-  }
+  var FORMAT_JOUR = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' });
 
-  function jourParis(ms) { return partiesParis(ms); }
+  function jourParis(ms) { return FORMAT_JOUR.format(new Date(ms)); }   // AAAA-MM-JJ
 
   // Semaine ISO 8601 de la date de Paris : 'AAAA-Www'.
   function semaineParis(ms) {
-    var m = partiesParis(ms).split('-').map(Number);
+    var m = jourParis(ms).split('-').map(Number);
     var d = new Date(Date.UTC(m[0], m[1] - 1, m[2]));
     var jour = d.getUTCDay() || 7;
     d.setUTCDate(d.getUTCDate() + 4 - jour);   // jeudi de la semaine : donne l'année ISO
