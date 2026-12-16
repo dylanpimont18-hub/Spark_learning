@@ -5612,3 +5612,85 @@ textarea.dv-td-champ + .de-eq-zone, .de-eq-zone.dv-td-champ { margin: 0.3rem 0 v
 .dc-ecart-ligne { display: block; }
 .dc-ecart-cle { display: inline-block; min-width: 6.5rem; font-size: 0.75rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.02em; }
 .dc-ecart-ligne--manque { color: var(--error); font-weight: 600; }
+
+/* ── Rangs de l'entraînement : widget étudiant, bandeau de gain, couleur du palier visé (js/devoir/devoirEleveRang.js) ──
+   Accents calqués sur les emblèmes (images/devoir/emblemes/) ; Argent et Platine, pâles, en teinte
+   foncée (acier, sarcelle). Contraste AA vérifié par node scripts/test-devoir-rang.js : accent sur
+   --bg-card et --bg, et --palier-*-texte sur l'accent, en clair et en sombre. */
+:root {
+  --palier-fer: #4A4F55;      --palier-fer-texte: #FFFFFF;
+  --palier-bronze: #8E5128;   --palier-bronze-texte: #FFFFFF;
+  --palier-argent: #4E6478;   --palier-argent-texte: #FFFFFF;
+  --palier-or: #7F6210;       --palier-or-texte: #FFFFFF;
+  --palier-platine: #17696F;  --palier-platine-texte: #FFFFFF;
+  --palier-diamant: #2A66A6;  --palier-diamant-texte: #FFFFFF;
+  --palier-maitre: #7442A8;   --palier-maitre-texte: #FFFFFF;
+}
+[data-theme="dark"] {
+  --palier-fer: #B8BEC6;      --palier-fer-texte: #121212;
+  --palier-bronze: #E0A272;   --palier-bronze-texte: #121212;
+  --palier-argent: #A9BED3;   --palier-argent-texte: #121212;
+  --palier-or: #E6C25A;       --palier-or-texte: #121212;
+  --palier-platine: #6FD0D6;  --palier-platine-texte: #121212;
+  --palier-diamant: #8CC0F5;  --palier-diamant-texte: #121212;
+  --palier-maitre: #C9A2F2;   --palier-maitre-texte: #121212;
+}
+/* Posé sur body.de-page (devoir.html) par DevoirEleveRang.poserCouleur ; retiré pour une évaluation. */
+.de-page[data-palier-vise="fer"] { --primary: var(--palier-fer); --on-primary: var(--palier-fer-texte); }
+.de-page[data-palier-vise="bronze"] { --primary: var(--palier-bronze); --on-primary: var(--palier-bronze-texte); }
+.de-page[data-palier-vise="argent"] { --primary: var(--palier-argent); --on-primary: var(--palier-argent-texte); }
+.de-page[data-palier-vise="or"] { --primary: var(--palier-or); --on-primary: var(--palier-or-texte); }
+.de-page[data-palier-vise="platine"] { --primary: var(--palier-platine); --on-primary: var(--palier-platine-texte); }
+.de-page[data-palier-vise="diamant"] { --primary: var(--palier-diamant); --on-primary: var(--palier-diamant-texte); }
+.de-page[data-palier-vise="maitre"] { --primary: var(--palier-maitre); --on-primary: var(--palier-maitre-texte); }
+
+.dv-rang-widget { display: flex; flex-direction: column; gap: var(--space-sm); margin: var(--space-sm) 0 var(--space-md); padding: var(--space-md); background: var(--bg-card); border: 1px solid var(--border); border-left: 4px solid var(--primary); border-radius: var(--radius); }
+.dv-rang-widget p { margin: 0; }
+.dv-rang-tete { display: flex; align-items: center; gap: var(--space-md); }
+.dv-rang-embleme { flex: none; object-fit: contain; }
+.dv-rang-infos { display: flex; flex-direction: column; gap: 0.3rem; flex: 1; min-width: 0; }
+.dv-rang-chapitre { font-size: 0.85rem; color: var(--text-muted); font-weight: 600; }
+.dv-rang-libelle { font-size: 1.15rem; color: var(--text); }
+.dv-rang-barre { height: 10px; border-radius: 999px; background: color-mix(in srgb, var(--primary) 14%, var(--bg-card)); overflow: hidden; }
+.dv-rang-barre-remplie { display: block; height: 100%; background: var(--primary); border-radius: inherit; }
+.dv-rang-barre--anime .dv-rang-barre-remplie { animation: dv-rang-remplir 1.2s ease-out; }
+.dv-rang-annee { display: flex; align-items: center; gap: var(--space-sm); font-size: 0.85rem; color: var(--text-muted); }
+.dv-rang-gains { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; }
+.dv-rang-gain { font-weight: 700; color: var(--primary); }
+.dv-rang-promo, .dv-rang-objectif { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+.dv-rang-promo .de-confirmation, .dv-rang-confirmation:not(:empty) { flex-basis: 100%; }
+.dv-rang-promo-etat, .dv-rang-objectif-texte { font-weight: 600; }
+.dv-rang-choix { flex-basis: 100%; }
+.dv-rang-widget .dv-rang-choix-titre { font-size: 0.9rem; color: var(--text-muted); margin-bottom: var(--space-xs); }
+.dv-rang-cibles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: var(--space-xs); }
+.dv-rang-cible { width: 100%; display: flex; align-items: center; gap: var(--space-xs); padding: 0.3rem 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 0.85rem; cursor: pointer; min-height: 44px; }
+.dv-rang-cible:hover, .dv-rang-cible:focus-visible { border-color: var(--primary); outline: none; }
+.dv-rang-semaine-titre { font-size: 0.85rem; font-weight: 700; color: var(--text-muted); }
+.dv-rang-semaine-liste { margin: 0.2rem 0 0; padding-left: 1.2rem; font-size: 0.9rem; line-height: 1.6; }
+.dv-rang-quete--faite { color: var(--text-muted); }
+.dv-rang-coche { color: var(--primary); font-weight: 700; margin-right: 0.3rem; }
+.dv-rang-statut { font-size: 0.9rem; font-weight: 600; color: var(--text); }
+.dv-rang-statut:empty { display: none; }
+.dv-rang-statut--alerte { color: var(--error); }
+.dv-rang-collection summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+.dv-rang-collection-liste { list-style: none; margin: var(--space-xs) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-md); font-size: 0.85rem; }
+.dv-rang-collection-liste li { display: flex; align-items: center; gap: var(--space-xs); }
+.dv-rang-widget .dv-rang-badges { font-size: 0.85rem; color: var(--text-muted); margin-top: var(--space-xs); }
+/* Attente d'une copie de promotion (message du serveur) : information, pas une alerte. */
+.de-erreur.dv-rang-message { color: var(--text); }
+
+.dv-rang-bandeau { display: flex; flex-direction: column; gap: var(--space-xs); padding: 0.75rem 1rem; border-radius: 10px; border: var(--border-width-lg) solid var(--primary); background: color-mix(in srgb, var(--primary) 8%, var(--bg-card)); color: var(--text); font-weight: 600; }
+.dv-rang-bandeau--attente, .dv-rang-bandeau--tard { flex-direction: row; align-items: center; gap: var(--space-sm); font-weight: 500; }
+.dv-rang-indicateur { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--primary) 30%, transparent); border-top-color: var(--primary); animation: dv-rang-tourner 1s linear infinite; }
+.dv-rang-bandeau--gain { animation: dv-rang-apparaitre 0.5s ease-out; }
+.dv-rang-effets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.dv-rang-effet { display: flex; align-items: center; gap: var(--space-sm); }
+.dv-rang-effet--gain { font-size: 1.2rem; font-weight: 800; color: var(--primary); }
+.dv-rang-bandeau-rang { margin: var(--space-xs) 0 0; font-size: 0.9rem; }
+@keyframes dv-rang-tourner { to { transform: rotate(360deg); } }
+@keyframes dv-rang-apparaitre { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes dv-rang-remplir { from { width: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .dv-rang-indicateur, .dv-rang-bandeau--gain, .dv-rang-barre--anime .dv-rang-barre-remplie { animation: none; }
+}
+@media (max-width: 520px) { .dv-rang-tete { align-items: flex-start; } .dv-rang-tete .dv-rang-embleme[width="96"] { width: 72px; height: 72px; } }

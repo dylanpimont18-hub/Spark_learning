@@ -25,6 +25,7 @@ var DevoirEleveTd = {
   _capturesEchouees: {}, // 'copie|attribution/bloc' → dernier dépôt refusé ou interrompu (écran de fin)
   _edites: {},           // 'attribution/bloc' → dernière image validée dans l'éditeur (« Modifier »)
   _entrainements: [],    // entraînements ouverts de la classe (joinTdSpace), sous les TD
+  _rang: null,           // vue publique du rang de l'étudiant (joinTdSpace, getMyRank) ; null : classe éteinte
   _corrections: [],      // « Mes corrections » : corrections publiées (listTdFeedback), la plus récente d'abord
   _corrJeton: 0,         // demande listTdFeedback en cours (une réponse périmée est ignorée)
   _corrDefilement: 0,    // position de la page dans le TD, rendue au retour
@@ -56,6 +57,8 @@ var DevoirEleveTd = {
   ecranCode: function (erreur) {
     var D = DevoirEleve;
     var T = DevoirEleveTd;
+    // Poste partagé : plus rien du rang de l'étudiant précédent (couleur, vue, suivi).
+    if (window.DevoirEleveRang) DevoirEleveRang.oublier();
     D._racine.innerHTML =
       '<main class="de-centre"><form class="de-carte" id="dv-td-form-code" autocomplete="off">' +
         '<h1 class="de-titre">TD</h1>' +
@@ -87,6 +90,7 @@ var DevoirEleveTd = {
     var D = DevoirEleve;
     var T = DevoirEleveTd;
     var e = D._esc;
+    if (window.DevoirEleveRang) DevoirEleveRang.oublier();
     D._racine.innerHTML =
       '<main class="de-centre"><div class="de-carte de-carte--large">' +
         '<h1 class="de-titre">' + e(T._classeNom || 'TD') + '</h1>' +
@@ -116,6 +120,9 @@ var DevoirEleveTd = {
       T._classeNom = r.classe_nom || T._classeNom;
       if (r.etudiant) T._etudiant = r.etudiant;
       T._entrainements = r.entrainements || [];
+      // Rang de l'entraînement : null si la classe est éteinte (aucun widget, aucune couleur).
+      T._rang = r.rang || null;
+      if (window.DevoirEleveRang) DevoirEleveRang.poserCouleur(DevoirEleveRang.palierVise(T._rang));
       T.ecranListe(r.tds || []);
     }).catch(function (err) { T.ecranCode(D._messageErreur(err)); });
   },
@@ -158,14 +165,18 @@ var DevoirEleveTd = {
         (tds.length
           ? '<ul class="dv-td-liste">' + lignes + '</ul>'
           : entrainements.length ? '' : '<p class="de-info dv-td-liste">Aucun TD n\'est ouvert pour le moment. Attendez le signal de votre enseignant.</p>') +
-        (entrainements.length ? DevoirEleveEntrainement.htmlSection(entrainements) : '') +
+        (entrainements.length ? DevoirEleveEntrainement.htmlSection(entrainements, window.DevoirEleveRang ? T._rang : null) : '') +
         '<div class="de-actions"><button class="de-btn de-btn--secondaire" id="dv-td-actualiser">Actualiser</button></div>' +
         '<button class="de-lien" id="dv-td-pas-moi">Ce n\'est pas mon nom</button>' +
       '</div></main>';
     document.getElementById('dv-td-actualiser').addEventListener('click', function () { T._chargerListe(); });
     if (entrainements.length) DevoirEleveEntrainement.brancher(D._racine);
+    if (entrainements.length && T._rang && window.DevoirEleveRang && T._etudiant) {
+      DevoirEleveRang.brancher(D._racine, { session_id: DevoirEleveRang.sessionDe(entrainements), etudiant_id: T._etudiant.id });
+    }
     document.getElementById('dv-td-pas-moi').addEventListener('click', function () {
       T._etudiant = null;
+      if (window.DevoirEleveRang) DevoirEleveRang.oublier();
       if (T._etudiants.length) T.ecranNoms(); else T.ecranCode();
     });
     Array.prototype.forEach.call(D._racine.querySelectorAll('.dv-td-commencer, .dv-td-reprendre, .dv-td-voir'), function (b) {
@@ -989,6 +1000,7 @@ var DevoirEleveTd = {
     var T = DevoirEleveTd;
     T._oublierCopie();
     document.body.classList.remove('dv-td-corrections-ouvert');
+    if (window.DevoirEleveRang) DevoirEleveRang.arreter();
     D._arreter();
     D._copie = null;
     D._copieId = null;

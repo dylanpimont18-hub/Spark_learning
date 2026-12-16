@@ -632,4 +632,435 @@ test('htmlEmbleme : chemin, alt échappé, taille', () => {
   eq(M.htmlEmbleme(13, 48, (x) => x).indexOf('or-3.webp') > 0, true);
 });
 
-console.log('\n' + passes + ' test(s) réussi(s)');
+// ---------- Front étudiant : widget, bandeau, promotion, objectif, couleur (js/devoir/devoirEleveRang.js) ----------
+global.DevoirRang = M;
+global.DevoirOutils = require('../js/devoir/devoirOutils.js');
+const R = require('../js/devoir/devoirEleveRang.js');
+const fs = require('fs');
+const path = require('path');
+const escH = global.DevoirOutils.esc;
+// Texte visible d'un fragment HTML : balises retirées, entités décodées, espaces réduits.
+const texteDe = (html) => String(html).replace(/<[^>]*>/g, ' ').replace(/&#39;/g, '\'').replace(/&quot;/g, '"')
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const contient = (html, morceau) => { if (texteDe(html).indexOf(morceau) === -1) throw new Error('« ' + morceau + ' » absent de : ' + texteDe(html)); };
+const absent = (html, morceau) => { if (texteDe(html).indexOf(morceau) !== -1) throw new Error('« ' + morceau + ' » présent dans : ' + texteDe(html)); };
+const vueDe = (o) => Object.assign({
+  saison: {
+    chapitre: '05', embleme: M.emblemeDe(13), ps: 40, progression: 40, promo: null,
+    peut_promo: { ok: false, raison: 'pas_a_la_porte', palier_vise: null }, comptes_du_jour: { jour: '2026-12-16', n: 1 }, exercices_comptes: 5
+  },
+  annee: null, objectif: null, palier_vise: 'or', collection: [], badges: [], quetes: [],
+  serie: { longueur: 0, bonus: 1 }, raid: null, gains_non_vus: [], en_attente: 0, effets_par_copie: {}
+}, o);
+const saisonDe = (o) => Object.assign({}, vueDe().saison, o);
+
+test('htmlWidget : null → "" ; saison → emblème 96 px, « Or III · 40 PS », barre aria-valuenow 40', () => {
+  eq(R.htmlWidget(null, escH), '');
+  eq(R.htmlWidget(undefined, escH), '');
+  const h = R.htmlWidget(vueDe(), escH);
+  if (h.indexOf('images/devoir/emblemes/or-3.webp') === -1 || h.indexOf('width="96"') === -1) throw new Error(h);
+  contient(h, 'Or III · 40 PS');
+  contient(h, 'Saison du chapitre 05');
+  if (!/role="progressbar"[^>]*aria-valuenow="40"/.test(h) && !/aria-valuenow="40"[^>]*role="progressbar"/.test(h)) throw new Error('barre : ' + h);
+  if (h.indexOf('aria-valuemax="100"') === -1) throw new Error('aria-valuemax');
+});
+
+test('htmlWidget : à l\'entrée sans aucun PS, format normal « Fer IV · 0 PS » (C12)', () => {
+  const saisons = [{ id: 's1', chapitre: '05', etat: 'ouverte', ouverte_a: 0, periodes: [{ debut: 0, fin: null }] }];
+  const vue = M.vuePublique(M.rejouer([], saisons, {}), Date.UTC(2026, 11, 16, 12));
+  const h = R.htmlWidget(vue, escH);
+  contient(h, 'Fer IV · 0 PS');
+  absent(h, 'Pas de PS');
+  if (h.indexOf('aria-valuenow="0"') === -1) throw new Error(h);
+});
+
+test('htmlWidget : promo possible → « Votre promo vous attend » + bouton « Lancer ma promo vers Platine »', () => {
+  const v = vueDe({ saison: saisonDe({ embleme: M.emblemeDe(15), ps: 100, progression: 100, peut_promo: { ok: true, raison: null, palier_vise: 'platine' } }), palier_vise: 'platine' });
+  const h = R.htmlWidget(v, escH);
+  contient(h, 'Votre promo vous attend');
+  contient(h, 'Lancer ma promo vers Platine');
+  if (!/<button[^>]*class="[^"]*dv-rang-promo-lancer[^"]*"[^>]*>Lancer ma promo vers Platine<\/button>/.test(h)) throw new Error(h);
+  // Pas à la porte : aucun bouton.
+  absent(R.htmlWidget(vueDe(), escH), 'Lancer ma promo');
+});
+
+test('htmlWidget : promo en cours → « Promotion vers Platine : ✔ ✖ · encore 1 exercice », bouton Continuer, jamais Lancer', () => {
+  const v = vueDe({ saison: saisonDe({ embleme: M.emblemeDe(15), ps: 100, progression: 100,
+    promo: { palier_vise: 'platine', niveau: 4, seuil: 0.6, resultats: [true, false], essais_ouverts: 1 },
+    peut_promo: { ok: false, raison: 'promo_en_cours', palier_vise: 'platine' } }) });
+  const h = R.htmlWidget(v, escH);
+  contient(h, 'Promotion vers Platine : ✔ ✖ · encore 1 exercice');
+  contient(h, 'Continuer ma promo');
+  absent(h, 'Lancer ma promo');
+  // Lancée, aucun essai encore corrigé : la promo est en cours (peut_promo dit promo_en_cours).
+  const h2 = R.htmlWidget(vueDe({ saison: saisonDe({ embleme: M.emblemeDe(11), ps: 100, peut_promo: { ok: false, raison: 'promo_en_cours', palier_vise: 'or' } }) }), escH);
+  contient(h2, 'Promotion vers Or en cours');
+  contient(h2, 'Continuer ma promo');
+  // Promo manquée : attente avant de retenter.
+  const h3 = R.htmlWidget(vueDe({ saison: saisonDe({ embleme: M.emblemeDe(11), ps: 75, peut_promo: { ok: false, raison: 'attente', palier_vise: 'or', restant: 2 } }) }), escH);
+  contient(h3, 'Encore 2 exercices avant de retenter votre promo.');
+  contient(R.htmlWidget(vueDe({ saison: saisonDe({ embleme: M.emblemeDe(11), ps: 75, peut_promo: { ok: false, raison: 'attente', palier_vise: 'or', restant: 1 } }) }), escH),
+    'Encore 1 exercice avant de retenter votre promo.');
+});
+
+test('htmlWidget : pas de saison → « Pas de saison en cours » + collection + rang de l\'année, sans barre ni objectif', () => {
+  const v = vueDe({ saison: null, palier_vise: null,
+    collection: [{ saison_id: 's1', chapitre: '05', fermee_a: 1, embleme: M.emblemeDe(14) }, { saison_id: 's2', chapitre: '06', fermee_a: 2, embleme: M.emblemeDe(9) }] });
+  const h = R.htmlWidget(v, escH);
+  contient(h, 'Pas de saison en cours');
+  contient(h, 'Ma collection (2)');
+  contient(h, 'Or II · Chapitre 05');
+  contient(h, 'Argent III · Chapitre 06');
+  contient(h, 'Rang de l\'année : après votre premier chapitre');
+  if (h.indexOf('progressbar') !== -1) throw new Error('barre sans saison');
+  absent(h, 'Objectif');
+  absent(h, 'Lancer ma promo');
+});
+
+test('htmlWidget : rang de l\'année (emblème 40 px) ; objectif par défaut = division suivante ; « Changer »', () => {
+  const h = R.htmlWidget(vueDe({ annee: { embleme: M.emblemeDe(14), chapitres_comptes: 2 } }), escH);
+  contient(h, 'Rang de l\'année : Or II');
+  if (!/or-2\.webp" width="40"/.test(h)) throw new Error(h);
+  contient(h, 'Objectif : Or II');
+  if (h.indexOf('dv-rang-changer') === -1) throw new Error('bouton Changer');
+  contient(R.htmlWidget(vueDe({ objectif: { embleme: M.emblemeDe(16) }, palier_vise: 'platine' }), escH), 'Objectif : Platine IV');
+  // Objectif atteint : on propose d'en choisir un autre.
+  contient(R.htmlWidget(vueDe({ objectif: { embleme: M.emblemeDe(13) } }), escH), 'Objectif atteint : choisissez un nouvel objectif.');
+  // Maître : plus de division au-dessus, pas d'objectif.
+  absent(R.htmlWidget(vueDe({ saison: saisonDe({ embleme: M.emblemeDe(24), ps: 340, progression: 100 }) }), escH), 'Objectif');
+  contient(R.htmlWidget(vueDe({ saison: saisonDe({ embleme: M.emblemeDe(24), ps: 340, progression: 100 }) }), escH), 'Maître · 340 PS');
+});
+
+test('htmlChoixObjectif : les divisions au-dessus du rang actuel, de la suivante à Maître', () => {
+  const h = R.htmlChoixObjectif(vueDe(), escH);
+  const index = (h.match(/data-index="(\d+)"/g) || []).map((x) => Number(x.replace(/\D/g, '')));
+  eq(index, [14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
+  contient(h, 'Or II');
+  contient(h, 'Maître');
+  eq(R.htmlChoixObjectif(vueDe({ saison: null }), escH), '');
+});
+
+test('htmlWidget : texte échappé (nom de chapitre hostile, message de gain, collection)', () => {
+  const hostile = '<img src=x onerror=alert(1)>';
+  const v = vueDe({
+    saison: saisonDe({ chapitre: hostile }),
+    collection: [{ saison_id: 's1', chapitre: hostile, fermee_a: 1, embleme: M.emblemeDe(2) }],
+    gains_non_vus: [{ copie_id: 'c1', gain_affiche: 85, message: '<b>x</b>', a: 1 }],
+    quetes: [{ id: 'perso', libelle: '<script>q</script>', cible: 2, fait: 1, achevee: false }],
+    badges: [{ id: 'regulier', libelle: '<i>B</i>', obtenu_a: 1 }]
+  });
+  const h = R.htmlWidget(v, escH);
+  ['<img src=x', '<b>x</b>', '<script>', '<i>B</i>'].forEach((m) => { if (h.indexOf(m) !== -1) throw new Error('non échappé : ' + m); });
+  if (h.indexOf('&lt;img src=x onerror=alert(1)&gt;') === -1) throw new Error('chapitre non affiché échappé');
+});
+
+test('htmlWidget : gains non vus, quêtes, série et raid de la classe (sans nom)', () => {
+  const v = vueDe({
+    gains_non_vus: [{ copie_id: 'c2', gain_affiche: 85, message: 'Belle copie', a: 2 }],
+    quetes: [{ id: 'commune', libelle: 'Rendez 3 exercices cette semaine', cible: 3, fait: 1, achevee: false },
+      { id: 'perso', libelle: 'Rendez 2 exercices du chapitre 04', cible: 2, fait: 2, achevee: true }],
+    serie: { longueur: 4, bonus: 1.1 }, raid: { objectif: 45, fait: 12, reussi: false },
+    badges: [{ id: 'regulier', libelle: 'Régulier', obtenu_a: 1 }]
+  });
+  const h = R.htmlWidget(v, escH);
+  contient(h, '+85 PS · Belle copie');
+  contient(h, 'Rendez 3 exercices cette semaine : 1/3');
+  contient(h, 'Rendez 2 exercices du chapitre 04 : 2/2');
+  contient(h, 'Série : 4 semaines actives · gains ×1,1');
+  contient(h, 'Raid de la classe : 12/45 exercices cette semaine');
+  contient(h, 'Régulier');
+});
+
+test('htmlBandeau : attente / tard / gain avec division et promo (textes exacts, au « vous »)', () => {
+  const a = R.htmlBandeau({ phase: 'attente' }, escH);
+  contient(a, 'Vos PS arrivent dès que votre copie est corrigée…');
+  if (a.indexOf('role="status"') === -1) throw new Error('role status');
+  contient(R.htmlBandeau({ phase: 'tard' }, escH), 'Vos PS seront ajoutés dès la correction.');
+  const g = R.htmlBandeau({ phase: 'gain', effets: [
+    { type: 'gain', affiche: 85, message: 'Belle copie' },
+    { type: 'division', index: 14, libelle: 'Or II' },
+    { type: 'porte', palier_vise: 'platine' },
+    { type: 'objectif_atteint', index: 14 },
+    { type: 'quete', id: 'commune', gain_affiche: 60 }
+  ] }, escH);
+  contient(g, '+85 PS · Belle copie');
+  contient(g, 'Nouvelle division : Or II');
+  if (g.indexOf('or-2.webp') === -1) throw new Error('emblème de la division');
+  contient(g, 'Votre promo vous attend');
+  contient(g, 'Objectif atteint : Or II');
+  contient(g, 'Quête de la semaine accomplie : +60 PS');
+  contient(R.htmlBandeau({ phase: 'gain', effets: [{ type: 'palier', palier: 'or', index: 12, libelle: 'Or IV' }] }, escH), 'Nouveau palier : Or IV');
+  contient(R.htmlBandeau({ phase: 'gain', effets: [{ type: 'promo_gagnee', palier_vise: 'platine', index: 16, libelle: 'Platine IV' }] }, escH), 'Promotion gagnée : Platine IV');
+  contient(R.htmlBandeau({ phase: 'gain', effets: [{ type: 'promo_manquee', palier_vise: 'platine' }] }, escH), 'Pas cette fois : encore deux exercices et vous retentez.');
+  contient(R.htmlBandeau({ phase: 'gain', effets: [] }, escH), 'Votre copie est corrigée');
+  // Le message vient du serveur : échappé.
+  if (R.htmlBandeau({ phase: 'gain', effets: [{ type: 'gain', affiche: 5, message: '<b>m</b>' }] }, escH).indexOf('<b>m</b>') !== -1) throw new Error('non échappé');
+  eq(R.htmlBandeau(null, escH), '');
+});
+
+test('textes : confirmation au niveau du moteur (Or et Platine au niveau 4), libellé d\'un exercice de promo', () => {
+  eq(R.texteConfirmation('platine'), '3 exercices de niveau 4 au maximum, 2 réussites pour passer. Vous pouvez faire une pause entre deux exercices.');
+  eq(R.texteConfirmation('or'), '3 exercices de niveau ' + M.PORTES.or + ' au maximum, 2 réussites pour passer. Vous pouvez faire une pause entre deux exercices.');
+  eq(R.texteConfirmation('maitre').indexOf('niveau 5') > 0, true);
+  eq(R.libellePromo({ palier_vise: 'platine', essai: 2 }), 'Promotion vers Platine · essai 2/3');
+  eq(R.libellePromo({ palier_vise: 'or', essai: 1 }), 'Promotion vers Or · essai 1/3');
+  eq(R.libellePromo(null), '');
+  eq(R.TEXTES.promo_attend, 'Votre promo vous attend');
+  eq(R.TEXTES.pas_de_saison, 'Pas de saison en cours');
+  eq(R.TEXTES.annee_absente, 'Rang de l\'année : après votre premier chapitre');
+  eq(R.TEXTES.attente, 'Vos PS arrivent dès que votre copie est corrigée…');
+  eq(R.TEXTES.tard, 'Vos PS seront ajoutés dès la correction.');
+  eq(R.TEXTES.promo_manquee, 'Pas cette fois : encore deux exercices et vous retentez.');
+});
+
+test('textes : tout au « vous », jamais « tu », jamais punitif', () => {
+  const v1 = vueDe({ annee: null, gains_non_vus: [{ copie_id: 'c', gain_affiche: 5, message: 'Belle copie', a: 1 }],
+    quetes: [{ id: 'commune', libelle: 'Rendez 3 exercices cette semaine', cible: 3, fait: 0, achevee: false }], serie: { longueur: 2, bonus: 1 }, raid: { objectif: 3, fait: 3, reussi: true } });
+  const v2 = vueDe({ saison: null, collection: [{ saison_id: 's', chapitre: '01', fermee_a: 1, embleme: M.emblemeDe(1) }] });
+  const v3 = vueDe({ saison: saisonDe({ embleme: M.emblemeDe(15), ps: 100, peut_promo: { ok: true, raison: null, palier_vise: 'platine' } }) });
+  const v4 = vueDe({ saison: saisonDe({ promo: { palier_vise: 'or', niveau: 4, seuil: 0.6, resultats: [false], essais_ouverts: 2 }, peut_promo: { ok: false, raison: 'promo_en_cours', palier_vise: 'or' } }) });
+  const v5 = vueDe({ saison: saisonDe({ peut_promo: { ok: false, raison: 'attente', palier_vise: 'or', restant: 2 } }), objectif: { embleme: M.emblemeDe(13) } });
+  const tout = [R.htmlWidget(v1, escH), R.htmlWidget(v2, escH), R.htmlWidget(v3, escH), R.htmlWidget(v4, escH), R.htmlWidget(v5, escH), R.htmlChoixObjectif(v1, escH),
+    R.htmlBandeau({ phase: 'attente' }, escH), R.htmlBandeau({ phase: 'tard' }, escH),
+    R.htmlBandeau({ phase: 'gain', effets: ['gain', 'division', 'palier', 'porte', 'promo_gagnee', 'promo_manquee', 'objectif_atteint', 'quete'].map((t) =>
+      ({ type: t, affiche: 10, message: 'Belle copie', index: 14, libelle: 'Or II', palier: 'or', palier_vise: 'or', gain_affiche: 60 })) }, escH),
+    R.htmlConfirmation('or', escH), R.texteConfirmation('or')].concat(Object.keys(R.TEXTES).map((k) => R.TEXTES[k])).map(texteDe).join(' \n ');
+  const tutoiement = /(^|[^a-zà-ÿ'])(tu|toi|ton|ta|tes|te|t'|t’)(?=$|[^a-zà-ÿ])/i;
+  const m = tutoiement.exec(tout);
+  if (m) throw new Error('tutoiement : « ' + m[0] + ' » dans ' + tout.slice(Math.max(0, m.index - 40), m.index + 40));
+  ['Faux', 'Erreur', 'Échec', 'échec'].forEach((mot) => { if (tout.indexOf(mot) !== -1) throw new Error('punitif : ' + mot); });
+});
+
+test('htmlConfirmation : texte de confirmation, boutons Lancer et Pas maintenant', () => {
+  const h = R.htmlConfirmation('platine', escH);
+  contient(h, R.texteConfirmation('platine'));
+  if (h.indexOf('dv-rang-promo-confirmer') === -1 || h.indexOf('dv-rang-promo-annuler') === -1) throw new Error(h);
+  if (h.indexOf('role="dialog"') === -1) throw new Error('dialog');
+});
+
+test('sessionDe : séance d\'entraînement ouverte d\'abord, sinon la première, sinon null', () => {
+  eq(R.sessionDe([{ session_id: 'a', statut: 'fermee' }, { session_id: 'b', statut: 'ouverte' }]), 'b');
+  eq(R.sessionDe([{ session_id: 'a', statut: 'fermee' }]), 'a');
+  eq(R.sessionDe([]), null);
+  eq(R.sessionDe(null), null);
+});
+
+// Faux document (Node) : body.dataset comme dans le navigateur.
+function fauxDocument() { return { body: { dataset: {} } }; }
+
+test('poserCouleur : palier connu posé sur body (data-palier-vise), inconnu ou null → retiré', () => {
+  global.document = fauxDocument();
+  R.poserCouleur('or');
+  eq(global.document.body.dataset.palierVise, 'or');
+  R.poserCouleur('maitre');
+  eq(global.document.body.dataset.palierVise, 'maitre');
+  R.poserCouleur('"><script>');
+  eq('palierVise' in global.document.body.dataset, false);
+  R.poserCouleur('platine'); R.poserCouleur(null);
+  eq('palierVise' in global.document.body.dataset, false);
+  eq(R.palierVise(null), null);
+  eq(R.palierVise(vueDe({ palier_vise: 'platine' })), 'platine');
+  delete global.document;
+});
+
+test('oublier (poste partagé, C22) : couleur retirée, T._rang = null, suivi arrêté', () => {
+  global.document = fauxDocument();
+  global.DevoirEleveTd = { _rang: vueDe() };
+  R.poserCouleur('or');
+  let annule = 0;
+  const planifier = R._planifier, annuler = R._annuler;
+  R._planifier = () => 42; R._annuler = (id) => { if (id === 42) annule++; };
+  R._minuteur = 42;
+  R.oublier();
+  eq('palierVise' in global.document.body.dataset, false);
+  eq(global.DevoirEleveTd._rang, null);
+  eq(annule, 1);
+  eq(R._minuteur, null);
+  R._planifier = planifier; R._annuler = annuler;
+  delete global.document; delete global.DevoirEleveTd;
+});
+
+test('classe éteinte (rang null) : rien de visible, couleur retirée', () => {
+  global.document = fauxDocument();
+  global.document.body.dataset.palierVise = 'or';
+  eq(R.htmlWidget(null, escH), '');
+  R.poserCouleur(R.palierVise(null));
+  eq('palierVise' in global.document.body.dataset, false);
+  delete global.document;
+});
+
+let ORIGINAUX = null;
+// suivreGain : getMyRank toutes les 10 s, 3 min au plus ; horloge et minuteur simulés.
+function bancSuivi(reponses) {
+  const etat = { appels: [], minuteurs: [], maintenant: 1000000, annules: 0 };
+  ORIGINAUX = { _maintenant: R._maintenant, _planifier: R._planifier, _annuler: R._annuler };
+  R._maintenant = () => etat.maintenant;
+  R._planifier = (fn, ms) => { etat.minuteurs.push({ fn, ms }); return etat.minuteurs.length; };
+  R._annuler = (id) => { if (id) etat.annules++; };
+  global.DevoirFirebase = { appeler: (nom, d) => { etat.appels.push({ nom, d }); const r = reponses(etat.appels.length, d); return r instanceof Error ? Promise.reject(r) : Promise.resolve(r); } };
+  global.DevoirEleveTd = { _rang: null };
+  global.document = fauxDocument();
+  etat.zone = { innerHTML: '', isConnected: true };
+  // Avance d'un tour : exécute le dernier minuteur posé (après 10 s).
+  etat.tour = async () => { const m = etat.minuteurs.shift(); if (!m) return false; etat.maintenant += m.ms; m.fn(); await new Promise((r) => setImmediate(r)); return true; };
+  return etat;
+}
+function finBanc() {
+  R.arreter();
+  Object.assign(R, ORIGINAUX);
+  delete global.DevoirFirebase; delete global.DevoirEleveTd; delete global.document;
+}
+const flush = () => new Promise((r) => setImmediate(r));
+
+const testsAsync = [];
+function testAsync(nom, fn) { testsAsync.push([nom, fn]); }
+
+testAsync('suivreGain : attente, puis gain dès que effets_par_copie[copie] arrive ; arrêt, vus marqués, couleur', async () => {
+  const sans = { rang: vueDe() };
+  const avec = { rang: vueDe({ palier_vise: 'platine', effets_par_copie: { c9: [{ type: 'gain', affiche: 85, message: 'Belle copie' }] } }) };
+  const b = bancSuivi((n) => (n <= 2 ? sans : avec));
+  try {
+    R.suivreGain('c9', { session_id: 's-promo', etudiant_id: 'e1' }, b.zone);
+    contient(b.zone.innerHTML, 'Vos PS arrivent dès que votre copie est corrigée…');
+    await flush();
+    eq(b.appels.length, 1);
+    eq(b.appels[0], { nom: 'getMyRank', d: { session_id: 's-promo', etudiant_id: 'e1' } });
+    eq(b.minuteurs.length, 1); eq(b.minuteurs[0].ms, 10000);
+    await b.tour();               // 2e appel, toujours rien
+    contient(b.zone.innerHTML, 'Vos PS arrivent');
+    await b.tour();               // 3e appel : les effets sont là
+    await flush();
+    contient(b.zone.innerHTML, '+85 PS · Belle copie');
+    eq(b.minuteurs.length, 0, 'plus aucun minuteur');
+    eq(global.DevoirEleveTd._rang.palier_vise, 'platine');
+    eq(global.document.body.dataset.palierVise, 'platine');
+    const vus = b.appels.filter((x) => x.d.marquer_vus === true);
+    eq(vus.length, 1, 'gain vu marqué une fois');
+  } finally { finBanc(); }
+});
+
+testAsync('suivreGain : au-delà de 3 min sans effet → « Vos PS seront ajoutés dès la correction. », plus de minuteur', async () => {
+  const b = bancSuivi(() => ({ rang: vueDe() }));
+  try {
+    R.suivreGain('c1', { session_id: 's', etudiant_id: 'e' }, b.zone);
+    await flush();
+    let tours = 0;
+    while (await b.tour()) { tours++; await flush(); if (tours > 40) throw new Error('jamais arrêté'); }
+    contient(b.zone.innerHTML, 'Vos PS seront ajoutés dès la correction.');
+    eq(b.appels.length <= 19 && b.appels.length >= 18, true, 'appels : ' + b.appels.length);
+    eq(b.minuteurs.length, 0);
+  } finally { finBanc(); }
+});
+
+testAsync('suivreGain : la page change (zone retirée ou arreter) → plus aucun appel ni minuteur', async () => {
+  const b = bancSuivi(() => ({ rang: vueDe() }));
+  try {
+    R.suivreGain('c1', { session_id: 's', etudiant_id: 'e' }, b.zone);
+    await flush();
+    b.zone.isConnected = false;
+    await b.tour();
+    await flush();
+    eq(b.appels.length, 1, 'aucun appel après le départ de la page');
+    eq(b.minuteurs.length, 0);
+    // arreter() annule le minuteur posé.
+    b.zone.isConnected = true;
+    R.suivreGain('c2', { session_id: 's', etudiant_id: 'e' }, b.zone);
+    await flush();
+    eq(b.minuteurs.length, 1);
+    const annulesAvant = b.annules;
+    R.arreter();
+    eq(b.annules, annulesAvant + 1);
+    const appelsAvant = b.appels.length;
+    await b.tour(); await flush();         // un minuteur qui partirait quand même ne fait rien
+    eq(b.appels.length, appelsAvant);
+  } finally { finBanc(); }
+});
+
+testAsync('suivreGain : rangs éteints entre-temps (refus du serveur) → bandeau retiré, couleur retirée, arrêt', async () => {
+  const refus = Object.assign(new Error('Rangs fermés'), { code: 'functions/failed-precondition' });
+  const b = bancSuivi(() => refus);
+  try {
+    global.document.body.dataset.palierVise = 'or';
+    global.DevoirEleveTd._rang = vueDe();
+    R.suivreGain('c1', { session_id: 's', etudiant_id: 'e' }, b.zone);
+    await flush(); await flush();
+    eq(b.zone.innerHTML, '');
+    eq(b.minuteurs.length, 0);
+    eq('palierVise' in global.document.body.dataset, false);
+    eq(global.DevoirEleveTd._rang, null);
+  } finally { finBanc(); }
+});
+
+// Couleurs de palier lues dans css/styles.css : contraste AA (≥ 4,5) en clair et en sombre.
+const CSS = fs.readFileSync(path.join(__dirname, '..', 'css', 'styles.css'), 'utf8');
+function variablesDe(selecteurRe) {
+  const vars = {};
+  let m;
+  const re = new RegExp(selecteurRe.source + '\\s*\\{([^}]*)\\}', 'g');
+  while ((m = re.exec(CSS))) {
+    m[1].replace(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi, (_, k, v) => { vars[k] = v.trim(); });
+  }
+  return vars;
+}
+function luminance(hex) {
+  let h = hex.replace('#', '');
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+  if (!/^[0-9a-f]{6}$/i.test(h)) throw new Error('couleur non hexadécimale : ' + hex);
+  return [0, 2, 4].map((i) => parseInt(h.substr(i, 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)))
+    .reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
+}
+function contraste(a, b) { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+const PALIERS_COULEUR = ['fer', 'bronze', 'argent', 'or', 'platine', 'diamant', 'maitre'];
+
+test('couleurs de palier : contraste ≥ 4,5 sur --bg-card (et --bg) et avec leur --palier-*-texte, clair et sombre', () => {
+  const clair = variablesDe(/:root/);
+  const sombre = Object.assign({}, clair, variablesDe(/\[data-theme="dark"\]/));
+  [['clair', clair], ['sombre', sombre]].forEach(([nom, v]) => {
+    PALIERS_COULEUR.forEach((p) => {
+      const accent = v['--palier-' + p], texte = v['--palier-' + p + '-texte'];
+      if (!accent || !texte) throw new Error(nom + ' : --palier-' + p + ' ou son -texte manquant');
+      [['--bg-card', v['--bg-card']], ['--bg', v['--bg']], ['--palier-' + p + '-texte', texte]].forEach(([fond, valeur]) => {
+        const c = contraste(accent, valeur);
+        if (c < 4.5) throw new Error(nom + ' : --palier-' + p + ' (' + accent + ') sur ' + fond + ' (' + valeur + ') = ' + c.toFixed(2));
+      });
+    });
+  });
+  // Les variables de palier sont bien redéfinies en sombre (pas seulement héritées du clair).
+  const dark = variablesDe(/\[data-theme="dark"\]/);
+  PALIERS_COULEUR.forEach((p) => { if (!dark['--palier-' + p] || !dark['--palier-' + p + '-texte']) throw new Error('sombre : --palier-' + p); });
+});
+
+test('couleur du palier visé : une règle .de-page[data-palier-vise] par palier, --primary ET --on-primary', () => {
+  PALIERS_COULEUR.forEach((p) => {
+    const re = new RegExp('\\.de-page\\[data-palier-vise="' + p + '"\\]\\s*\\{([^}]*)\\}');
+    const m = re.exec(CSS);
+    if (!m) throw new Error('règle absente : ' + p);
+    if (!new RegExp('--primary\\s*:\\s*var\\(--palier-' + p + '\\)').test(m[1])) throw new Error(p + ' : --primary');
+    if (!new RegExp('--on-primary\\s*:\\s*var\\(--palier-' + p + '-texte\\)').test(m[1])) throw new Error(p + ' : --on-primary');
+  });
+  // Le body de devoir.html porte bien .de-page : c'est lui qui reçoit data-palier-vise.
+  const html = fs.readFileSync(path.join(__dirname, '..', 'devoir.html'), 'utf8');
+  if (!/<body[^>]*class="[^"]*\bde-page\b/.test(html)) throw new Error('body.de-page absent de devoir.html');
+});
+
+test('devoir.html : devoirRang.js puis devoirEleveRang.js, après devoirEleveEntrainement.js ; index.html ne charge pas le widget', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'devoir.html'), 'utf8');
+  const pos = (f) => html.indexOf('js/devoir/' + f + '?v=');
+  const ent = pos('devoirEleveEntrainement.js'), moteur = pos('devoirRang.js'), widget = pos('devoirEleveRang.js');
+  if (ent === -1 || moteur === -1 || widget === -1) throw new Error('balises absentes');
+  if (!(moteur < widget && ent < widget)) throw new Error('ordre des balises');
+  const v = (f) => (new RegExp('js/devoir/' + f.replace('.', '\\.') + '\\?v=(\\d+)').exec(html) || [])[1];
+  eq(v('devoirRang.js'), v('devoirEleveEntrainement.js'));
+  eq(v('devoirEleveRang.js'), v('devoirEleveEntrainement.js'));
+  const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  if (index.indexOf('devoirEleveRang.js') !== -1) throw new Error('index.html charge le widget étudiant');
+});
+
+(async () => {
+  for (const [nom, fn] of testsAsync) {
+    try { await fn(); passes++; console.log('  ok  ' + nom); }
+    catch (e) { console.error('  ÉCHEC  ' + nom + '\n        ' + e.message); process.exitCode = 1; }
+  }
+  console.log('\n' + passes + ' test(s) réussi(s)');
+})();

@@ -202,4 +202,32 @@ test('htmlComparaison : encadré « Vos données surlignées » seulement si le 
   assert.ok(avec.indexOf('de-ent-donnees') !== -1 && avec.indexOf(E.TEXTES_DONNEES.complet) !== -1);
 });
 
+// ── Rangs (Task 7) : libellé d'un exercice de promotion, widget en tête de la section ──────────
+test('libelleExercice : copie de promotion → « Promotion vers X · essai k/3 » ; sinon inchangé', () => {
+  const E = require('../js/devoir/devoirEleveEntrainement.js');
+  global.DevoirRang = require('../js/devoir/devoirRang.js');
+  eq(E.libelleExercice({ numero: null, rang: 7, promo: { palier_vise: 'platine', essai: 2 } }), 'Promotion vers Platine · essai 2/3');
+  eq(E.libelleExercice({ rang: 7, promo: { palier_vise: 'or', essai: 1 } }), 'Promotion vers Or · essai 1/3');
+  eq(E.libelleExercice({ numero: 12, rang: 3, promo: null }), 'Exercice 12');
+  eq(E.libelleExercice(null), 'Exercice');
+  delete global.DevoirRang;
+});
+test('htmlSection : le rang est un paramètre ; null (classe éteinte) → aucun élément de rang ; sinon widget en tête', () => {
+  const E = require('../js/devoir/devoirEleveEntrainement.js');
+  global.DevoirEleve = { _esc: DevoirOutils.esc };
+  global.DevoirRang = require('../js/devoir/devoirRang.js');
+  global.DevoirEleveRang = require('../js/devoir/devoirEleveRang.js');
+  const ents = [{ session_id: 's1', statut: 'ouverte', titre: 'Ch 05', faits: 1, total: 4 }];
+  const sans = E.htmlSection(ents, null);
+  assert.ok(sans.indexOf('dv-rang') === -1, 'rien du rang quand la classe est éteinte');
+  assert.ok(sans.indexOf('Ch 05') !== -1);
+  const vue = DevoirRang.vuePublique(DevoirRang.rejouer([], [{ id: 'x', chapitre: '05', etat: 'ouverte', ouverte_a: 0, periodes: [{ debut: 0, fin: null }] }], {}), Date.UTC(2026, 11, 16, 12));
+  const avec = E.htmlSection(ents, vue);
+  const w = avec.indexOf('dv-rang-widget'), titre = avec.indexOf('Entraînement</h2>'), liste = avec.indexOf('dv-ent-liste');
+  assert.ok(w > titre && w < liste, 'widget en tête de la section, avant la liste');
+  assert.ok(avec.indexOf('Fer IV · 0 PS') !== -1);
+  eq(E.htmlSection([], vue), '');
+  delete global.DevoirEleve; delete global.DevoirRang; delete global.DevoirEleveRang;
+});
+
 console.log('\n' + passes + ' tests passés');

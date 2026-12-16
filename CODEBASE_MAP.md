@@ -72,6 +72,7 @@ Pré-rend en HTML statique chaque URL de `sitemap.xml` via Puppeteer headless, p
 ## css/styles.css
 Système de design complet : variables CSS (`--primary`, `--secondary`, `--accent`, `--error`, `--space-*`), thèmes, composants UI.
 - (2026-10-13, mobile) `.contact-btn` passe en bas à **droite** sous 1024 px et `.scroll-top-btn` s'empile au-dessus : à gauche, la bulle recouvrait la réponse D des quiz, « Valider » des évaluations et les liens du footer ; `.footer` reçoit un `padding-bottom` à ≤ 600 px pour que les deux boutons flottent sur du vide en fin de page
+- `--palier-*` / `--palier-*-texte` (clair et sombre) + `.de-page[data-palier-vise="<palier>"]` (`--primary` et `--on-primary` du palier visé) ; `.dv-rang-*` — widget de rang, bandeau de gain (`js/devoir/devoirEleveRang.js`) ; contraste AA vérifié par `scripts/test-devoir-rang.js`
 - `.dv-td-*` (fin de fichier) — écran étudiant du TD : premier écran à deux entrées, liste, sommaire collant, énoncé à trous, zones de capture, annexes repliables
 - `.scroll-fade[data-fade=left|right|both]` — fondu de bord (`mask-image`) d'un conteneur qui défile horizontalement (`.tab-bar`, `.level-switch-tabs`, `.theme-switch-tabs`) ; l'attribut est posé par `initScrollFades()` (`js/utils/ui-helpers.js`), jamais à la main
 - Cibles tactiles ≥ 24 px (WCAG 2.2) sans changer le visuel : `.breadcrumb-link`, `.footer-legal-link`, `.promo-link` (padding + marges négatives), `.promo-dot` (pseudo-élément `::before` de 32 × 24 px), `.promo-pause` et `.contact-panel-close` (`min-width/height: 32px`)
@@ -771,7 +772,7 @@ Consignes de la pré-correction modifiables par l'enseignant (2026-12-04). Docum
 - `base_version` (version du texte d'origine à l'enregistrement) → `perime` dans `etat` : texte de l'enseignant écrit sur un texte d'origine plus ancien (ou avant le 2026-12-10, sans version retenue)
 
 ## devoir.html
-Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirOutils.js` (en premier), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`, `devoirEleveEntrainement.js`. Cache `?v=119`.
+Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirOutils.js` (en premier), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`, `devoirEleveEntrainement.js`, `devoirRang.js` (moteur des rangs), `devoirEleveRang.js`. Cache `?v=120`. `body.de-page` reçoit `data-palier-vise` (couleur du palier visé, rangs allumés).
 
 ## js/devoir/devoirOutils.js
 Petites fonctions d'affichage communes au module devoir (2026-12-15) ; global `DevoirOutils` + `module.exports`. Chargé par `index.html` et `devoir.html` AVANT les autres fichiers `js/devoir/` (et avant `adminPanel.js`). Jamais copié dans `functions/vendor/` : les moteurs purs partagés avec le serveur n'en dépendent pas. Tests Node : `global.DevoirOutils = require('../js/devoir/devoirOutils.js')` avant de charger un fichier qui s'en sert.
@@ -820,7 +821,8 @@ Appel des Cloud Functions et bascule sur les émulateurs (uniquement sur `localh
 ## js/devoir/devoirEleve.js
 Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée `devoir` (identité anonyme séparée du site). Copie de TD (`type: 'td'`) déléguée à `DevoirEleveTd` pour l'affichage, sans anti-triche. Copie d'entraînement (`type: 'entrainement'`) : `_estEntrainement`, pas de minuteur (`reste = Infinity`), bouton « Rendre l'exercice », onglet « Exercice <rang> », écran de fin délégué à `DevoirEleveEntrainement.ecranFin` ; reprise par `nextTrainingExercise`.
 - `init()` / `_reprendre()` — connexion anonyme (et réveil des 8 fonctions de l'étudiant en parallèle), reprise de la copie mémorisée (évaluation ou TD) ; recalage de l'horloge par `joinSession` (évaluation) ou `startTdCopy` (TD)
-- `_ecranAccueil()` — premier écran : « Évaluation » ou « TD »
+- `_ecranAccueil()` — premier écran : « Évaluation » ou « TD » ; efface le rang de l'étudiant précédent (`DevoirEleveRang.oublier`, poste partagé)
+- Rangs : `_entrer` (évaluation) retire la couleur du palier visé ; onglet d'une copie de promotion « Promotion vers <palier> · essai k/3 » ; `_reprendre` relit le rang (`DevoirEleveRang.charger`) si la mémoire locale porte `rang: true`
 - Onglets de la copie : partie `cours` → « Questions de cours » (`.de-onglet--cours`, en tête), exercices numérotés à partir de 1 ; salle d'attente « 3 questions de cours · N exercices » (`session.questions_cours`)
 - `_ecranClasse()` / `_ecranCode()` — choix de la classe, puis code
 - `_entrer(etudiantId)` — joinSession, liste des noms puis copie
@@ -865,6 +867,7 @@ Surligneur ROUGE des données de l'énoncé (variable CSS `--surligneur-donnees`
 Écran étudiant de la rubrique TD : code de classe, nom, liste, démarrage, composition dans le fil du sujet, captures ; global `DevoirEleveTd` + `module.exports` (fonction pure).
 - reduireImage(largeur, hauteur, max) — largeur ramenée à 1600 px, hauteur proportionnelle
 - « Mes corrections » (2026-12-16) : `basculerCorrections` / `ouvrirCorrections` / `fermerCorrections` — bouton de l'en-tête du TD ; la composition est masquée (classe `dv-td-corrections-ouvert` sur le corps), jamais reconstruite ; minuteur visible ; « Revenir à mon TD » ; `_chargerCorrections` (`listTdFeedback`) / `_afficherListeCorrections` / `_afficherCorrection` / `_htmlRetourCorps(r, prefixe)` (rendu commun avec `ecranRetour`) / `_katexDans` ; `_surCollageGlobal` ignore le collage panneau ouvert ; rien n'est journalisé
+- `_rang` — vue publique du rang (`joinTdSpace.rang`, `getMyRank`) ; null = classe éteinte : aucun widget, aucune couleur. `ecranCode` / `ecranNoms` / « Ce n'est pas mon nom » l'effacent (`DevoirEleveRang.oublier`) ; `_chargerListe` le garde et pose la couleur ; `ecranListe` passe `_rang` à `htmlSection` et branche le widget
 - ecranCode() / ecranNoms() / ecranListe(tds) — entrée par joinTdSpace (`_entrainements` : section « Entraînement » de `DevoirEleveEntrainement` sous les TD), un TD par ligne ; « Voir la correction » (TD corrigé, sur ce poste ou nom libéré) ; `_reprendreIci(td)` : startTdCopy puis ouverture (nom libéré)
 - ecranDemarrage(td) / _commencer(td) — annonce 3 h, confirmation, startTdCopy
 - surCopie(copie) / ecranComposition(copie, zone) — énoncé construit une seule fois ; bouton « Surligneur » dans l'en-tête, marques par partie (`copieId_attId`)
@@ -954,14 +957,23 @@ Moteur pur de l'entraînement en continu ; global `DevoirEntrainement` + `module
 
 ## js/devoir/devoirEleveEntrainement.js
 Écran étudiant de l'entraînement (dans l'espace TD) ; global `DevoirEleveEntrainement`. La composition est celle de `DevoirEleve` (copie `type: 'entrainement'` : pas de minuteur, « Rendre l'exercice », onglet « Exercice <numéro fixe> »).
-- `libelleExercice(x)` — « Exercice <numéro> » (rang à défaut, anciennes copies)
+- `libelleExercice(x)` — « Exercice <numéro> » (rang à défaut, anciennes copies) ; copie de promotion : « Promotion vers <palier> · essai k/3 »
 - `TEXTES_DONNEES` / `htmlDonnees(avis, e)` / `_suivreAvis` — encadré « Choix des données » du retour (`choix_donnees` de `getTrainingCorrection`), redemandé toutes les 15 s (12 fois au plus) tant que la pré-correction n'a pas répondu
-- `htmlSection(entrainements)` / `brancher(racine)` — section « Entraînement » sous les TD (`ecranListe`), « Commencer » / « Continuer » / « Terminé » / « Fermé », « Mes corrigés (N) », « N exercices faits sur T »
-- `lancer(sessionId, bouton, zoneErreur)` — `nextTrainingExercise`, puis `_ouvrir` (mémoire locale `type: 'entrainement'`) ou `ecranTermine`
-- `ecranFin(copie)` — arrête l'écoute de la copie, puis comparaison avec le corrigé (`getTrainingCorrection`) + « Exercice suivant » (absent si fermé par l'enseignant : `rendue_auto`) + « Retour à la liste » ; échec → « Afficher le corrigé » (nouvel essai)
+- `htmlSection(entrainements, rang)` / `brancher(racine)` — section « Entraînement » sous les TD (`ecranListe`), widget de rang en tête (`DevoirEleveRang.htmlWidget`, rien si `rang` null), « Commencer » / « Continuer » / « Terminé » / « Fermé », « Mes corrigés (N) », « N exercices faits sur T »
+- `lancer(sessionId, bouton, zoneErreur)` — `nextTrainingExercise`, puis `_ouvrir` (séance renvoyée par le serveur : une copie de promo peut venir d'une autre séance ; mémoire locale `type: 'entrainement'`, `rang`) ou `ecranTermine` ; `attente_promo` → message du serveur affiché tel quel
+- `ecranFin(copie)` — arrête l'écoute de la copie, puis comparaison avec le corrigé (`getTrainingCorrection`) + bandeau de rang (`DevoirEleveRang.suivreGain`, séance de la copie ; rangs allumés et saison ouverte, ou copie de promo) + « Exercice suivant » (absent si fermé par l'enseignant : `rendue_auto`) + « Retour à la liste » ; échec → « Afficher le corrigé » (nouvel essai)
 - `htmlComparaison(r, outils)` (pure, testée) — « Revoir l'énoncé » replié, colonnes « Votre réponse » (échappée, équations rendues) / « Corrigé détaillé » (étapes, résultat attendu, réponse rédigée attendue, idées à retrouver) ; aucune note ni point
 - `_afficherComparaison(r, opts)` / `_outils()` / `_charger(...)` — page, KaTeX, appel serveur
 - `ecranCorriges(sessionId)` / `ecranCorrige(sessionId, copieId, bouton)` — « Mes corrigés » : exercices rendus du plus récent au plus ancien, relecture d'un corrigé
+
+## js/devoir/devoirEleveRang.js
+Vue étudiant des rangs (devoir.html, après `devoirRang.js`) ; global `DevoirEleveRang`. Classe éteinte (rang null) : rien n'apparaît. Textes au « vous » (`TEXTES`). θ et b jamais reçus.
+- `htmlWidget(vue, esc)` (pure, testée) — emblème 96 px, « Or III · 40 PS », barre (`aria-valuenow`), rang de l'année (40 px) ou « après votre premier chapitre », gains non vus, promo (« Votre promo vous attend » + « Lancer ma promo vers X », promo en cours ✔ ✖ + « Continuer ma promo », attente après promo manquée), objectif + « Changer », quêtes / série / raid de la semaine, « Ma collection » ; sans saison : « Pas de saison en cours »
+- `htmlChoixObjectif(vue, esc)` / `htmlConfirmation(palier, esc)` / `htmlBandeau(etat, esc)` (pures) — sélecteur des divisions au-dessus du rang ; confirmation (niveau lu dans `DevoirRang.PORTES`) ; bandeau `attente` / `tard` / `gain` (effets du rejeu : gain, division, palier, porte, promo gagnée ou manquée, objectif atteint, quête)
+- `libellePromo(promo)` / `texteConfirmation(palier)` / `sessionDe(entrainements)` / `palierVise(vue)` — textes et petits calculs
+- `brancher(racine, contexte)` — boutons du widget : promo (`startPromotion`, copie de la séance renvoyée), objectif (`setRankGoal`, widget redessiné), gains non vus marqués vus (`getMyRank` `marquer_vus`)
+- `suivreGain(copieId, contexte, zone)` / `arreter()` — `getMyRank` toutes les 10 s, 3 min au plus ; arrêt dès `effets_par_copie[copieId]`, départ de la page (MutationObserver) ou rangs éteints ; jamais de minuteur laissé derrière
+- `poserCouleur(palier|null)` / `oublier()` / `charger(contexte)` — `body.de-page[data-palier-vise]` ; poste partagé : couleur, `DevoirEleveTd._rang` et suivi effacés ; relecture à la reprise
 
 ## js/devoir/devoirEntrainementAdmin.js
 Entraînement côté enseignant, dans la zone du sous-onglet TD (`DevoirTdAdmin._vue = 'entrainement'`) ; global `DevoirEntrainementAdmin`. Aucune durée affichée.

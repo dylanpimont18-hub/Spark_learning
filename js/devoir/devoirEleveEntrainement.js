@@ -19,19 +19,27 @@ var DevoirEleveEntrainement = {
   },
 
   // « Exercice 12 » : numéro fixe dans la liste de l'entraînement (le rang de tirage à défaut,
-  // pour les copies créées avant la numérotation).
+  // pour les copies créées avant la numérotation). Copie de promotion (rangs, hors de la liste) :
+  // « Promotion vers Platine · essai 2/3 ».
   libelleExercice: function (x) {
+    if (x && x.promo && x.promo.palier_vise) {
+      var palier = (typeof DevoirRang !== 'undefined' && DevoirRang.LIBELLES[x.promo.palier_vise]) || x.promo.palier_vise;
+      return 'Promotion vers ' + palier + ' · essai ' + (Number(x.promo.essai) || 1) + '/3';
+    }
     var n = x && (x.numero || x.rang);
     return n ? 'Exercice ' + n : 'Exercice';
   },
 
-  // Section de la liste de l'espace TD (vide s'il n'y a aucun entraînement).
-  htmlSection: function (entrainements) {
+  // Section de la liste de l'espace TD (vide s'il n'y a aucun entraînement). rang : vue publique
+  // du rang de l'étudiant (joinTdSpace), widget en tête de la section ; null (classe éteinte) :
+  // rien du rang n'apparaît.
+  htmlSection: function (entrainements, rang) {
     var D = DevoirEleve;
     var E = DevoirEleveEntrainement;
     var e = D._esc;
     if (!entrainements || !entrainements.length) return '';
     return '<h2 class="de-h2 dv-ent-titre">Entraînement</h2>' +
+      (rang && typeof DevoirEleveRang !== 'undefined' ? DevoirEleveRang.htmlWidget(rang, e) : '') +
       '<p class="de-info dv-ent-aide">Les exercices s\'enchaînent un par un, à votre rythme, sans limite de temps. Après chaque exercice rendu, vous comparez votre réponse au corrigé détaillé.</p>' +
       '<ul class="dv-td-liste dv-ent-liste">' + entrainements.map(function (x) {
         var ouvert = x.statut === 'ouverte';
@@ -60,19 +68,28 @@ var DevoirEleveEntrainement = {
   },
 
   // Exercice en cours (repris tel quel, même commencé sur un autre poste) ou exercice suivant.
+  // Promotion lancée (rangs) : la copie de promotion, qui peut venir d'une autre séance (son
+  // session_id est renvoyé, C13), ou l'attente de la note d'un essai rendu (sans limite de temps).
   lancer: function (sessionId, bouton, zoneErreur) {
     var D = DevoirEleve;
     var T = DevoirEleveTd;
     var E = DevoirEleveEntrainement;
     if (!T._etudiant) return T.ecranCode();
     if (bouton) bouton.disabled = true;
+    var zone = zoneErreur || document.querySelector('.de-erreur');
+    if (zone) zone.classList.remove('dv-rang-message');
     DevoirFirebase.appeler('nextTrainingExercise', { session_id: sessionId, etudiant_id: T._etudiant.id }).then(function (r) {
       D._caler(r.maintenant);
       if (r.termine) return E.ecranTermine(r);
-      E._ouvrir(r.copie_id, sessionId);
+      if (r.attente_promo) {
+        // Message final du serveur, au « vous » : affiché tel quel, comme une information.
+        if (bouton) bouton.disabled = false;
+        if (zone) { zone.classList.add('dv-rang-message'); zone.textContent = r.message || ''; }
+        return;
+      }
+      E._ouvrir(r.copie_id, r.session_id || sessionId);
     }).catch(function (err) {
       if (bouton) bouton.disabled = false;
-      var zone = zoneErreur || document.querySelector('.de-erreur');
       if (zone) zone.textContent = D._messageErreur(err);
     });
   },
@@ -82,8 +99,11 @@ var DevoirEleveEntrainement = {
     var T = DevoirEleveTd;
     D._memoire(D.CLE, {
       type: 'entrainement', code_td: T._code, etudiant_id: T._etudiant ? T._etudiant.id : '', nom: T._etudiant ? T._etudiant.nom : '',
-      session_id: sessionId, copie_id: copieId
+      session_id: sessionId, copie_id: copieId,
+      // Rangs allumés pour la classe : relus à la reprise (couleur, bandeau) ; éteints : aucun appel.
+      rang: !!T._rang
     });
+    if (window.DevoirEleveRang) DevoirEleveRang.arreter();
     D._arreter();
     D._copie = null;
     D._courant = null;
@@ -214,6 +234,7 @@ var DevoirEleveEntrainement = {
         '<header class="de-ent-entete">' +
           '<h1 class="de-titre">' + e(opts.titre) + '</h1>' +
           (opts.message ? '<p class="de-info de-ent-message">' + opts.message + '</p>' : '') +
+          (opts.rang || '') +
           '<p class="de-ent-consigne">Comparez votre démarche au corrigé, étape par étape : <strong>formule</strong>, <strong>conversions</strong>, <strong>calcul</strong>, <strong>unité</strong> et <strong>résultat</strong>. Repérez ce qui vous a manqué : votre enseignant notera l\'exercice.</p>' +
         '</header>' +
         E.htmlComparaison(r, E._outils()) +
@@ -256,15 +277,22 @@ var DevoirEleveEntrainement = {
         '<p class="de-info" id="dv-ent-fin">' + message + '</p>' +
         '<p class="de-info">Chargement du corrigé…</p>' +
       '</div></main>';
+    // Rangs allumés (vue connue) avec une saison ouverte, ou copie de promotion : bandeau du gain,
+    // suivi sur la séance DE LA COPIE (une copie de promo peut venir d'une autre séance, C13).
+    var rang = DevoirEleveTd._rang;
+    var bandeau = !!(window.DevoirEleveRang && rang && (rang.saison || copie.promo));
     E._charger(copie.session_id, copie.etudiant_id, copieId).then(function (r) {
       E._afficherComparaison(r, {
         titre: titre + ' — ' + E.libelleExercice(r) + ' : ' + (r.titre || ''),
         message: '<span id="dv-ent-fin">' + message + '</span>',
+        rang: bandeau ? '<div class="dv-rang-zone" id="dv-rang-bandeau"></div>' : '',
         apres: boutons,
         brancher: brancher,
         // Avis sur les données surlignées : prêt quelques instants après le rendu (pré-correction).
         recharger: function () { return E._charger(copie.session_id, copie.etudiant_id, copieId); }
       });
+      var zoneRang = document.getElementById('dv-rang-bandeau');
+      if (zoneRang) DevoirEleveRang.suivreGain(copieId, { session_id: copie.session_id, etudiant_id: copie.etudiant_id }, zoneRang);
       var suivant = document.getElementById('dv-ent-suivant');
       if (suivant) suivant.focus();
     }).catch(function (err) {

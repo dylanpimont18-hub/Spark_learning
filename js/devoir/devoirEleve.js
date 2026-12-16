@@ -172,6 +172,12 @@ var DevoirEleve = {
       if (!doc.exists) throw new Error('copie absente');
       var lue = doc.data();
       D._ouvrirCopie(m.copie_id);
+      // Entraînement d'une classe aux rangs allumés (m.rang, posé par DevoirEleveEntrainement._ouvrir) :
+      // le rang est relu, pour la couleur du palier visé et le bandeau du gain. Classe éteinte :
+      // aucun appel.
+      if (m.rang && D._estEntrainement(lue) && m.etudiant_id && window.DevoirEleveRang) {
+        DevoirEleveRang.charger({ session_id: lue.session_id, etudiant_id: m.etudiant_id });
+      }
       // TD : startTdCopy rappelé sur sa propre copie la renvoie telle quelle (le minuteur n'est
       // jamais relancé, un temps écoulé la rend) avec l'heure du serveur : l'horloge est recalée.
       if (D._active(lue) && D._estEntrainement(lue) && m.etudiant_id) {
@@ -203,6 +209,8 @@ var DevoirEleve = {
   _ecranAccueil: function () {
     var D = DevoirEleve;
     D._classe = null;
+    // Poste partagé : le rang (couleur du palier visé, vue, suivi) de l'étudiant précédent s'efface.
+    if (window.DevoirEleveRang) DevoirEleveRang.oublier();
     D._racine.innerHTML =
       '<main class="de-centre"><div class="de-carte de-carte--large">' +
         '<h1 class="de-titre">Devoir en classe</h1>' +
@@ -281,6 +289,8 @@ var DevoirEleve = {
   // etudiantId absent : demande la liste des noms ; présent : prend ce nom et démarre.
   _entrer: function (etudiantId) {
     var D = DevoirEleve;
+    // Une évaluation reste neutre : jamais la couleur du palier visé de l'entraînement.
+    if (window.DevoirEleveRang) DevoirEleveRang.oublier();
     var bouton = document.getElementById(etudiantId ? 'de-confirmer' : 'de-valider-code');
     if (bouton) bouton.disabled = true;
     var donnees = { code: D._code };
@@ -517,7 +527,9 @@ var DevoirEleve = {
       return '<button class="de-onglet' + (a.cours ? ' de-onglet--cours' : '') + (a.id === D._courant ? ' active' : '') + '" data-att="' + e(a.id) + '" role="tab" aria-selected="' + (a.id === D._courant) + '">' +
         // Entraînement : numéro fixe de l'exercice dans la liste (le même que dans le tableau des
         // notes de l'enseignant), le rang de tirage pour une copie plus ancienne.
+        // Copie de promotion (rangs) : « Promotion vers Platine · essai 2/3 ».
         (a.cours ? 'Questions de cours'
+          : D._estEntrainement(copie) && copie.promo && window.DevoirEleveEntrainement ? D._esc(DevoirEleveEntrainement.libelleExercice(copie))
           : 'Exercice ' + (D._estEntrainement(copie) && (copie.numero || copie.rang) ? (copie.numero || copie.rang) : i + 1 - avantExercices)) +
         (rempli ? '<span class="de-onglet-puce" aria-label="commencé"></span>' : '') + '</button>';
     }).join('');
