@@ -63,6 +63,15 @@ export async function rangsActifs(classeId: string): Promise<boolean> {
   return actifDans(snap.exists ? snap.data() as Donnees : null, classeId);
 }
 
+// Interrupteur et date du dernier allumage (ms ; null si la classe est éteinte) : période de
+// référence des indicateurs du CdC §10 (onglet « Rangs » de l'enseignant).
+async function interrupteurDe(classeId: string): Promise<{ actif: boolean; allume_a: number | null }> {
+  const snap = await refConfig().get();
+  const config = snap.exists ? snap.data() as Donnees : null;
+  const actif = actifDans(config, classeId);
+  return { actif, allume_a: actif ? ms((config as Donnees).classes[classeId].maj_a, 'interrupteur') : null };
+}
+
 // ── Contexte d'une classe pour le rejeu ──────────────────────────────────────
 // Saisons, pauses, taille et comptes hebdomadaires de la classe (raid). Lu une fois et partagé
 // quand on rejoue toute une classe (import, fermeture de saison).
@@ -759,13 +768,17 @@ export const rankAdmin = onCall(OPTIONS, async (req) => {
     const chapitre = typeof d.chapitre === 'string' && d.chapitre ? d.chapitre : (ouverte ? (ouverte.data() as Donnees).chapitre : null);
     const cases = chapitre ? (await db().collection(COL.rangCases).where('chapitre', '==', chapitre).get()).docs.map((c) => Object.assign({ id: c.id }, enMs(c.data()))) : [];
     const semaine = Rang.semaineParis(Date.now());
+    const inter = await interrupteurDe(classeId);
     return {
-      actif: await rangsActifs(classeId),
+      actif: inter.actif,
+      allume_a: inter.allume_a,
       etats: etats.docs.map((x) => { const e = enMs(x.data()); delete e.maj_a; return Object.assign({ nom: noms[e.etudiant_id] || null }, e); }),
       saisons: saisons.docs.map((x) => Object.assign({ id: x.id }, enMs(x.data()))),
       cases,
       raid: Object.assign({ semaine }, Rang.raidDeLaSemaine(evts, semaine, ctx.classe.taille, ctx.classe.reglages)),
-      pauses: ctx.pauses
+      pauses: ctx.pauses,
+      // Événements légers : de quoi rattacher chaque gain à sa saison (projection D4), sans s, θ ni b.
+      evenements: evts.map((e) => ({ id: e.id, etudiant_id: e.etudiant_id, chapitre: e.chapitre, rendue_a: e.rendue_a, promo: !!e.promo, annule: e.annule, vide: e.vide }))
     };
   }
 

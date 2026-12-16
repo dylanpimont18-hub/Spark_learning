@@ -3918,6 +3918,13 @@ async function suiteRang(test, prof, exercices, fausseIa) {
       assert.ok(l.resultat.saisons.some((s) => s.id === saison1), 'saisons');
       assert.ok(l.resultat.cases.some((c) => c.id === 'ch09_2' && typeof c.b === 'number'), 'cases du chapitre');
       assert.strictEqual(typeof l.resultat.raid.objectif, 'number');
+      // Ajouts Task 8 (onglet « Rangs ») : date d'allumage (indicateurs §10) et événements légers (projection D4), sans θ ni b.
+      const cfgL = await lireDoc('devoir_config/rangs');
+      assert.strictEqual(l.resultat.allume_a, cfgL.classes[CL].maj_a.getTime(), 'allume_a = date de l\'allumage');
+      assert.ok(l.resultat.evenements.length >= 1, 'événements légers');
+      l.resultat.evenements.forEach((x) => assert.deepStrictEqual(Object.keys(x).sort(), ['annule', 'chapitre', 'etudiant_id', 'id', 'promo', 'rendue_a', 'vide']));
+      const legerA2 = l.resultat.evenements.find((x) => x.id === copieA2);
+      assert.ok(legerA2 && legerA2.etudiant_id === 'etu-a2' && legerA2.promo === false && typeof legerA2.rendue_a === 'number');
 
       const ev = await admin('evenements', { etudiant_id: 'etu-a2' });
       assert.strictEqual(ev.resultat.evenements.length, 1);
@@ -3972,6 +3979,8 @@ async function suiteRang(test, prof, exercices, fausseIa) {
       assert.strictEqual(g.code, 'FAILED_PRECONDITION');
       assert.strictEqual((await E.appeler('joinTdSpace', { code: 'RAPI', etudiant_id: 'etu-a2' }, posteA.jeton)).resultat.rang, null);
       assert.ok(await etatRang(CL, 'etu-a2'), 'données conservées');
+      const lo = await admin('liste');
+      assert.deepStrictEqual([lo.resultat.actif, lo.resultat.allume_a], [false, null], 'classe éteinte : pas de date d\'allumage');
       await E.appeler('updateSession', { session_id: entA.session_id, action: 'fermer' }, prof.jeton);
       const d = await E.appeler('deleteClass', { classe_id: CL }, prof.jeton);
       assert.ok(d.ok, d.message);

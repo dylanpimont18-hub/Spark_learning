@@ -85,6 +85,11 @@ var DevoirEntrainement = (function () {
     return !!c && (c.statut === 'connecte' || c.statut === 'en_cours' || c.statut === 'verrouillee');
   }
 
+  // Copie de promotion des rangs (champ promo posé par le serveur) : hors de la liste figée.
+  function estPromo(c) {
+    return !!c && !!c.promo && typeof c.promo === 'object';
+  }
+
   // Étudiants des tableaux de l'enseignant : la liste de la classe (ordre de la classe), puis les
   // étudiants partis qui ont des copies dans l'entraînement ({ id, nom, parti: true }).
   function etudiantsDuTableau(etudiants, copies) {
@@ -101,13 +106,18 @@ var DevoirEntrainement = (function () {
   // prives : copieId → partie privée ; listeIds : exercice_ids de la séance.
   // Case : { etat: 'note' | 'a_relire' | 'en_cours' | 'ecarte' | 'vide', note, copie_id }.
   // Une note est celle de la correction validée (partie privée : correction.note_finale, sur 20).
+  // Copies de promotion (rangs, champ promo) : hors de la liste figée, elles n'entrent ni dans les
+  // colonnes ni dans la moyenne, même si leur exercice figure dans la liste (repli de niveau) ;
+  // promo : leur nombre, promo_copies : leurs identifiants (ordre des rangs).
   function grille(etudiants, copies, prives, listeIds) {
     var liste = listeIds || [];
     return etudiantsDuTableau(etudiants, copies).map(function (x) {
       var cases = liste.map(function () { return { etat: 'vide', note: null, copie_id: null }; });
       var siennes = (copies || []).filter(function (c) { return c && c.etudiant_id === x.id; })
         .sort(function (a, b) { return (a.rang || 0) - (b.rang || 0); });
+      var promos = [];
       siennes.forEach(function (c) {
+        if (estPromo(c)) { promos.push(c.id); return; }
         var ex = exerciceDeCopie(c.attributions, ((prives || {})[c.id] || {}).attributions);
         if (!ex) return;
         ex.ecartes.forEach(function (id) {
@@ -126,7 +136,8 @@ var DevoirEntrainement = (function () {
       var faits = cases.filter(function (k) { return k.etat === 'note' || k.etat === 'a_relire'; }).length;
       return {
         etudiant: x, cases: cases, faits: faits, notees: notes.length,
-        moyenne: notes.length ? Math.round(notes.reduce(function (s, n) { return s + n; }, 0) / notes.length * 100) / 100 : null
+        moyenne: notes.length ? Math.round(notes.reduce(function (s, n) { return s + n; }, 0) / notes.length * 100) / 100 : null,
+        promo: promos.length, promo_copies: promos
       };
     });
   }
@@ -175,6 +186,7 @@ var DevoirEntrainement = (function () {
     numero: numero,
     exerciceDeCopie: exerciceDeCopie,
     enCours: enCours,
+    estPromo: estPromo,
     etudiantsDuTableau: etudiantsDuTableau,
     grille: grille,
     noteFr: noteFr,

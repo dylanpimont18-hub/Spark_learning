@@ -5694,3 +5694,30 @@ textarea.dv-td-champ + .de-eq-zone, .de-eq-zone.dv-td-champ { margin: 0.3rem 0 v
   .dv-rang-indicateur, .dv-rang-bandeau--gain, .dv-rang-barre--anime .dv-rang-barre-remplie { animation: none; }
 }
 @media (max-width: 520px) { .dv-rang-tete { align-items: flex-start; } .dv-rang-tete .dv-rang-embleme[width="96"] { width: 72px; height: 72px; } }
+
+/* ── Rangs de l'entraînement : onglet « Rangs » de l'enseignant (js/devoir/devoirRangAdmin.js) ── */
+.dv-rang-adm { display: flex; flex-direction: column; gap: var(--space-md); }
+.dv-rang-adm-bloc { padding: var(--space-md); background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); }
+.dv-rang-adm-bloc > p { margin: 0 0 var(--space-sm); }
+.dv-rang-adm-titre { margin: 0 0 var(--space-sm); font-size: 1rem; color: var(--text); }
+.dv-rang-adm-interrupteur { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+.dv-rang-adm-reglages { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-sm); margin: var(--space-sm) 0; }
+.dv-rang-adm-saisons, .dv-rang-adm-pauses { margin: var(--space-sm) 0 0; padding-left: 1.2rem; line-height: 1.9; }
+.dv-rang-adm-banque { width: auto; margin-bottom: var(--space-sm); }
+.dv-rang-adm-banque caption { text-align: left; font-weight: 600; color: var(--text); padding-bottom: var(--space-xs); }
+.dv-rang-adm-alerte td { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); font-weight: 600; }
+.dv-rang-adm-projection { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
+.dv-rang-adm-boite { overflow-x: auto; }
+.dv-rang-adm-table { width: auto; min-width: 100%; }
+.dv-rang-adm-table th, .dv-rang-adm-table td { white-space: nowrap; vertical-align: middle; }
+.dv-rang-adm-nom { text-align: left; font-weight: 600; color: var(--text); }
+.dv-rang-adm-rang .dv-rang-embleme { vertical-align: middle; margin-right: var(--space-xs); }
+.dv-rang-adm-detail > td { background: var(--bg); white-space: normal; }
+.dv-rang-adm-evenements { width: 100%; }
+.dv-rang-adm-retire td { color: var(--text-muted); }
+.dv-rang-adm-pause-ajout { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-sm); margin-top: var(--space-sm); }
+.dv-rang-adm-repartition { list-style: none; margin: var(--space-xs) 0 var(--space-sm); padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-md); }
+.dv-rang-adm-repartition li { display: flex; align-items: center; gap: var(--space-xs); }
+.dv-rang-adm-indicateurs { margin-bottom: var(--space-sm); }
+.dv-rang-adm-indicateurs th[scope="row"] { text-align: left; font-weight: 500; white-space: normal; }
+.dv-rang-adm-case { margin: var(--space-sm) 0; }

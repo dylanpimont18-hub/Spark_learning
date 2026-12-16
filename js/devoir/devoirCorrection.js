@@ -107,6 +107,19 @@ var DevoirCorrection = {
 
   _estTd: function () { return !!(DevoirCorrection._session && DevoirCorrection._session.type === 'td'); },
 
+  // Intitulé d'un exercice dans la relecture (pur). Copie de promotion des rangs (champ promo) :
+  // « Promotion vers Platine · essai 2 » ; entraînement : numéro fixe de l'exercice dans la liste
+  // (celui du tableau des notes) ; sinon « Exercice <rang> ».
+  PALIERS: { fer: 'Fer', bronze: 'Bronze', argent: 'Argent', or: 'Or', platine: 'Platine', diamant: 'Diamant', maitre: 'Maître' },
+  libelleExercice: function (copie, a) {
+    var p = copie && copie.promo;
+    if (p && typeof p === 'object' && p.palier_vise) {
+      var palier = (typeof DevoirRang !== 'undefined' && DevoirRang.LIBELLES[p.palier_vise]) || DevoirCorrection.PALIERS[p.palier_vise] || p.palier_vise;
+      return 'Promotion vers ' + palier + ' · essai ' + (Number(p.essai) || 1);
+    }
+    return DevoirEngine.libelleAttribution(copie && copie.type === 'entrainement' && copie.numero ? { rang: copie.numero } : a);
+  },
+
   // Séance du sous-onglet TD (TD ou entraînement) : « Valider toutes les copies » y est proposé.
   _groupeTd: function () {
     var s = DevoirCorrection._session;
@@ -361,7 +374,7 @@ var DevoirCorrection = {
       return '<tr class="ds-ligne' + (groupe ? ' dc-ligne-groupe' : '') + '" data-copie="' + e(c.id) + '"' + (masquee ? ' hidden' : '') + '>' +
         '<td class="dc-cel-nom">' + e(c.nom) + '</td>' +
         // Entraînement : une copie par exercice, son titre devant l'état.
-        '<td data-label="Copie">' + (c.type === 'entrainement' ? '<strong>' + e(((c.attributions || [])[0] || {}).titre || '') + '</strong> · ' : '') + e(C.LIBELLES_COPIE[c.statut] || c.statut) + (c.changements_utilises ? ' <span class="dv-carte-meta">· ' + c.changements_utilises + ' sortie(s) de page</span>' : '') + '</td>' +
+        '<td data-label="Copie">' + (c.type === 'entrainement' ? (c.promo ? '<span class="dv-etat dv-etat--info">' + e(C.libelleExercice(c, null)) + '</span> ' : '') + '<strong>' + e(((c.attributions || [])[0] || {}).titre || '') + '</strong> · ' : '') + e(C.LIBELLES_COPIE[c.statut] || c.statut) + (c.changements_utilises ? ' <span class="dv-carte-meta">· ' + c.changements_utilises + ' sortie(s) de page</span>' : '') + '</td>' +
         '<td data-label="Correction"><span class="dv-etat dv-etat--' + etat.classe + '">' + e(etat.libelle) + '</span></td>' +
         // Note estimée : ce que donnerait la validation en l'état. Jamais une note finale.
         '<td class="dc-note-estimee" data-label="Note estimée">' + (etat.estimee == null ? '—' : '≈ ' + e(C._fr(etat.estimee)) + ' / 20') + '</td>' +
@@ -599,7 +612,7 @@ var DevoirCorrection = {
       // Questions de cours (2026-12-12) : onglet en tête, compté pour 4 sur 20 dans la note.
       '<div class="dc-exercice-titre">' + (a.cours
         ? e(a.titre) + ' <span class="dv-etat dv-etat--ok">compte pour ' + e(DevoirEngine.COURS.points) + ' points sur 20</span>'
-        : e(DevoirEngine.libelleAttribution(copie.type === 'entrainement' && copie.numero ? { rang: copie.numero } : a)) + ' — ' + e(a.titre)) +
+        : e(C.libelleExercice(copie, a)) + ' — ' + e(a.titre)) +
         (marque ? ' <span class="dv-etat dv-etat--avert">' + e(marque) + (a.motif ? ' : ' + e(a.motif) : '') + '</span>' : '') + '</div>' +
       '<div class="dc-grille">' + gauche + '<div class="dc-colonne">' + C._htmlFiche(a, fiche, pa, C._texteCopie(reponses)) + '</div></div>' +
     '</article>';

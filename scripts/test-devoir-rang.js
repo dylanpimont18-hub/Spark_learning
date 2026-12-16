@@ -1057,6 +1057,360 @@ test('devoir.html : devoirRang.js puis devoirEleveRang.js, après devoirEleveEnt
   if (index.indexOf('devoirEleveRang.js') !== -1) throw new Error('index.html charge le widget étudiant');
 });
 
+// ── Onglet « Rangs » de l'enseignant (Task 8, js/devoir/devoirRangAdmin.js) ─────────────────
+// Formats FIGÉS consommés par l'onglet : rankAdmin « liste » (functions/src/rang.ts) et
+// rankAdmin « indicateurs » (DevoirRang.indicateurs). Un changement de format côté serveur doit
+// casser ces fixtures.
+const RA = require('../js/devoir/devoirRangAdmin.js');
+const H = 3600000, J = 86400000;
+const T_ALLUME = Date.UTC(2026, 10, 30, 8);          // lundi 30 novembre 2026, 9 h à Paris
+const S1_DEBUT = T_ALLUME + 7 * J;                    // saison du chapitre 05, ouverte une semaine après
+const MAINTENANT = Date.UTC(2026, 11, 16, 12);        // mercredi 16 décembre 2026
+const REG_S1 = { exercices_attendus: 12, plafond_jour: 4, attente_apres_promo: 2, seuil_promo: 0.6, seuil_repli: 0.75, coef_gain: 1.5, raid_par_etudiant: 3 };
+const LISTE = {
+  actif: true,
+  allume_a: T_ALLUME,
+  etats: [
+    {
+      nom: 'Ana <b>A.</b>', classe_id: 'c1', etudiant_id: 'e1',
+      saison: { saison_id: 'S1', chapitre: '05', index: 13, ps: 40, promo: null, attente: 0, comptes_du_jour: { jour: '2026-12-16', n: 2 }, exercices_comptes: 7, palier_vise: 'platine' },
+      emblemes: [{ saison_id: 'S0', chapitre: '04', index: 9, fermee_a: T_ALLUME + 6 * J }],
+      objectif: 16,
+      theta: { global: 1043.6, n: 12, chapitres: { ch05: { t: 1102.4, n: 7 }, ch04: { t: 990.2, n: 5 } } },
+      derniers_gains: [{ copie_id: 'k2', gain_affiche: 80, message: 'Belle copie', a: S1_DEBUT + 2 * H, vu: true }],
+      effets_par_copie: {
+        k1: [{ type: 'gain', brut: 120.4, affiche: 120, message: 'Belle copie' }],
+        k2: [{ type: 'gain', brut: 80, affiche: 80, message: 'Belle copie' }, { type: 'division', index: 13, libelle: 'Or III' }],
+        kold: [{ type: 'gain', brut: 300, affiche: 300, message: 'Excellente copie' }]
+      },
+      effets_ordre: ['kold', 'k1', 'k2'],
+      promo_en_cours: null, promo_lancee: null,
+      series: { comptes: {}, dernieres: {}, pauses: [], semaine: '2026-W51', longueur: 3, bonus: 1.1 },
+      quetes_semaine: {}, theta_semaines: {},
+      badges: [{ id: 'regulier', libelle: 'Régulier', obtenu_a: S1_DEBUT }],
+      classe: { taille: 2, comptes_semaine: {} }
+    },
+    {
+      nom: 'Ali B.', classe_id: 'c1', etudiant_id: 'e2',
+      saison: { saison_id: 'S1', chapitre: '05', index: 11, ps: 100, promo: { palier_vise: 'or', niveau: 4, seuil: 0.6, resultats: [true, false] }, attente: 0, comptes_du_jour: { jour: '2026-12-15', n: 4 }, exercices_comptes: 9, palier_vise: 'or' },
+      emblemes: [],
+      objectif: null,
+      theta: { global: 987.5, n: 9, chapitres: { ch05: { t: 960.2, n: 9 } } },
+      derniers_gains: [],
+      effets_par_copie: { k3: [{ type: 'gain', brut: 100, affiche: 100, message: 'Belle copie' }], kp: [] },
+      effets_ordre: ['k3', 'kp'],
+      promo_en_cours: { saison_id: 'S1', palier_vise: 'or', niveau: 4, seuil: 0.6, resultats: [true, false], essais_ouverts: 1 },
+      promo_lancee: null,
+      series: { comptes: {}, dernieres: {}, pauses: [], semaine: '2026-W51', longueur: 0, bonus: 1 },
+      quetes_semaine: {}, theta_semaines: {}, badges: [], classe: { taille: 2, comptes_semaine: {} }
+    }
+  ],
+  saisons: [
+    { id: 'S1', classe_id: 'c1', chapitre: '05', etat: 'ouverte', periodes: [{ debut: S1_DEBUT, fin: null }], reglages: REG_S1, ouverte_a: S1_DEBUT, fermee_a: null, bilan: null },
+    { id: 'S0', classe_id: 'c1', chapitre: '04', etat: 'fermee', periodes: [{ debut: T_ALLUME, fin: T_ALLUME + 6 * J }],
+      reglages: Object.assign({}, REG_S1, { coef_gain: 1 }), ouverte_a: T_ALLUME, fermee_a: T_ALLUME + 6 * J,
+      bilan: { repartition: { 'argent-3': 1, 'or-4': 2 }, effectif: 3, fermee_a: T_ALLUME + 6 * J } }
+  ],
+  cases: [{ id: 'ch05_2', b: 1003.2, n: 4 }],
+  raid: { semaine: '2026-W51', objectif: 6, fait: 4, reussi: false },
+  pauses: [{ debut: Date.UTC(2026, 11, 19, 11), fin: Date.UTC(2027, 0, 3, 11) }],
+  // Événements légers (ajout Task 8) : de quoi rattacher un gain à la saison ouverte, jamais θ ni b.
+  evenements: [
+    { id: 'kold', etudiant_id: 'e1', chapitre: '04', rendue_a: T_ALLUME + 2 * J, promo: false, annule: false, vide: false },
+    { id: 'k1', etudiant_id: 'e1', chapitre: '05', rendue_a: S1_DEBUT + H, promo: false, annule: false, vide: false },
+    { id: 'k2', etudiant_id: 'e1', chapitre: '05', rendue_a: S1_DEBUT + 2 * H, promo: false, annule: false, vide: false },
+    { id: 'k3', etudiant_id: 'e2', chapitre: '05', rendue_a: S1_DEBUT + 3 * H, promo: false, annule: false, vide: false },
+    { id: 'kp', etudiant_id: 'e2', chapitre: '05', rendue_a: S1_DEBUT + 4 * H, promo: true, annule: false, vide: false },
+    { id: 'kx', etudiant_id: 'e2', chapitre: '05', rendue_a: S1_DEBUT + 5 * H, promo: false, annule: true, vide: false }
+  ]
+};
+const ETUDIANTS = [{ id: 'e1', nom: 'Ana <b>A.</b>' }, { id: 'e2', nom: 'Ali B.' }, { id: 'e3', nom: 'Zoé C.' }];
+// rankAdmin « evenements » (format brut d'un événement, dates en ms).
+const EVTS_E1 = [
+  { id: 'kold', classe_id: 'c1', etudiant_id: 'e1', session_id: 's0', copie_id: 'kold', exercice_id: 'x0', chapitre: '04', difficulte: 2, case_id: 'ch04_2', b_au_moment: 1000, s: 0.9, source: 'finale', vide: false, promo: null, annule: false, rendue_a: T_ALLUME + 2 * J, maj_a: T_ALLUME + 2 * J },
+  { id: 'k1', classe_id: 'c1', etudiant_id: 'e1', session_id: 's1', copie_id: 'k1', exercice_id: 'x1', chapitre: '05', difficulte: 2, case_id: 'ch05_2', b_au_moment: 1003.2, s: 0.72, source: 'estimee', vide: false, promo: null, annule: false, rendue_a: S1_DEBUT + H, maj_a: S1_DEBUT + H },
+  { id: 'k2', classe_id: 'c1', etudiant_id: 'e1', session_id: 's1', copie_id: 'k2', exercice_id: 'x2', chapitre: '05', difficulte: 3, case_id: 'ch05_3', b_au_moment: 1100, s: 0.6, source: 'finale', vide: false, promo: null, annule: true, rendue_a: S1_DEBUT + 2 * H, maj_a: S1_DEBUT + 2 * H }
+];
+// rankAdmin « indicateurs » : sortie réelle du moteur sur 3 étudiants, 4 semaines avant et 4 après l'allumage.
+const IND_EVTS = [];
+['e1', 'e2', 'e3'].forEach((id, i) => {
+  for (let w = -4; w < 4; w++) {
+    const n = w < 0 ? 1 : 2 + (i === 0 ? 1 : 0);
+    for (let k = 0; k < n; k++) IND_EVTS.push({ id: id + '_' + w + '_' + k, etudiant_id: id, rendue_a: T_ALLUME + w * 7 * J + k * H + J, s: 0.6, vide: false, annule: false });
+  }
+});
+const INDICATEURS = M.indicateurs(IND_EVTS, IND_EVTS.map((e) => ({ s: e.s, vide: e.vide })), { a: T_ALLUME, etudiants: ['e1', 'e2', 'e3'], theta_depart: { e1: 900, e2: 1000, e3: 1100 } });
+// Ligne du tableau d'un étudiant (sans la ligne dépliée).
+const ligneDe = (h, id) => (new RegExp('<tr[^>]*data-etudiant="' + id + '"[^>]*>([\\s\\S]*?)</tr>').exec(h) || [])[1] || '';
+const donneesDe = (o) => Object.assign({
+  etat: 'pret', erreur: null, liste: LISTE, etudiants: ETUDIANTS, chapitres_session: ['05'],
+  disponibilite: { '05': { 2: 6, 3: 5, 4: 4, 5: 3 } }, indicateurs: INDICATEURS, evenements: {}, deplies: {}, maintenant: MAINTENANT
+}, o);
+
+test('formats figés : rankAdmin liste et indicateurs (fixtures consommées par l\'onglet « Rangs »)', () => {
+  eq(Object.keys(LISTE).sort(), ['actif', 'allume_a', 'cases', 'etats', 'evenements', 'pauses', 'raid', 'saisons']);
+  eq(Object.keys(LISTE.evenements[0]).sort(), ['annule', 'chapitre', 'etudiant_id', 'id', 'promo', 'rendue_a', 'vide']);
+  eq(Object.keys(INDICATEURS).sort(), ['courbe', 'mediane_apres', 'mediane_avant', 'part_veille_ds', 'part_vides', 'semaines', 'tiers', 'variation']);
+  eq(Object.keys(INDICATEURS.semaines[0]).sort(), ['mediane', 'par_tiers', 'part_actifs', 'semaine', 'total']);
+  eq(Object.keys(INDICATEURS.tiers).sort(), ['bas', 'haut', 'milieu']);
+  eq([INDICATEURS.mediane_avant, INDICATEURS.mediane_apres], [1, 2]);
+});
+
+test('htmlOnglet : classe éteinte → seul l\'interrupteur + l\'explication', () => {
+  const h = RA.htmlOnglet(donneesDe({ liste: Object.assign({}, LISTE, { actif: false, allume_a: null }) }), escH);
+  contient(h, 'Rangs pour cette classe : éteints');
+  contient(h, 'Allumer les rangs');
+  contient(h, 'rien n\'est effacé');
+  ['Saison', 'Banque', 'Projection', 'Raid de la semaine', 'Bilan', 'Indicateurs', 'Recalculer la classe', 'Ana', 'Ali B.'].forEach((x) => absent(h, x));
+  if (h.indexOf('<table') !== -1) throw new Error('aucun tableau quand la classe est éteinte');
+  // Allumée : bouton d'extinction, rien d'automatique.
+  const on = RA.htmlOnglet(donneesDe(), escH);
+  contient(on, 'Rangs pour cette classe : allumés');
+  contient(on, 'Éteindre les rangs');
+});
+
+test('htmlOnglet : chargement et erreur', () => {
+  contient(RA.htmlOnglet({ etat: 'chargement' }, escH), 'Chargement');
+  const e = RA.htmlOnglet({ etat: 'erreur', erreur: 'Classe <introuvable>' }, escH);
+  contient(e, 'Classe <introuvable>');
+  if (e.indexOf('<introuvable>') !== -1) throw new Error('erreur non échappée');
+});
+
+test('htmlOnglet : sections dans l\'ordre (interrupteur, saison, banque, projection, tableau, raid et pauses, bilan, indicateurs, recalcul)', () => {
+  const h = RA.htmlOnglet(donneesDe(), escH);
+  const blocs = ['interrupteur', 'saison', 'banque', 'projection', 'tableau', 'raid', 'bilan', 'indicateurs', 'recalcul'].map((b) => {
+    const i = h.indexOf('data-bloc="' + b + '"');
+    if (i === -1) throw new Error('bloc absent : ' + b);
+    return i;
+  });
+  eq(blocs.slice().sort((a, b) => a - b), blocs);
+  contient(h, 'Recalculer la classe');
+});
+
+test('htmlOnglet : alerte banque « moins de 3 » au niveau 4', () => {
+  const h = RA.htmlBanque({ '05': { 2: 1, 3: 2, 4: 2, 5: 6 } }, escH);
+  const alertes = h.match(/dv-rang-adm-alerte/g) || [];
+  eq(alertes.length, 1, 'une seule alerte : niveau 4 (niveaux 2 et 3 ne servent pas aux promotions)');
+  const ligne = /<tr[^>]*dv-rang-adm-alerte[^>]*>([\s\S]*?)<\/tr>/.exec(h);
+  if (!ligne) throw new Error('ligne d\'alerte absente');
+  contient(ligne[1], 'Niveau 4');
+  contient(ligne[1], 'moins de 3');
+  contient(h, 'Niveau 5');
+  // Niveau 5 sous le seuil aussi : deux alertes.
+  eq((RA.htmlBanque({ '05': { 2: 6, 3: 6, 4: 0, 5: 1 } }, escH).match(/dv-rang-adm-alerte/g) || []).length, 2);
+  // Dans l'onglet : la banque du chapitre de la saison ouverte.
+  const o = RA.htmlOnglet(donneesDe({ disponibilite: { '05': { 2: 1, 3: 2, 4: 2, 5: 6 } } }), escH);
+  contient(o, 'moins de 3');
+  contient(o, 'chapitre 05');
+});
+
+test('htmlOnglet : θ affiché arrondi à l\'unité, virgule française pour S', () => {
+  const h = RA.htmlOnglet(donneesDe({ deplies: { e1: true }, evenements: { e1: EVTS_E1 } }), escH);
+  contient(h, '1044');       // θ global 1043,6
+  contient(h, '1102');       // θ du chapitre 05
+  contient(h, '988');        // θ global de e2 (987,5)
+  ['1043,6', '1043.6', '1102,4', '1102.4', '987,5'].forEach((x) => absent(h, x));
+  contient(h, '0,72');
+  absent(h, '0.72');
+  contient(h, '0,6');
+  contient(h, 'estimée');
+  contient(h, 'validée');
+  contient(h, '+120 PS');
+  contient(h, 'Retirer du jeu');
+  contient(h, 'Remettre');   // événement k2 annulé
+  contient(h, 'Or III');     // e1 : index 13
+  contient(h, '40 PS');
+  contient(h, 'Platine IV'); // objectif de e1 (index 16)
+  contient(ligneDe(h, 'e1'), 'Argent III');  // rang de l'année de e1 (un seul emblème, index 9)
+  contient(h, 'Régulier');
+  contient(h, 'Zoé C.');     // étudiant sans exercice compté : ligne quand même
+  // Nom échappé.
+  if (h.indexOf('<b>A.</b>') !== -1) throw new Error('nom non échappé');
+  // Réglage décimal (coef_gain 1,5) affiché à la française.
+  if (!/value="1,5"/.test(h)) throw new Error('coefficient de gain non affiché à la française');
+});
+
+test('htmlOnglet : promo en cours, exercices du jour (heure de Paris), série, raid', () => {
+  const h = RA.htmlOnglet(donneesDe(), escH);
+  contient(h, 'vers Or');
+  contient(h, '1 réussi');
+  contient(h, '1 non réussi');
+  // e1 : 2 exercices le 16/12 (aujourd'hui) ; e2 : 4 le 15/12 → 0 aujourd'hui.
+  const ligne = (id) => ligneDe(h, id);
+  if (!/data-label="Aujourd'hui">2</.test(ligne('e1').replace(/&#39;/g, '\''))) throw new Error('e1 : 2 aujourd\'hui');
+  if (!/data-label="Aujourd'hui">0</.test(ligne('e2').replace(/&#39;/g, '\''))) throw new Error('e2 : 0 aujourd\'hui');
+  contient(ligne('e1'), '3 sem.');
+  contient(h, '4 exercices sur 6');
+});
+
+test('projection (D4) : PS moyen des exercices comptés de la saison ouverte, rang de fin projeté', () => {
+  const p = RA.projection(LISTE);
+  // k1 (120,4) + k2 (80) + k3 (100) ; kold (autre saison), kp (promotion), kx (retiré) exclus.
+  eq(p.n, 3);
+  eq(Math.round(p.ps_moyen * 100) / 100, 100.13);
+  eq(p.exercices_attendus, 12);
+  eq(p.chapitre, '05');
+  eq(p.fin, { index: 11, ps: 100, promos: 0 });   // Argent I, à la porte de l'Or
+  // 150 PS/ex. : porte de l'Or au 8e exercice, promotion (2 exercices), puis Or II → Platine IV au 12e.
+  eq(RA.simulerSaison(150, 12), { index: 15, ps: 0, promos: 1 });
+  eq(RA.simulerSaison(150, 11), { index: 13, ps: 50, promos: 1 });
+  eq(RA.simulerSaison(150, 9), { index: 11, ps: 100, promos: 0 });   // 1 seul exercice restant à la porte : pas de promo
+  eq(RA.simulerSaison(0, 12), { index: 0, ps: 0, promos: 0 });
+  eq(RA.simulerSaison(5000, 40).index, M.INDEX_MAITRE);
+  // Sans saison ouverte : rien.
+  eq(RA.projection(Object.assign({}, LISTE, { saisons: [LISTE.saisons[1]] })), null);
+  // Saison ouverte sans exercice : n = 0, pas de moyenne.
+  eq(RA.projection(Object.assign({}, LISTE, { evenements: [] })).n, 0);
+  const h = RA.htmlOnglet(donneesDe(), escH);
+  contient(h, '100,1 PS');
+  contient(h, 'Argent I · 100 PS');
+});
+
+test('Bilan des saisons fermées : répartition des emblèmes, sans aucun nom', () => {
+  const h = RA.htmlBilans(LISTE, escH);
+  contient(h, 'Chapitre 04');
+  contient(h, 'Or IV');
+  contient(h, 'Argent III');
+  contient(h, '3 étudiants');
+  ['Ana', 'Ali', 'Zoé', 'e1', 'e2'].forEach((x) => absent(h, x));
+  // Or IV (index 12) avant Argent III (index 9).
+  if (texteDe(h).indexOf('Or IV') > texteDe(h).indexOf('Argent III')) throw new Error('répartition du plus haut au plus bas');
+  const o = RA.htmlOnglet(donneesDe(), escH);
+  const bloc = /data-bloc="bilan"[\s\S]*?(?=data-bloc=")/.exec(o)[0];
+  ['Ana', 'Ali', 'Zoé'].forEach((x) => absent(bloc, x));
+});
+
+test('Saison : réglages modifiables, fermer, rouvrir seulement sans saison ouverte, ouvrir par chapitre', () => {
+  const h = RA.htmlOnglet(donneesDe(), escH);
+  ['exercices_attendus', 'plafond_jour', 'attente_apres_promo', 'coef_gain', 'raid_par_etudiant'].forEach((k) => {
+    if (h.indexOf('data-reglage="' + k + '"') === -1) throw new Error('réglage absent : ' + k);
+  });
+  contient(h, 'Fermer la saison');
+  absent(h, 'Rouvrir');                       // une saison est ouverte
+  absent(h, 'Ouvrir la saison du chapitre');
+  const sans = RA.htmlOnglet(donneesDe({ liste: Object.assign({}, LISTE, { saisons: [LISTE.saisons[1]] }), chapitres_session: ['05', '06'] }), escH);
+  contient(sans, 'Ouvrir la saison du chapitre 05');
+  contient(sans, 'Ouvrir la saison du chapitre 06');
+  contient(sans, 'Rouvrir');
+  absent(sans, 'Fermer la saison');
+});
+
+test('Indicateurs (§10) : période de référence = 4 semaines avant l\'allumage, valeurs à la française', () => {
+  const h = RA.htmlIndicateurs(INDICATEURS, T_ALLUME, escH);
+  contient(h, '4 semaines avant l\'allumage');
+  contient(h, '+100 %');                     // médiane 1 → 2
+  contient(h, 'Tiers le plus faible');
+  contient(h, 'Tiers le plus fort');
+  contient(h, '100 %');                      // part des actifs
+  contient(h, 'veille d\'un DS');
+  contient(h, 'Copies vides');
+  // Le tiers le plus faible (e1, θ 900) progresse plus que le plus fort : critère tenu.
+  contient(h, 'au moins autant');
+  eq(RA.htmlIndicateurs(null, null, escH).indexOf('<table'), -1);
+});
+
+test('htmlCaseSaison (création d\'un entraînement) : case cochée si classe allumée, un seul chapitre, aucune saison ouverte', () => {
+  eq(RA.htmlCaseSaison(null, ['05'], escH), '');
+  eq(RA.htmlCaseSaison({ actif: false, saison_ouverte: null }, ['05'], escH), '');
+  const ok = RA.htmlCaseSaison({ actif: true, saison_ouverte: null }, ['05'], escH);
+  contient(ok, 'Ouvrir la saison du chapitre 05 pour cette classe');
+  if (!/type="checkbox"[^>]*checked/.test(ok)) throw new Error('case cochée par défaut');
+  if (!/<input[^>]*id="dv-ent-adm-saison"/.test(ok)) throw new Error('identifiant de la case');
+  eq(/checked/.test(RA.htmlCaseSaison({ actif: true, saison_ouverte: null }, ['05'], escH, false)), false, 'décochée par l\'enseignant : reste décochée');
+  eq(RA.htmlCaseSaison({ actif: true, saison_ouverte: null }, ['05', '06'], escH), '');
+  eq(RA.htmlCaseSaison({ actif: true, saison_ouverte: null }, [], escH), '');
+  const ouverte = RA.htmlCaseSaison({ actif: true, saison_ouverte: { chapitre: '04' } }, ['05'], escH);
+  contient(ouverte, 'Saison du chapitre 04 ouverte : fermez-la d\'abord dans l\'onglet Rangs');
+  if (ouverte.indexOf('checkbox') !== -1) throw new Error('pas de case quand une saison est ouverte');
+});
+
+test('lireReglages : virgule française acceptée, bornes du serveur', () => {
+  eq(RA.lireReglages({ exercices_attendus: '10', plafond_jour: '4', attente_apres_promo: '0', coef_gain: '1,5', raid_par_etudiant: '3' }),
+    { reglages: { exercices_attendus: 10, plafond_jour: 4, attente_apres_promo: 0, coef_gain: 1.5, raid_par_etudiant: 3 } });
+  if (!RA.lireReglages({ exercices_attendus: '2' }).erreur) throw new Error('E < 3 refusé');
+  if (!RA.lireReglages({ plafond_jour: '2,5' }).erreur) throw new Error('plafond entier');
+  if (!RA.lireReglages({ coef_gain: 'abc' }).erreur) throw new Error('texte refusé');
+  if (!RA.lireReglages({ coef_gain: '3' }).erreur) throw new Error('coef ≤ 2');
+});
+
+test('pauseDepuisDates : jours de Paris inclus, fin après le début', () => {
+  const p = RA.pauseDepuisDates('2026-12-19', '2027-01-03');
+  eq(M.jourParis(p.debut), '2026-12-19');
+  eq(M.jourParis(p.fin), '2027-01-03');
+  const un = RA.pauseDepuisDates('2026-12-19', '2026-12-19');
+  if (!(un.fin > un.debut)) throw new Error('pause d\'un jour');
+  eq(RA.pauseDepuisDates('2027-01-03', '2026-12-19'), null);
+  eq(RA.pauseDepuisDates('', '2026-12-19'), null);
+  eq(RA.pauseDepuisDates('n\'importe quoi', '2026-12-19'), null);
+});
+
+testAsync('suppression d\'une pause : « supprimer » à taper (_confirmerSuppression), sinon rien n\'est envoyé', async () => {
+  const appels = [];
+  const questions = [];
+  let reponse = false;
+  global.DevoirAdmin = {
+    _esc: escH, _toast: () => {},
+    _confirmerSuppression: (q, nom) => { questions.push([q, nom]); return reponse; },
+    _action: async (nom, d) => { appels.push([nom, d]); return { pauses: [] }; }
+  };
+  RA._classeId = 'c1';
+  RA._donnees = donneesDe();
+  RA._redessiner = () => {};
+  RA.recharger = async () => {};
+  await RA._supprimerPause(0);
+  eq(appels, [], 'refus : rien envoyé');
+  eq(questions.length, 1);
+  if (!/pause/i.test(questions[0][0])) throw new Error('la question nomme la pause');
+  reponse = true;
+  await RA._supprimerPause(0);
+  eq(appels, [['rankAdmin', { action: 'pause', classe_id: 'c1', supprimer: 0 }]]);
+  delete global.DevoirAdmin;
+});
+
+testAsync('interrupteur : jamais allumé sans confirmation ; l\'import de l\'historique est proposé ensuite', async () => {
+  const appels = [];
+  const confirmations = [];
+  let oui = false;
+  global.confirm = (q) => { confirmations.push(q); return oui; };
+  global.DevoirAdmin = { _esc: escH, _toast: () => {}, _confirmerSuppression: () => true,
+    _action: async (nom, d) => { appels.push([nom, d]); return {}; } };
+  RA._classeId = 'c1';
+  RA._donnees = donneesDe({ liste: Object.assign({}, LISTE, { actif: false }) });
+  RA._redessiner = () => {};
+  RA.recharger = async () => {};
+  await RA._interrupteur(true);
+  eq(appels, [], 'refus : rien envoyé');
+  oui = true;
+  await RA._interrupteur(true);
+  eq(appels[0], ['rankAdmin', { action: 'interrupteur', classe_id: 'c1', actif: true }]);
+  eq(appels[1], ['rankAdmin', { action: 'importer', classe_id: 'c1' }]);
+  if (!/scores cachés seulement, sans PS/.test(confirmations[confirmations.length - 1])) throw new Error('proposition d\'import');
+  appels.length = 0;
+  await RA._interrupteur(false);
+  eq(appels, [['rankAdmin', { action: 'interrupteur', classe_id: 'c1', actif: false }]]);
+  if (!/[Rr]ien n'est effacé/.test(confirmations[confirmations.length - 1])) throw new Error('éteindre : rien n\'est effacé');
+  delete global.confirm; delete global.DevoirAdmin;
+});
+
+test('devoirRangAdmin.js : aucune couleur écrite en dur, aucun texte au tutoiement', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'devoir', 'devoirRangAdmin.js'), 'utf8');
+  if (/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(src.replace(/\/\/.*$/gm, ''))) throw new Error('couleur en dur');
+  if (/\b(ton|ta|tes|tu|t'as)\b/i.test(src.replace(/\/\/.*$/gm, '').replace(/data-[a-z-]+/g, ''))) throw new Error('tutoiement');
+});
+
+test('index.html : devoirRang.js puis devoirRangAdmin.js avant devoirEntrainementAdmin.js, même ?v ; devoir.html ne charge pas l\'onglet enseignant', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const pos = (f) => index.indexOf('js/devoir/' + f + '?v=');
+  const moteur = pos('devoirRang.js'), onglet = pos('devoirRangAdmin.js'), ent = pos('devoirEntrainementAdmin.js');
+  if (moteur === -1 || onglet === -1 || ent === -1) throw new Error('balises absentes');
+  if (!(moteur < onglet && onglet < ent)) throw new Error('ordre des balises');
+  const v = (f) => (new RegExp('js/devoir/' + f.replace('.', '\\.') + '\\?v=(\\d+)').exec(index) || [])[1];
+  eq(v('devoirRang.js'), v('devoirEntrainementAdmin.js'));
+  eq(v('devoirRangAdmin.js'), v('devoirEntrainementAdmin.js'));
+  const devoir = fs.readFileSync(path.join(__dirname, '..', 'devoir.html'), 'utf8');
+  if (devoir.indexOf('devoirRangAdmin.js') !== -1) throw new Error('devoir.html charge l\'onglet enseignant');
+});
+
 (async () => {
   for (const [nom, fn] of testsAsync) {
     try { await fn(); passes++; console.log('  ok  ' + nom); }

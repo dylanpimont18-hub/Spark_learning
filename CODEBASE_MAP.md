@@ -7,7 +7,7 @@ SPA Vanilla JS sans bundler. Chargement des scripts via `index.html` (ordre crit
 ## index.html
 Point d'entrée unique. Déclare l'ordre de chargement de tous les scripts.
 - Chargement : `<script defer src="...">` dans l'ordre exact requis (Firebase → authService → views (authView, adminPanel) → data → engines → components → app) ; `defer` sur toutes les balises locales/externes pour ne plus bloquer le parsing HTML — l'ordre relatif d'exécution est préservé par la spec `defer`
-- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirOutils.js` en tête (avant `devoirFirebase.js` et `adminPanel.js`), `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirEntrainement.js`, `devoirEntrainementAdmin.js`, `devoirCorrectionTd.js`, `devoirConsignes.js` avant `devoirAdmin.js` ; cache `?v=119`
+- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirOutils.js` en tête (avant `devoirFirebase.js` et `adminPanel.js`), `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirEntrainement.js`, `devoirRang.js` puis `devoirRangAdmin.js` (onglet « Rangs »), `devoirEntrainementAdmin.js`, `devoirCorrectionTd.js`, `devoirConsignes.js` avant `devoirAdmin.js` ; cache `?v=119`
 - `preconnect` posés pour les 4 origines externes utilisées (`fonts.googleapis.com`/`fonts.gstatic.com`, `www.gstatic.com` Firebase, `cdn.jsdelivr.net` KaTeX)
 - Aucun bouton de connexion dans l'interface (retiré le 2026-11-22) : les comptes existants se connectent via l'adresse non listée `/connexion` (vue `connexion` → `AuthView.render(true)`, noindex, absente du sitemap)
 - Barre du haut (2026-11-23) : `#nav-parcours` renommé « Modules pré-bac » (bouton, vers `/subjects`) et `#nav-btsfed` « Génie climatique » (renommé le 2026-12-10, ex-« BTS FED » ; vrai lien `<a href="/bts-fed">`, crawlable, navigation SPA au clic) ; sous 600 px, libellés courts en texte (`.nav-short-text`) : « Pré-bac » / « Génie clim. », tient à 360 px
@@ -72,7 +72,7 @@ Pré-rend en HTML statique chaque URL de `sitemap.xml` via Puppeteer headless, p
 ## css/styles.css
 Système de design complet : variables CSS (`--primary`, `--secondary`, `--accent`, `--error`, `--space-*`), thèmes, composants UI.
 - (2026-10-13, mobile) `.contact-btn` passe en bas à **droite** sous 1024 px et `.scroll-top-btn` s'empile au-dessus : à gauche, la bulle recouvrait la réponse D des quiz, « Valider » des évaluations et les liens du footer ; `.footer` reçoit un `padding-bottom` à ≤ 600 px pour que les deux boutons flottent sur du vide en fin de page
-- `--palier-*` / `--palier-*-texte` (clair et sombre) + `.de-page[data-palier-vise="<palier>"]` (`--primary` et `--on-primary` du palier visé) ; `.dv-rang-*` — widget de rang, bandeau de gain (`js/devoir/devoirEleveRang.js`) ; contraste AA vérifié par `scripts/test-devoir-rang.js`
+- `--palier-*` / `--palier-*-texte` (clair et sombre) + `.de-page[data-palier-vise="<palier>"]` (`--primary` et `--on-primary` du palier visé) ; `.dv-rang-*` — widget de rang, bandeau de gain (`js/devoir/devoirEleveRang.js`) ; `.dv-rang-adm-*` — onglet « Rangs » de l'enseignant (`js/devoir/devoirRangAdmin.js`) ; contraste AA vérifié par `scripts/test-devoir-rang.js`
 - `.dv-td-*` (fin de fichier) — écran étudiant du TD : premier écran à deux entrées, liste, sommaire collant, énoncé à trous, zones de capture, annexes repliables
 - `.scroll-fade[data-fade=left|right|both]` — fondu de bord (`mask-image`) d'un conteneur qui défile horizontalement (`.tab-bar`, `.level-switch-tabs`, `.theme-switch-tabs`) ; l'attribut est posé par `initScrollFades()` (`js/utils/ui-helpers.js`), jamais à la main
 - Cibles tactiles ≥ 24 px (WCAG 2.2) sans changer le visuel : `.breadcrumb-link`, `.footer-legal-link`, `.promo-link` (padding + marges négatives), `.promo-dot` (pseudo-élément `::before` de 32 × 24 px), `.promo-pause` et `.contact-panel-close` (`min-width/height: 32px`)
@@ -753,6 +753,7 @@ Rangs de l'entraînement, partie interne (docs/rang/, moteur `functions/vendor/d
 - `purgerRangEtudiant(classeId, etudiantId)` / `purgerRangClasse(classeId)` — états, événements (et saisons, entrée de l'interrupteur pour une classe)
 - `importerHistorique(classeId)` — copies d'entraînement notées de la classe, dans l'ordre de `rendue_a` ; θ de calibrage = rejeu des seuls événements importés de l'étudiant rendus strictement avant la copie ; second import sans effet ; `{crees}`
 - `rejouerClasse(classeId)` — tous les étudiants de la classe, lecture partagée
+- `rankAdmin` « liste » (enseignant) : `{actif, allume_a (ms du dernier allumage, null si éteinte), etats (avec θ, nom), saisons, cases, raid, pauses, evenements}` — `evenements` légers `{id, etudiant_id, chapitre, rendue_a, promo (booléen), annule, vide}` pour la projection de l'onglet « Rangs » (ni s, ni θ, ni b) ; format figé par `scripts/test-devoir-rang.js` (Task 8)
 
 ## functions/src/file.ts
 File d'attente de la pré-correction (2026-12-08) : le serveur pré-corrige sans navigateur ouvert. Collection serveur seule `devoir_file` (`{copie_id, session_id, etat: en_file|en_pause|echec, origine, essais}`) ; état recopié dans `devoir_copies_prive.pre_correction` pour le panneau.
@@ -918,6 +919,7 @@ Relecture des copies : liste triée (confiance basse en tête), copie par copie,
 - `_sansDoute()` / `_validerSansDoute()` — TD : « Valider les copies sans point à voir » (aucune fiche prioritaire, en erreur IA ou avec une réponse à voir), après confirmation, `validateCorrection` une à une
 - `_groupeTd()` / `_validables()` / `_validerTout()` — sous-onglet TD (TD et entraînement) : « Valider toutes les copies (N) » (`#dc-valider-tout`) : copies `a_relire` sans fiche en erreur IA, réponses à voir comprises (notées avec les points des fiches) ; jamais une copie en cours, en file ou sans fiche (nommées dans la confirmation « Non touchées ») ; rien n'est supprimé
 - `_validerLot(cibles)` — validation une à une, état relu avant chaque copie (copie changée entre-temps : laissée telle quelle, nommée)
+- `libelleExercice(copie, a)` (pure, testée) — copie de promotion des rangs : « Promotion vers <Palier> · essai k » (titre de l'exercice et étiquette dans la liste) ; sinon numéro fixe (entraînement) ou « Exercice <rang> »
 - `_prochaine(saufId)` — copie suivante à corriger (`a_relire`, ordre de la liste) ; après « Valider la copie » : bouton `#dc-prochaine` « Copie suivante à corriger : <nom> → » (focus, `_apresValidation`), sinon `#dc-plus-rien` ; téléphone : `.dc-barre-prochaine` à côté de « Validée : … »
 - `_lancer(aLaMain)` — pré-correction : `queuePreCorrection` (file du serveur, la page peut être fermée) ; « Corriger à la main » : `runPreCorrection` copie par copie
 - `_etat(c)` / `_enFile(c)` — état d'une copie, dont `en_file` (pré-correction en cours), pause du plafond, `estimee` ; parties privées écoutées en direct (`DevoirStore.ecouterPrives`)
@@ -952,7 +954,8 @@ Moteur pur de l'entraînement en continu ; global `DevoirEntrainement` + `module
 - `numero(listeIds, id)` — numéro fixe d'un exercice (position + 1 dans la liste figée)
 - `exerciceDeCopie(attributions, privees)` — `{attribution_id, exercice_id, ecartes}` de la copie (attribution active ou rendue)
 - `enCours(copie)` / `etudiantsDuTableau(etudiants, copies)` — copie en cours (verrouillée comprise ; aussi `functions/src/entrainement.ts`) ; liste de la classe puis étudiants partis (`parti: true`) ; utilisés par `grille` et `DevoirEntrainementAdmin.lignes`
-- `grille(etudiants, copies, prives, listeIds)` — tableau des notes : une ligne par étudiant (`parti` si hors classe), une case par numéro (`note` / `a_relire` / `en_cours` / `ecarte` / `vide`), `faits`, `notees`, `moyenne` ; correction lue dans la partie privée
+- `grille(etudiants, copies, prives, listeIds)` — tableau des notes : une ligne par étudiant (`parti` si hors classe), une case par numéro (`note` / `a_relire` / `en_cours` / `ecarte` / `vide`), `faits`, `notees`, `moyenne` ; correction lue dans la partie privée ; copies de promotion (`estPromo`) hors colonnes et hors moyenne : `promo` (nombre), `promo_copies` (ids)
+- `estPromo(copie)` — copie de promotion des rangs (champ `promo`)
 - `noteFr(n)` — note à la française (« 12,5 », vide sans note)
 
 ## js/devoir/devoirEleveEntrainement.js
@@ -978,13 +981,23 @@ Vue étudiant des rangs (devoir.html, après `devoirRang.js`) ; global `DevoirEl
 ## js/devoir/devoirEntrainementAdmin.js
 Entraînement côté enseignant, dans la zone du sous-onglet TD (`DevoirTdAdmin._vue = 'entrainement'`) ; global `DevoirEntrainementAdmin`. Aucune durée affichée.
 - `htmlBloc(seances)` — section « Entraînements » en tête de la liste TD : « Ouvrir un entraînement », cartes (Suivi, Corriger, Supprimer)
-- `preparer()` / `_htmlCreer()` / `_surChapitre()` / `_ouvrir()` — classe à code des TD, chapitres (nombre d'exercices éligibles), bloc « Règles de l'épreuve » (préfixe `den`, modèle « Entraînement » par défaut), `createSession` + `ouvrir`
+- `preparer()` / `_htmlCreer()` / `_surChapitre()` / `_ouvrir()` — classe à code des TD, chapitres (nombre d'exercices éligibles), bloc « Règles de l'épreuve » (préfixe `den`, modèle « Entraînement » par défaut), `createSession` + `ouvrir`, puis `manageRankSeason` « ouvrir » si la case de saison est cochée
+- `_chargerEtatRang(classeId)` / `_htmlRang()` / `_surClasse()` / `_surCaseSaison()` — `rankAdmin` « etat » de la classe choisie ; case « Ouvrir la saison du chapitre NN pour cette classe » (cochée) si classe allumée, un seul chapitre, aucune saison ouverte ; saison ouverte : « fermez-la d'abord dans l'onglet Rangs » ; échec ou classe éteinte : rien
 - `surRegles()` / `choisirModele(cle)` / `_poserRegles(regles)` — création : gardées ; suivi : `updateSession('regles')`
-- `ouvrirSuivi(id)` / `_htmlSuivi()` / `lignes(...)` (pure) — par étudiant : faits / total, exercice en cours (verrouillé), à relire, validés, changements de poste (événements `changement_poste`) ; Fermer / Rouvrir / Corriger ; exercice verrouillé par l'anti-triche : bouton « Déverrouiller » (`_deverrouiller` → `unlockCopy`)
+- `ouvrirSuivi(id)` / `_htmlSuivi()` / `lignes(...)` (pure) — par étudiant : faits / total (sans les copies de promotion), `promo` (colonne « Promo » si une copie de promotion existe), exercice en cours (verrouillé), à relire, validés (promotions comprises), changements de poste (événements `changement_poste`) ; Fermer / Rouvrir / Corriger ; exercice verrouillé par l'anti-triche : bouton « Déverrouiller » (`_deverrouiller` → `unlockCopy`)
 - `_corriger(id)` — `DevoirCorrection.ouvrir`, retour « ← TD »
-- `_choisirOnglet(onglet)` — suivi en deux onglets : « Avancement » (tableau ci-dessus, règles) / « Notes »
+- `_choisirOnglet(onglet)` — suivi en trois onglets : « Avancement » (tableau ci-dessus, règles) / « Notes » / « Rangs » (`DevoirRangAdmin.htmlZone`, relu à chaque ouverture) ; pas de redessin pendant une saisie dans l'onglet Rangs
 - `_htmlNotes(s, etudiants)` / `_exercicesNumerotes(s)` — tableau des notes (`DevoirEntrainement.grille`) : colonne du nom collante, colonnes Ex. 1…N (numéro fixe), Notés, Moyenne indicative ; case cliquable → `_ouvrirCopie` ; légende repliable des exercices ; pas d'export (décision de Dylan, 2026-12-10 : le tableau reste sur le site)
 - `_ouvrirCopie(copieId)` — relecture de cette copie, retour « ← Notes »
+
+## js/devoir/devoirRangAdmin.js
+Onglet « Rangs » du suivi d'un entraînement (enseignant, index.html, après `devoirRang.js`) ; global `DevoirRangAdmin`. θ visible ici seulement (arrondi à l'unité). Textes au « vous ». Rien n'allume une classe sans clic confirmé. Tests : `node scripts/test-devoir-rang.js`.
+- `htmlOnglet(donnees, esc)` (pure, testée) — de haut en bas : interrupteur (éteint : seul bloc), saison (réglages E, plafond, attente, coefficient de gain, raid ; Fermer / Rouvrir / Ouvrir la saison du chapitre NN), banque (niveaux 2 à 5, alerte « moins de 3 » aux niveaux de promotion), projection, tableau par étudiant (emblème, PS, promo, objectif, aujourd'hui / saison, θ chapitre, θ global, année, série, badges ; ligne dépliable), raid + pauses, bilan, indicateurs, « Recalculer la classe »
+- `htmlInterrupteur` / `htmlSaison` / `htmlBanque(dispo, esc)` / `htmlProjection` / `htmlTableau` / `htmlEvenements` (date, S à la française, estimée / validée, gain, Retirer du jeu / Remettre) / `htmlRaid` / `htmlBilans` (répartition sans noms) / `htmlIndicateurs(ind, allume_a, esc)` (§10 : 4 semaines avant l'allumage)
+- `projection(liste)` / `simulerSaison(psMoyen, E)` (pures) — PS moyen des exercices comptés de la saison ouverte (gains « gain » des événements légers, hors promo, retirés, vides) ; rang projeté (promotion = 2 exercices gagnés)
+- `lireReglages(brut)` / `pauseDepuisDates(debut, fin)` / `htmlCaseSaison(etat, chapitres, esc, coche)` (pures) — réglages (virgule acceptée, bornes du serveur) ; pause en jours de Paris ; case de la création
+- `htmlZone(session, etudiants)` / `recharger()` / `oublier()` — `rankAdmin` liste, disponibilité, indicateurs (`depuis` = `allume_a`)
+- `_interrupteur(actif)` (confirmation, puis import proposé), `_importer`, `_ouvrirSaison`, `_fermerSaison`, `_rouvrirSaison`, `_enregistrerReglages`, `_deplier`, `_annuler` (Retirer du jeu / Remettre), `_ajouterPause`, `_supprimerPause` (« supprimer » à taper, `_confirmerSuppression`), `_recalculer`
 
 ## js/devoir/devoirTdAdmin.js
 Sous-onglet « TD » : import d'un lot + PDF du corrigé, TD importés, séances, ouverture pour une classe, suivi en direct.

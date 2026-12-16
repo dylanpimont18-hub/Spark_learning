@@ -230,4 +230,46 @@ test('htmlSection : le rang est un paramètre ; null (classe éteinte) → aucun
   delete global.DevoirEleve; delete global.DevoirRang; delete global.DevoirEleveRang;
 });
 
+// ── Rangs (Task 8) : copies de promotion hors liste, comptées à part ──────────
+test('grille : copie de promotion hors colonnes et hors moyenne, compteur promo', () => {
+  const liste = ['ex-1', 'ex-2', 'ex-3'];
+  const copies = [
+    { id: 'x1', etudiant_id: 'x', rang: 1, statut: 'rendue', attributions: [{ id: 'a1', statut: 'rendue' }] },
+    // Promotion sur un exercice qui figure aussi dans la liste (repli de niveau) : jamais dans sa colonne.
+    { id: 'p1', etudiant_id: 'x', rang: 2, statut: 'rendue', promo: { saison_id: 'S', palier_vise: 'or', essai: 1 }, attributions: [{ id: 'b1', statut: 'rendue' }] },
+    { id: 'p2', etudiant_id: 'x', rang: 3, statut: 'en_cours', promo: { saison_id: 'S', palier_vise: 'or', essai: 2 }, attributions: [{ id: 'b2', statut: 'active' }] },
+    { id: 'y1', etudiant_id: 'y', rang: 1, statut: 'rendue', attributions: [{ id: 'c1', statut: 'rendue' }] }
+  ];
+  const prives = {
+    x1: { attributions: { a1: { exercice_id: 'ex-1' } }, correction: { statut: 'validee', note_finale: 14 } },
+    p1: { attributions: { b1: { exercice_id: 'ex-2' } }, correction: { statut: 'validee', note_finale: 4 } },
+    p2: { attributions: { b2: { exercice_id: 'ex-3' } } },
+    y1: { attributions: { c1: { exercice_id: 'ex-2' } }, correction: { statut: 'validee', note_finale: 10 } }
+  };
+  const g = M.grille([{ id: 'x', nom: 'X' }, { id: 'y', nom: 'Y' }], copies, prives, liste);
+  eq(g[0].cases.map((k) => k.etat), ['note', 'vide', 'vide']);
+  eq([g[0].faits, g[0].notees, g[0].moyenne, g[0].promo], [1, 1, 14, 2]);
+  eq(g[0].promo_copies, ['p1', 'p2']);
+  eq([g[1].promo, g[1].promo_copies, g[1].moyenne], [0, [], 10]);
+});
+
+test('lignes (onglet Avancement) : copies de promotion hors de « faits », compteur promo', () => {
+  global.DevoirEntrainement = M;
+  const A = require('../js/devoir/devoirEntrainementAdmin.js');
+  const copies = [
+    { id: 'x1', etudiant_id: 'x', rang: 1, statut: 'rendue' },
+    { id: 'x2', etudiant_id: 'x', rang: 2, statut: 'rendue' },
+    { id: 'p1', etudiant_id: 'x', rang: 3, statut: 'rendue', promo: { palier_vise: 'or', essai: 1 } },
+    { id: 'p2', etudiant_id: 'x', rang: 4, statut: 'en_cours', promo: { palier_vise: 'or', essai: 2 } }
+  ];
+  const prives = { x1: { correction: { statut: 'validee', note_finale: 12 } }, p1: { correction: { statut: 'pre_corrigee' } } };
+  const l = A.lignes([{ id: 'x', nom: 'X' }, { id: 'y', nom: 'Y' }], copies, prives, [], 10);
+  eq([l[0].faits, l[0].total, l[0].promo], [2, 10, 2]);
+  eq(l[0].en_cours.id, 'p2');
+  // À relire / validés : toute la relecture de l'enseignant, promotions comprises.
+  eq([l[0].a_relire, l[0].validees], [2, 1]);
+  eq([l[1].faits, l[1].promo], [0, 0]);
+  delete global.DevoirEntrainement;
+});
+
 console.log('\n' + passes + ' tests passés');

@@ -2599,6 +2599,9 @@ async function suiteEntrainement(test, ctx) {
     await prof.click('.dv-ent-adm-creer input[data-chapitre="01"]');
     await attendreTexte(prof, '#dv-ent-adm-resume', /^6 exercices faciles et moyens/, 'résumé de la liste');
     assert.ok(await prof.$eval('#den-sorties-libres', (r) => r.checked), 'sorties libres par défaut');
+    // Rangs (Task 8) : classe éteinte → aucune case « Ouvrir la saison » (rankAdmin « etat » lu sans bloquer).
+    await prof.waitForSelector('#dv-ent-adm-rang', { timeout: ATTENTE });
+    assert.strictEqual(await prof.$('#dv-ent-adm-saison'), null, 'classe éteinte : pas de case de saison');
     await cliquerEnDirect(prof, '#dv-ent-adm-ouvrir');
     await prof.waitForSelector('.dv-ent-adm-suivi', { timeout: ATTENTE });
     assert.strictEqual(await texte(prof, '#dv-ent-adm-code'), 'BTS1');
@@ -2742,6 +2745,15 @@ async function suiteEntrainement(test, ctx) {
     await prof.waitForFunction(() => Array.from(document.querySelectorAll('button')).some((b) => b.textContent.trim() === '← Notes'), { timeout: ATTENTE });
     await cliquerTexte(prof, 'button', '← Notes');
     await prof.waitForSelector('.dv-ent-adm-grille', { timeout: ATTENTE });
+    // Onglet « Rangs » (Task 8) : lu par rankAdmin « liste » ; classe éteinte → seul l'interrupteur, rien n'est allumé.
+    await cliquerEnDirect(prof, '#dv-ent-adm-onglet-rangs');
+    await prof.waitForSelector('#dv-rang-adm [data-bloc="interrupteur"]', { timeout: ATTENTE });
+    assert.ok(/Rangs pour cette classe : éteints/.test(await texte(prof, '#dv-rang-adm')), 'interrupteur éteint');
+    assert.strictEqual(await prof.$('#dv-rang-adm [data-bloc="saison"]'), null, 'classe éteinte : pas de saison');
+    assert.ok(await prof.$('#dv-rang-adm-allumer'), 'bouton « Allumer les rangs »');
+    const cfgRangs = (await E.lire('devoir_config/rangs')).donnees;
+    assert.ok(!cfgRangs || !cfgRangs.classes || !cfgRangs.classes[ctx.classe.id] || cfgRangs.classes[ctx.classe.id].actif !== true, 'aucun allumage automatique');
+    await capture(prof, 'entrainement-rangs');
     await cliquerEnDirect(prof, '#dv-ent-adm-onglet-suivi');
     await prof.waitForSelector('.dv-ent-adm-table', { timeout: ATTENTE });
   });

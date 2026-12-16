@@ -176,4 +176,14 @@ test('liste des passages : échappée, mention « non notées » pour une copie 
   assert.ok(/Rien n'a été surligné/.test(C._htmlPassages({ indices: [], passages: [], note: true })));
 });
 
+// ── Rangs (Task 8) : titre d'une copie de promotion ───────────────────────────
+test('libelleExercice : copie de promotion → « Promotion vers <Palier> · essai k » ; sinon libellé habituel', () => {
+  global.DevoirEngine = require('../js/devoir/devoirEngine.js');
+  assert.strictEqual(C.libelleExercice({ type: 'entrainement', numero: null, promo: { palier_vise: 'platine', essai: 2 } }, { rang: 1 }), 'Promotion vers Platine · essai 2');
+  assert.strictEqual(C.libelleExercice({ type: 'entrainement', promo: { palier_vise: 'maitre', essai: 1 } }, { rang: 1 }), 'Promotion vers Maître · essai 1');
+  assert.strictEqual(C.libelleExercice({ type: 'entrainement', numero: 7, promo: null }, { rang: 1 }), DevoirEngine.libelleAttribution({ rang: 7 }));
+  assert.strictEqual(C.libelleExercice({ type: 'evaluation' }, { rang: 3 }), DevoirEngine.libelleAttribution({ rang: 3 }));
+  delete global.DevoirEngine;
+});
+
 console.log(passes + ' test(s) réussi(s)' + (process.exitCode ? ', des échecs' : '') + '.');

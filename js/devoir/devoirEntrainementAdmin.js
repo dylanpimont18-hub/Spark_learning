@@ -95,6 +95,8 @@ var DevoirEntrainementAdmin = {
     A._vue = 'creer';
     A._chapitres = {};
     A._regles = DevoirAntitriche.normaliser(DevoirAntitriche.MODELES.entrainement.regles);
+    A._rangEtat = null;
+    A._ouvrirSaison = true;
     A._zone.innerHTML = '<div class="ap-loading">Chargement...</div>';
     try {
       var r = await Promise.all([DevoirStore.listExercices(), DevoirStore.listClasses()]);
@@ -104,7 +106,48 @@ var DevoirEntrainementAdmin = {
       A._zone.innerHTML = '<p class="dv-vide">Impossible de lire la banque : ' + A._esc(err.message || err.code) + '</p>';
       return;
     }
+    var premiere = A._classes.find(function (c) { return c.code_td; });
+    A._classeChoisie = premiere ? premiere.id : null;
     A._afficher();
+    if (A._classeChoisie) A._chargerEtatRang(A._classeChoisie);
+  },
+
+  // ── Rangs à la création (case « Ouvrir la saison du chapitre NN ») ─────────
+  // État des rangs de la classe choisie (rankAdmin « etat » : interrupteur et saison ouverte, sans θ).
+  // Un échec n'empêche jamais d'ouvrir l'entraînement : la case reste masquée.
+  _rangEtat: null,          // { classe_id, actif, saison_ouverte } | null
+  _ouvrirSaison: true,      // case cochée par défaut
+  _classeChoisie: null,
+  _chargerEtatRang: async function (classeId) {
+    var A = DevoirEntrainementAdmin;
+    A._rangEtat = null;
+    A._majRang();
+    try {
+      var r = await DevoirFirebase.appeler('rankAdmin', { action: 'etat', classe_id: classeId });
+      if (A._classeChoisie !== classeId) return;   // classe changée entre-temps
+      A._rangEtat = r ? { classe_id: classeId, actif: r.actif === true, saison_ouverte: r.saison_ouverte || null } : null;
+    } catch (err) {
+      console.warn('[DevoirEntrainementAdmin] état des rangs indisponible :', err);
+      A._rangEtat = null;
+    }
+    A._majRang();
+  },
+  _htmlRang: function () {
+    var A = DevoirEntrainementAdmin;
+    var etat = A._rangEtat && A._rangEtat.classe_id === A._classeChoisie ? A._rangEtat : null;
+    return DevoirRangAdmin.htmlCaseSaison(etat, A._choisis(), A._esc, A._ouvrirSaison);
+  },
+  _majRang: function () {
+    var z = typeof document !== 'undefined' && document.getElementById('dv-ent-adm-rang');
+    if (z) z.innerHTML = DevoirEntrainementAdmin._htmlRang();
+  },
+  _surClasse: function (select) {
+    var A = DevoirEntrainementAdmin;
+    A._classeChoisie = select.value;
+    A._chargerEtatRang(select.value);
+  },
+  _surCaseSaison: function (caseACocher) {
+    DevoirEntrainementAdmin._ouvrirSaison = caseACocher.checked;
   },
 
   _choisis: function () {
@@ -138,12 +181,13 @@ var DevoirEntrainementAdmin = {
       '<button class="dv-btn-lien ds-retour" onclick="DevoirEntrainementAdmin._retourTd()">← TD</button>' +
       '<h3 class="dv-h3">Ouvrir un entraînement</h3>' +
       '<div class="dv-champs">' +
-        '<label class="dv-label">Classe<select class="dv-input" id="dv-ent-adm-classe">' + A._classes.map(function (c) {
-          return '<option value="' + e(c.id) + '"' + (c.code_td ? '' : ' disabled') + '>' + e(c.nom) + ' (' + (c.code_td ? 'code ' + e(c.code_td) : 'pas de code des TD') + ')</option>';
+        '<label class="dv-label">Classe<select class="dv-input" id="dv-ent-adm-classe" onchange="DevoirEntrainementAdmin._surClasse(this)">' + A._classes.map(function (c) {
+          return '<option value="' + e(c.id) + '"' + (c.code_td ? '' : ' disabled') + (c.id === A._classeChoisie ? ' selected' : '') + '>' + e(c.nom) + ' (' + (c.code_td ? 'code ' + e(c.code_td) : 'pas de code des TD') + ')</option>';
         }).join('') + '</select></label>' +
       '</div>' +
       '<fieldset class="ds-regles"><legend>Chapitres</legend><div class="dv-ent-adm-chapitres">' + chapitres + '</div></fieldset>' +
       '<p class="dv-aide" id="dv-ent-adm-resume" aria-live="polite">' + e(A._htmlResume()) + '</p>' +
+      '<div id="dv-ent-adm-rang" aria-live="polite">' + A._htmlRang() + '</div>' +
       DevoirSessions._htmlRegles(A._regles, A.PREFIXE) +
       '<div class="dv-boutons dv-boutons--fin">' +
         '<button class="ap-save-btn" id="dv-ent-adm-ouvrir" onclick="DevoirEntrainementAdmin._ouvrir()"' + (A._enCours ? ' disabled' : '') + '>Ouvrir l\'entraînement</button>' +
@@ -157,6 +201,7 @@ var DevoirEntrainementAdmin = {
     A._chapitres[caseACocher.getAttribute('data-chapitre')] = caseACocher.checked;
     var r = document.getElementById('dv-ent-adm-resume');
     if (r) r.textContent = A._htmlResume();
+    A._majRang();
   },
 
   // Bloc « Règles de l'épreuve » (DevoirSessions délègue ici pour le préfixe « den ») : à la
@@ -187,12 +232,21 @@ var DevoirEntrainementAdmin = {
     var chapitres = A._choisis();
     if (!classe || !classe.code_td) { A._toast('Choisissez une classe qui a un code des TD.', 'error'); return; }
     if (!chapitres.length || !DevoirEntrainement.candidats(A._exercices, chapitres).length) { A._toast('Choisissez au moins un chapitre qui contient des exercices faciles ou moyens.', 'error'); return; }
+    // Case « Ouvrir la saison » : lue avant tout appel (affichée seulement pour une classe allumée,
+    // un seul chapitre et aucune saison ouverte).
+    var caseSaison = document.getElementById('dv-ent-adm-saison');
+    var ouvrirSaison = !!(caseSaison && caseSaison.checked && chapitres.length === 1);
     A._enCours = true;
     var bouton = document.getElementById('dv-ent-adm-ouvrir');
     if (bouton) bouton.disabled = true;
     var r = await A._action('createSession', { type: 'entrainement', classe_id: classeId, chapitres: chapitres, regles: A._regles });
     if (r) {
       var o = await A._action('updateSession', { session_id: r.session_id, action: 'ouvrir' }, 'Entraînement ouvert : les étudiants entrent avec le code ' + classe.code_td + '.');
+      // Après l'ouverture : le nombre d'exercices attendus par défaut compte la liste de cet entraînement.
+      // Un refus (classe éteinte entre-temps…) est signalé sans empêcher le suivi.
+      if (o && ouvrirSaison) {
+        await A._action('manageRankSeason', { action: 'ouvrir', classe_id: classeId, chapitre: chapitres[0] }, 'Saison du chapitre ' + chapitres[0] + ' ouverte pour cette classe.');
+      }
       A._enCours = false;
       if (o) return A.ouvrirSuivi(r.session_id);
       return A._retourTd();
@@ -215,8 +269,9 @@ var DevoirEntrainementAdmin = {
     A._prives = {};
     A._evenements = [];
     var erreur = function (err) { console.error('[DevoirEntrainementAdmin] écoute :', err); A._toast('Lecture en direct interrompue : ' + (err.message || err.code), 'error'); };
-    // Le bloc des règles n'est pas redessiné pendant qu'on y tape (délai, quota).
-    var redessiner = function () { if (!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#' + A.PREFIXE + '-regles'))) A._afficher(); };
+    // Le bloc des règles et l'onglet « Rangs » (réglages, dates de pause) ne sont pas redessinés
+    // pendant qu'on y tape (délai, quota, réglages de la saison).
+    var redessiner = function () { if (!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#' + A.PREFIXE + '-regles, #dv-rang-adm input, #dv-rang-adm select'))) A._afficher(); };
     A._ecoutes.push(DevoirStore.ecouterSession(id, function (s) { if (s) { A._session = s; redessiner(); } }, erreur));
     A._ecoutes.push(DevoirStore.ecouterCopies(id, function (copies) { A._copies = copies; redessiner(); }, erreur));
     A._ecoutes.push(DevoirStore.ecouterPrives(id, function (liste) {
@@ -231,6 +286,8 @@ var DevoirEntrainementAdmin = {
 
   // Pure : une ligne par étudiant (liste de la classe, puis étudiants partis qui ont des copies).
   // copies : copies de l'entraînement ; prives : copieId → partie privée ; evenements : journal.
+  // Copies de promotion (rangs) : hors de la liste, comptées à part (promo : leur nombre) et
+  // jamais dans « faits » ; « à relire » et « validés » gardent toute la relecture, promotions comprises.
   lignes: function (etudiants, copies, prives, evenements, total) {
     var M = DevoirEntrainement;
     return M.etudiantsDuTableau(etudiants, copies).map(function (x) {
@@ -240,8 +297,9 @@ var DevoirEntrainementAdmin = {
       var aRelire = rendues.filter(function (c) { var corr = ((prives || {})[c.id] || {}).correction; return !corr || corr.statut !== 'validee'; }).length;
       var postes = (evenements || []).filter(function (ev) { return ev.type === 'changement_poste' && ev.etudiant_id === x.id; });
       return {
-        etudiant: x, faits: rendues.length, total: total, en_cours: enCours,
-        a_relire: aRelire, validees: rendues.length - aRelire, changements_poste: postes
+        etudiant: x, faits: rendues.filter(function (c) { return !M.estPromo(c); }).length, total: total, en_cours: enCours,
+        a_relire: aRelire, validees: rendues.length - aRelire, changements_poste: postes,
+        promo: siennes.filter(M.estPromo).length
       };
     });
   },
@@ -256,6 +314,8 @@ var DevoirEntrainementAdmin = {
     var etudiants = classe ? (classe.etudiants || []).filter(function (x) { return x.actif !== false; }) : (s.etudiants || []);
     var total = (s.exercice_ids || []).length;
     var lignes = A.lignes(etudiants, A._copies, A._prives, A._evenements, total);
+    // Colonne « Promo » (rangs) : seulement si une copie de promotion existe.
+    var avecPromo = lignes.some(function (l) { return l.promo > 0; });
     var corps = lignes.map(function (l) {
       var c = l.en_cours;
       var enCours = c
@@ -271,7 +331,8 @@ var DevoirEntrainementAdmin = {
       return '<tr class="ds-ligne" data-etudiant="' + e(l.etudiant.id) + '">' +
         '<td>' + e(l.etudiant.nom) + '</td>' +
         '<td data-label="Faits">' + l.faits + ' / ' + l.total + '</td>' +
-        '<td data-label="En cours">' + enCours + '</td>' +
+        (avecPromo ? '<td data-label="Promo">' + (l.promo || '—') + '</td>' : '') +
+        '<td data-label="En cours">' + enCours + (c && DevoirEntrainement.estPromo(c) ? ' <span class="dv-carte-meta">(promotion)</span>' : '') + '</td>' +
         '<td data-label="À relire">' + (l.a_relire ? '<span class="dv-etat dv-etat--avert">' + l.a_relire + '</span>' : '0') + '</td>' +
         '<td data-label="Validés">' + l.validees + '</td>' +
         '<td data-label="Changements de poste" class="dv-ent-adm-postes">' + postes + '</td>' +
@@ -295,17 +356,22 @@ var DevoirEntrainementAdmin = {
       '<div class="dv-ent-adm-onglets" role="tablist" aria-label="Vue du suivi">' +
         '<button role="tab" class="dv-ent-adm-onglet' + (A._onglet === 'suivi' ? ' active' : '') + '" id="dv-ent-adm-onglet-suivi" aria-selected="' + (A._onglet === 'suivi') + '" onclick="DevoirEntrainementAdmin._choisirOnglet(\'suivi\')">Avancement</button>' +
         '<button role="tab" class="dv-ent-adm-onglet' + (A._onglet === 'notes' ? ' active' : '') + '" id="dv-ent-adm-onglet-notes" aria-selected="' + (A._onglet === 'notes') + '" onclick="DevoirEntrainementAdmin._choisirOnglet(\'notes\')">Notes</button>' +
+        '<button role="tab" class="dv-ent-adm-onglet' + (A._onglet === 'rangs' ? ' active' : '') + '" id="dv-ent-adm-onglet-rangs" aria-selected="' + (A._onglet === 'rangs') + '" onclick="DevoirEntrainementAdmin._choisirOnglet(\'rangs\')">Rangs</button>' +
       '</div>' +
       (A._onglet === 'notes'
         ? A._htmlNotes(s, etudiants)
-        : (modifiables ? DevoirSessions._htmlRegles(DevoirAntitriche.deCopie(s), A.PREFIXE) : '') +
-          '<table class="dv-table ds-table dv-ent-adm-table"><thead><tr><th>Étudiant</th><th>Faits</th><th>Exercice en cours</th><th>À relire</th><th>Validés</th><th>Changements de poste</th></tr></thead><tbody>' + corps + '</tbody></table>') +
+        : A._onglet === 'rangs'
+          ? DevoirRangAdmin.htmlZone(s, etudiants)
+          : (modifiables ? DevoirSessions._htmlRegles(DevoirAntitriche.deCopie(s), A.PREFIXE) : '') +
+            (avecPromo ? '<p class="dv-aide">Promo : copies de promotion des rangs, hors de la liste de l\'entraînement. Elles comptent dans « À relire » et « Validés », pas dans « Faits ».</p>' : '') +
+            '<table class="dv-table ds-table dv-ent-adm-table"><thead><tr><th>Étudiant</th><th>Faits</th>' + (avecPromo ? '<th>Promo</th>' : '') + '<th>Exercice en cours</th><th>À relire</th><th>Validés</th><th>Changements de poste</th></tr></thead><tbody>' + corps + '</tbody></table>') +
     '</div>';
   },
 
   _choisirOnglet: function (onglet) {
     var A = DevoirEntrainementAdmin;
-    A._onglet = onglet === 'notes' ? 'notes' : 'suivi';
+    A._onglet = onglet === 'notes' || onglet === 'rangs' ? onglet : 'suivi';
+    if (A._onglet === 'rangs') DevoirRangAdmin.oublier();   // onglet (r)ouvert : données relues
     A._afficher();
   },
 
@@ -326,9 +392,12 @@ var DevoirEntrainementAdmin = {
     var exos = A._exercicesNumerotes(s);
     var lignes = DevoirEntrainement.grille(etudiants, A._copies, A._prives, s.exercice_ids || []);
     var LIBELLES = { a_relire: 'à relire', en_cours: 'en cours', ecarte: 'écarté' };
+    // Colonne « Promo » (rangs) : nombre de copies de promotion, hors colonnes et hors moyenne ;
+    // un clic ouvre la plus récente. Seulement si une copie de promotion existe.
+    var avecPromo = lignes.some(function (l) { return l.promo > 0; });
     var tete = '<tr><th scope="col" class="dv-ent-adm-nom">Étudiant</th>' + exos.map(function (x) {
       return '<th scope="col" class="dv-ent-adm-ex" title="' + e('Ex. ' + x.numero + ' — ' + x.titre) + '">' + x.numero + '</th>';
-    }).join('') + '<th scope="col">Notés</th><th scope="col">Moyenne</th></tr>';
+    }).join('') + '<th scope="col">Notés</th><th scope="col">Moyenne</th>' + (avecPromo ? '<th scope="col" title="Copies de promotion des rangs, hors liste et hors moyenne">Promo</th>' : '') + '</tr>';
     var corps = lignes.map(function (l) {
       return '<tr data-etudiant="' + e(l.etudiant.id) + '"><th scope="row" class="dv-ent-adm-nom">' + e(l.etudiant.nom) + (l.etudiant.parti ? ' <span class="dv-carte-meta">(parti)</span>' : '') + '</th>' +
         l.cases.map(function (k, i) {
@@ -344,13 +413,17 @@ var DevoirEntrainementAdmin = {
         }).join('') +
         '<td class="dv-ent-adm-total">' + l.notees + '</td>' +
         '<td class="dv-ent-adm-total">' + (l.moyenne === null ? '—' : e(DevoirEntrainement.noteFr(l.moyenne))) + '</td>' +
+        (avecPromo ? '<td class="dv-ent-adm-total">' + (l.promo
+          ? '<button class="dv-ent-adm-case-btn" title="Ouvrir la dernière copie de promotion" onclick="DevoirEntrainementAdmin._ouvrirCopie(\'' + e(l.promo_copies[l.promo_copies.length - 1]) + '\')">' + l.promo + '</button>'
+          : '') + '</td>' : '') +
       '</tr>';
     }).join('');
     var legende = exos.map(function (x) {
       return '<li><strong>Ex. ' + x.numero + '</strong> — ' + e(x.titre) + (x.chapitre ? ' <span class="dv-carte-meta">(chapitre ' + e(x.chapitre) + (x.difficulte ? ', difficulté ' + e(x.difficulte) : '') + ')</span>' : '') + '</li>';
     }).join('');
     return '<div class="dv-ent-adm-notes">' +
-      '<p class="dv-aide">Notes sur 20 des exercices validés. « à relire » : exercice rendu, pas encore validé (cliquez pour le corriger). La moyenne est donnée à titre indicatif : à vous de choisir les exercices qui comptent.</p>' +
+      '<p class="dv-aide">Notes sur 20 des exercices validés. « à relire » : exercice rendu, pas encore validé (cliquez pour le corriger). La moyenne est donnée à titre indicatif : à vous de choisir les exercices qui comptent.' +
+        (avecPromo ? ' Promo : copies de promotion des rangs, hors liste et hors moyenne.' : '') + '</p>' +
       '<div class="dv-ent-adm-grille-boite" tabindex="0" aria-label="Tableau des notes, défilement horizontal">' +
         '<table class="dv-table dv-ent-adm-grille"><thead>' + tete + '</thead><tbody>' + corps + '</tbody></table>' +
       '</div>' +

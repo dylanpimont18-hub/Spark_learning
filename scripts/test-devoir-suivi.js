@@ -190,6 +190,17 @@ test('entraînement : absent de l\'export Pronote', () => {
   assert.ok(!S.devoirsDeLaClasse(DE, sessionsEnt, 'c1', (t) => t || 0).some((x) => x.session_id === 'e1'));
 });
 
+test('entraînement : une copie de promotion (rangs) reste dans le bloc entraînement, hors moyenne et hors devoirs', () => {
+  const copiesPromo = copiesEnt.concat([{ id: 'e1_alice_p1', session_id: 'e1', etudiant_id: 'alice', type: 'entrainement', promo: { saison_id: 'S', palier_vise: 'or', essai: 1 },
+    attributions: { a9: { titre: 'Bilan d\'un local' } }, correction: { statut: 'validee', note_finale: 6, note_sur: 20, validee_a: 6000 } }]);
+  const DP = S.agreger(fichesEnt, copiesPromo, sessionsEnt, [{ id: 'ex-ancien', chapitre: '06' }], (t) => t || 0);
+  const a = DP.etudiants.alice;
+  assert.deepStrictEqual(a.entrainement.map((x) => [x.copie_id, x.note]), [['e1_alice_1', 15], ['e1_alice_p1', 6]]);
+  assert.deepStrictEqual(a.devoirs.map((x) => x.session_id), DE.etudiants.alice.devoirs.map((x) => x.session_id));
+  assert.strictEqual(a.moyenne, DE.etudiants.alice.moyenne);
+  assert.ok(!S.devoirsDeLaClasse(DP, sessionsEnt, 'c1', (t) => t || 0).some((x) => x.session_id === 'e1'));
+});
+
 console.log('Suivi — export Pronote');
 const sessionsExport = sessionsTd.concat([{ id: 'x9', titre: 'Autre classe', classe_id: 'c2', lancee_a: 100 }]);
 const DX = S.agreger(fiches.concat([ficheTd('bilal', 't1', 'k5', 15, 20)]),
