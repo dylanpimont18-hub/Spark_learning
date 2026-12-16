@@ -29,6 +29,19 @@ test('les 40 fonctions sont toujours exportées', () => {
     .forEach((n) => assert.ok(noms.indexOf(n) !== -1, n));
 });
 
+// I6 : l'import de l'historique et les rejeux de classe (rankAdmin, manageRankSeason) dépassent
+// le délai par défaut (60 s) sur une grosse classe ; les autres fonctions gardent leurs options.
+test('rankAdmin et manageRankSeason : délai de 540 s ; les autres fonctions des rangs inchangées', () => {
+  const delai = (n) => index[n].__endpoint && index[n].__endpoint.timeoutSeconds;
+  assert.strictEqual(delai('rankAdmin'), 540);
+  assert.strictEqual(delai('manageRankSeason'), 540);
+  ['getMyRank', 'setRankGoal', 'startPromotion', 'nextTrainingExercise', 'joinTdSpace'].forEach((n) => assert.ok(typeof delai(n) !== 'number', n + ' : délai par défaut'));
+  ['rankAdmin', 'manageRankSeason'].forEach((n) => {
+    assert.deepStrictEqual(index[n].__endpoint.region, ['europe-west1'], n + ' : région');
+    assert.strictEqual(index[n].__endpoint.maxInstances, 10, n + ' : instances');
+  });
+});
+
 test('le réveil d\'une fonction ne charge pas mathjs', () => {
   assert.ok(!charge(/\/node_modules\/mathjs\//), 'mathjs chargé au démarrage');
 });

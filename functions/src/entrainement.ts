@@ -217,6 +217,19 @@ async function banqueDe(cache: Banques, chapitre: string): Promise<Donnees[]> {
   return cache.get(chapitre) as Donnees[];
 }
 
+// promo_lancee de devoir_rang, ou null si elle est périmée (I1) : sa saison a été fermée et une
+// AUTRE saison de la classe est ouverte depuis. La série n'a plus de suite possible (sa saison
+// ne peut plus être rouverte tant que l'autre l'est) : elle ne bloque ni l'entraînement ni une
+// nouvelle promo, que startPromotion écrit à sa place. Sans saison ouverte, la série reste
+// lancée (elle reprendra à la réouverture de sa saison). Lecture seule (transaction).
+async function promoEnVigueur(tx: FirebaseFirestore.Transaction, classeId: string, etat: Donnees | null): Promise<Donnees | null> {
+  const pl = etat && estObjet(etat.promo_lancee) ? etat.promo_lancee as Donnees : null;
+  if (!pl) return null;
+  const saisons = await tx.get(db().collection(COL.rangSaisons).where('classe_id', '==', classeId));
+  const autreOuverte = saisons.docs.some((d) => d.id !== pl.saison_id && (d.data() as Donnees).etat === 'ouverte');
+  return autreOuverte ? null : pl;
+}
+
 interface ContextePromo {
   sessionId: string; session: Donnees; etudiant: Donnees; uid: string;
   docsSeance: FirebaseFirestore.QueryDocumentSnapshot[];    // copies de l'étudiant dans cette séance
@@ -389,8 +402,9 @@ export const nextTrainingExercise = onCall(OPTIONS, async (req) => {
     if (actif) {
       const rs = await tx.get(refRang(session.classe_id || session0.classe_id, etudiantId));
       etatRang = rs.exists ? rs.data() as Donnees : null;
-      if (etatRang && estObjet(etatRang.promo_lancee)) {
-        const p = await etapePromo(tx, { sessionId, session, etudiant, uid, docsSeance: lu.docs, pl: etatRang.promo_lancee, banques });
+      const pl = await promoEnVigueur(tx, session.classe_id || session0.classe_id, etatRang);
+      if (etatRang && pl) {
+        const p = await etapePromo(tx, { sessionId, session, etudiant, uid, docsSeance: lu.docs, pl, banques });
         if (p && p.indisponible) {
           // L'étudiant n'est jamais privé d'entraînement : exercice de la liste ; la série reste
           // lancée (startPromotion en donne la raison) jusqu'à ce que l'enseignant y remédie.
@@ -454,8 +468,10 @@ export const startPromotion = onCall(OPTIONS, async (req) => {
     const courante = lu.docs.find((doc) => enCours(doc.data()));
     if (courante && !estPromo(courante.data())) throw new HttpsError('failed-precondition', MESSAGE_TERMINEZ);
     const ctx: ContextePromo = { sessionId, session, etudiant, uid, docsSeance: lu.docs, pl: {}, banques };
-    if (estObjet(etat.promo_lancee)) {
-      const p = await etapePromo(tx, Object.assign(ctx, { pl: etat.promo_lancee }));
+    // Série périmée (sa saison est fermée, une autre est ouverte) : ignorée, la nouvelle la remplace (I1).
+    const enVigueur = await promoEnVigueur(tx, classeId, etat);
+    if (enVigueur) {
+      const p = await etapePromo(tx, Object.assign(ctx, { pl: enVigueur }));
       if (!p) throw new HttpsError('failed-precondition', 'Votre promotion est jouée : reprenez l\'entraînement.');
       if (p.indisponible) throw new HttpsError('failed-precondition', MESSAGES_PROMO_INDISPONIBLE[p.indisponible as string] || MESSAGE_PROMO_BANQUE);
       return Object.assign({ faits: av.faits, total: av.total }, p);

@@ -17,7 +17,7 @@
 // tout accès client est refusé par défaut.
 import { onCall } from 'firebase-functions/v2/https';
 import {
-  db, COL, OPTIONS, Donnees, HttpsError, Timestamp, FieldValue, STATUTS_RENDUS, etudiantsActifs, millis, uidDe, exigerEnseignant,
+  db, COL, OPTIONS, OPTIONS_LONGUES, Donnees, HttpsError, Timestamp, FieldValue, STATUTS_RENDUS, etudiantsActifs, millis, uidDe, exigerEnseignant,
   texte, entier, estReveil, REVEIL
 } from './commun';
 import { chargerExercices } from './tirage';
@@ -63,13 +63,16 @@ export async function rangsActifs(classeId: string): Promise<boolean> {
   return actifDans(snap.exists ? snap.data() as Donnees : null, classeId);
 }
 
-// Interrupteur et date du dernier allumage (ms ; null si la classe est éteinte) : période de
-// référence des indicateurs du CdC §10 (onglet « Rangs » de l'enseignant).
-async function interrupteurDe(classeId: string): Promise<{ actif: boolean; allume_a: number | null }> {
+// Interrupteur, date du dernier allumage et date du PREMIER allumage (ms ; null si la classe est
+// éteinte). Le premier allumage, écrit une seule fois, est la période de référence des indicateurs
+// du CdC §10 (onglet « Rangs ») : éteindre puis rallumer ne la déplace pas.
+async function interrupteurDe(classeId: string): Promise<{ actif: boolean; allume_a: number | null; premier_allumage: number | null }> {
   const snap = await refConfig().get();
   const config = snap.exists ? snap.data() as Donnees : null;
   const actif = actifDans(config, classeId);
-  return { actif, allume_a: actif ? ms((config as Donnees).classes[classeId].maj_a, 'interrupteur') : null };
+  if (!actif) return { actif, allume_a: null, premier_allumage: null };
+  const c = (config as Donnees).classes[classeId];
+  return { actif, allume_a: ms(c.maj_a, 'interrupteur'), premier_allumage: ms(c.premier_allumage, 'premier allumage') };
 }
 
 // ── Contexte d'une classe pour le rejeu ──────────────────────────────────────
@@ -506,9 +509,10 @@ async function compterEnAttente(classeId: string, etudiantId: string): Promise<n
 
 // Vue publique de l'état d'un étudiant (jamais θ ni b). Le raid de la semaine est recalculé sur les
 // événements de la classe (C25), pas lu dans l'état stocké. Classe éteinte : null, rien n'est écrit.
+// o.actifVerifie : l'appelant vient de vérifier l'interrupteur (pas de seconde lecture).
 export async function vueRang(classeId: string, etudiantId: string,
-  o: { marquer_vus?: boolean; objectif?: number | null; contexte?: ContexteClasse } = {}): Promise<Donnees | null> {
-  if (!(await rangsActifs(classeId))) return null;
+  o: { marquer_vus?: boolean; objectif?: number | null; contexte?: ContexteClasse; actifVerifie?: boolean } = {}): Promise<Donnees | null> {
+  if (!o.actifVerifie && !(await rangsActifs(classeId))) return null;
   const ctx = o.contexte || await chargerContexteClasse(classeId);
   const snap = await refRang(classeId, etudiantId).get();
   let etat: Donnees;
@@ -517,6 +521,17 @@ export async function vueRang(classeId: string, etudiantId: string,
   } else etat = snap.data() as Donnees;
   const en_attente = await compterEnAttente(classeId, etudiantId);
   return Rang.vuePublique(Object.assign({}, etat, { classe: ctx.classe, en_attente }));
+}
+
+// Vue légère (suivi du gain après le rendu, I2) : l'état stocké seul, sans relire la classe
+// (saisons, événements, séances, copies) ni recompter les copies en attente. Même liste blanche
+// (vuePublique) que la vue complète ; le raid est celui du dernier rejeu, en_attente vaut 0.
+// Sans état stocké : null (l'appelant prend la vue complète, qui le crée).
+async function vueRangLegere(classeId: string, etudiantId: string): Promise<Donnees | null> {
+  const snap = await refRang(classeId, etudiantId).get();
+  if (!snap.exists) return null;
+  const etat = snap.data() as Donnees;
+  return Rang.vuePublique(Object.assign({}, etat, { en_attente: 0 }));
 }
 
 // Même contrôle d'accès que getTrainingCorrection (C35) : séance d'entraînement + étudiant actif de la classe.
@@ -542,7 +557,10 @@ export const getMyRank = onCall(OPTIONS, async (req) => {
   const d = req.data || {};
   const { etudiantId, classeId } = await accesEntrainement(d);
   await exigerRangsActifs(classeId);
-  const vue = await vueRang(classeId, etudiantId, { marquer_vus: d.marquer_vus === true });
+  // Mode léger (suivi du gain toutes les 10 s, js/devoir/devoirEleveRang.js) : état stocké seul.
+  // marquer_vus écrit : toujours la vue complète.
+  const legere = d.leger === true && d.marquer_vus !== true ? await vueRangLegere(classeId, etudiantId) : null;
+  const vue = legere || await vueRang(classeId, etudiantId, { marquer_vus: d.marquer_vus === true, actifVerifie: true });
   if (!vue) throw new HttpsError('failed-precondition', MESSAGE_RANGS_FERMES);
   return { rang: vue, maintenant: Date.now() };
 });
@@ -561,7 +579,7 @@ export const setRankGoal = onCall(OPTIONS, async (req) => {
   const saisonStockee = stocke.exists ? (stocke.data() as Donnees).saison : null;
   const rangActuel: number = estObjet(saisonStockee) && typeof saisonStockee.index === 'number' ? saisonStockee.index : 0;
   if (index <= rangActuel) throw new HttpsError('invalid-argument', 'Choisissez un rang au-dessus du vôtre.');
-  const vue = await vueRang(classeId, etudiantId, { objectif: index, contexte: ctx });
+  const vue = await vueRang(classeId, etudiantId, { objectif: index, contexte: ctx, actifVerifie: true });
   return { rang: vue, maintenant: Date.now() };
 });
 
@@ -633,7 +651,7 @@ async function bilanSaison(classeId: string, saisonId: string): Promise<Donnees>
   return { repartition, effectif };
 }
 
-export const manageRankSeason = onCall(OPTIONS, async (req) => {
+export const manageRankSeason = onCall(OPTIONS_LONGUES, async (req) => {
   await exigerEnseignant(req);
   const d = req.data || {};
   const action = d.action;
@@ -736,7 +754,7 @@ async function modifierPauses(classeId: string, f: (liste: Donnees[]) => Donnees
   });
 }
 
-export const rankAdmin = onCall(OPTIONS, async (req) => {
+export const rankAdmin = onCall(OPTIONS_LONGUES, async (req) => {
   await exigerEnseignant(req);
   const d = req.data || {};
   const action = d.action;
@@ -751,18 +769,28 @@ export const rankAdmin = onCall(OPTIONS, async (req) => {
 
   if (action === 'interrupteur') {
     if (typeof d.actif !== 'boolean') throw new HttpsError('invalid-argument', 'Paramètre « actif » invalide.');
-    await refConfig().set({ classes: { [classeId]: { actif: d.actif, maj_a: FieldValue.serverTimestamp() } } }, { merge: true });
+    // premier_allumage : écrit au premier allumage seulement (référence des indicateurs, M8a) ;
+    // maj_a suit chaque changement (date affichée « allumés depuis le … »).
+    await db().runTransaction(async (tx) => {
+      const snap = await tx.get(refConfig());
+      const cfg = snap.exists ? snap.data() as Donnees : {};
+      const avant = estObjet(cfg.classes) && estObjet(cfg.classes[classeId]) ? cfg.classes[classeId] : {};
+      const entree: Donnees = { actif: d.actif, maj_a: FieldValue.serverTimestamp() };
+      if (d.actif && !avant.premier_allumage) entree.premier_allumage = FieldValue.serverTimestamp();
+      tx.set(refConfig(), { classes: { [classeId]: entree } }, { merge: true });
+    });
     return { actif: d.actif };
   }
 
   if (action === 'liste') {
     const noms: Record<string, string> = {};
     ((classe.etudiants || []) as Donnees[]).forEach((e) => { noms[e.id] = e.nom; });
-    const [etats, saisons, evts, ctx] = await Promise.all([
+    // Événements de la classe lus une seule fois, partagés avec le contexte (M4).
+    const evts = await evenementsClasse(classeId);
+    const [etats, saisons, ctx] = await Promise.all([
       db().collection(COL.rang).where('classe_id', '==', classeId).get(),
       db().collection(COL.rangSaisons).where('classe_id', '==', classeId).get(),
-      evenementsClasse(classeId),
-      chargerContexteClasse(classeId)
+      chargerContexteClasse(classeId, evts)
     ]);
     const ouverte = saisons.docs.find((x) => (x.data() as Donnees).etat === 'ouverte');
     const chapitre = typeof d.chapitre === 'string' && d.chapitre ? d.chapitre : (ouverte ? (ouverte.data() as Donnees).chapitre : null);
@@ -772,6 +800,7 @@ export const rankAdmin = onCall(OPTIONS, async (req) => {
     return {
       actif: inter.actif,
       allume_a: inter.allume_a,
+      premier_allumage: inter.premier_allumage,
       etats: etats.docs.map((x) => { const e = enMs(x.data()); delete e.maj_a; return Object.assign({ nom: noms[e.etudiant_id] || null }, e); }),
       saisons: saisons.docs.map((x) => Object.assign({ id: x.id }, enMs(x.data()))),
       cases,

@@ -38,6 +38,9 @@ export { Timestamp, FieldValue, HttpsError };
 // Région des fonctions (Belgique). Le front appelle la même région : js/devoir/devoirFirebase.js.
 export const REGION = 'europe-west1';
 export const OPTIONS = { region: REGION, maxInstances: 10 };
+// Fonctions qui rejouent toute une classe (import de l'historique, saisons des rangs) : délai long,
+// le délai par défaut (60 s) ne suffit pas pour une grosse classe. Les autres gardent OPTIONS.
+export const OPTIONS_LONGUES = { region: REGION, maxInstances: 10, timeoutSeconds: 540 };
 
 export const COL = {
   classes: 'devoir_classes',

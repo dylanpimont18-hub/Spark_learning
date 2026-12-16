@@ -3828,6 +3828,34 @@ async function suiteRang(test, prof, exercices, fausseIa) {
       assert.deepStrictEqual((await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-a2' }, posteA.jeton)).resultat.rang.gains_non_vus, []);
     });
 
+    await test('rang : getMyRank léger (suivi du gain, I2) : état stocké seulement, même liste blanche, ni θ ni b', async () => {
+      const complet = (await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-a2' }, posteA.jeton)).resultat;
+      const l = await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-a2', leger: true }, posteA.jeton);
+      assert.ok(l.ok, l.message);
+      sansSecret(l.resultat);
+      const v = l.resultat.rang;
+      assert.deepStrictEqual(Object.keys(v).sort(), Object.keys(complet.rang).sort(), 'mêmes clés que la vue complète');
+      assert.deepStrictEqual(Object.keys(v.saison).sort(), Object.keys(complet.rang.saison).sort());
+      assert.deepStrictEqual([v.saison, v.effets_par_copie, v.gains_non_vus], [complet.rang.saison, complet.rang.effets_par_copie, complet.rang.gains_non_vus], 'saison et effets identiques');
+      assert.strictEqual(typeof l.resultat.maintenant, 'number');
+      // Preuve que la classe n'est pas relue : le raid vient de l'état stocké (ici périmé exprès).
+      const stocke = await etatRang(CL, 'etu-a2');
+      await E.ecrire('devoir_rang/' + CL + '_etu-a2', Object.assign({}, stocke, { classe: { taille: 3, comptes_semaine: {} } }));
+      const perime = await etatRang(CL, 'etu-a2');
+      const l2 = await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-a2', leger: true }, posteA.jeton);
+      assert.deepStrictEqual(l2.resultat.rang.raid, Rang.raid(0, 3, undefined), 'raid de l\'état stocké');
+      assert.deepStrictEqual(await etatRang(CL, 'etu-a2'), perime, 'rien d\'écrit');
+      // L'appel complet suivant recalcule le raid sur les événements de la classe (inchangé).
+      assert.ok((await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-a2' }, posteA.jeton)).resultat.rang.raid.fait >= 1);
+      await E.ecrire('devoir_rang/' + CL + '_etu-a2', stocke);
+      // Sans état stocké : vue complète (rejeu) ; refus inchangés.
+      await E.supprimer('devoir_rang/' + CL + '_etu-a3');
+      const l3 = await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-a3', leger: true }, posteA.jeton);
+      assert.ok(l3.ok && l3.resultat.rang.saison && l3.resultat.rang.saison.chapitre === '09', 'état vide rejoué');
+      sansSecret(l3.resultat);
+      assert.strictEqual((await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-01', leger: true }, posteA.jeton)).code, 'NOT_FOUND');
+    });
+
     await test('rang : setRankGoal refuse ≤ rang actuel et > 24, accepte un rang au-dessus', async () => {
       const but = (index) => E.appeler('setRankGoal', { session_id: entA.session_id, etudiant_id: 'etu-a2', index }, posteA.jeton);
       const courant = (await etatRang(CL, 'etu-a2')).saison.index;
@@ -3921,6 +3949,9 @@ async function suiteRang(test, prof, exercices, fausseIa) {
       // Ajouts Task 8 (onglet « Rangs ») : date d'allumage (indicateurs §10) et événements légers (projection D4), sans θ ni b.
       const cfgL = await lireDoc('devoir_config/rangs');
       assert.strictEqual(l.resultat.allume_a, cfgL.classes[CL].maj_a.getTime(), 'allume_a = date de l\'allumage');
+      // M8a : premier allumage écrit une fois, référence des indicateurs.
+      assert.ok(cfgL.classes[CL].premier_allumage, 'premier allumage écrit');
+      assert.strictEqual(l.resultat.premier_allumage, cfgL.classes[CL].premier_allumage.getTime());
       assert.ok(l.resultat.evenements.length >= 1, 'événements légers');
       l.resultat.evenements.forEach((x) => assert.deepStrictEqual(Object.keys(x).sort(), ['annule', 'chapitre', 'etudiant_id', 'id', 'promo', 'rendue_a', 'vide']));
       const legerA2 = l.resultat.evenements.find((x) => x.id === copieA2);
@@ -3977,10 +4008,19 @@ async function suiteRang(test, prof, exercices, fausseIa) {
       assert.ok((await admin('interrupteur', { actif: false })).ok);
       const g = await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-a2' }, posteA.jeton);
       assert.strictEqual(g.code, 'FAILED_PRECONDITION');
+      assert.strictEqual((await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-a2', leger: true }, posteA.jeton)).code, 'FAILED_PRECONDITION', 'mode léger refusé aussi');
       assert.strictEqual((await E.appeler('joinTdSpace', { code: 'RAPI', etudiant_id: 'etu-a2' }, posteA.jeton)).resultat.rang, null);
       assert.ok(await etatRang(CL, 'etu-a2'), 'données conservées');
       const lo = await admin('liste');
-      assert.deepStrictEqual([lo.resultat.actif, lo.resultat.allume_a], [false, null], 'classe éteinte : pas de date d\'allumage');
+      assert.deepStrictEqual([lo.resultat.actif, lo.resultat.allume_a, lo.resultat.premier_allumage], [false, null, null], 'classe éteinte : pas de date d\'allumage');
+      // M8a : un rallumage déplace allume_a, jamais le premier allumage.
+      const premier = (await lireDoc('devoir_config/rangs')).classes[CL].premier_allumage.getTime();
+      assert.ok((await admin('interrupteur', { actif: true })).ok);
+      const lr = await admin('liste');
+      assert.strictEqual(lr.resultat.premier_allumage, premier, 'premier allumage inchangé');
+      assert.ok(lr.resultat.allume_a > premier, 'allume_a = dernier allumage');
+      assert.strictEqual((await lireDoc('devoir_config/rangs')).classes[CL].premier_allumage.getTime(), premier);
+      assert.ok((await admin('interrupteur', { actif: false })).ok);
       await E.appeler('updateSession', { session_id: entA.session_id, action: 'fermer' }, prof.jeton);
       const d = await E.appeler('deleteClass', { classe_id: CL }, prof.jeton);
       assert.ok(d.ok, d.message);
@@ -4328,9 +4368,79 @@ async function suiteRang(test, prof, exercices, fausseIa) {
 
     await test('rang : saison de la promo introuvable → « Pas de saison en cours » ; nextTrainingExercise donne un exercice de la liste', async () => {
       await E.majChamps('devoir_rang/' + CP + '_etu-p6', { promo_lancee: { saison_id: 'saison-disparue', palier_vise: 'or', niveau: 4, seuil: 0.6, a: new Date(Date.now() - 60000) } });
-      const p = await promo('etu-p6');
-      assert.deepStrictEqual([p.code, p.message], ['FAILED_PRECONDITION', 'Pas de saison en cours']);
+      // Aucune autre saison ouverte : la série reste en vigueur, startPromotion dit pourquoi elle ne peut pas continuer.
+      await E.majChamps('devoir_rang_saisons/' + SAISON_P, { etat: 'fermee' });
+      try {
+        const p = await promo('etu-p6');
+        assert.deepStrictEqual([p.code, p.message], ['FAILED_PRECONDITION', 'Pas de saison en cours']);
+      } finally {
+        await E.majChamps('devoir_rang_saisons/' + SAISON_P, { etat: 'ouverte' });
+      }
+      // Une autre saison ouverte (I1) : la série est périmée, refus ordinaire de la saison ouverte (sous la porte).
+      const p2 = await promo('etu-p6');
+      assert.deepStrictEqual([p2.code, p2.message], ['FAILED_PRECONDITION', 'Votre promotion s\'ouvre à 100 PS, en division I.']);
       await exerciceDeLaListe('etu-p6');
+    });
+
+    // I1 : une série lancée dans une saison fermée depuis ne bloque pas les promotions de la saison suivante.
+    await test('rang : série lancée en saison 1, saison 1 fermée, saison 2 ouverte → nouvelle promo lancée en saison 2 (la série périmée est remplacée)', async () => {
+      // etu-p12 : série de la saison 1 entamée (essai 1 manqué), exercice de la liste en cours.
+      const avant = await etatRang(CP, 'etu-p12');
+      assert.strictEqual(avant.promo_lancee && avant.promo_lancee.saison_id, SAISON_P, 'contrôle : série lancée en saison 1');
+      const enCours = (await E.chercher('devoir_copies', 'etudiant_id', 'etu-p12')).docs.find((c) => !c.promo && ['connecte', 'en_cours'].indexOf(c.statut) !== -1);
+      assert.ok(enCours, 'contrôle : exercice de la liste en cours');
+      await rendreVide(enCours._id);
+      await notee(enCours._id);
+      const f = await E.appeler('manageRankSeason', { action: 'fermer', classe_id: CP, saison_id: SAISON_P }, prof.jeton);
+      assert.ok(f.ok, f.message);
+      const o = await E.appeler('manageRankSeason', { action: 'ouvrir', classe_id: CP, chapitre: '13' }, prof.jeton);
+      assert.ok(o.ok, o.message);
+      const saison2 = o.resultat.saison_id;
+      const rg = await E.appeler('manageRankSeason', { action: 'regler', classe_id: CP, saison_id: saison2, reglages: { exercices_attendus: 3, coef_gain: 2, plafond_jour: 20 } }, prof.jeton);
+      assert.ok(rg.ok, rg.message);
+      // Un exercice réussi en saison 2 (après son ouverture) : porte de l'Or.
+      await E.ecrire('devoir_rang_evenements/faux-etu-p12-s2', {
+        classe_id: CP, etudiant_id: 'etu-p12', session_id: 'aucune', copie_id: 'faux', exercice_id: 'promo-n2', chapitre: '13', difficulte: 2,
+        case_id: 'ch13_2', b_au_moment: 1000, s: 1, source: 'finale', vide: false, promo: null, annule: false,
+        rendue_a: new Date(), cree_a: new Date(), maj_a: new Date()
+      });
+      assert.ok((await adminP('rejouer')).ok);
+      // Encore quelques réussites si besoin (le θ d'etu-p12 a monté, le gain d'un exercice baisse).
+      let e = await etatRang(CP, 'etu-p12');
+      for (let i = 0; i < 6 && e.saison.index < 11; i++) {
+        await E.ecrire('devoir_rang_evenements/faux-etu-p12-s2-' + i, Object.assign({}, await evenementRang('faux-etu-p12-s2'), { rendue_a: new Date(), cree_a: new Date(), maj_a: new Date() }));
+        assert.ok((await adminP('rejouer')).ok);
+        e = await etatRang(CP, 'etu-p12');
+      }
+      assert.deepStrictEqual([e.saison.saison_id, e.saison.index, e.saison.ps], [saison2, 11, 100], 'contrôle : à la porte en saison 2');
+      assert.strictEqual(e.promo_lancee.saison_id, SAISON_P, 'contrôle : série de la saison 1 encore notée');
+      const g = await E.appeler('getMyRank', { session_id: entP.session_id, etudiant_id: 'etu-p12' }, posteP.jeton);
+      assert.strictEqual(g.resultat.rang.saison.peut_promo.ok, true, 'contrôle : « Lancer ma promo » proposé');
+      const p = await promo('etu-p12');
+      assert.ok(p.ok, p.message);
+      assert.deepStrictEqual(p.resultat.promo, { palier_vise: 'or', essai: 1 });
+      const c = await copie(p.resultat.copie_id);
+      assert.strictEqual(c.promo.saison_id, saison2, 'copie de promo de la saison 2');
+      const apres = await etatRang(CP, 'etu-p12');
+      assert.strictEqual(apres.promo_lancee.saison_id, saison2, 'la série périmée est remplacée');
+      const n = await suivantP('etu-p12');
+      assert.ok(n.ok, n.message);
+      assert.deepStrictEqual([n.resultat.copie_id, n.resultat.promo], [p.resultat.copie_id, { palier_vise: 'or', essai: 1 }], 'nextTrainingExercise : la nouvelle copie de promo');
+      assert.strictEqual((await promo('etu-p12')).resultat.copie_id, p.resultat.copie_id, 'idempotent');
+    });
+
+    await test('rang : série périmée (saison 1 fermée, saison 2 ouverte), sous la porte → refus ordinaire de startPromotion, exercice de la liste', async () => {
+      // etu-p11 : série de la saison 1 entamée (essai 1 manqué), sous la porte en saison 2.
+      const e = await etatRang(CP, 'etu-p11');
+      assert.strictEqual(e.promo_lancee && e.promo_lancee.saison_id, SAISON_P, 'contrôle : série de la saison 1');
+      const enCours = (await E.chercher('devoir_copies', 'etudiant_id', 'etu-p11')).docs.find((c) => !c.promo && ['connecte', 'en_cours'].indexOf(c.statut) !== -1);
+      if (enCours) { await rendreVide(enCours._id); await notee(enCours._id); }
+      const p = await promo('etu-p11');
+      assert.deepStrictEqual([p.code, p.message], ['FAILED_PRECONDITION', 'Votre promotion s\'ouvre à 100 PS, en division I.'], 'refus de la saison 2, jamais « saison fermée »');
+      const n = await suivantP('etu-p11');
+      assert.ok(n.ok, n.message);
+      assert.strictEqual(n.resultat.promo, null);
+      assert.ok(n.resultat.numero > 0, 'exercice de la liste');
     });
   } finally {
     // C32 : la classe de démonstration est éteinte pour les suites suivantes (avant tout nettoyage :
