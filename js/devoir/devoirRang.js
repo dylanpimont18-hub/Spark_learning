@@ -9,8 +9,9 @@ var DevoirRang = (function () {
 
   var PALIERS = ['fer', 'bronze', 'argent', 'or', 'platine', 'diamant'];
   var LIBELLES = { fer: 'Fer', bronze: 'Bronze', argent: 'Argent', or: 'Or', platine: 'Platine', diamant: 'Diamant', maitre: 'Maître' };
-  // Palier visé -> niveau des exercices de promotion.
-  var PORTES = { or: 2, platine: 3, diamant: 4, maitre: 5 };
+  // Palier visé -> niveau des exercices de promotion (décision de l'enseignant : Or et Platine au niveau 4,
+  // hors de la liste d'entraînement qui s'arrête au niveau 3).
+  var PORTES = { or: 4, platine: 4, diamant: 4, maitre: 5 };
   var INDEX_MAITRE = 24;
   var REGLAGES_DEFAUT = { exercices_attendus: 12, plafond_jour: 4, attente_apres_promo: 2, seuil_promo: 0.6, seuil_repli: 0.75, coef_gain: 1, raid_par_etudiant: 3 };
   var THETA_DEPART = 1000;
@@ -119,7 +120,14 @@ var DevoirRang = (function () {
     var vus = options.vus || {};
     saisons = (saisons || []).slice().sort(function (a, b) { return (a.ouverte_a || 0) - (b.ouverte_a || 0) || (a.id < b.id ? -1 : 1); });
 
-    var evts = (evenements || []).filter(function (e) { return !e.annule; })
+    // Dédoublonnage par id (copie renotée) : on garde le dernier, rendue_a le plus grand, à égalité le dernier du tableau.
+    var parId = {};
+    (evenements || []).forEach(function (e) {
+      var prec = parId[e.id];
+      if (!prec || e.rendue_a >= prec.rendue_a) parId[e.id] = e;
+    });
+    var evts = Object.keys(parId).map(function (k) { return parId[k]; })
+      .filter(function (e) { return !e.annule && (e.vide || (typeof e.s === 'number' && isFinite(e.s))); })
       .sort(function (a, b) { return a.rendue_a - b.rendue_a || (a.id < b.id ? -1 : (a.id > b.id ? 1 : 0)); });
 
     var theta = { global: THETA_DEPART, n: 0, chapitres: {} };
@@ -262,9 +270,11 @@ var DevoirRang = (function () {
 
   // Niveau et seuil des exercices de promotion ; dispo = { 2: n, 3: n, 4: n, 5: n }.
   function niveauPromo(palierVise, dispo) {
+    dispo = dispo || {};
     var exige = PORTES[palierVise];
-    if ((dispo[exige] || 0) >= 3) return { niveau: exige, seuil: 0.6 };
-    for (var n = exige; n >= 2; n--) if ((dispo[n] || 0) >= 1) return { niveau: n, seuil: 0.75 };
+    // Au moins 1 exercice au niveau exigé : on le garde (le même peut revenir jusqu'à 3 fois), seuil normal.
+    if ((dispo[exige] || 0) >= 1) return { niveau: exige, seuil: 0.6 };
+    for (var n = exige - 1; n >= 2; n--) if ((dispo[n] || 0) >= 1) return { niveau: n, seuil: 0.75 };
     return null;
   }
 

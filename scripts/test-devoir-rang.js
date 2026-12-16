@@ -176,15 +176,15 @@ test('promo manquée (0,3 ; 0,5) → 75 PS, attente 2, peutLancerPromo raison at
   eq(e.saison.index, 11); eq(e.saison.ps, 75); eq(e.saison.attente, 2);
   eq(e.effets_par_copie.pb.map(x => x.type), ['promo_manquee']); eq(e.promo_en_cours, null);
   eq(M.peutLancerPromo(e.saison), { ok: false, raison: 'attente', palier_vise: 'or', restant: 2 });
-  const n1 = evt('n1', { s: 1, minute: m + JOUR }), n2 = evt('n2', { s: 1, minute: m + 2 * JOUR });
+  const n1 = evt('x1', { s: 1, minute: m + JOUR }), n2 = evt('x2', { s: 1, minute: m + 2 * JOUR });
   const e1 = rej(avant.concat([n1]));
   eq(e1.saison.attente, 1); eq(M.peutLancerPromo(e1.saison).restant, 1);
   const e2 = rej(avant.concat([n1, n2]));
-  eq(e1.saison.ps, 100); eq(e1.effets_par_copie.n1.some(x => x.type === 'porte'), true);   // 75 + gain ≥ 100 dès n1
+  eq(e1.saison.ps, 100); eq(e1.effets_par_copie.x1.some(x => x.type === 'porte'), true);   // 75 + gain ≥ 100 dès n1
   eq(e2.saison.attente, 0); eq(e2.saison.ps, 100);
   eq(M.peutLancerPromo(e2.saison), { ok: true, raison: null, palier_vise: 'or' });
   // la porte est signalée une seule fois après la promo manquée
-  eq(e2.effets_par_copie.n2.some(x => x.type === 'porte'), false);
+  eq(e2.effets_par_copie.x2.some(x => x.type === 'porte'), false);
 });
 
 test('copie de promotion vide : tentative non réussie, θ et b intacts', () => {
@@ -273,11 +273,28 @@ test('peutLancerPromo : pas de saison, pas à la porte, promo lancée', () => {
   eq(M.peutLancerPromo(Object.assign({}, e.saison, { promo_lancee: true })).raison, 'promo_en_cours');
 });
 
-test('niveauPromo : exigé, repli 0,75, null', () => {
-  eq(M.niveauPromo('platine', {2:9,3:4,4:0,5:0}), { niveau: 3, seuil: 0.6 });
-  eq(M.niveauPromo('diamant', {2:9,3:4,4:1,5:0}), { niveau: 4, seuil: 0.75 });
-  eq(M.niveauPromo('maitre', {2:9,3:4,4:0,5:0}), { niveau: 3, seuil: 0.75 });
+test('niveauPromo : exigé dès 1 exercice, repli vers le bas à 0,75, null', () => {
+  eq(M.PORTES, { or: 4, platine: 4, diamant: 4, maitre: 5 });
+  eq(M.niveauPromo('platine', {2:9,3:4,4:1,5:0}), { niveau: 4, seuil: 0.6 });
+  eq(M.niveauPromo('or', {2:9,3:4,4:3,5:0}), { niveau: 4, seuil: 0.6 });
+  eq(M.niveauPromo('diamant', {2:9,3:4,4:0,5:0}), { niveau: 3, seuil: 0.75 });
+  eq(M.niveauPromo('maitre', {2:9,3:0,4:0,5:0}), { niveau: 2, seuil: 0.75 });
   eq(M.niveauPromo('or', {2:0,3:0,4:0,5:0}), null);
+  eq(M.niveauPromo('or', null), null); eq(M.niveauPromo('or', undefined), null);
+});
+
+test('même id : une seule copie, la dernière note compte', () => {
+  const a1 = evt('a', { s: 0, minute: 0 }), a2 = evt('a', { s: 1, minute: 5 });
+  const e = rej([a2, a1]);
+  eq(e.theta.n, 1); eq(e.derniers_gains.length, 1);
+  eq(e, rej([evt('a', { s: 1, minute: 5 })]));
+  // égalité de rendue_a : le dernier du tableau l'emporte
+  eq(rej([evt('b', { s: 0 }), evt('b', { s: 1 })]), rej([evt('b', { s: 1 })]));
+});
+
+test('s non fini sur un événement non vide : ignoré', () => {
+  const e = rej([evt('a', { s: NaN }), evt('b', { s: undefined, minute: 1 }), evt('c', { s: Infinity, minute: 2 }), evt('d', { s: '0.5', minute: 3 })]);
+  eq(e.theta.n, 0); eq(e.saison.ps, 0); eq(e.saison.exercices_comptes, 0); eq(e.effets_par_copie, {});
 });
 
 console.log('\n' + passes + ' test(s) réussi(s)');
