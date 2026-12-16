@@ -166,8 +166,10 @@ var DevoirRangAdmin = {
       '</div>', esc);
   },
 
-  htmlSaison: function (liste, chapitresSession, esc) {
+  // brouillon : saisies non enregistrées ({ reglages: { cle: texte } }), gardées d'un redessin à l'autre.
+  htmlSaison: function (liste, chapitresSession, esc, brouillon) {
     var RA = DevoirRangAdmin;
+    var tapes = (brouillon && brouillon.reglages) || {};
     var ouverte = RA.saisonOuverte(liste);
     var periodes = function (s) {
       return (s.periodes || []).map(function (p) { return esc(RA.textePause(p)); }).join(', ');
@@ -178,9 +180,9 @@ var DevoirRangAdmin = {
       html += '<p><strong>Chapitre ' + esc(ouverte.chapitre) + '</strong> <span class="dv-etat dv-etat--ok">ouverte</span> <span class="dv-carte-meta">' + periodes(ouverte) + '</span></p>' +
         '<div class="dv-rang-adm-reglages">' + Object.keys(RA.BORNES).map(function (k) {
           var b = RA.BORNES[k];
-          var valeur = b.entier ? String(r[k]) : RA._fr(r[k]);
+          var valeur = typeof tapes[k] === 'string' ? tapes[k] : b.entier ? String(r[k]) : RA._fr(r[k]);
           return '<label class="dv-label">' + esc(RA.LIBELLES_REGLAGES[k]) +
-            '<input class="dv-input" type="text" inputmode="' + (b.entier ? 'numeric' : 'decimal') + '" data-reglage="' + k + '" value="' + esc(valeur) + '" /></label>';
+            '<input class="dv-input" type="text" inputmode="' + (b.entier ? 'numeric' : 'decimal') + '" data-reglage="' + k + '" value="' + esc(valeur) + '" oninput="DevoirRangAdmin._noter(this)" /></label>';
         }).join('') + '</div>' +
         '<div class="dv-boutons">' +
           '<button class="ap-save-btn" id="dv-rang-adm-regler" onclick="DevoirRangAdmin._enregistrerReglages(\'' + esc(ouverte.id) + '\')">Enregistrer les réglages</button>' +
@@ -342,8 +344,10 @@ var DevoirRangAdmin = {
       '</tr></thead><tbody>' + lignes + '</tbody></table></div>', esc);
   },
 
-  htmlRaid: function (liste, esc) {
+  htmlRaid: function (liste, esc, brouillon) {
     var RA = DevoirRangAdmin;
+    var b = brouillon || {};
+    var date = function (cle) { return typeof b[cle] === 'string' && b[cle] ? ' value="' + esc(b[cle]) + '"' : ''; };
     var r = liste.raid;
     var raid = r ? '<p>Raid de la semaine : <strong>' + esc(r.fait + ' exercices sur ' + r.objectif) + '</strong>' + (r.reussi ? ' <span class="dv-etat dv-etat--ok">objectif atteint</span>' : '') + '</p>' : '';
     var pauses = (liste.pauses || []).map(function (p, i) {
@@ -353,8 +357,8 @@ var DevoirRangAdmin = {
       '<p class="dv-aide">Une semaine qui touche une pause (vacances, stage) ne casse pas les séries des étudiants.</p>' +
       (pauses ? '<ul class="dv-rang-adm-pauses">' + pauses + '</ul>' : '<p class="dv-aide">Aucune pause.</p>') +
       '<div class="dv-rang-adm-pause-ajout">' +
-        '<label class="dv-label">Début<input class="dv-input" type="date" id="dv-rang-adm-pause-debut" /></label>' +
-        '<label class="dv-label">Fin<input class="dv-input" type="date" id="dv-rang-adm-pause-fin" /></label>' +
+        '<label class="dv-label">Début<input class="dv-input" type="date" id="dv-rang-adm-pause-debut"' + date('pause_debut') + ' oninput="DevoirRangAdmin._noter(this)" /></label>' +
+        '<label class="dv-label">Fin<input class="dv-input" type="date" id="dv-rang-adm-pause-fin"' + date('pause_fin') + ' oninput="DevoirRangAdmin._noter(this)" /></label>' +
         '<button class="dv-btn-secondaire" onclick="DevoirRangAdmin._ajouterPause()">Ajouter la pause</button>' +
       '</div>', esc);
   },
@@ -378,8 +382,14 @@ var DevoirRangAdmin = {
     return RA._bloc('bilan', 'Bilan des saisons fermées', corps, esc);
   },
 
-  // Indicateurs du CdC §10 (rankAdmin « indicateurs », depuis = allumage). Période de référence :
-  // les 4 semaines avant l'allumage, comparées aux 4 qui suivent.
+  // Date de référence des indicateurs : le PREMIER allumage de la classe (un rallumage après une
+  // extinction ne la déplace pas) ; à défaut (données d'avant ce champ), la date d'allumage.
+  dateReference: function (liste) {
+    return (liste && (liste.premier_allumage || liste.allume_a)) || null;
+  },
+
+  // Indicateurs du CdC §10 (rankAdmin « indicateurs », depuis = premier allumage). Période de
+  // référence : les 4 semaines avant l'allumage, comparées aux 4 qui suivent.
   resumeIndicateurs: function (ind, allumeA) {
     var semL = allumeA ? DevoirRang.semaineParis(allumeA) : null;
     var avant = [], apres = [];
@@ -429,7 +439,8 @@ var DevoirRangAdmin = {
   },
 
   // donnees : { etat: 'chargement' | 'erreur' | 'pret', erreur, liste (rankAdmin « liste »), etudiants,
-  // chapitres_session, disponibilite, indicateurs, evenements: { id: liste|null }, deplies, maintenant }.
+  // chapitres_session, disponibilite, indicateurs, evenements: { id: liste|null }, deplies, maintenant,
+  // brouillon (saisies non enregistrées) }.
   htmlOnglet: function (d, esc) {
     var RA = DevoirRangAdmin;
     if (!d || d.etat === 'chargement' || (d.etat !== 'erreur' && !d.liste)) return '<div class="ap-loading">Chargement...</div>';
@@ -441,13 +452,13 @@ var DevoirRangAdmin = {
     var html = RA.htmlInterrupteur(liste, esc);
     if (!liste.actif) return html;
     return html +
-      RA.htmlSaison(liste, d.chapitres_session || [], esc) +
+      RA.htmlSaison(liste, d.chapitres_session || [], esc, d.brouillon) +
       RA.htmlBanque(d.disponibilite, esc) +
       RA.htmlProjection(liste, esc) +
       RA.htmlTableau(d, esc) +
-      RA.htmlRaid(liste, esc) +
+      RA.htmlRaid(liste, esc, d.brouillon) +
       RA.htmlBilans(liste, esc) +
-      RA.htmlIndicateurs(d.indicateurs, liste.allume_a, esc) +
+      RA.htmlIndicateurs(d.indicateurs, RA.dateReference(liste), esc) +
       RA._bloc('recalcul', '', '<div class="dv-boutons"><button class="dv-btn-secondaire" id="dv-rang-adm-recalculer" onclick="DevoirRangAdmin._recalculer()">Recalculer la classe</button></div>' +
         '<p class="dv-aide">Rejoue tous les exercices de la classe avec les réglages actuels (utile après un changement de règle). Rien n\'est effacé.</p>', esc);
   },
@@ -459,6 +470,9 @@ var DevoirRangAdmin = {
   _donnees: null,          // { etat, erreur, liste, disponibilite, indicateurs }
   _evenements: {},         // etudiantId → événements (rankAdmin « evenements ») | null (échec)
   _deplies: {},
+  // Saisies non enregistrées (réglages de la saison, dates de pause) : un redessin (déplier un
+  // étudiant, rechargement, mise à jour en direct du suivi) ne les efface pas.
+  _brouillon: {},
 
   _esc: function (s) { return DevoirOutils.esc(s); },
   _toast: function (m, t) { DevoirAdmin._toast(m, t); },
@@ -469,8 +483,21 @@ var DevoirRangAdmin = {
     var R = DevoirRangAdmin;
     return Object.assign({}, R._donnees || { etat: 'chargement' }, {
       etudiants: R._etudiants, chapitres_session: (R._session && R._session.chapitres) || [],
-      evenements: R._evenements, deplies: R._deplies, maintenant: Date.now()
+      evenements: R._evenements, deplies: R._deplies, maintenant: Date.now(), brouillon: R._brouillon
     });
+  },
+
+  // oninput des champs de l'onglet : la saisie est gardée jusqu'à son enregistrement.
+  _noter: function (champ) {
+    var R = DevoirRangAdmin;
+    var cle = champ.getAttribute && champ.getAttribute('data-reglage');
+    if (cle) {
+      R._brouillon.reglages = Object.assign({}, R._brouillon.reglages);
+      R._brouillon.reglages[cle] = String(champ.value);
+      return;
+    }
+    if (champ.id === 'dv-rang-adm-pause-debut') R._brouillon.pause_debut = String(champ.value);
+    if (champ.id === 'dv-rang-adm-pause-fin') R._brouillon.pause_fin = String(champ.value);
   },
   _conteneur: function () {
     var R = DevoirRangAdmin;
@@ -487,6 +514,7 @@ var DevoirRangAdmin = {
       R._donnees = { etat: 'chargement' };
       R._evenements = {};
       R._deplies = {};
+      R._brouillon = {};
       setTimeout(R.recharger, 0);
     }
     return R._conteneur();
@@ -516,7 +544,7 @@ var DevoirRangAdmin = {
             return appeler({ action: 'disponibilite', chapitre: ch }).then(function (x) { return [ch, x && x.disponibilite]; })
               .catch(function (err) { console.warn('[DevoirRangAdmin] disponibilité :', err); return [ch, null]; });
           })),
-          appeler(liste.allume_a ? { action: 'indicateurs', depuis: liste.allume_a } : { action: 'indicateurs' })
+          appeler(R.dateReference(liste) ? { action: 'indicateurs', depuis: R.dateReference(liste) } : { action: 'indicateurs' })
             .then(function (x) { return x && x.indicateurs; })
             .catch(function (err) { console.warn('[DevoirRangAdmin] indicateurs :', err); return null; })
         ]);
@@ -604,7 +632,9 @@ var DevoirRangAdmin = {
     Array.prototype.forEach.call(document.querySelectorAll('#dv-rang-adm [data-reglage]'), function (champ) { brut[champ.getAttribute('data-reglage')] = champ.value; });
     var r = R.lireReglages(brut);
     if (r.erreur) { R._toast(r.erreur, 'error'); return; }
-    if (await R._action('manageRankSeason', { action: 'regler', classe_id: R._classeId, saison_id: saisonId, reglages: r.reglages }, 'Réglages enregistrés : la classe est recalculée.')) await R.recharger();
+    if (!(await R._action('manageRankSeason', { action: 'regler', classe_id: R._classeId, saison_id: saisonId, reglages: r.reglages }, 'Réglages enregistrés : la classe est recalculée.'))) return;
+    delete R._brouillon.reglages;   // enregistrés : les valeurs du serveur s'affichent
+    await R.recharger();
   },
 
   _annuler: async function (copieId, etudiantId, retirer) {
@@ -623,7 +653,9 @@ var DevoirRangAdmin = {
     var d = document.getElementById('dv-rang-adm-pause-debut'), f = document.getElementById('dv-rang-adm-pause-fin');
     var p = R.pauseDepuisDates(d && d.value, f && f.value);
     if (!p) { R._toast('Choisissez deux dates, la fin le même jour ou après le début.', 'error'); return; }
-    if (await R._action('rankAdmin', { action: 'pause', classe_id: R._classeId, debut: p.debut, fin: p.fin }, 'Pause ajoutée.')) await R.recharger();
+    if (!(await R._action('rankAdmin', { action: 'pause', classe_id: R._classeId, debut: p.debut, fin: p.fin }, 'Pause ajoutée.'))) return;
+    delete R._brouillon.pause_debut; delete R._brouillon.pause_fin;
+    await R.recharger();
   },
 
   // Suppression définitive d'une pause : « supprimer » à taper (règle de l'enseignant).

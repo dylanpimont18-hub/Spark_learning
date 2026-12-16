@@ -26,6 +26,7 @@ var DevoirEleveRang = {
   },
 
   _jeton: 0,           // suivi du gain en cours (un suivi plus récent ou un arrêt l'invalide)
+  _generation: 0,      // étudiant du poste : oublier() l'incrémente, une réponse d'avant est ignorée (C22)
   _minuteur: null,
   _observateur: null,
 
@@ -290,15 +291,31 @@ var DevoirEleveRang = {
   // Poste partagé (C22) : rien du rang de l'étudiant précédent ne reste (« Ce n'est pas mon nom »,
   // écran du code, premier écran, entrée dans une évaluation).
   oublier: function () {
+    DevoirEleveRang._generation++;
     DevoirEleveRang.arreter();
     DevoirEleveRang._majVue(null);
+  },
+
+  // Gains marqués vus (getMyRank marquer_vus) : la vue complète remplace celle de l'espace TD,
+  // seulement si le poste a toujours le même étudiant (réponse tardive après oublier()).
+  _marquerVus: function (contexte) {
+    var R = DevoirEleveRang;
+    var generation = R._generation;
+    DevoirFirebase.appeler('getMyRank', { session_id: contexte.session_id, etudiant_id: contexte.etudiant_id, marquer_vus: true })
+      .then(function (r) {
+        if (generation !== R._generation || !r || !r.rang || typeof DevoirEleveTd === 'undefined' || !DevoirEleveTd._rang) return;
+        DevoirEleveTd._rang = r.rang;
+      })
+      .catch(function () {});
   },
 
   // Rang lu à la reprise d'un exercice d'entraînement (rafraîchissement) : couleur du palier visé.
   // Classe éteinte : le serveur refuse, rien ne change.
   charger: function (contexte) {
     if (!contexte || !contexte.session_id || !contexte.etudiant_id) return Promise.resolve(null);
+    var generation = DevoirEleveRang._generation;
     return DevoirFirebase.appeler('getMyRank', { session_id: contexte.session_id, etudiant_id: contexte.etudiant_id }).then(function (r) {
+      if (generation !== DevoirEleveRang._generation) return null;   // poste passé à un autre étudiant entre-temps
       DevoirEleveRang._majVue(r && r.rang);
       return r && r.rang;
     }).catch(function () { return null; });
@@ -349,21 +366,18 @@ var DevoirEleveRang = {
     }
 
     // Gains arrivés pendant l'absence : affichés une fois, puis marqués vus.
-    if (vue && vue.gains_non_vus && vue.gains_non_vus.length) {
-      DevoirFirebase.appeler('getMyRank', { session_id: contexte.session_id, etudiant_id: contexte.etudiant_id, marquer_vus: true })
-        .then(function (r) { if (r && r.rang && typeof DevoirEleveTd !== 'undefined' && DevoirEleveTd._rang) DevoirEleveTd._rang = r.rang; })
-        .catch(function () {});
-    }
+    if (vue && vue.gains_non_vus && vue.gains_non_vus.length) R._marquerVus(contexte);
   },
 
   // « Lancer ma promo » (après confirmation) ou « Continuer ma promo » : startPromotion renvoie la
   // copie de promotion (en cours, ou l'essai suivant), ou l'attente de la note d'un essai rendu.
   // La copie peut appartenir à une autre séance (C13) : on ouvre celle que le serveur désigne.
+  // Un refus (attente, banque, saison fermée) est une information au « vous » : style neutre.
   _lancerPromo: function (contexte, bouton, statut) {
     var D = DevoirEleve;
     var R = DevoirEleveRang;
     if (bouton) bouton.disabled = true;
-    if (statut) { statut.classList.remove('dv-rang-statut--alerte'); statut.textContent = R.TEXTES.lancement; }
+    if (statut) statut.textContent = R.TEXTES.lancement;
     DevoirFirebase.appeler('startPromotion', { session_id: contexte.session_id, etudiant_id: contexte.etudiant_id }).then(function (r) {
       D._caler(r.maintenant);
       if (r.attente_promo) {
@@ -374,7 +388,7 @@ var DevoirEleveRang = {
       DevoirEleveEntrainement._ouvrir(r.copie_id, r.session_id || contexte.session_id);
     }).catch(function (err) {
       if (bouton) bouton.disabled = false;
-      if (statut) { statut.classList.add('dv-rang-statut--alerte'); statut.textContent = D._messageErreur(err); }
+      if (statut) statut.textContent = D._messageErreur(err);
     });
   },
 
@@ -397,12 +411,14 @@ var DevoirEleveRang = {
       if (changer) changer.focus();
     }).catch(function (err) {
       if (bouton) bouton.disabled = false;
-      if (statut) { statut.classList.add('dv-rang-statut--alerte'); statut.textContent = D._messageErreur(err); }
+      if (statut) statut.textContent = D._messageErreur(err);
     });
   },
 
   // ── Bandeau après le rendu : suivi du gain ──────────────────────────────────
-  // getMyRank toutes les 10 s, 3 min au plus ; s'arrête dès que effets_par_copie[copieId] est là,
+  // getMyRank toutes les 10 s, 3 min au plus, en mode léger (état stocké seulement : la classe
+  // n'est pas relue à chaque tour) ; s'arrête dès que effets_par_copie[copieId] est là (même vide :
+  // copie vide ou hors saison, « corrigée »),
   // dès que la zone quitte la page, ou à l'appel d'arreter(). Jamais de minuteur laissé derrière.
   // contexte : séance DE LA COPIE (C13 : une copie de promo peut venir d'une autre séance).
   suivreGain: function (copieId, contexte, zone) {
@@ -426,7 +442,7 @@ var DevoirEleveRang = {
     var tour = function () {
       R._minuteur = null;
       if (!actif()) { if (jeton === R._jeton) R.arreter(); return; }
-      DevoirFirebase.appeler('getMyRank', { session_id: contexte.session_id, etudiant_id: contexte.etudiant_id }).then(function (r) {
+      DevoirFirebase.appeler('getMyRank', { session_id: contexte.session_id, etudiant_id: contexte.etudiant_id, leger: true }).then(function (r) {
         if (!actif()) return;
         var vue = r && r.rang;
         if (vue) R._majVue(vue);
@@ -434,10 +450,8 @@ var DevoirEleveRang = {
         if (effets) {
           zone.innerHTML = R.htmlBandeau({ phase: 'gain', effets: effets, vue: vue }, esc);
           R.arreter();
-          // Gain montré : marqué vu (il ne revient pas dans la liste).
-          DevoirFirebase.appeler('getMyRank', { session_id: contexte.session_id, etudiant_id: contexte.etudiant_id, marquer_vus: true })
-            .then(function (r2) { if (r2 && r2.rang && typeof DevoirEleveTd !== 'undefined' && DevoirEleveTd._rang) DevoirEleveTd._rang = r2.rang; })
-            .catch(function () {});
+          // Gain montré : marqué vu (il ne revient pas dans la liste) ; vue complète en retour.
+          R._marquerVus(contexte);
           return;
         }
         suite();

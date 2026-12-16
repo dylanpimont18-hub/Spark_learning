@@ -284,6 +284,10 @@ var DevoirRang = (function () {
         bonusSem[sem] = serieImpl(activePassee, estNeutre, sem).bonus;
       }
 
+      // Toute copie rejouée a ses effets, même vides (copie vide, hors saison) : le bandeau de
+      // l'étudiant dit « corrigée » au lieu d'attendre 3 min un effet qui ne viendra pas.
+      effets[evt.id] = fx; ordre.push(evt.id);
+
       // Promotion : une copie vide compte comme tentative non réussie, sans toucher θ ni b.
       if (evt.vide && !(evt.promo && etat)) return;
 
@@ -370,7 +374,6 @@ var DevoirRang = (function () {
         });
       }
 
-      if (etat || fx.length) { effets[evt.id] = fx; ordre.push(evt.id); }
     });
 
     // Raid de classe réussi (D7) : badge si l'étudiant a rendu au moins 1 exercice cette semaine-là.
@@ -553,14 +556,18 @@ var DevoirRang = (function () {
 
   // Choix adaptatif (D9) : parmi les candidats libres, celui dont la réussite attendue E est la plus proche de 0,7 ;
   // tirage au hasard parmi ceux dont E est dans [0,6 ; 0,8]. θ par chapitre sous 'ch05' (θ de rejouer ou carte simple) ;
-  // b de la case sous 'ch05_3' (b initial du niveau si la case est inconnue). Aucun chapitre à θ connu → null.
+  // b de la case sous 'ch05_3' (b initial du niveau si la case est inconnue). Chapitre jamais travaillé :
+  // θ global, comme rejouer (seulement s'il a été estimé : au moins un événement, theta.n ≥ 1).
+  // Aucun θ connu → null (le tirage habituel continue).
   function choisirAdaptatif(candidats, theta, cases, rng) {
     if (!candidats || !candidats.length || !theta) return null;
     var chapitres = theta.chapitres || theta;
+    var global = theta.chapitres && typeof theta.global === 'number' && isFinite(theta.global) && theta.n >= 1 ? theta.global : null;
     var evalues = [];
     candidats.forEach(function (c) {
       var th = chapitres['ch' + c.chapitre];
       var t = th !== null && typeof th === 'object' ? th.t : th;
+      if ((t === undefined || t === null) && global !== null) t = global;
       if (typeof t !== 'number' || !isFinite(t)) return;
       var cas = cases && cases['ch' + c.chapitre + '_' + c.difficulte];
       var b = cas && typeof cas.b === 'number' ? cas.b : bInitial(c.difficulte);

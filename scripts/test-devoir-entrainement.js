@@ -272,4 +272,28 @@ test('lignes (onglet Avancement) : copies de promotion hors de « faits », comp
   delete global.DevoirEntrainement;
 });
 
+test('onglet Avancement (M8c) : un étudiant qui n\'a rendu que des copies de promotion n\'est pas « pas commencé »', () => {
+  global.DevoirEntrainement = M;
+  global.DevoirOutils = require('../js/devoir/devoirOutils.js');
+  global.DevoirAdmin = { _esc: global.DevoirOutils.esc };
+  const A = require('../js/devoir/devoirEntrainementAdmin.js');
+  const garde = { _session: A._session, _classes: A._classes, _copies: A._copies, _prives: A._prives, _evenements: A._evenements, _onglet: A._onglet };
+  try {
+    Object.assign(A, {
+      _onglet: 'suivi',
+      _session: { id: 's1', titre: 'Entraînement', statut: 'terminee', classe_id: 'c1', classe_nom: 'BTS1', exercice_ids: ['a', 'b'] },
+      _classes: [{ id: 'c1', etudiants: [{ id: 'x', nom: 'Promu X' }, { id: 'y', nom: 'Novice Y' }] }],
+      _copies: [{ id: 'p1', etudiant_id: 'x', rang: 1, statut: 'rendue', promo: { palier_vise: 'or', essai: 1 } }],
+      _prives: {}, _evenements: []
+    });
+    const h = A._htmlSuivi();
+    const ligne = (id) => (h.match(new RegExp('<tr class="ds-ligne" data-etudiant="' + id + '">[\\s\\S]*?</tr>')) || [''])[0];
+    if (/pas commencé/.test(ligne('x'))) throw new Error('promotion rendue : pas « pas commencé »');
+    if (!/pas commencé/.test(ligne('y'))) throw new Error('aucune copie : « pas commencé »');
+  } finally {
+    Object.assign(A, garde);
+    delete global.DevoirEntrainement; delete global.DevoirAdmin; delete global.DevoirOutils;
+  }
+});
+
 console.log('\n' + passes + ' tests passés');

@@ -90,7 +90,8 @@ test('rejeu déterministe : même entrée, même état ; ordre par rendue_a', ()
 test('copie vide : rien ne bouge', () => {
   const e = rej([evt('a', { s: 0, vide: true })]);
   eq(e.theta.n, 0); eq(e.theta.global, 1000); eq(e.saison.ps, 0); eq(e.saison.exercices_comptes, 0);
-  eq(e.effets_par_copie.a, undefined);
+  // I3 : la copie est traitée (effets vides) : le bandeau dit « corrigée » au lieu d'attendre 3 min.
+  eq(e.effets_par_copie.a, []); eq(e.effets_ordre, ['a']);
 });
 
 test('S = 0 rapporte quand même 0,5 × base (θ = b)', () => {
@@ -211,7 +212,7 @@ test('événement hors période : θ seul (historique, saison fermée)', () => {
   const s = saison({ etat: 'fermee', periodes: [{ debut: T0 - 1, fin: T0 + 60 * 60e3 }] });
   const e = rej([evt('dedans', { s: 1, minute: 0 }), evt('dehors', { s: 1, minute: 3 * 60 })], [s]);
   eq(e.saison, null); eq(e.theta.n, 2);
-  eq(e.effets_par_copie.dehors, undefined);
+  eq(e.effets_par_copie.dehors, [], 'hors saison : traitée, sans effet (I3)');
   eq(e.emblemes, [{ saison_id: 's1', chapitre: '05', index: 2, fermee_a: T0 + 60 * 60e3 }]);
 });
 
@@ -514,6 +515,18 @@ test('choisirAdaptatif : E le plus proche de 0,7 ; tirage entre ceux de [0,6 ; 0
   eq(M.choisirAdaptatif([c('a', 2)], null, cases, () => 0), null);
   // un exercice d'un chapitre travaillé est préféré à un chapitre inconnu (non évaluable)
   eq(M.choisirAdaptatif([c('u', 2, '09'), c('a', 2)], th, cases, () => 0), 'a');
+});
+
+test('choisirAdaptatif (M3) : chapitre jamais travaillé → θ global, comme rejouer ; sans aucun événement → null', () => {
+  const c = (id, d, ch) => ({ id, chapitre: ch || '05', difficulte: d });
+  // θ du ch05 très haut (tout y est trop facile), θ global 1000 : au ch09, le niveau 1 (b 900 → E 0,64) est dans la zone.
+  const th = { global: 1000, n: 6, chapitres: { ch05: { t: 1600, n: 6 } } };
+  eq(M.choisirAdaptatif([c('a', 1), c('u', 1, '09'), c('v', 3, '09')], th, {}, () => 0), 'u');
+  // le θ d'un chapitre de rejouer passe par le θ global : même E que rejouer donnerait
+  const e = M.rejouer([evt('x', { s: 1, chapitre: '05' })], [], {});
+  eq(M.choisirAdaptatif([c('w', 2, '09')], e.theta, {}, () => 0), 'w');
+  // état rejoué sans aucun événement (θ global de départ, jamais estimé) : tirage habituel
+  eq(M.choisirAdaptatif([c('u', 1, '09')], M.rejouer([], [], {}).theta, {}, () => 0), null);
 });
 
 function feuilles(o, chemin, sortie) {
@@ -924,7 +937,8 @@ testAsync('suivreGain : attente, puis gain dès que effets_par_copie[copie] arri
     contient(b.zone.innerHTML, 'Vos PS arrivent dès que votre copie est corrigée…');
     await flush();
     eq(b.appels.length, 1);
-    eq(b.appels[0], { nom: 'getMyRank', d: { session_id: 's-promo', etudiant_id: 'e1' } });
+    // I2 : suivi en mode léger (état stocké seulement, sans relire la classe).
+    eq(b.appels[0], { nom: 'getMyRank', d: { session_id: 's-promo', etudiant_id: 'e1', leger: true } });
     eq(b.minuteurs.length, 1); eq(b.minuteurs[0].ms, 10000);
     await b.tour();               // 2e appel, toujours rien
     contient(b.zone.innerHTML, 'Vos PS arrivent');
@@ -936,7 +950,115 @@ testAsync('suivreGain : attente, puis gain dès que effets_par_copie[copie] arri
     eq(global.document.body.dataset.palierVise, 'platine');
     const vus = b.appels.filter((x) => x.d.marquer_vus === true);
     eq(vus.length, 1, 'gain vu marqué une fois');
+    eq(vus[0].d.leger, undefined, 'marquer_vus : vue complète');
   } finally { finBanc(); }
+});
+
+testAsync('suivreGain (I3) : copie traitée sans effet (vide, hors saison) → « Votre copie est corrigée : votre rang est à jour. » dès le premier tour', async () => {
+  const b = bancSuivi(() => ({ rang: vueDe({ effets_par_copie: { c5: [] } }) }));
+  try {
+    R.suivreGain('c5', { session_id: 's', etudiant_id: 'e' }, b.zone);
+    await flush(); await flush();
+    contient(b.zone.innerHTML, 'Votre copie est corrigée : votre rang est à jour.');
+    absent(b.zone.innerHTML, 'Vos PS seront ajoutés');
+    eq(b.minuteurs.length, 0, 'plus de suivi');
+    eq(b.appels.filter((x) => x.d.leger === true).length, 1, 'un seul appel de suivi');
+  } finally { finBanc(); }
+});
+
+// Appels en attente contrôlés par le test (réponse tardive sur un poste partagé).
+function bancDiffere() {
+  const etat = { appels: [] };
+  global.DevoirFirebase = { appeler: (nom, d) => new Promise((ok, ko) => { etat.appels.push({ nom, d, ok, ko }); }) };
+  global.DevoirEleveTd = { _rang: null };
+  global.document = fauxDocument();
+  return etat;
+}
+function finDiffere() { R.arreter(); delete global.DevoirFirebase; delete global.DevoirEleveTd; delete global.document; delete global.DevoirEleve; }
+
+testAsync('poste partagé (I4) : une réponse de charger() arrivée après oublier() ne pose ni la vue ni la couleur', async () => {
+  const b = bancDiffere();
+  try {
+    const p = R.charger({ session_id: 's', etudiant_id: 'e-ancien' });
+    eq(b.appels.length, 1);
+    R.oublier();                                   // « Ce n'est pas mon nom »
+    b.appels[0].ok({ rang: vueDe({ palier_vise: 'platine' }) });
+    eq(await p, null, 'réponse périmée ignorée');
+    eq(global.DevoirEleveTd._rang, null);
+    eq('palierVise' in global.document.body.dataset, false);
+    // sans oubli, la réponse est prise
+    const q = R.charger({ session_id: 's', etudiant_id: 'e' });
+    b.appels[1].ok({ rang: vueDe({ palier_vise: 'or' }) });
+    eq((await q).palier_vise, 'or');
+    eq(global.document.body.dataset.palierVise, 'or');
+  } finally { finDiffere(); }
+});
+
+testAsync('poste partagé (I4) : marquer_vus du suivi, répondu après oublier(), n\'écrase pas la vue de l\'étudiant suivant', async () => {
+  const b = bancDiffere();
+  try {
+    const zone = { innerHTML: '', isConnected: true };
+    R.suivreGain('c9', { session_id: 's', etudiant_id: 'e-ancien' }, zone);
+    b.appels[0].ok({ rang: vueDe({ effets_par_copie: { c9: [{ type: 'gain', affiche: 85, message: 'Belle copie' }] } }) });
+    await flush(); await flush();
+    const vus = b.appels.filter((x) => x.d.marquer_vus === true);
+    eq(vus.length, 1);
+    R.oublier();
+    const suivant = vueDe({ palier_vise: 'bronze' });
+    global.DevoirEleveTd._rang = suivant;          // l'étudiant suivant est entré
+    vus[0].ok({ rang: vueDe({ palier_vise: 'platine' }) });
+    await flush(); await flush();
+    eq(global.DevoirEleveTd._rang, suivant, 'vue de l\'étudiant suivant intacte');
+  } finally { finDiffere(); }
+});
+
+testAsync('poste partagé (I4) : marquer_vus de brancher(), répondu après oublier(), n\'écrase pas la vue de l\'étudiant suivant', async () => {
+  const b = bancDiffere();
+  try {
+    global.DevoirEleve = { _esc: escH };
+    const statut = { textContent: '' };
+    const widget = { querySelector: (sel) => (sel === '.dv-rang-statut' ? statut : null) };
+    const racine = { querySelector: (sel) => (sel === '.dv-rang-widget' ? widget : null) };
+    global.DevoirEleveTd._rang = vueDe({ gains_non_vus: [{ copie_id: 'c1', gain_affiche: 30, message: 'Belle copie', a: 1 }] });
+    R.brancher(racine, { session_id: 's', etudiant_id: 'e-ancien' });
+    eq(b.appels.length, 1); eq(b.appels[0].d.marquer_vus, true);
+    R.oublier();
+    const suivant = vueDe({ palier_vise: 'bronze' });
+    global.DevoirEleveTd._rang = suivant;
+    b.appels[0].ok({ rang: vueDe({ palier_vise: 'platine' }) });
+    await flush(); await flush();
+    eq(global.DevoirEleveTd._rang, suivant);
+  } finally { finDiffere(); }
+});
+
+// Zone de statut du widget : classes et texte observés.
+function fauxStatut() {
+  const classes = new Set();
+  return { textContent: '', classes, classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) } };
+}
+
+testAsync('refus de startPromotion et de setRankGoal (I5) : message du serveur en style neutre, jamais en rouge', async () => {
+  const b = bancDiffere();
+  try {
+    global.DevoirEleve = { _esc: escH, _caler: () => {}, _messageErreur: (err) => err.message };
+    const statut = fauxStatut();
+    const bouton = { disabled: false };
+    R._lancerPromo({ session_id: 's', etudiant_id: 'e' }, bouton, statut);
+    eq(statut.textContent, R.TEXTES.lancement);
+    b.appels[0].ko(Object.assign(new Error('Encore 2 exercices avant de retenter votre promotion.'), { code: 'functions/failed-precondition' }));
+    await flush(); await flush();
+    eq(statut.textContent, 'Encore 2 exercices avant de retenter votre promotion.');
+    eq(Array.from(statut.classes), [], 'aucune classe d\'alerte');
+    eq(bouton.disabled, false);
+    const statut2 = fauxStatut();
+    R._choisirObjectif(9, { session_id: 's', etudiant_id: 'e' }, {}, { disabled: false }, statut2);
+    b.appels[1].ko(Object.assign(new Error('Choisissez un rang au-dessus du vôtre.'), { code: 'functions/invalid-argument' }));
+    await flush(); await flush();
+    eq(statut2.textContent, 'Choisissez un rang au-dessus du vôtre.');
+    eq(Array.from(statut2.classes), []);
+  } finally { finDiffere(); }
+  const source = fs.readFileSync(path.join(__dirname, '..', 'js', 'devoir', 'devoirEleveRang.js'), 'utf8');
+  if (/dv-rang-statut--alerte/.test(source) || /dv-rang-statut--alerte/.test(CSS)) throw new Error('style d\'alerte encore présent');
 });
 
 testAsync('suivreGain : au-delà de 3 min sans effet → « Vos PS seront ajoutés dès la correction. », plus de minuteur', async () => {
@@ -1062,6 +1184,8 @@ test('devoir.html : devoirRang.js puis devoirEleveRang.js, après devoirEleveEnt
 // rankAdmin « indicateurs » (DevoirRang.indicateurs). Un changement de format côté serveur doit
 // casser ces fixtures.
 const RA = require('../js/devoir/devoirRangAdmin.js');
+// Originaux : certains tests remplacent recharger et _redessiner par des bouchons.
+const RA_ORIG = { recharger: RA.recharger, _redessiner: RA._redessiner };
 const H = 3600000, J = 86400000;
 const T_ALLUME = Date.UTC(2026, 10, 30, 8);          // lundi 30 novembre 2026, 9 h à Paris
 const S1_DEBUT = T_ALLUME + 7 * J;                    // saison du chapitre 05, ouverte une semaine après
@@ -1070,6 +1194,7 @@ const REG_S1 = { exercices_attendus: 12, plafond_jour: 4, attente_apres_promo: 2
 const LISTE = {
   actif: true,
   allume_a: T_ALLUME,
+  premier_allumage: T_ALLUME,
   etats: [
     {
       nom: 'Ana <b>A.</b>', classe_id: 'c1', etudiant_id: 'e1',
@@ -1148,7 +1273,7 @@ const donneesDe = (o) => Object.assign({
 }, o);
 
 test('formats figés : rankAdmin liste et indicateurs (fixtures consommées par l\'onglet « Rangs »)', () => {
-  eq(Object.keys(LISTE).sort(), ['actif', 'allume_a', 'cases', 'etats', 'evenements', 'pauses', 'raid', 'saisons']);
+  eq(Object.keys(LISTE).sort(), ['actif', 'allume_a', 'cases', 'etats', 'evenements', 'pauses', 'premier_allumage', 'raid', 'saisons']);
   eq(Object.keys(LISTE.evenements[0]).sort(), ['annule', 'chapitre', 'etudiant_id', 'id', 'promo', 'rendue_a', 'vide']);
   eq(Object.keys(INDICATEURS).sort(), ['courbe', 'mediane_apres', 'mediane_avant', 'part_veille_ds', 'part_vides', 'semaines', 'tiers', 'variation']);
   eq(Object.keys(INDICATEURS.semaines[0]).sort(), ['mediane', 'par_tiers', 'part_actifs', 'semaine', 'total']);
@@ -1390,6 +1515,82 @@ testAsync('interrupteur : jamais allumé sans confirmation ; l\'import de l\'his
   eq(appels, [['rankAdmin', { action: 'interrupteur', classe_id: 'c1', actif: false }]]);
   if (!/[Rr]ien n'est effacé/.test(confirmations[confirmations.length - 1])) throw new Error('éteindre : rien n\'est effacé');
   delete global.confirm; delete global.DevoirAdmin;
+});
+
+testAsync('indicateurs (M8a) : période de référence = PREMIER allumage, pas le dernier rallumage', async () => {
+  const appels = [];
+  const PREMIER = T_ALLUME, DERNIER = T_ALLUME + 20 * J;
+  global.DevoirFirebase = { appeler: async (nom, d) => {
+    appels.push(d);
+    if (d.action === 'liste') return Object.assign({}, LISTE, { allume_a: DERNIER, premier_allumage: PREMIER });
+    if (d.action === 'indicateurs') return { indicateurs: INDICATEURS };
+    return { disponibilite: { 2: 1, 3: 1, 4: 1, 5: 1 } };
+  } };
+  const vu = [];
+  const htmlIndicateurs = RA.htmlIndicateurs;
+  RA.htmlIndicateurs = function (ind, allumeA, esc) { vu.push(allumeA); return htmlIndicateurs.call(RA, ind, allumeA, esc); };
+  try {
+    RA._classeId = 'c1';
+    RA._donnees = donneesDe();
+    RA._redessiner = () => {};
+    await RA_ORIG.recharger.call(RA);
+    eq(appels.filter((d) => d.action === 'indicateurs'), [{ classe_id: 'c1', action: 'indicateurs', depuis: PREMIER }]);
+    RA.htmlOnglet(RA._vue(), escH);
+    eq(vu, [PREMIER]);
+    // Sans premier allumage connu (données d'avant), repli sur la date d'allumage.
+    vu.length = 0;
+    RA.htmlOnglet(donneesDe({ liste: Object.assign({}, LISTE, { premier_allumage: null }) }), escH);
+    eq(vu, [T_ALLUME]);
+  } finally {
+    RA.htmlIndicateurs = htmlIndicateurs;
+    delete global.DevoirFirebase;
+  }
+});
+
+test('saisies non enregistrées (M8b) : réglages et dates de pause tapés survivent au redessin', () => {
+  RA._brouillon = {};
+  RA._noter({ getAttribute: (a) => (a === 'data-reglage' ? 'plafond_jour' : null), id: '', value: '7' });
+  RA._noter({ getAttribute: () => null, id: 'dv-rang-adm-pause-debut', value: '2027-02-06' });
+  const h = RA.htmlOnglet(Object.assign(donneesDe(), { brouillon: RA._brouillon }), escH);
+  if (!/data-reglage="plafond_jour" value="7"/.test(h)) throw new Error('réglage tapé perdu');
+  if (!/id="dv-rang-adm-pause-debut"[^>]*value="2027-02-06"/.test(h)) throw new Error('date de pause tapée perdue');
+  if (!/oninput="DevoirRangAdmin._noter\(this\)"/.test(h)) throw new Error('saisie suivie');
+  // Le redessin de l'écran (déplier un étudiant, rechargement) part de la même vue.
+  const avant = RA._donnees;
+  RA._donnees = donneesDe();
+  if (!/data-reglage="plafond_jour" value="7"/.test(RA._conteneur())) throw new Error('_conteneur : réglage perdu');
+  RA._donnees = avant;
+  // Valeur enregistrée sans brouillon : celle du serveur.
+  RA._brouillon = {};
+  if (!/data-reglage="plafond_jour" value="4"/.test(RA.htmlOnglet(Object.assign(donneesDe(), { brouillon: {} }), escH))) throw new Error('valeur du serveur');
+});
+
+testAsync('saisies (M8b) : oubliées après un enregistrement réussi, gardées après un refus ; autre classe → oubliées', async () => {
+  const resultats = [false, { reglages: {} }];
+  global.DevoirAdmin = { _esc: escH, _toast: () => {}, _confirmerSuppression: () => true, _action: async () => resultats.shift() };
+  global.document = { querySelectorAll: () => [{ getAttribute: () => 'plafond_jour', value: '7' }], getElementById: () => null };
+  RA._classeId = 'c1';
+  RA._donnees = donneesDe();
+  RA._redessiner = () => {};
+  RA.recharger = async () => {};
+  try {
+    RA._brouillon = { reglages: { plafond_jour: '7' } };
+    await RA._enregistrerReglages('s1');
+    eq(RA._brouillon.reglages, { plafond_jour: '7' }, 'refus : saisie gardée');
+    await RA._enregistrerReglages('s1');
+    eq(RA._brouillon.reglages, undefined, 'enregistré : valeur du serveur');
+    RA._brouillon = { pause_debut: '2027-02-06', pause_fin: '2027-02-21' };
+    global.document.getElementById = (id) => ({ value: id === 'dv-rang-adm-pause-debut' ? '2027-02-06' : '2027-02-21' });
+    resultats.push({ pauses: [] });
+    await RA._ajouterPause();
+    eq([RA._brouillon.pause_debut, RA._brouillon.pause_fin], [undefined, undefined], 'pause ajoutée : dates vidées');
+    RA._brouillon = { reglages: { plafond_jour: '7' } };
+    RA.htmlZone({ classe_id: 'c2', chapitres: [] }, []);
+    eq(RA._brouillon, {}, 'autre classe : rien ne reste');
+  } finally {
+    delete global.DevoirAdmin; delete global.document;
+    RA._classeId = null;
+  }
 });
 
 test('devoirRangAdmin.js : aucune couleur écrite en dur, aucun texte au tutoiement', () => {

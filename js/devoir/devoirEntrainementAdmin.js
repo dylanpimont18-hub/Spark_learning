@@ -323,7 +323,7 @@ var DevoirEntrainementAdmin = {
           e(((c.attributions || [])[0] || {}).titre || '') +
           // Verrouillé par l'anti-triche : sans déverrouillage, l'étudiant ne peut plus avancer.
           (c.statut === 'verrouillee' && ouverte ? ' <button class="ap-save-btn dv-ent-adm-deverrouiller" onclick="DevoirEntrainementAdmin._deverrouiller(\'' + e(c.id) + '\')">Déverrouiller</button>' : '')
-        : (l.faits ? '—' : '<span class="dv-etat dv-etat--info">pas commencé</span>');
+        : (l.faits || l.promo ? '—' : '<span class="dv-etat dv-etat--info">pas commencé</span>');
       var dernier = l.changements_poste[0];
       var postes = l.changements_poste.length
         ? l.changements_poste.length + ' (dernier à ' + e(A._heure(A._ms(dernier.horodatage))) + ')'

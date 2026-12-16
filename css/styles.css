@@ -5671,7 +5671,6 @@ textarea.dv-td-champ + .de-eq-zone, .de-eq-zone.dv-td-champ { margin: 0.3rem 0 v
 .dv-rang-coche { color: var(--primary); font-weight: 700; margin-right: 0.3rem; }
 .dv-rang-statut { font-size: 0.9rem; font-weight: 600; color: var(--text); }
 .dv-rang-statut:empty { display: none; }
-.dv-rang-statut--alerte { color: var(--error); }
 .dv-rang-collection summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
 .dv-rang-collection-liste { list-style: none; margin: var(--space-xs) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-md); font-size: 0.85rem; }
 .dv-rang-collection-liste li { display: flex; align-items: center; gap: var(--space-xs); }
