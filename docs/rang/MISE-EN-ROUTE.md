@@ -59,12 +59,16 @@ Puis ouvrez l'entraînement du chapitre suivant, case de saison cochée (étape 
 
 Onglet **Rangs** → bloc **Raid de la semaine et pauses des séries** → dates de **Début** et de **Fin** → **Ajouter la pause**. Une pause par période de vacances (hiver, printemps), aux dates de votre zone.
 
-Une semaine de pause ne casse pas la série des étudiants et ne compte pas pour le raid de la classe. La saison n'a pas besoin d'être fermée pendant les vacances.
+Une semaine de pause ne casse pas la série des étudiants. Elle compte en revanche pour le raid de la classe, comme une semaine ordinaire : les exercices rendus pendant les vacances s'ajoutent au compteur commun. La saison n'a pas besoin d'être fermée pendant les vacances.
 
 ## 8. Tout éteindre
 
 Onglet **Rangs** → **Éteindre les rangs** → confirmer.
 
-Les étudiants ne voient plus rien du jeu : ni widget, ni bandeau, ni couleur. **Rien n'est effacé** : rallumer la classe rend à chacun son rang, recalculé. Les notes ne sont jamais touchées, allumé ou éteint.
+Les étudiants ne voient plus rien du jeu : ni widget, ni bandeau, ni couleur. **Rien n'est effacé** : rallumer la classe rend à chacun son rang tel qu'il était à l'extinction. Les notes ne sont jamais touchées, allumé ou éteint.
 
-Pour un seul exercice litigieux : ligne de l'étudiant dépliée dans le tableau → **Retirer du jeu** (réversible par « Remettre »).
+Rallumer ne recalcule rien : les exercices notés pendant que la classe était éteinte ne comptent pour le rang qu'après un nouveau clic sur **Importer l'historique** (onglet **Rangs**), qui les ajoute et recalcule la classe.
+
+Pour un seul exercice litigieux : ligne de l'étudiant dépliée dans le tableau → **Retirer du jeu** (réversible par « Remettre »). Ne retirez pas du jeu une copie de promotion au milieu d'une série : attendez que la série soit jouée (promotion gagnée ou manquée).
+
+Un exercice noté qui manque au rang d'un étudiant (rare : enregistrement interrompu) se rattrape en le notant de nouveau (validation de la note) ou par **Importer l'historique**.

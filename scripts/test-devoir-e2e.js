@@ -2838,7 +2838,11 @@ async function suiteRang(test, ctx) {
       // Classe éteinte : pas de case ; l'onglet « Rangs » d'un entraînement sert à l'allumer.
       await nouveau();
       await prof.waitForSelector('#dv-ent-adm-rang', { timeout: ATTENTE });
-      await E.attendre(1000);   // état des rangs (rankAdmin « etat ») lu sans bloquer
+      // État des rangs (rankAdmin « etat ») lu sans bloquer : on attend sa réponse (classe éteinte).
+      await prof.waitForFunction((c) => {
+        const r = window.DevoirEntrainementAdmin && DevoirEntrainementAdmin._rangEtat;
+        return !!r && r.classe_id === c && r.actif === false;
+      }, { timeout: ATTENTE }, CLASSE);
       assert.strictEqual(await prof.$('#dv-ent-adm-saison'), null, 'classe éteinte : pas de case de saison');
       await cliquerEnDirect(prof, '#dv-ent-adm-ouvrir');
       await prof.waitForSelector('.dv-ent-adm-suivi', { timeout: ATTENTE });
@@ -2916,9 +2920,13 @@ async function suiteRang(test, ctx) {
     await test('rang : « Changer » d\'objectif — body[data-palier-vise] passe du palier visé par défaut à argent', async () => {
       await etu.page.click('#dv-ent-retour');
       await etu.page.waitForSelector('.dv-rang-widget', { timeout: ATTENTE });
-      // Après le premier gain, l'objectif par défaut est la division suivante (Bronze après Fer I).
+      // Après le premier gain, l'objectif par défaut est la division suivante de l'état stocké.
+      const Rang = require('../js/devoir/devoirRang.js');
+      const stocke = (await E.lire('devoir_rang/' + CLASSE + '_' + etudiant.id)).donnees;
+      assert.ok(stocke && stocke.saison && stocke.objectif === null, 'contrôle : état rejoué, aucun objectif choisi');
+      const attendu = Rang.emblemeDe(Math.min(stocke.saison.index + 1, Rang.INDEX_MAITRE)).palier;
       const avant = await corps(etu.page);
-      assert.ok(['fer', 'bronze'].indexOf(avant) !== -1, 'palier visé par défaut : ' + avant);
+      assert.strictEqual(avant, attendu, 'palier visé par défaut : division suivante (' + attendu + ')');
       await etu.page.click('.dv-rang-changer');
       await etu.page.waitForSelector('.dv-rang-cible[data-index="8"]', { timeout: ATTENTE });
       await etu.page.click('.dv-rang-cible[data-index="8"]');
@@ -3024,8 +3032,21 @@ async function suiteRang(test, ctx) {
       await x.page.evaluate(() => document.activeElement && document.activeElement.blur());
       await attendreEnregistre(x.page);
       await rendreExercice(x.page);
-      await E.attendre(3000);
+      // Écran de comparaison affiché (c'est lui qui poserait le bandeau), puis la copie notée par la
+      // fausse IA : classe éteinte, aucun événement de rang n'est écrit.
+      await x.page.waitForSelector('#dv-ent-retour', { timeout: ATTENTE });
       assert.strictEqual(await x.page.$('#dv-rang-bandeau, .dv-rang-bandeau, .dv-rang-widget'), null, 'aucun bandeau');
+      const rendue = (await E.chercher('devoir_copies', 'session_id', sessionId)).docs
+        .filter((c) => c.etudiant_id === etudiant.id && c.statut === 'rendue').sort((a, b) => b.rang - a.rang)[0];
+      assert.ok(rendue, 'copie rendue');
+      let notee = false;
+      for (let i = 0; i < 240 && !notee; i++) {
+        const pr = await E.lire('devoir_copies_prive/' + rendue._id);
+        notee = !!(pr.ok && pr.donnees.correction && typeof pr.donnees.correction.note_estimee === 'number');
+        if (!notee) await E.attendre(250);
+      }
+      assert.ok(notee, 'copie notée par la fausse IA');
+      assert.strictEqual((await E.lire('devoir_rang_evenements/' + rendue._id)).ok, false, 'classe éteinte : aucun événement de rang');
       assert.strictEqual(await corps(x.page), null);
       await x.page.click('#dv-ent-retour');
       await x.page.waitForSelector('.dv-ent-liste', { timeout: ATTENTE });
