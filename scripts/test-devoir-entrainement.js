@@ -160,4 +160,46 @@ test('htmlComparaison (écran étudiant) : sa réponse échappée, le corrigé d
   eq(E.libelleExercice({ rang: 3 }), 'Exercice 3');
 });
 
+// ── Choix des données (2026-12-16) : avis sans points ──────────────────────────
+const baremeD = [{ id: 'donnees', points: 10, surlignage: true }, { id: 'methode', points: 35 }];
+const ficheIa = (pts, statut) => ({ statut: statut || 'a_relire', ia: { criteres: [{ critere_id: 'donnees', points_obtenus: pts, points_max: 10, justification: 'Il manque la surface.' }] },
+  finale: { criteres: [{ critere_id: 'donnees', points_obtenus: pts, points_max: 10 }] } });
+test('avisDonnees : rien sans le critère (barème d\'avant), attente puis verdict de la pré-correction', () => {
+  eq(M.avisDonnees([{ id: 'methode', points: 40 }], ficheIa(10), ['x']), null);
+  eq(M.avisDonnees(baremeD, null, ['U = 0,35', ' ', 3]), { passages: ['U = 0,35'], etat: 'en_attente' });
+  eq(M.avisDonnees(baremeD, { statut: 'erreur_ia' }, []), { passages: [], etat: 'indisponible' });
+  eq(M.avisDonnees(baremeD, ficheIa(10), ['a']), { passages: ['a'], etat: 'pret', verdict: 'complet', remarque: 'Il manque la surface.' });
+  eq(M.avisDonnees(baremeD, ficheIa(4), ['a']).verdict, 'partiel');
+  eq(M.avisDonnees(baremeD, ficheIa(0), []).verdict, 'a_revoir');
+});
+test('avisDonnees : la note de l\'enseignant l\'emporte une fois la fiche validée ou modifiée', () => {
+  const f = ficheIa(10, 'validee');
+  f.finale.criteres[0].points_obtenus = 3;
+  eq(M.avisDonnees(baremeD, f, ['a']).verdict, 'partiel');
+  const g = ficheIa(10);
+  g.finale.criteres[0].points_obtenus = 0;
+  eq(M.avisDonnees(baremeD, g, ['a']).verdict, 'complet', 'fiche non touchée : avis de l\'IA');
+  g.modifications = [{ par: 'prof' }];
+  eq(M.avisDonnees(baremeD, g, ['a']).verdict, 'a_revoir');
+});
+test('htmlDonnees (écran étudiant) : passages échappés, verdict et commentaire, jamais de points', () => {
+  const E = require('../js/devoir/devoirEleveEntrainement.js');
+  global.DevoirEleveEntrainement = E;
+  const h = E.htmlDonnees({ passages: ['<b>S</b> = 12 m²'], etat: 'pret', verdict: 'partiel', remarque: 'Il manque <la> surface.' }, DevoirOutils.esc);
+  assert.ok(h.indexOf('&lt;b&gt;S&lt;/b&gt; = 12 m²') !== -1 && h.indexOf('<b>') === -1);
+  assert.ok(h.indexOf(DevoirOutils.esc(E.TEXTES_DONNEES.partiel)) !== -1 && h.indexOf('Il manque &lt;la&gt; surface.') !== -1);
+  assert.ok(!/\bpoints?\b|\/ ?10|pts/.test(h), 'aucun point affiché');
+  const attente = E.htmlDonnees({ passages: [], etat: 'en_attente' }, DevoirOutils.esc);
+  assert.ok(/rien surligné/.test(attente) && attente.indexOf(DevoirOutils.esc(E.TEXTES_DONNEES.en_attente)) !== -1 && attente.indexOf('de-ent-avis-commentaire') === -1);
+  assert.ok(E.htmlDonnees({ passages: ['a'], etat: 'indisponible' }, DevoirOutils.esc).indexOf(DevoirOutils.esc(E.TEXTES_DONNEES.indisponible)) !== -1);
+});
+test('htmlComparaison : encadré « Vos données surlignées » seulement si le serveur en joint un', () => {
+  const E = require('../js/devoir/devoirEleveEntrainement.js');
+  const outils = { esc: DevoirOutils.esc, reponse: DevoirOutils.esc, corrige: (c) => '' };
+  const x = { id: 'a1', titre: 'T', enonce: '', blocs: [{ id: 'r', label: 'R' }], reponse: { r: 'ok' }, corrige: {} };
+  assert.ok(E.htmlComparaison({ exercices: [x] }, outils).indexOf('de-ent-donnees') === -1);
+  const avec = E.htmlComparaison({ exercices: [Object.assign({ choix_donnees: { passages: ['a'], etat: 'pret', verdict: 'complet', remarque: '' } }, x)] }, outils);
+  assert.ok(avec.indexOf('de-ent-donnees') !== -1 && avec.indexOf(E.TEXTES_DONNEES.complet) !== -1);
+});
+
 console.log('\n' + passes + ' tests passés');

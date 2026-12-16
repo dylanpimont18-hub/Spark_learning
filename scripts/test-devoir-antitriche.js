@@ -58,8 +58,62 @@ test('phrases pour l\'étudiant : une par règle utile, jamais l\'IA', () => {
   assert.ok(/consulter votre cours/.test(A.phrasesEtudiant(A.MODELES.cours.regles)[0]));
   assert.ok(/consignées/.test(A.phrasesEtudiant(A.MODELES.cours.regles)[0]));
   const libre = A.phrasesEtudiant(A.MODELES.entrainement.regles);
-  assert.deepStrictEqual(libre, ['Vous pouvez consulter votre cours et quitter cette page.', 'L\'énoncé ne peut pas être copié.']);
+  assert.deepStrictEqual(libre, ['Vous pouvez consulter votre cours et quitter cette page.', 'L\'énoncé ne peut pas être copié.', 'Votre enseignant peut voir votre copie pendant l\'épreuve.']);
   Object.keys(A.MODELES).forEach((k) => A.phrasesEtudiant(A.MODELES[k].regles).forEach((p) => assert.ok(!/\bIA\b|intelligence/i.test(p), p)));
+});
+
+test('suivi en direct et plein écran annoncés à l\'étudiant (2026-12-15)', () => {
+  Object.keys(A.MODELES).forEach((k) => {
+    const p = A.phrasesEtudiant(A.MODELES[k].regles);
+    assert.strictEqual(p[p.length - 1], 'Votre enseignant peut voir votre copie pendant l\'épreuve.', k);
+    assert.strictEqual(p.some((x) => /plein écran/.test(x)), k !== 'entrainement', 'plein écran annoncé hors sorties libres : ' + k);
+  });
+  assert.ok(A.phrasesEtudiant(A.MODELES.strict.regles).some((x) => x === 'L\'épreuve se fait en plein écran : en sortir compte comme une sortie de la page.'));
+});
+
+test('saisie en rafale : seuil de 120 caractères en 3 s au plus', () => {
+  assert.deepStrictEqual([A.RAFALE.caracteres, A.RAFALE.fenetre_ms, A.RAFALE.intervalle_ms], [120, 3000, 30000]);
+  // Frappe humaine rapide (10 caractères par seconde pendant 30 s) : jamais de signal.
+  let e = null;
+  for (let i = 0; i < 300; i++) {
+    const r = A.rafale(e, i * 100, 1);
+    assert.strictEqual(r.signal, null, 'frappe humaine signalée à ' + i);
+    e = r.etat;
+  }
+  // Outil qui tape 40 caractères par seconde : signal dès 120 caractères, durée mesurée.
+  e = null;
+  let signal = null;
+  for (let i = 0; i < 200 && !signal; i++) { const r = A.rafale(e, 10000 + i * 25, 1); e = r.etat; signal = r.signal; }
+  assert.deepStrictEqual(signal, { caracteres: 120, duree_ms: 119 * 25 });
+  // Texte inséré d'un coup : signal, durée nulle.
+  assert.deepStrictEqual(A.rafale(null, 5000, 300).signal, { caracteres: 300, duree_ms: 0 });
+  // Rien d'ajouté (effacement) : l'état garde ses ajouts récents.
+  const r0 = A.rafale({ ajouts: [{ t: 0, n: 50 }] }, 1000, -20);
+  assert.strictEqual(r0.signal, null);
+  assert.deepStrictEqual(r0.etat.ajouts, [{ t: 0, n: 50 }]);
+  // Ajouts hors de la fenêtre de 3 s : oubliés.
+  assert.strictEqual(A.rafale({ ajouts: [{ t: 0, n: 100 }] }, 3500, 30).signal, null);
+});
+
+test('saisie en rafale : un signal par champ toutes les 30 s au plus', () => {
+  const premier = A.rafale(null, 1000, 200);
+  assert.ok(premier.signal);
+  assert.strictEqual(premier.etat.dernier, 1000);
+  assert.strictEqual(A.rafale(premier.etat, 20000, 200).signal, null, 'moins de 30 s après le précédent');
+  const r = A.rafale(premier.etat, 31000, 200);
+  assert.deepStrictEqual(r.signal, { caracteres: 200, duree_ms: 0 });
+});
+
+test('saisie en rafale : validation stricte côté serveur et libellé', () => {
+  assert.deepStrictEqual(A.validerRafale({ caracteres: 150, duree_ms: 1200, autre: 'x' }), { caracteres: 150, duree_ms: 1200 });
+  [
+    {}, { caracteres: 150 }, { caracteres: '150', duree_ms: 10 }, { caracteres: 0, duree_ms: 10 }, { caracteres: 12.5, duree_ms: 10 },
+    { caracteres: 150, duree_ms: -1 }, { caracteres: 150, duree_ms: 60001 }, { caracteres: 20001, duree_ms: 10 }, { caracteres: NaN, duree_ms: 1 },
+    { caracteres: Infinity, duree_ms: 1 }
+  ].forEach((d) => assert.strictEqual(A.validerRafale(d), null, JSON.stringify(d)));
+  assert.strictEqual(A.validerRafale(null), null);
+  assert.strictEqual(A.texteRafale(152, 1234), '152 caractères en 1,2 s');
+  assert.strictEqual(A.texteRafale(300, 0), '300 caractères en moins de 0,1 s');
 });
 
 test('résumé pour l\'enseignant', () => {

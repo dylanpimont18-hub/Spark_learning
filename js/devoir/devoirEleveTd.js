@@ -25,6 +25,9 @@ var DevoirEleveTd = {
   _capturesEchouees: {}, // 'copie|attribution/bloc' → dernier dépôt refusé ou interrompu (écran de fin)
   _edites: {},           // 'attribution/bloc' → dernière image validée dans l'éditeur (« Modifier »)
   _entrainements: [],    // entraînements ouverts de la classe (joinTdSpace), sous les TD
+  _corrections: [],      // « Mes corrections » : corrections publiées (listTdFeedback), la plus récente d'abord
+  _corrJeton: 0,         // demande listTdFeedback en cours (une réponse périmée est ignorée)
+  _corrDefilement: 0,    // position de la page dans le TD, rendue au retour
   _collageBranche: false,
   _glisserBranche: false,
 
@@ -305,6 +308,8 @@ var DevoirEleveTd = {
         '<div class="de-etat" id="de-etat" aria-live="polite"></div>' +
         '<div class="de-minuteur" id="de-minuteur" role="timer" aria-label="Temps restant"></div>' +
         '<span class="dv-td-rendre-aide" id="dv-td-rendre-aide" role="status" hidden>Envoi de capture en cours…</span>' +
+        // « Mes corrections » (2026-12-15) : relire ses TD corrigés sans quitter celui-ci.
+        '<button type="button" class="de-btn de-btn--secondaire dv-td-mes-corr" id="dv-td-mes-corrections" aria-expanded="false" aria-controls="dv-td-corrections">Mes corrections</button>' +
         (window.DevoirSurligneur ? DevoirSurligneur.htmlBouton() : '') +
         '<button class="de-btn" id="de-rendre">Rendre le TD</button>' +
       '</header>' +
@@ -313,7 +318,9 @@ var DevoirEleveTd = {
       '<div class="dv-td-cadre" id="dv-td-composition" data-copie="' + e(D._copieId) + '">' + sommaire +
         '<main class="dv-td-copie">' + enonces + blocAnnexes + '</main>' +
       '</div>' +
+      '<section class="dv-td-mescorr" id="dv-td-corrections" aria-label="Mes corrections" hidden></section>' +
       '<div id="de-modale"></div>';
+    document.body.classList.remove('dv-td-corrections-ouvert');
     D._katex();
     parties.forEach(function (a) {
       var section = zone.querySelector('.dv-td-enonce[data-att="' + a.id + '"]');
@@ -335,6 +342,9 @@ var DevoirEleveTd = {
       });
     });
     document.getElementById('de-rendre').addEventListener('click', D._demanderRendu);
+    document.getElementById('dv-td-mes-corrections').addEventListener('click', T.basculerCorrections);
+    // Réveil anticipé de la fonction de « Mes corrections » (premier clic sans démarrage à froid).
+    DevoirFirebase.reveiller(['listTdFeedback']);
     if (!T._collageBranche) {
       T._collageBranche = true;
       document.addEventListener('paste', T._surCollageGlobal);
@@ -511,6 +521,8 @@ var DevoirEleveTd = {
     var T = DevoirEleveTd;
     var cible = ev.target;
     if (typeof DevoirEditeurCapture !== 'undefined' && DevoirEditeurCapture.ouvert()) return;
+    // « Mes corrections » ouvert : la partie est masquée, rien n'y est déposé à l'insu de l'étudiant.
+    if (T.correctionsOuvertes()) return;
     if (cible && cible.closest && (cible.closest('.dv-td-capture') || cible.closest('math-field') || /^(INPUT|TEXTAREA)$/.test(cible.tagName))) return;
     var section = document.querySelector('.dv-td-enonce[data-att="' + D._courant + '"]');
     if (!section) return;
@@ -747,6 +759,189 @@ var DevoirEleveTd = {
     DevoirEleve._bandeau('');
   },
 
+  // ── « Mes corrections » pendant le TD (spec 2026-12-15-surligneur-suivi-antitriche §4) ──────────
+  // Décision de Dylan : pendant un TD, l'étudiant peut relire les corrections déjà publiées de ses
+  // TD précédents. La composition est seulement MASQUÉE, jamais reconstruite : saisie, captures,
+  // partie affichée, brouillon pas encore envoyé et historique d'annulation restent tels quels ; le
+  // minuteur continue dans l'en-tête et l'état de la copie continue d'arriver (majCopie). Aucun
+  // anti-triche en TD : rien n'est signalé ni compté. Jamais en évaluation : le bouton n'existe que
+  // dans l'écran du TD, et listTdFeedback (functions/src/retour.ts) refuse toute autre copie.
+  correctionsOuvertes: function () {
+    var p = document.getElementById('dv-td-corrections');
+    return !!p && !p.hidden;
+  },
+
+  basculerCorrections: function () {
+    var T = DevoirEleveTd;
+    if (T.correctionsOuvertes()) T.fermerCorrections(); else T.ouvrirCorrections();
+  },
+
+  _majBoutonCorrections: function (ouvert) {
+    var b = document.getElementById('dv-td-mes-corrections');
+    if (!b) return;
+    b.textContent = ouvert ? 'Revenir à mon TD' : 'Mes corrections';
+    b.setAttribute('aria-expanded', ouvert ? 'true' : 'false');
+    b.classList.toggle('de-btn--secondaire', !ouvert);
+  },
+
+  ouvrirCorrections: function () {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var panneau = document.getElementById('dv-td-corrections');
+    var cadre = document.getElementById('dv-td-composition');
+    if (!panneau || !cadre || T.correctionsOuvertes()) return;
+    T._corrDefilement = window.pageYOffset || 0;
+    // Ce qui vient d'être tapé part tout de suite, comme en quittant une case.
+    if (D._courant) D._envoyer(D._courant);
+    cadre.hidden = true;
+    panneau.hidden = false;
+    document.body.classList.add('dv-td-corrections-ouvert');
+    T._majBoutonCorrections(true);
+    T._chargerCorrections();
+  },
+
+  fermerCorrections: function () {
+    var T = DevoirEleveTd;
+    var panneau = document.getElementById('dv-td-corrections');
+    var cadre = document.getElementById('dv-td-composition');
+    T._corrJeton++;   // une liste encore en route n'est plus affichée
+    document.body.classList.remove('dv-td-corrections-ouvert');
+    if (!panneau || !cadre) return;
+    panneau.hidden = true;
+    panneau.innerHTML = '';
+    cadre.hidden = false;
+    T._majBoutonCorrections(false);
+    window.scrollTo(0, T._corrDefilement || 0);
+    var b = document.getElementById('dv-td-mes-corrections');
+    if (b) { try { b.focus({ preventScroll: true }); } catch (err) { b.focus(); } }
+  },
+
+  // Bandeau du panneau : rappel que le TD continue, « Revenir à mon TD » toujours à portée.
+  _htmlBarreCorrections: function () {
+    return '<div class="dv-td-mescorr-barre">' +
+        '<div class="dv-td-mescorr-intro">' +
+          '<h1 class="de-h2" id="dv-td-mescorr-titre">Mes corrections</h1>' +
+          '<p class="de-info">Votre TD continue pendant ce temps : le minuteur tourne toujours, et tout ce que vous avez saisi vous attend.</p>' +
+        '</div>' +
+        '<button type="button" class="de-btn dv-td-mescorr-revenir" id="dv-td-revenir">Revenir à mon TD</button>' +
+      '</div>' +
+      '<div class="dv-td-mescorr-corps" id="dv-td-mescorr-corps" aria-live="polite"></div>';
+  },
+
+  _brancherRevenir: function (racine) {
+    Array.prototype.forEach.call(racine.querySelectorAll('.dv-td-mescorr-revenir'), function (b) {
+      b.addEventListener('click', DevoirEleveTd.fermerCorrections);
+    });
+  },
+
+  _chargerCorrections: function () {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var panneau = document.getElementById('dv-td-corrections');
+    if (!panneau) return;
+    panneau.innerHTML = T._htmlBarreCorrections();
+    T._brancherRevenir(panneau);
+    document.getElementById('dv-td-mescorr-corps').innerHTML = '<p class="de-info">Chargement de vos corrections…</p>';
+    window.scrollTo(0, 0);
+    var jeton = ++T._corrJeton;
+    var copieId = D._copieId;
+    DevoirFirebase.appeler('listTdFeedback', { copie_id: copieId }).then(function (r) {
+      if (jeton !== T._corrJeton || !T.correctionsOuvertes() || D._copieId !== copieId) return;
+      if (typeof r.maintenant === 'number') D._caler(r.maintenant);
+      T._corrections = Array.isArray(r.corrections) ? r.corrections : [];
+      T._afficherListeCorrections();
+    }).catch(function (err) {
+      if (jeton !== T._corrJeton || !T.correctionsOuvertes()) return;
+      var corps = document.getElementById('dv-td-mescorr-corps');
+      if (!corps) return;
+      corps.innerHTML = '<p class="de-erreur" role="alert" id="dv-td-mescorr-erreur">' + D._esc(D._messageErreur(err)) + '</p>' +
+        '<div class="de-actions"><button type="button" class="de-btn de-btn--secondaire" id="dv-td-mescorr-reessayer">Réessayer</button></div>';
+      document.getElementById('dv-td-mescorr-reessayer').addEventListener('click', T._chargerCorrections);
+    });
+  },
+
+  // « Publiée le 12 décembre 2026 » (heure du poste : seule la date compte ici).
+  _datePublication: function (ms) {
+    if (typeof ms !== 'number' || !ms) return '';
+    try {
+      return 'Publiée le ' + new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+    } catch (err) { return ''; }
+  },
+
+  _noteCorrection: function (c) {
+    return typeof c.note === 'number' ? DevoirEleveTd._fr(c.note) + ' / ' + (c.note_sur || 20) : '';
+  },
+
+  _afficherListeCorrections: function () {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var e = D._esc;
+    var corps = document.getElementById('dv-td-mescorr-corps');
+    if (!corps) return;
+    var liste = T._corrections;
+    corps.innerHTML = liste.length
+      ? '<ul class="dv-td-mescorr-liste" aria-labelledby="dv-td-mescorr-titre">' + liste.map(function (c) {
+          return '<li><button type="button" class="dv-td-mescorr-item" data-copie="' + e(c.copie_id) + '">' +
+            '<span class="dv-td-mescorr-item-texte"><strong class="dv-td-mescorr-item-titre">' + e(c.titre || 'TD') + '</strong>' +
+            '<span class="dv-td-mescorr-date">' + e(T._datePublication(c.publie_a)) + '</span></span>' +
+            '<span class="dv-td-mescorr-note">' + e(T._noteCorrection(c)) + '</span>' +
+            '<span class="dv-td-mescorr-voir" aria-hidden="true">Lire →</span>' +
+          '</button></li>';
+        }).join('') + '</ul>'
+      : '<p class="de-info" id="dv-td-mescorr-vide">Aucune correction publiée pour le moment. Dès que votre enseignant publiera la correction d\'un TD, vous la retrouverez ici.</p>';
+    Array.prototype.forEach.call(corps.querySelectorAll('.dv-td-mescorr-item'), function (b) {
+      b.addEventListener('click', function () { T._afficherCorrection(b.getAttribute('data-copie')); });
+    });
+  },
+
+  // Une correction : même rendu que l'écran du retour (note, parties, commentaires, erreurs), équations
+  // rendues par KaTeX, puis le corrigé PDF si ce poste peut le lire.
+  _afficherCorrection: function (copieId) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var e = D._esc;
+    var corps = document.getElementById('dv-td-mescorr-corps');
+    var c = T._corrections.find(function (x) { return x.copie_id === copieId; });
+    if (!corps || !c) return T._afficherListeCorrections();
+    corps.innerHTML =
+      '<button type="button" class="de-lien dv-td-mescorr-retour-liste" id="dv-td-mescorr-liste">← Toutes mes corrections</button>' +
+      '<article class="dv-td-retour dv-td-mescorr-detail" id="dv-td-mescorr-detail" data-copie="' + e(c.copie_id) + '">' +
+        '<h2 class="de-titre">' + e(c.titre || 'TD') + '</h2>' +
+        (c.publie_a ? '<p class="de-info">' + e(T._datePublication(c.publie_a)) + '</p>' : '') +
+        (typeof c.note === 'number'
+          ? '<p class="dv-td-retour-note" id="dv-td-mescorr-note" aria-label="Note du TD"><strong>' + e(T._fr(c.note)) + '</strong><span> / ' + e(c.note_sur || 20) + '</span></p>'
+          : '') +
+        T._htmlRetourCorps(c, 'dv-td-mescorr') +
+        '<section class="dv-td-retour-bloc">' +
+          '<h2 class="de-h2">Corrigé du TD</h2>' +
+          (c.corrige_ici
+            ? '<div class="de-actions" id="dv-td-mescorr-corrige"><span class="de-info">Préparation du corrigé…</span></div>'
+            : '<p class="de-info" id="dv-td-mescorr-corrige-ailleurs">Le corrigé PDF de ce TD se télécharge sur le poste où vous l\'avez composé. Vous pouvez aussi le demander à votre enseignant.</p>') +
+        '</section>' +
+      '</article>' +
+      '<div class="de-actions"><button type="button" class="de-btn dv-td-mescorr-revenir">Revenir à mon TD</button></div>';
+    document.getElementById('dv-td-mescorr-liste').addEventListener('click', function () {
+      T._afficherListeCorrections();
+      window.scrollTo(0, 0);
+    });
+    T._brancherRevenir(corps);
+    T._katexDans(corps);
+    if (c.corrige_ici) T._lienCorrige(c.td_id, 'dv-td-mescorr-corrige');
+    window.scrollTo(0, 0);
+  },
+
+  // KaTeX limité au panneau : le sujet du TD, déjà rendu, n'est pas repris.
+  _katexDans: function (el) {
+    if (!window.renderMathInElement || !el) return;
+    try {
+      renderMathInElement(el, {
+        delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }],
+        macros: { '\\cdotp': '⋅' },
+        throwOnError: false
+      });
+    } catch (err) { /* un commentaire mal formé reste lisible en texte */ }
+  },
+
   // Écran final : confirmation seule, aucune note, tant que le retour n'est pas publié.
   ecranFin: function (copie) {
     var D = DevoirEleve;
@@ -755,6 +950,8 @@ var DevoirEleveTd = {
     var contexte = copie.td_contexte || {};
     // Copie rendue (ou temps écoulé) pendant une retouche : l'éditeur se ferme sans rien envoyer.
     if (typeof DevoirEditeurCapture !== 'undefined') DevoirEditeurCapture.fermer(null);
+    // Rendu (ou temps écoulé) pendant la lecture de « Mes corrections » : le panneau part avec l'écran.
+    document.body.classList.remove('dv-td-corrections-ouvert');
     if (copie.retour) return T.ecranRetour(copie);
     T._oublierCopie();
     // « Avec tout ce que vous aviez saisi » seulement si le serveur a toute la saisie ; sinon la
@@ -791,6 +988,7 @@ var DevoirEleveTd = {
     var D = DevoirEleve;
     var T = DevoirEleveTd;
     T._oublierCopie();
+    document.body.classList.remove('dv-td-corrections-ouvert');
     D._arreter();
     D._copie = null;
     D._copieId = null;
@@ -806,16 +1004,14 @@ var DevoirEleveTd = {
 
   // Retour publié par l'enseignant : note sur 20, une carte par partie (points, commentaire),
   // erreurs relevées, et le corrigé PDF (lecture ouverte par le serveur à ce poste).
-  ecranRetour: function (copie) {
-    var D = DevoirEleve;
+  // Cœur du retour publié, commun à l'écran du retour et à « Mes corrections » : une carte par
+  // partie (points, commentaire), puis les erreurs relevées. prefixe : identifiants uniques.
+  _htmlRetourCorps: function (r, prefixe) {
     var T = DevoirEleveTd;
-    var e = D._esc;
-    var r = copie.retour || {};
-    var contexte = copie.td_contexte || {};
+    var e = DevoirEleve._esc;
     var parties = Array.isArray(r.parties) ? r.parties : [];
     var erreurs = Array.isArray(r.erreurs) ? r.erreurs : [];
-    T._oublierCopie();
-    var cartes =parties.map(function (p) {
+    var cartes = parties.map(function (p) {
       return '<section class="dv-td-retour-partie">' +
         '<div class="dv-td-retour-partie-tete">' +
           '<h2 class="de-h2 dv-td-retour-partie-titre">' + e(p.titre) + (p.bonus ? ' <span class="dv-td-bonus">bonus</span>' : '') + '</h2>' +
@@ -829,16 +1025,27 @@ var DevoirEleveTd = {
           return '<li><strong>' + e(x.etiquette) + '</strong>' + (x.description ? ' — ' + e(x.description) : '') + '</li>';
         }).join('') + '</ul>'
       : '<p class="de-info">Aucune erreur particulière n\'a été relevée dans votre copie.</p>';
+    return cartes +
+      '<section class="dv-td-retour-bloc" aria-labelledby="' + prefixe + '-erreurs-titre">' +
+        '<h2 class="de-h2" id="' + prefixe + '-erreurs-titre">Erreurs relevées</h2>' + blocErreurs +
+      '</section>';
+  },
+
+  ecranRetour: function (copie) {
+    var D = DevoirEleve;
+    var T = DevoirEleveTd;
+    var e = D._esc;
+    var r = copie.retour || {};
+    var contexte = copie.td_contexte || {};
+    T._oublierCopie();
+    document.body.classList.remove('dv-td-corrections-ouvert');
     D._racine.innerHTML =
       '<main class="de-centre dv-td-retour-page"><div class="de-carte de-carte--large dv-td-retour" id="dv-td-retour">' +
         '<h1 class="de-titre">TD — ' + e(contexte.titre || copie.titre || '') + '</h1>' +
         '<p class="de-nom-final">' + e(copie.nom) + '</p>' +
         '<p class="dv-td-retour-note" id="dv-td-retour-note" aria-label="Note du TD"><strong>' + e(T._fr(r.note)) + '</strong><span> / ' + e(r.note_sur || 20) + '</span></p>' +
         '<p class="de-info">Voici le retour de votre enseignant. Prenez le temps de relire chaque partie : les commentaires vous montrent ce qui est réussi et ce qui peut encore progresser.</p>' +
-        cartes +
-        '<section class="dv-td-retour-bloc" aria-labelledby="dv-td-retour-erreurs-titre">' +
-          '<h2 class="de-h2" id="dv-td-retour-erreurs-titre">Erreurs relevées</h2>' + blocErreurs +
-        '</section>' +
+        T._htmlRetourCorps(r, 'dv-td-retour') +
         '<section class="dv-td-retour-bloc">' +
           '<h2 class="de-h2">Corrigé du TD</h2>' +
           '<p class="de-info">Comparez votre démarche à celle du corrigé, partie par partie.</p>' +
@@ -853,19 +1060,23 @@ var DevoirEleveTd = {
 
   // Adresse du PDF demandée dès l'affichage : le bouton devient un lien direct (pas de fenêtre
   // bloquée par le navigateur). Échec (accès pas encore ouvert, réseau) : un message apaisant.
-  _lienCorrige: function (tdId) {
+  // zoneId : « dv-td-corrige » (écran du retour, par défaut) ou la zone d'une correction de
+  // « Mes corrections » ; lien et message d'échec prennent un identifiant dérivé.
+  _lienCorrige: function (tdId, zoneId) {
     var T = DevoirEleveTd;
+    var zid = zoneId || 'dv-td-corrige';
+    var idLien = zoneId ? zid + '-lien' : 'dv-td-telecharger';
     var echec = function () {
-      var z = document.getElementById('dv-td-corrige');
-      if (z) z.innerHTML = '<p class="de-info" id="dv-td-corrige-indisponible">' + DevoirEleve._esc(T.MESSAGE_CORRIGE_INDISPONIBLE) + '</p>';
+      var z = document.getElementById(zid);
+      if (z) z.innerHTML = '<p class="de-info" id="' + zid + '-indisponible">' + DevoirEleve._esc(T.MESSAGE_CORRIGE_INDISPONIBLE) + '</p>';
     };
-    if (!document.getElementById('dv-td-corrige')) return;
+    if (!document.getElementById(zid)) return;
     if (!tdId) return echec();
     try {
       DevoirEleve._app.storage().ref(T.CHEMIN_CORRIGE(tdId)).getDownloadURL().then(function (url) {
-        var z = document.getElementById('dv-td-corrige');
+        var z = document.getElementById(zid);
         if (!z) return;
-        z.innerHTML = '<a class="de-btn" id="dv-td-telecharger" target="_blank" rel="noopener" download="corrige.pdf">Télécharger le corrigé</a>';
+        z.innerHTML = '<a class="de-btn" id="' + idLien + '" target="_blank" rel="noopener" download="corrige.pdf">Télécharger le corrigé</a>';
         z.querySelector('a').setAttribute('href', url);
       }).catch(echec);
     } catch (err) { echec(); }

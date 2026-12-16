@@ -18,12 +18,13 @@ const charge = (motif) => modulesCharges().some((f) => motif.test(f));
 const index = require(path.join(LIB, 'index.js'));
 
 // 34 depuis l'entraînement en continu et la gestion des notes : nextTrainingExercise,
-// getTrainingCorrection, resetClassGrades, deleteStudent.
-test('les 34 fonctions sont toujours exportées', () => {
+// getTrainingCorrection, resetClassGrades, deleteStudent ; 35 avec listTdFeedback (« Mes
+// corrections » pendant un TD, 2026-12-15).
+test('les 35 fonctions sont toujours exportées', () => {
   const noms = Object.keys(index).sort();
-  assert.strictEqual(noms.length, 34, noms.join());
+  assert.strictEqual(noms.length, 35, noms.join());
   ['listOpenClasses', 'joinSession', 'joinTdSpace', 'startTdCopy', 'uploadCapture', 'runPreCorrection', 'correctionPrompts', 'deleteGrade',
-    'nextTrainingExercise', 'getTrainingCorrection', 'resetClassGrades', 'deleteStudent']
+    'nextTrainingExercise', 'getTrainingCorrection', 'resetClassGrades', 'deleteStudent', 'listTdFeedback']
     .forEach((n) => assert.ok(noms.indexOf(n) !== -1, n));
 });
 

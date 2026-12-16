@@ -30,6 +30,16 @@ export function melanger<T>(liste: T[]): T[] {
   return t;
 }
 
+// Surlignages d'un exercice envoyés par la page (2026-12-16) : { indices, passages } contrôlés par
+// le moteur partagé (tableaux bornés, entiers ≥ 0, passages courts) ; invalid-argument sinon.
+export function normaliserSurlignage(v: any): { indices: number[]; passages: string[] } {
+  try {
+    return Moteur.validerSurlignage(v);
+  } catch (e) {
+    throw new HttpsError('invalid-argument', (e as Error).message || 'Surlignage invalide.');
+  }
+}
+
 export function validerExercice(ex: Donnees): string[] {
   return Moteur.valider(ex, calc()).erreurs;
 }
@@ -102,18 +112,22 @@ export function construireAttribution(exBanque: Donnees, rang: number, remplace:
   const id = db().collection(COL.copies).doc().id;
   const ex = unique ? Moteur.versReponseUnique(exBanque) : exBanque;
   const v = Moteur.instancier(ex, calc(), { rng: alea });
+  const publique: Donnees = {
+    id,
+    rang,
+    statut: 'active',
+    titre: ex.titre,
+    enonce: v.enonce,
+    // long : bloc de rédaction (zone de saisie plus grande, limite de longueur relevée).
+    blocs: (ex.blocs_reponse || []).map((b: Donnees) => b.long === true ? { id: b.id, label: b.label, long: true } : { id: b.id, label: b.label }),
+    medias: (ex.medias || []).map((m: Donnees) => ({ type: m.type, ref: m.ref, legende: m.legende || '' })),
+    remplace
+  };
+  // Choix des données noté (2026-12-16) : la page de l'étudiant le prévient dans l'énoncé. Le
+  // barème lui-même reste dans la partie privée.
+  if (Moteur.aCritereDonnees(v.bareme)) publique.surlignage_note = true;
   return {
-    publique: {
-      id,
-      rang,
-      statut: 'active',
-      titre: ex.titre,
-      enonce: v.enonce,
-      // long : bloc de rédaction (zone de saisie plus grande, limite de longueur relevée).
-      blocs: (ex.blocs_reponse || []).map((b: Donnees) => b.long === true ? { id: b.id, label: b.label, long: true } : { id: b.id, label: b.label }),
-      medias: (ex.medias || []).map((m: Donnees) => ({ type: m.type, ref: m.ref, legende: m.legende || '' })),
-      remplace
-    },
+    publique,
     privee: {
       exercice_id: ex.id,
       titre: ex.titre,
@@ -123,7 +137,8 @@ export function construireAttribution(exBanque: Donnees, rang: number, remplace:
       donnees: v.donnees,
       corrige: v.corrige,
       // Critères notés : blocs de calcul et, pour une question rédigée ou mixte, éléments attendus
-      // (nature « element », avec le texte attendu de cette variante).
+      // (nature « element », avec le texte attendu de cette variante ; « surlignage » : choix des
+      // données, jugé sur les passages surlignés dans l'énoncé).
       bareme: v.bareme
     }
   };

@@ -142,6 +142,7 @@ var DevoirEleveEntrainement = {
         '<div class="de-ent-comparaison">' +
           '<section class="de-ent-colonne" aria-labelledby="de-ent-votre-' + e(x.id) + '">' +
             '<h2 class="de-ent-colonne-titre" id="de-ent-votre-' + e(x.id) + '">Votre réponse</h2>' + blocs +
+            (x.choix_donnees ? '<div class="de-ent-donnees" data-att="' + e(x.id) + '">' + E.htmlDonnees(x.choix_donnees, e) + '</div>' : '') +
           '</section>' +
           '<section class="de-ent-colonne de-ent-colonne--corrige" aria-labelledby="de-ent-corrige-' + e(x.id) + '">' +
             '<h2 class="de-ent-colonne-titre" id="de-ent-corrige-' + e(x.id) + '">Corrigé détaillé</h2>' + corrige +
@@ -149,6 +150,48 @@ var DevoirEleveEntrainement = {
         '</div>' +
       '</article>';
     }).join('');
+  },
+
+  // Choix des données (2026-12-16), pure (testée) : passages surlignés par l'étudiant et avis de la
+  // pré-correction (DevoirEntrainement.avisDonnees côté serveur), jamais de points. Les passages
+  // (texte de l'énoncé, formules « $…$ » comprises) sont échappés ; KaTeX rend les formules.
+  TEXTES_DONNEES: {
+    complet: 'Toutes les données utiles sont surlignées, sans donnée inutile : bravo !',
+    partiel: 'Votre choix de données est en partie juste : comparez-le aux données que le corrigé utilise.',
+    a_revoir: 'Le choix des données est à retravailler : relisez l\'énoncé et surlignez les valeurs dont la formule a besoin.',
+    en_attente: 'L\'avis sur vos données arrive dans un instant…',
+    indisponible: 'L\'avis sur vos données n\'est pas disponible pour cet exercice : votre enseignant le verra en corrigeant.'
+  },
+  htmlDonnees: function (avis, e) {
+    var T = DevoirEleveEntrainement.TEXTES_DONNEES;
+    var passages = (avis && avis.passages) || [];
+    var liste = passages.length
+      ? '<ul class="de-ent-passages">' + passages.map(function (p) { return '<li><mark class="de-ent-passage">' + e(p) + '</mark></li>'; }).join('') + '</ul>'
+      : '<p class="de-ent-reponse--vide">Vous n\'avez rien surligné dans l\'énoncé.</p>';
+    var etat = avis && avis.etat === 'pret' ? avis.verdict : (avis && avis.etat) || 'en_attente';
+    return '<h3 class="de-ent-h3">Vos données surlignées</h3>' + liste +
+      '<p class="de-ent-avis de-ent-avis--' + e(etat) + '" role="status">' + e(T[etat] || T.en_attente) + '</p>' +
+      (avis && avis.etat === 'pret' && avis.remarque ? '<p class="de-ent-avis-commentaire">' + e(avis.remarque) + '</p>' : '');
+  },
+
+  // Avis sur les données encore attendu (pré-correction en cours, juste après le rendu) : la page
+  // redemande le corrigé toutes les 15 s, 12 fois au plus, et ne remplace que ces encadrés.
+  _suivreAvis: function (r, recharger, essai) {
+    var E = DevoirEleveEntrainement;
+    var D = DevoirEleve;
+    var attend = ((r && r.exercices) || []).some(function (x) { return x.choix_donnees && x.choix_donnees.etat === 'en_attente'; });
+    if (!attend || !recharger || (essai || 0) >= 12) return;
+    setTimeout(function () {
+      if (!D._racine.querySelector('.de-ent-donnees')) return;   // l'étudiant a quitté la page
+      recharger().then(function (r2) {
+        ((r2 && r2.exercices) || []).forEach(function (x) {
+          var zone = D._racine.querySelector('.de-ent-donnees[data-att="' + String(x.id).replace(/"/g, '') + '"]');
+          if (zone && x.choix_donnees) zone.innerHTML = E.htmlDonnees(x.choix_donnees, D._esc);
+        });
+        D._katex();
+        E._suivreAvis(r2, recharger, (essai || 0) + 1);
+      }).catch(function () { E._suivreAvis(r, recharger, (essai || 0) + 1); });
+    }, 15000);
   },
 
   _outils: function () {
@@ -179,6 +222,7 @@ var DevoirEleveEntrainement = {
       '</main>';
     D._katex();
     if (opts.brancher) opts.brancher(D._racine);
+    if (opts.recharger) E._suivreAvis(r, opts.recharger, 0);
     window.scrollTo(0, 0);
   },
 
@@ -217,7 +261,9 @@ var DevoirEleveEntrainement = {
         titre: titre + ' — ' + E.libelleExercice(r) + ' : ' + (r.titre || ''),
         message: '<span id="dv-ent-fin">' + message + '</span>',
         apres: boutons,
-        brancher: brancher
+        brancher: brancher,
+        // Avis sur les données surlignées : prêt quelques instants après le rendu (pré-correction).
+        recharger: function () { return E._charger(copie.session_id, copie.etudiant_id, copieId); }
       });
       var suivant = document.getElementById('dv-ent-suivant');
       if (suivant) suivant.focus();

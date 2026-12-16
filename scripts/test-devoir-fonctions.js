@@ -2394,6 +2394,57 @@ async function suiteTdPublication(test, prof, exercices) {
     assert.deepStrictEqual([r.code, r.message], ['FAILED_PRECONDITION', 'La publication des retours n\'existe que pour les TD.']);
     await E.appeler('updateSession', { session_id: evaluation.sessionId, action: 'fermer' }, prof.jeton);
   });
+
+  // « Mes corrections » pendant un TD (spec 2026-12-15 §4) : listTdFeedback.
+  const MESSAGE_PENDANT_TD = 'Vos corrections se consultent pendant un TD en cours.';
+  await test('mes corrections : pendant un TD, l\'étudiant ne voit que ses corrections publiées', async () => {
+    assert.deepStrictEqual((await E.appeler('listTdFeedback', { ping: true }, alice.jeton)).resultat, { pong: true }, 'réveil');
+    const TD4 = await clonerTd('td-fixture-mes');
+    const s4 = await creerTd(prof, 'classe-demo', { titre: 'TD mes corrections', td_id: TD4 });
+    // Alice compose un nouveau TD sur le poste où son retour est publié (accès au corrigé ouvert).
+    const enCours = await commencer(s4, 'etu-01', alice);
+    const r = await E.appeler('listTdFeedback', { copie_id: enCours.copieId }, enCours.jeton);
+    assert.ok(r.ok, r.message);
+    const lu = await copie(alice.copieId);
+    // Toutes ses copies de TD au retour publié (suiteTd en a déjà publié une pour etu-01, retour
+    // injecté sans date), jamais le TD en cours ; la plus récemment publiée (celle d'Alice) d'abord.
+    const publieesEtu01 = (await E.chercher('devoir_copies', 'etudiant_id', 'etu-01')).docs
+      .filter((d) => d.type === 'td' && d.retour && d._id !== enCours.copieId).map((d) => d._id);
+    assert.ok(publieesEtu01.includes(alice.copieId), 'contrôle : la copie publiée d\'Alice');
+    assert.deepStrictEqual(r.resultat.corrections.map((x) => x.copie_id).sort(), publieesEtu01.sort(), 'ses seules copies publiées, pas le TD en cours');
+    assert.strictEqual(r.resultat.corrections[0].copie_id, alice.copieId, 'la plus récemment publiée d\'abord');
+    const x = r.resultat.corrections[0];
+    assert.deepStrictEqual(Object.keys(x).sort(), ['copie_id', 'corrige_ici', 'erreurs', 'note', 'note_sur', 'parties', 'publie_a', 'seance', 'td_id', 'titre']);
+    assert.deepStrictEqual([x.note, x.note_sur, x.td_id, x.parties, x.erreurs, x.titre, x.seance, x.corrige_ici, x.publie_a],
+      [lu.retour.note, 20, TD, lu.retour.parties, lu.retour.erreurs, lu.td_contexte.titre, 'TD publication', true, lu.retour.publie_a.getTime()]);
+    assert.ok(!/attendu|bareme|critere|confiance|gravite|extrait|justification|modification|axes/i.test(JSON.stringify(r.resultat)), 'rien du barème ni de l\'IA : ' + JSON.stringify(r.resultat));
+    assert.strictEqual(typeof r.resultat.maintenant, 'number');
+    // Nouveau poste (Bilal) : sa correction, sans le corrigé PDF (lisible là où il a été publié).
+    const bilalS4 = await commencer(s4, 'etu-02');
+    const rb = await E.appeler('listTdFeedback', { copie_id: bilalS4.copieId }, bilalS4.jeton);
+    assert.deepStrictEqual(rb.resultat.corrections.map((c) => [c.copie_id, c.corrige_ici]), [[bilal.copieId, false]], 'seulement la sienne');
+    // Copie rendue jamais publiée (Carla) : rien à relire.
+    const carlaS4 = await commencer(s4, 'etu-04');
+    assert.deepStrictEqual((await E.appeler('listTdFeedback', { copie_id: carlaS4.copieId }, carlaS4.jeton)).resultat.corrections, [], 'copie non publiée : jamais montrée');
+    // Tout autre cas est refusé.
+    const autre = await E.connexionAnonyme();
+    assert.strictEqual((await E.appeler('listTdFeedback', { copie_id: enCours.copieId }, autre.jeton)).code, 'PERMISSION_DENIED', 'copie d\'un autre poste');
+    assert.strictEqual((await E.appeler('listTdFeedback', { copie_id: carlaS4.copieId }, enCours.jeton)).code, 'PERMISSION_DENIED', 'copie d\'un autre étudiant');
+    assert.strictEqual((await E.appeler('listTdFeedback', { copie_id: 'inconnue' }, enCours.jeton)).code, 'PERMISSION_DENIED', 'copie inexistante');
+    assert.strictEqual((await E.appeler('listTdFeedback', {}, enCours.jeton)).code, 'INVALID_ARGUMENT', 'sans copie');
+    const rendue = await E.appeler('listTdFeedback', { copie_id: alice.copieId }, alice.jeton);
+    assert.deepStrictEqual([rendue.code, rendue.message], ['FAILED_PRECONDITION', MESSAGE_PENDANT_TD], 'copie déjà rendue');
+    // Pendant une évaluation : jamais.
+    const evaluation = await ouvrirSession(prof, exercices.slice(0, 3));
+    const chloe = await entrer(evaluation.code, 'etu-03');
+    const ev = await E.appeler('listTdFeedback', { copie_id: chloe.copieId }, chloe.jeton);
+    assert.deepStrictEqual([ev.code, ev.message], ['FAILED_PRECONDITION', MESSAGE_PENDANT_TD], 'copie d\'évaluation');
+    await E.appeler('updateSession', { session_id: evaluation.sessionId, action: 'fermer' }, prof.jeton);
+    // Temps du TD écoulé : plus de lecture.
+    await E.majChamps('devoir_copies/' + carlaS4.copieId, { fin: new Date(Date.now() - 60000) });
+    assert.strictEqual((await E.appeler('listTdFeedback', { copie_id: carlaS4.copieId }, carlaS4.jeton)).code, 'FAILED_PRECONDITION', 'temps écoulé');
+    await fermerEtArchiver(prof, s4);
+  });
 }
 
 // ── Suivi : suppression d'une note, réinitialisation du suivi d'une classe ──────
@@ -2698,7 +2749,66 @@ async function suiteRegles(test, prof, exercices) {
     assert.ok((await E.appeler('updateSession', { session_id: c.resultat.session_id, action: 'supprimer' }, prof.jeton)).ok);
   });
 
-  for (const id of [notees.sessionId]) await E.appeler('updateSession', { session_id: id, action: 'fermer' }, prof.jeton);
+  // ── Saisie en rafale et sortie du plein écran (2026-12-15) ──────────────────────
+  await test('collage permis : une saisie en rafale n\'est pas comptée', async () => {
+    const att = (await copie(ana.copieId)).exercice_courant;
+    const r = await E.appeler('logEvent', { copie_id: ana.copieId, type: 'saisie_rafale', attribution_id: att, bloc: 'methode', caracteres: 300, duree_ms: 0 }, ana.jeton);
+    assert.strictEqual(r.resultat.ignore, true);
+    assert.strictEqual((await copie(ana.copieId)).saisies_rafale || 0, 0);
+  });
+
+  const surveille = await ouvrirSession(prof, exercices, { regles: { sorties: 'interdites', delai_perte_focus_ms: 500 } });
+  const dora = await entrer(surveille.code, 'etu-04');
+  const enzo = await entrer(surveille.code, 'etu-05');
+
+  await test('saisie en rafale : journalisée et comptée, sans effet sur la copie', async () => {
+    const c0 = await copie(dora.copieId);
+    const att = c0.exercice_courant;
+    const r = await E.appeler('logEvent', { copie_id: dora.copieId, type: 'saisie_rafale', attribution_id: att, bloc: 'methode', caracteres: 152, duree_ms: 1234 }, dora.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual(r.resultat.note, true);
+    const c = await copie(dora.copieId);
+    assert.strictEqual(c.saisies_rafale, 1);
+    assert.deepStrictEqual([c.statut, c.changements_utilises || 0, actives(c).length], [c0.statut, 0, actives(c0).length], 'ni verrou, ni remplacement');
+    const ev = (await evenements(dora.copieId)).filter((e) => e.type === 'saisie_rafale');
+    assert.strictEqual(ev.length, 1);
+    assert.deepStrictEqual([ev[0].attribution_id, ev[0].caracteres, ev[0].duree_saisie_ms, !!ev[0].incident], [att, 152, 1234, false]);
+    assert.strictEqual(ev[0].detail, '152 caractères en 1,2 s, bloc « methode »');
+  });
+
+  await test('saisie en rafale : validation stricte (nombres, bloc, propriétaire)', async () => {
+    const att = (await copie(dora.copieId)).exercice_courant;
+    const base = { copie_id: dora.copieId, type: 'saisie_rafale', attribution_id: att, bloc: 'methode', caracteres: 150, duree_ms: 900 };
+    for (const mauvais of [{ caracteres: '150' }, { caracteres: 0 }, { caracteres: 12.5 }, { caracteres: 20001 }, { duree_ms: -1 }, { duree_ms: 60001 }, { duree_ms: undefined }, { bloc: 'note' }, { bloc: 'x'.repeat(41) }]) {
+      const r = await E.appeler('logEvent', Object.assign({}, base, mauvais), dora.jeton);
+      assert.strictEqual(r.code, 'INVALID_ARGUMENT', JSON.stringify(mauvais) + ' : ' + r.code);
+    }
+    assert.strictEqual((await E.appeler('logEvent', base, enzo.jeton)).code, 'PERMISSION_DENIED', 'copie d\'un autre');
+    assert.strictEqual((await copie(dora.copieId)).saisies_rafale, 1, 'aucun refus n\'est compté');
+    // Sans bloc : accepté (ancien appel), journalisé sans nom de bloc.
+    assert.ok((await E.appeler('logEvent', Object.assign({}, base, { bloc: undefined }), dora.jeton)).resultat.note);
+    assert.strictEqual((await copie(dora.copieId)).saisies_rafale, 2);
+  });
+
+  await test('sortie du plein écran : même traitement qu\'une sortie de page, source « plein_ecran »', async () => {
+    const breve = await sortir(enzo, 50, 'plein_ecran');
+    assert.deepStrictEqual([breve.incident, breve.bref], [false, true]);
+    const r = await sortir(enzo, 700, 'plein_ecran');
+    assert.deepStrictEqual([r.incident, r.effet], [true, 'remplacement']);
+    const ev = (await evenements(enzo.copieId)).filter((e) => e.type === 'plein_ecran');
+    assert.strictEqual(ev.length, 2);
+    assert.ok(ev.some((e) => e.incident && e.duree_absence_ms >= 500), JSON.stringify(ev));
+    assert.strictEqual((await copie(enzo.copieId)).changements_utilises, 1);
+  });
+
+  await test('copie rendue : une saisie en rafale n\'est plus comptée', async () => {
+    assert.ok((await E.appeler('submitCopy', { copie_id: dora.copieId }, dora.jeton)).ok);
+    const r = await E.appeler('logEvent', { copie_id: dora.copieId, type: 'saisie_rafale', caracteres: 200, duree_ms: 0 }, dora.jeton);
+    assert.strictEqual(r.resultat.note, false);
+    assert.strictEqual((await copie(dora.copieId)).saisies_rafale, 2);
+  });
+
+  for (const id of [notees.sessionId, surveille.sessionId]) await E.appeler('updateSession', { session_id: id, action: 'fermer' }, prof.jeton);
 }
 
 // Bloc réponse unique et consignes de la pré-correction modifiables (2026-12-04).
@@ -2710,8 +2820,11 @@ async function suiteReponseUnique(test, prof, exercices, rediges, fausseIa) {
   const hugo = await entrer(s.code, 'etu-08');
   const ines = await entrer(s.code, 'etu-09');
   const REPONSE = 'On a $P=U\\cdot I$ avec U en V et I en A, donc $P=230\\times 5=1150\\,\\mathrm{W}$. Analyse : 1,15 kW, ordre de grandeur d\'un radiateur.';
+  // Données surlignées dans l'énoncé (2026-12-16) : rangs des mots et passages réunis.
+  const SURLIGNAGE = { indices: [4, 5, 9, 10], passages: ['230 V', '5 A'] };
+  const IA_CONSIGNE_DONNEES = require('../functions/lib/ia.js').CONSIGNE_DONNEES;
 
-  await test('nouvelle évaluation : un seul bloc « Votre réponse », barème 40/20/15/15/10 lu dans ce bloc', async () => {
+  await test('nouvelle évaluation : un seul bloc « Votre réponse », barème données 10/35/15/15/25 lu dans ce bloc', async () => {
     assert.strictEqual((await E.lire('devoir_sessions/' + s.sessionId)).donnees.format_reponse, 'unique');
     const c = await copie(gael.copieId);
     const p = await prive(gael.copieId);
@@ -2719,16 +2832,20 @@ async function suiteReponseUnique(test, prof, exercices, rediges, fausseIa) {
     c.attributions.forEach((a) => {
       const pa = p.attributions[a.id];
       assert.deepStrictEqual(a.blocs[0], { id: 'reponse', label: 'Votre réponse', long: true });
-      const calcul = pa.bareme.slice(0, 4);
-      assert.deepStrictEqual(calcul.map((k) => k.id), ['methode', 'calcul', 'resultat', 'unite']);
+      const calcul = pa.bareme.slice(0, 5);
+      assert.deepStrictEqual(calcul.map((k) => k.id), ['donnees', 'methode', 'calcul', 'resultat', 'unite']);
       assert.ok(calcul.every((k) => k.nature === 'element' && k.attendu), 'critères lus dans le bloc, avec ce qui est attendu');
+      // Choix des données (2026-12-16) : critère du surlignage, annoncé à l'étudiant sans le barème.
+      assert.deepStrictEqual([calcul[0].label, calcul[0].surlignage], ['Choix des données', true]);
+      assert.strictEqual(a.surlignage_note, true, 'l\'étudiant sait que le surlignage compte');
+      assert.ok(!a.bareme && !a.corrige, 'barème et corrigé restent privés');
       if (pa.type === 'mixte') {
         assert.deepStrictEqual(a.blocs.map((b) => b.id), ['reponse', 'redaction']);
-        assert.deepStrictEqual(calcul.map((k) => k.points), [24, 12, 9, 15]);
-        assert.strictEqual(pa.bareme[4].id, 'conclusion');
+        assert.deepStrictEqual(calcul.map((k) => k.points), [6, 21, 9, 9, 15]);
+        assert.strictEqual(pa.bareme[5].id, 'conclusion');
       } else {
         assert.strictEqual(a.blocs.length, 1);
-        assert.deepStrictEqual(calcul.map((k) => k.points), [40, 20, 15, 25]);
+        assert.deepStrictEqual(calcul.map((k) => k.points), [10, 35, 15, 15, 25]);
       }
       assert.strictEqual(pa.bareme.reduce((t, k) => t + k.points, 0), 100);
     });
@@ -2740,8 +2857,10 @@ async function suiteReponseUnique(test, prof, exercices, rediges, fausseIa) {
     for (const a of c.attributions) {
       const blocs = { reponse: REPONSE };
       if (a.blocs.some((b) => b.id === 'redaction')) blocs.redaction = 'Le disjoncteur convient.';
-      assert.ok((await E.appeler('saveDraft', { copie_id: gael.copieId, attribution_id: a.id, blocs }, gael.jeton)).ok);
+      // Surlignage de l'énoncé envoyé avec le brouillon (2026-12-16).
+      assert.ok((await E.appeler('saveDraft', { copie_id: gael.copieId, attribution_id: a.id, blocs, surlignage: SURLIGNAGE }, gael.jeton)).ok);
     }
+    assert.deepStrictEqual(Object.keys((await copie(gael.copieId)).surlignages).sort(), ids.slice().sort(), 'surlignages enregistrés dans la copie');
     assert.strictEqual((await E.appeler('submitCopy', { copie_id: gael.copieId }, gael.jeton)).resultat.statut, 'rendue');
     const r = await E.appeler('runPreCorrection', { copie_id: gael.copieId }, prof.jeton);
     assert.ok(r.ok, r.message);
@@ -2752,9 +2871,48 @@ async function suiteReponseUnique(test, prof, exercices, rediges, fausseIa) {
       assert.ok(!/"critere_id": "analyse"/.test(x.message) && /"critere_id": "unite"/.test(x.message) && /"nature": "element"/.test(x.message), 'plus d\'analyse critique au barème');
       assert.ok(x.message.indexOf(JSON.stringify(REPONSE).slice(1, 40)) !== -1, 'réponse unique transmise');
       assert.ok(/\n13\. Critère « unite »/.test(x.systeme) && !/Critère « analyse »/.test(x.systeme), 'consignes d\'origine');
+      // Entrée de l'IA : passages surlignés à part, consigne « Choix des données » dans le message
+      // (s'applique même avec des consignes de l'enseignant), prompt système mis en cache.
+      assert.deepStrictEqual(x.passages, SURLIGNAGE.passages, 'passages surlignés transmis à l\'IA');
+      assert.ok(x.message.indexOf(IA_CONSIGNE_DONNEES) !== -1 && /"source": "passages_surlignes"/.test(x.message));
+      assert.ok(Array.isArray(x.systemeBlocs) && x.systemeBlocs.length === 1 && x.systemeBlocs[0].type === 'text', 'système en blocs');
+      assert.deepStrictEqual(x.systemeBlocs[0].cache_control, { type: 'ephemeral' }, 'prompt système mis en cache');
     });
     const f = await fiches(gael.copieId);
     f.forEach((x) => assert.strictEqual(x.finale.note, 100));
+    // Critère « Choix des données » : cité depuis les passages, accepté par le garde-fou de citation.
+    f.forEach((x) => {
+      const d = x.ia.criteres.find((k) => k.critere_id === 'donnees');
+      assert.deepStrictEqual([d.points_obtenus === d.points_max, d.points_max > 0, d.incertain, d.extrait_reponse], [true, true, false, SURLIGNAGE.passages.join(' … ')]);
+    });
+    assert.deepStrictEqual(f.map((x) => (x.ia.ecarts || []).filter((e) => /passages surlignés|rien n'est surligné/.test(e))), [[], [], []], 'aucun écart sur les données');
+  });
+
+  await test('surlignage : contrôlé par le serveur (format, taille), ignoré pour une question de cours, rendu au rechargement', async () => {
+    const c = await copie(hugo.copieId);
+    const att = c.attributions[0].id;
+    const base = { copie_id: hugo.copieId, attribution_id: att, blocs: {} };
+    const mauvais = [
+      'U = 230 V', [1, 2], { indices: [1], passages: ['x'], note: 20 }, { indices: [-1], passages: [] }, { indices: [1.5], passages: [] },
+      { indices: ['3'], passages: [] }, { indices: [1], passages: [3] }, { indices: [1], passages: ['x'.repeat(601)] },
+      { indices: Array.from({ length: 3001 }, (_, i) => i), passages: [] }, { indices: [1], passages: Array.from({ length: 301 }, () => 'a') }
+    ];
+    for (const m of mauvais) {
+      const r = await E.appeler('saveDraft', Object.assign({}, base, { surlignage: m }), hugo.jeton);
+      assert.strictEqual(r.code, 'INVALID_ARGUMENT', JSON.stringify(m).slice(0, 60) + ' : ' + r.code);
+    }
+    assert.ok(!(await copie(hugo.copieId)).surlignages, 'rien d\'écrit après un refus');
+    // Format valide : indices triés et dédoublonnés, passages nettoyés ; brouillon sans réponse accepté.
+    const ok = await E.appeler('saveDraft', Object.assign({}, base, { surlignage: { indices: [9, 3, 3, 4], passages: ['  U = 230\u0007 V ', '', 'I = 5 A'] } }), hugo.jeton);
+    assert.ok(ok.ok, ok.message);
+    assert.strictEqual(ok.resultat.enregistre, false, 'aucune réponse changée');
+    const s1 = (await copie(hugo.copieId)).surlignages[att];
+    assert.deepStrictEqual([s1.indices, s1.passages], [[3, 4, 9], ['U = 230 V', 'I = 5 A']]);
+    // Rendu (submitCopy) : surlignages invalides refusés sans rendre la copie.
+    const r = await E.appeler('submitCopy', { copie_id: hugo.copieId, surlignages: { [att]: { indices: 'tous' } } }, hugo.jeton);
+    assert.strictEqual(r.code, 'INVALID_ARGUMENT');
+    assert.strictEqual((await E.appeler('submitCopy', { copie_id: hugo.copieId, surlignages: [SURLIGNAGE] }, hugo.jeton)).code, 'INVALID_ARGUMENT');
+    assert.strictEqual((await copie(hugo.copieId)).statut !== 'rendue', true, 'copie toujours en cours');
   });
 
   await test('consignes : lues et modifiées par l\'enseignant seul, appliquées à la pré-correction suivante', async () => {
@@ -2766,7 +2924,7 @@ async function suiteReponseUnique(test, prof, exercices, rediges, fausseIa) {
     assert.ok(/^Tu es un assistant de pré-correction/.test(l.resultat.td.texte));
     assert.strictEqual((await E.appeler('correctionPrompts', { action: 'enregistrer', mode: 'evaluation', texte: 'trop court' }, prof.jeton)).code, 'INVALID_ARGUMENT');
     assert.strictEqual((await E.appeler('correctionPrompts', { action: 'enregistrer', mode: 'autre', texte: 'x'.repeat(300) }, prof.jeton)).code, 'INVALID_ARGUMENT');
-    const perso = l.resultat.evaluation.texte + '\n19. Consigne ajoutée par l\'enseignant pour le test.';
+    const perso = l.resultat.evaluation.texte + '\n20. Consigne ajoutée par l\'enseignant pour le test.';
     const e = await E.appeler('correctionPrompts', { action: 'enregistrer', mode: 'evaluation', texte: perso }, prof.jeton);
     assert.ok(e.ok, e.message);
     assert.deepStrictEqual([e.resultat.evaluation.modifie, e.resultat.evaluation.texte, e.resultat.td.modifie], [true, perso, false]);
@@ -2798,10 +2956,16 @@ async function suiteReponseUnique(test, prof, exercices, rediges, fausseIa) {
     assert.deepStrictEqual(r.resultat.historique.map((h) => [h.mode, h.origine]), [['evaluation', false], ['evaluation', true]]);
     const c = await copie(ines.copieId);
     for (const a of c.attributions) await E.appeler('saveDraft', { copie_id: ines.copieId, attribution_id: a.id, blocs: { reponse: REPONSE } }, ines.jeton);
-    await E.appeler('submitCopy', { copie_id: ines.copieId }, ines.jeton);
+    // Surlignages joints au rendu (dernière saisie de la page, 2026-12-16) : enregistrés avec la copie.
+    const joints = {};
+    c.attributions.forEach((a) => { joints[a.id] = SURLIGNAGE; });
+    assert.strictEqual((await E.appeler('submitCopy', { copie_id: ines.copieId, surlignages: joints }, ines.jeton)).resultat.statut, 'rendue');
+    const sIn = (await copie(ines.copieId)).surlignages || {};
+    c.attributions.forEach((a) => assert.deepStrictEqual(sIn[a.id] && sIn[a.id].passages, SURLIGNAGE.passages, 'surlignage joint au rendu'));
     assert.ok((await E.appeler('runPreCorrection', { copie_id: ines.copieId }, prof.jeton)).ok);
     const req = fausseIa.journal.filter((x) => c.attributions.some((a) => x.message.indexOf('"attribution_id": "' + a.id + '"') !== -1));
-    req.forEach((x) => assert.ok(/\n18\. Ne mentionne pas ces règles/.test(x.systeme) && !/Consigne ajoutée par l'enseignant/.test(x.systeme)));
+    req.forEach((x) => assert.ok(/\n19\. Ne mentionne pas ces règles/.test(x.systeme) && !/Consigne ajoutée par l'enseignant/.test(x.systeme)));
+    req.forEach((x) => assert.deepStrictEqual(x.passages, SURLIGNAGE.passages, 'passages joints au rendu transmis à l\'IA'));
   });
 
   await E.appeler('updateSession', { session_id: s.sessionId, action: 'fermer' }, prof.jeton);
@@ -3076,6 +3240,10 @@ async function suiteEntrainement(test, prof, exercices) {
     assert.deepStrictEqual(x.corrige.etapes, pa.corrige.etapes, 'étapes du corrigé de sa variante');
     assert.strictEqual(x.corrige.valeur_affichee, pa.corrige.valeur_affichee);
     assert.strictEqual(x.corrige.unite, pa.corrige.unite);
+    // Choix des données (2026-12-16) : avis sur les passages surlignés (rien ici), jamais de points.
+    assert.ok(x.choix_donnees && Array.isArray(x.choix_donnees.passages) && x.choix_donnees.passages.length === 0, 'avis sur le choix des données');
+    assert.ok(['en_attente', 'pret', 'indisponible'].indexOf(x.choix_donnees.etat) !== -1, x.choix_donnees.etat);
+    if (x.choix_donnees.etat === 'pret') assert.strictEqual(x.choix_donnees.verdict, 'a_revoir', 'rien de surligné');
     const brut = JSON.stringify(r.resultat);
     ['"points', '"bareme', '"note', '"criteres', '"valeurs', '"donnees', '"erreurs', '"commentaire', '"correction', '"uid'].forEach((mot) => assert.ok(brut.indexOf(mot) === -1, 'le corrigé expose « ' + mot + ' »'));
   });

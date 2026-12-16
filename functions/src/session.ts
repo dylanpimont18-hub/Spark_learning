@@ -10,7 +10,7 @@ import {
   journaliser, refNouvelEvenement, donneesEvenement, estReveil, REVEIL
 } from './commun';
 import {
-  chargerExercices, tirerAttributions, validerExercice,
+  chargerExercices, tirerAttributions, validerExercice, normaliserSurlignage,
   COURS, estQuestionCours, construireAttributionCours, chargerQuestionsCours, tirerQuestionsCours, idsTires
 } from './tirage';
 import { traiterRetour } from './antitriche';
@@ -804,6 +804,33 @@ function appliquerBrouillon(copie: Donnees, prive: Donnees, attributionId: strin
   enregistrerVersion(copie, prive, attributionId, blocs, majCopie, majPrive);
 }
 
+// Surlignages de l'énoncé (2026-12-16) : par exercice, { indices, passages } (moteur partagé,
+// normaliserSurlignage). Stockés dans la copie (surlignages.<attribution>) : ils replacent les
+// marques sur un autre poste et vont à l'IA pour le critère « Choix des données ». Ignorés pour un
+// TD et pour l'onglet « Questions de cours » ; même règle de statut que les réponses.
+function appliquerSurlignage(copie: Donnees, attributionId: string, s: { indices: number[]; passages: string[] } | null,
+  majCopie: Donnees, apresCloture = false): void {
+  if (!s || copie.type === 'td') return;
+  const att = (copie.attributions || []).find((a: Donnees) => a.id === attributionId);
+  if (!att || att.cours) return;
+  if (att.statut !== 'active' && !(apresCloture && att.statut === 'rendue')) return;
+  const avant = (copie.surlignages || {})[attributionId];
+  if (avant && JSON.stringify(avant.indices || []) === JSON.stringify(s.indices) && JSON.stringify(avant.passages || []) === JSON.stringify(s.passages)) return;
+  majCopie['surlignages.' + attributionId] = { indices: s.indices, passages: s.passages, a: Timestamp.now() };
+}
+
+// Surlignages joints au rendu (submitCopy) : { <attribution>: { indices, passages } }, contrôlés
+// avant toute écriture (au plus 20 exercices) ; absent → {}.
+export function surlignagesJoints(v: any): Record<string, { indices: number[]; passages: string[] }> {
+  if (v === undefined || v === null) return {};
+  if (typeof v !== 'object' || Array.isArray(v)) throw new HttpsError('invalid-argument', 'Surlignages invalides.');
+  const cles = Object.keys(v);
+  if (cles.length > 20) throw new HttpsError('invalid-argument', 'Surlignages invalides : trop d\'exercices.');
+  const r: Record<string, { indices: number[]; passages: string[] }> = {};
+  cles.forEach((k) => { r[k] = normaliserSurlignage(v[k]); });
+  return r;
+}
+
 // Dernière saisie de la page (submitCopy) : au plus 20 exercices, ceux de la copie seulement.
 function attributionsJointes(copie: Donnees, brouillons: Donnees): string[] {
   return Object.keys(brouillons).slice(0, 20).filter((attId) => (copie.attributions || []).some((a: Donnees) => a.id === attId));
@@ -853,6 +880,8 @@ export const saveDraft = onCall(OPTIONS, async (req) => {
   const d = req.data || {};
   const copieId = texte(d.copie_id, 'copie_id');
   const attributionId = texte(d.attribution_id, 'attribution_id');
+  // Surlignages de l'énoncé (2026-12-16), facultatifs : contrôlés avant la transaction.
+  const surlignage = d.surlignage === undefined || d.surlignage === null ? null : normaliserSurlignage(d.surlignage);
   return db().runTransaction(async (tx) => {
     const { copieRef, priveRef, copie, prive } = await lireCopieDe(tx, copieId, uid);
     if (!estActive(copie)) return { statut: copie.statut, enregistre: false, maintenant: Date.now() };
@@ -864,6 +893,7 @@ export const saveDraft = onCall(OPTIONS, async (req) => {
     const majPrive: Donnees = {};
     appliquerBrouillon(copie, prive, attributionId, d.blocs || {}, majCopie, majPrive);
     const enregistre = Object.keys(majCopie).length > 0;
+    appliquerSurlignage(copie, attributionId, surlignage, majCopie);
     const courant = (copie.attributions || []).find((a: Donnees) => a.id === d.exercice_courant && a.statut === 'active');
     if (courant) majCopie.exercice_courant = courant.id;
     majCopie.statut = 'en_cours';
@@ -882,6 +912,8 @@ export const submitCopy = onCall(OPTIONS, async (req) => {
   const copieId = texte(d.copie_id, 'copie_id');
   const brouillons: Donnees | null = d.brouillons && typeof d.brouillons === 'object' && !Array.isArray(d.brouillons) ? d.brouillons : null;
   const joints = !!brouillons && Object.keys(brouillons).length > 0;
+  // Surlignages de l'énoncé joints au rendu (2026-12-16) : contrôlés avant toute écriture.
+  const surlignages = surlignagesJoints(d.surlignages);
   return db().runTransaction(async (tx) => {
     const { copieRef, priveRef, copie, prive } = await lireCopieDe(tx, copieId, uid);
     const maintenant = Date.now();
@@ -910,6 +942,7 @@ export const submitCopy = onCall(OPTIONS, async (req) => {
         attributionsJointes(copie, brouillons as Donnees).forEach((attId) => {
           appliquerBrouillon(copie, prive, attId, (brouillons as Donnees)[attId], majCopie, majPrive, true);
         });
+        Object.keys(surlignages).forEach((attId) => appliquerSurlignage(copie, attId, surlignages[attId], majCopie, true));
         // La page a livré sa dernière saisie : la pré-correction n'a plus à l'attendre (file.ts).
         majCopie.rendu_par_la_page = true;
         ecrire();
@@ -940,6 +973,7 @@ export const submitCopy = onCall(OPTIONS, async (req) => {
         if (!appliques) consignerRefus('saisie jointe au rendu arrivée trop tard, non enregistrée');
       }
     }
+    if (maintenant <= limite) Object.keys(surlignages).forEach((attId) => appliquerSurlignage(copie, attId, surlignages[attId], majCopie));
     majCopie.rendu_par_la_page = true;
     ecrire();
     const statut = maintenant >= fin ? 'rendue_auto' : 'rendue';

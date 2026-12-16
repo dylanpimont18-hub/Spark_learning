@@ -377,14 +377,19 @@ test('stockage : un exercice rédigé traverse pourStockage / depuisStockage san
 });
 
 console.log('Bloc réponse unique (2026-12-04)');
-test('exercice chiffré : un seul bloc « Votre réponse », critères 40/20/15/25 lus dans ce bloc, sans analyse critique', () => {
+test('exercice chiffré : un seul bloc « Votre réponse », critères 10/35/15/15/25 (choix des données en tête) lus dans ce bloc, sans analyse critique', () => {
   const u = E.versReponseUnique(exerciceOhm());
   assert.strictEqual(u.format_reponse, 'unique');
   assert.deepStrictEqual(u.blocs_reponse, [{ id: 'reponse', label: 'Votre réponse', points: 0, long: true }]);
   const v = E.instancier(u, calc, { rng: E.rngGraine(7) });
   assert.deepStrictEqual(v.bareme.map((c) => [c.id, c.points, c.nature]), [
-    ['methode', 40, 'element'], ['calcul', 20, 'element'], ['resultat', 15, 'element'], ['unite', 25, 'element']
+    ['donnees', 10, 'element'], ['methode', 35, 'element'], ['calcul', 15, 'element'], ['resultat', 15, 'element'], ['unite', 25, 'element']
   ]);
+  // Choix des données (2026-12-16) : jugé sur les passages surlignés, un seul critère concerné.
+  assert.deepStrictEqual([v.bareme[0].label, v.bareme[0].surlignage], ['Choix des données', true]);
+  assert.ok(v.bareme.slice(1).every((c) => c.surlignage === undefined));
+  assert.strictEqual(E.aCritereDonnees(v.bareme), true);
+  v.bareme.shift();
   assert.ok(v.bareme[2].attendu.indexOf(v.corrige.valeur_affichee + ' Ω') !== -1, 'résultat attendu de la variante');
   assert.ok(/: Ω\.$/.test(v.bareme[3].attendu), 'unité attendue');
   // Un oubli d'unité ne coûte qu'une fois (2026-12-10) : les unités, celles des grandeurs comme
@@ -396,7 +401,7 @@ test('exercice mixte : bloc unique + conclusion rédigée, le calcul garde sa pa
   const u = E.versReponseUnique(exerciceMixte());
   assert.deepStrictEqual(u.blocs_reponse.map((b) => [b.id, b.points, b.long]), [['reponse', 0, true], ['redaction', 0, true]]);
   const v = E.instancier(u, calc, { rng: E.rngGraine(5) });
-  assert.deepStrictEqual(v.bareme.map((c) => [c.id, c.points]), [['methode', 24], ['calcul', 12], ['resultat', 9], ['unite', 15], ['conclusion', 40]]);
+  assert.deepStrictEqual(v.bareme.map((c) => [c.id, c.points]), [['donnees', 6], ['methode', 21], ['calcul', 9], ['resultat', 9], ['unite', 15], ['conclusion', 40]]);
   assert.strictEqual(v.bareme.reduce((s, c) => s + c.points, 0), 100);
 });
 test('un barème propre (lecture de diagramme), une question rédigée ou un exercice déjà converti ne changent pas', () => {
@@ -410,6 +415,37 @@ test('un barème propre (lecture de diagramme), une question rédigée ou un exe
   const ohm = exerciceOhm();
   E.versReponseUnique(ohm);
   assert.strictEqual(ohm.blocs_reponse.length, 4, 'l\'exercice de la banque n\'est pas modifié');
+});
+test('choix des données (2026-12-16) : total exact pour tout total, ancien barème sans critère données encore disponible', () => {
+  for (let total = 1; total <= 100; total++) {
+    const c = E.criteresReponseUnique(total, { valeur_affichee: '46', unite: 'Ω' });
+    assert.strictEqual(c.reduce((s, x) => s + x.points, 0), total, 'total ' + total);
+    assert.deepStrictEqual(c.map((x) => x.id), ['donnees', 'methode', 'calcul', 'resultat', 'unite']);
+    assert.ok(c.every((x) => x.points >= 0));
+    const a = E.criteresReponseUnique(total, {}, true);
+    assert.strictEqual(a.reduce((s, x) => s + x.points, 0), total);
+    assert.deepStrictEqual(a.map((x) => x.id), ['methode', 'calcul', 'resultat', 'unite']);
+  }
+  assert.deepStrictEqual(E.criteresReponseUnique(100, {}, true).map((x) => x.points), [40, 20, 15, 25], 'copies tirées avant : 40/20/15/25');
+  assert.deepStrictEqual(E.PARTS_REPONSE_UNIQUE, { donnees: 0.10, methode: 0.35, calcul: 0.15, resultat: 0.15 });
+  assert.strictEqual(E.aCritereDonnees(E.criteresReponseUnique(100, {}, true)), false);
+  assert.strictEqual(E.aCritereDonnees(null), false);
+  // Un élément attendu nommé « donnees » dans un exercice mixte : pas de doublon, barème d'avant.
+  const ex = E.versReponseUnique(exerciceMixte());
+  const b = E.baremeUnique(ex, { elements: [{ id: 'donnees', label: 'Données', points: 40, attendu: 'x' }] });
+  assert.deepStrictEqual(b.map((x) => x.id), ['methode', 'calcul', 'resultat', 'unite', 'donnees']);
+});
+test('surlignages envoyés avec la copie : format contrôlé, indices normalisés, passages nettoyés', () => {
+  assert.deepStrictEqual(E.validerSurlignage({ indices: [7, 3, 3, 4], passages: ['  U = 0,35  W/(m².K) ', '', 'S\n= 12 m²'] }),
+    { indices: [3, 4, 7], passages: ['U = 0,35 W/(m².K)', 'S = 12 m²'] });
+  assert.deepStrictEqual(E.validerSurlignage({}), { indices: [], passages: [] }, 'tout retiré : listes vides');
+  const refus = [
+    null, [], 'texte', { indices: 'a' }, { passages: 'a' }, { indices: [-1] }, { indices: [1.5] }, { indices: ['2'] },
+    { indices: [NaN] }, { indices: [E.SURLIGNAGE.indice_max + 1] }, { passages: [3] }, { passages: ['x'.repeat(E.SURLIGNAGE.passage_max + 1)] },
+    { indices: new Array(E.SURLIGNAGE.indices_max + 1).fill(0) }, { passages: new Array(E.SURLIGNAGE.passages_max + 1).fill('a') },
+    { indices: [], passages: [], autre: 1 }
+  ];
+  refus.forEach((v, i) => assert.throws(() => E.validerSurlignage(v), /Surlignage invalide/, 'refus n° ' + i));
 });
 test('l\'ancien barème par défaut (40/30/20/10) est aussi converti ; un barème sans unité ne l\'est pas', () => {
   const ancien = exerciceOhm();

@@ -92,6 +92,7 @@ var DevoirCorrection = {
     if (!C._zone) return;
     C._zone.innerHTML = C._copieId ? C._htmlCopie() : C._htmlListe();
     DevoirAdmin._katex();
+    if (C._copieId && !C._estTd()) C._marquerSurlignages(C._zone);
     if (C._estTd() && C._copieId) DevoirCorrectionTd.apresRendu(C._zone);
     // Copie tout juste validée : « Copie suivante à corriger » prend le focus (Entrée suffit),
     // y compris après les reconstructions provoquées par les écoutes en direct.
@@ -145,6 +146,48 @@ var DevoirCorrection = {
     var C = DevoirCorrection;
     if (typeof DevoirEquation === 'undefined') return b.long ? C._surligner(texte, extraits) : C._esc(texte);
     return DevoirEquation.htmlReponse(texte, { extraits: b.long ? extraits : [], surligner: b.long ? C._surligner : null });
+  },
+
+  // ── Choix des données (2026-12-16) ─────────────────────────────────────────
+  // Pure (testée) : surlignages d'un exercice { indices, passages, note } (note : le barème de la
+  // copie a le critère « Choix des données »), ou null s'il n'y a rien à montrer (copie de TD,
+  // questions de cours, copie sans surlignage ni critère).
+  surlignageDe: function (copie, a, pa) {
+    if (!copie || copie.type === 'td' || !a || a.cours) return null;
+    var s = ((copie.surlignages || {})[a.id]) || null;
+    var note = ((pa && pa.bareme) || []).some(function (b) { return b && b.surlignage === true; });
+    var indices = s && Array.isArray(s.indices) ? s.indices.filter(function (n) { return typeof n === 'number' && n >= 0; }) : [];
+    var passages = s && Array.isArray(s.passages) ? s.passages.filter(function (p) { return typeof p === 'string' && p.trim(); }) : [];
+    if (!note && !indices.length && !passages.length) return null;
+    return { indices: indices, passages: passages, note: note };
+  },
+
+  // Liste des passages surlignés, sous l'énoncé. Texte de l'énoncé choisi par l'étudiant : échappé
+  // (les formules « $…$ » restent lisibles et sont rendues par KaTeX).
+  _htmlPassages: function (s) {
+    var e = DevoirCorrection._esc;
+    return '<div class="dc-passages">' +
+      '<div class="dc-bloc-label">Données surlignées par l\'étudiant' + (s.note ? '' : ' <span class="dv-carte-meta">(non notées : copie tirée avant ce critère)</span>') + '</div>' +
+      (s.passages.length
+        ? '<ul class="dc-liste dc-passages-liste">' + s.passages.map(function (p) { return '<li><mark class="dc-surligne-donnee">' + e(p) + '</mark></li>'; }).join('') + '</ul>'
+        : '<p class="dc-bloc-texte dc-bloc-texte--vide">Rien n\'a été surligné dans l\'énoncé.</p>') +
+    '</div>';
+  },
+
+  // Après le rendu (KaTeX compris) : les mots surlignés en rouge dans l'énoncé, par leurs indices.
+  _marquerSurlignages: function (zone) {
+    if (typeof DevoirSurligneur === 'undefined' || !zone) return;
+    Array.prototype.forEach.call(zone.querySelectorAll('.dv-enonce[data-surligne]'), function (el) {
+      var indices;
+      try { indices = JSON.parse(el.getAttribute('data-surligne') || '[]'); } catch (err) { indices = []; }
+      // Énoncé pas encore rendu par KaTeX (page hors de #app) : même rendu que la page de l'étudiant.
+      if (window.renderMathInElement && /\$/.test(el.textContent || '') && !el.querySelector('.katex')) {
+        try {
+          renderMathInElement(el, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }], macros: { '\\cdotp': '⋅' }, throwOnError: false });
+        } catch (err) { /* énoncé mal formé : marques posées sur le texte tel quel */ }
+      }
+      DevoirSurligneur.marquer(el, indices);
+    });
   },
 
   _texteCopie: function (reponses) {
@@ -524,11 +567,15 @@ var DevoirCorrection = {
     // Passages cités par la pré-correction : surlignés dans les blocs longs (rédaction).
     var extraits = fiche && fiche.ia ? (fiche.ia.criteres || []).map(function (c) { return c.extrait_reponse; }) : [];
     var elements = corrige.elements || [];
+    // Choix des données (2026-12-16) : surlignages envoyés avec la copie, replacés sur l'énoncé
+    // (mêmes indices de mots que la page de l'étudiant, _marquerSurlignages après KaTeX).
+    var surligne = C.surlignageDe(copie, a, pa);
     var gauche =
       '<div class="dc-colonne">' +
         '<div class="dc-colonne-titre">Réponse de l\'étudiant</div>' +
         // Énoncé rédigé par l'enseignant (HTML et formules), comme dans la banque : non échappé.
-        '<div class="dv-enonce">' + a.enonce + '</div>' +
+        '<div class="dv-enonce' + (surligne && surligne.indices.length ? ' dc-enonce-surligne" data-surligne="' + e(JSON.stringify(surligne.indices)) : '') + '">' + a.enonce + '</div>' +
+        (surligne ? C._htmlPassages(surligne) : '') +
         (a.blocs || []).map(function (b) {
           var texte = reponses[b.id] || '';
           return '<div class="dc-bloc' + (b.long ? ' dc-bloc--long' : '') + '"><div class="dc-bloc-label">' + e(b.label) + '</div>' +
@@ -599,12 +646,19 @@ var DevoirCorrection = {
     var finale = fiche.finale;
     // Texte attendu de chaque élément (question rédigée), pris dans la partie privée de la copie.
     var attendus = {};
-    (((pa || {}).bareme) || []).forEach(function (b) { if (b.nature === 'element') attendus[b.id] = b.attendu; });
+    // Choix des données (2026-12-16) : critère jugé sur les passages surlignés de l'énoncé.
+    var donnees = {};
+    (((pa || {}).bareme) || []).forEach(function (b) {
+      if (b.nature === 'element') attendus[b.id] = b.attendu;
+      if (b.surlignage === true) donnees[b.id] = true;
+    });
     var criteres = finale.criteres.map(function (c) {
       var p = ia ? ia.criteres.find(function (x) { return x.critere_id === c.critere_id; }) : null;
       var element = c.nature === 'element' || attendus[c.critere_id] !== undefined;
-      return '<div class="dc-critere' + (element ? ' dc-critere--element' : '') + (p && p.incertain ? ' dc-critere--incertain' : '') + '" data-critere="' + e(c.critere_id) + '">' +
-        '<label class="dc-critere-label" for="dc-' + e(fiche.id) + '-' + e(c.critere_id) + '">' + (element ? '<span class="dc-puce-element">Élément attendu</span> ' : '') + e(c.label) + '</label>' +
+      var surligne = c.surlignage === true || donnees[c.critere_id] === true;
+      return '<div class="dc-critere' + (element ? ' dc-critere--element' : '') + (surligne ? ' dc-critere--donnees' : '') + (p && p.incertain ? ' dc-critere--incertain' : '') + '" data-critere="' + e(c.critere_id) + '">' +
+        '<label class="dc-critere-label" for="dc-' + e(fiche.id) + '-' + e(c.critere_id) + '">' +
+          (surligne ? '<span class="dc-puce-element dc-puce-donnees">Données surlignées</span> ' : element ? '<span class="dc-puce-element">Élément attendu</span> ' : '') + e(c.label) + '</label>' +
         '<span class="dc-critere-points">' +
           '<button type="button" class="dc-pas" aria-label="Retirer un demi-point" onclick="DevoirCorrection._pas(this, -0.5)">−</button>' +
           '<input class="dv-input dc-points" id="dc-' + e(fiche.id) + '-' + e(c.critere_id) + '" type="number" inputmode="decimal" min="0" max="' + e(c.points_max) + '" step="0.5" value="' + e(c.points_obtenus) + '" data-critere="' + e(c.critere_id) + '" oninput="DevoirCorrection._touche(\'' + e(fiche.id) + '\')" />' +
@@ -614,8 +668,9 @@ var DevoirCorrection = {
         (attendus[c.critere_id] ? '<span class="dc-critere-attendu">Attendu : ' + attendus[c.critere_id] + '</span>' : '') +
         (p ? '<span class="dc-critere-prop">Proposé : ' + e(C._fr(p.points_obtenus)) + ' (' + e(p.statut) + ')' +
           (p.incertain ? ' <span class="dv-etat dv-etat--avert dc-incertain">incertain</span>' : '') + ' — ' + e(p.justification) +
-          (p.extrait_reponse ? '<span class="dc-citation">Passage cité : « ' + C._htmlCitation(p.extrait_reponse, texteCopie) + ' »</span>'
-            : (element ? '<span class="dc-citation dc-citation--vide">Aucun passage de la copie cité pour cet élément.</span>' : '')) +
+          (p.extrait_reponse ? '<span class="dc-citation">' + (surligne ? 'Passages surlignés cités' : 'Passage cité') + ' : « ' + C._htmlCitation(p.extrait_reponse, texteCopie) + ' »</span>'
+            : (surligne ? '<span class="dc-citation dc-citation--vide">Aucun passage surligné cité.</span>'
+              : element ? '<span class="dc-citation dc-citation--vide">Aucun passage de la copie cité pour cet élément.</span>' : '')) +
           '</span>' : '') +
       '</div>';
     }).join('');

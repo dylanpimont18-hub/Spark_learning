@@ -16,9 +16,10 @@ var DevoirEleve = {
   CLE: 'spark_devoir_eleve',                 // { code, copie_id } : reprise après rafraîchissement
   CLE_BROUILLON: 'spark_devoir_brouillon_',  // + copie_id : saisie conservée hors ligne
   CLE_VIE: 'spark_devoir_vie_',              // + copie_id : dernier signe de vie de la page (ms)
-  // Filet de sécurité seulement : la saisie est déjà gardée sur le poste à chaque touche, et part
-  // au serveur dès que l'étudiant quitte une case, change d'exercice, quitte la page ou rend.
-  AUTOSAVE_MS: 3 * 60 * 1000,
+  // La saisie est déjà gardée sur le poste à chaque touche, et part au serveur dès que l'étudiant
+  // quitte une case, change d'exercice, quitte la page ou rend. Sinon, toutes les 30 s si elle a
+  // changé (2026-12-15, suivi en direct de l'enseignant ; 3 min auparavant).
+  AUTOSAVE_MS: 30 * 1000,
   ALERTE_FIN_MS: 5 * 60 * 1000,
   // Réveil anticipé de submitCopy avant la fin du temps : le rendu automatique ne paie pas le
   // démarrage à froid de la fonction (~7 s).
@@ -68,6 +69,13 @@ var DevoirEleve = {
   _alertesFaites: {},    // copie|seuil → true
   _texteASoi: '',        // dernier texte copié ou coupé dans une réponse de cette page (normalisé)
   _collageASoiA: 0,      // heure du dernier collage reconnu comme « texte à soi »
+  // Plein écran et saisie en rafale (2026-12-15)
+  _sortiePleinEcran: false, // sortie du plein écran constatée pendant la composition (comptée comme une sortie de page)
+  _echecsPleinEcran: 0,     // demandes refusées par le navigateur pendant un geste de l'étudiant
+  _pleinEcranRefuse: false, // navigateur qui refuse le plein écran : rien n'est imposé
+  _clavierVerrouille: false,
+  _rafales: {},          // copie|exercice|bloc → état de DevoirAntitriche.rafale
+  _annulationA: 0,       // heure du dernier Ctrl+Z / Ctrl+Y (un texte rétabli n'est pas une rafale)
 
   _esc: function (s) { return DevoirOutils.esc(s); },
 
@@ -83,7 +91,7 @@ var DevoirEleve = {
         delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }],
         // Cadres de réponse, et réponse relue à côté du corrigé d'entraînement : un « $ » tapé par
         // l'étudiant reste du texte (équations déjà rendues).
-        ignoredClasses: ['de-eq-pile', 'de-ent-reponse'],
+        ignoredClasses: ['de-eq-pile', 'de-ent-reponse', 'de-filigrane'],
         macros: { '\\cdotp': '⋅' },
         throwOnError: false
       });
@@ -137,9 +145,19 @@ var DevoirEleve = {
     ['copy', 'cut', 'contextmenu', 'dragstart'].forEach(function (type) { document.addEventListener(type, D._surCopieEnonce, true); });
     // Après la protection de l'énoncé : le texte copié ou coupé dans une réponse est retenu.
     ['copy', 'cut'].forEach(function (type) { document.addEventListener(type, D._surCopieReponse, true); });
+    // Plein écran obligatoire (2026-12-15) : sortie suivie ; demandé de nouveau au premier geste ;
+    // raccourcis de navigation refusés pendant la composition ; Ctrl+Z repéré (saisie en rafale).
+    document.addEventListener('fullscreenchange', D._surPleinEcran);
+    document.addEventListener('click', D._surGeste, true);
+    document.addEventListener('keydown', D._surGeste, true);
+    document.addEventListener('keydown', D._surRaccourci, true);
+    document.addEventListener('beforeinput', function (ev) {
+      if (/^history(Undo|Redo)$/.test(ev.inputType || '')) D._annulationA = Date.now();
+    }, true);
     window.addEventListener('beforeunload', function (e) {
       D._dechargement = Date.now();
-      if (D._active(D._copie) && Object.keys(D._sales).length) { e.preventDefault(); e.returnValue = ''; }
+      // Épreuve surveillée en plein écran : quitter ou recharger la page est toujours confirmé.
+      if (D._active(D._copie) && (Object.keys(D._sales).length || D._pleinEcranExige())) { e.preventDefault(); e.returnValue = ''; }
     });
   },
 
@@ -351,7 +369,12 @@ var DevoirEleve = {
         '<div class="de-actions"><button class="de-btn" id="de-confirmer">Oui, c\'est moi</button>' +
         '<button class="de-btn de-btn--secondaire" id="de-annuler-nom">Non, revenir à la liste</button></div>' +
       '</div>';
-    document.getElementById('de-confirmer').addEventListener('click', function () { D._entrer(etu.id); });
+    document.getElementById('de-confirmer').addEventListener('click', function () {
+      // Ce clic démarre la composition (ou la salle d'attente) : le plein écran est demandé ici,
+      // le navigateur n'accepte de l'ouvrir que pendant un geste de l'étudiant.
+      if (D._regles().sorties !== 'libres') D._demanderPleinEcran();
+      D._entrer(etu.id);
+    });
     document.getElementById('de-annuler-nom').addEventListener('click', function () { zone.innerHTML = ''; });
     document.getElementById('de-confirmer').focus();
   },
@@ -363,6 +386,7 @@ var DevoirEleve = {
     D._copie = null;
     D._saisieNonEnvoyee = false;
     D._texteASoi = '';
+    D._sortiePleinEcran = false;   // une sortie ne compte que constatée pendant la composition de cette copie
     if (D._desabonner) D._desabonner();
     D._desabonner = D._app.firestore().collection('devoir_copies').doc(copieId).onSnapshot(function (doc) {
       if (!doc.exists) return;
@@ -437,6 +461,7 @@ var DevoirEleve = {
     else if (premiere || avant !== D._signature(copie)) D._ecranCopie();
     if (!D._tic) D._tic = setInterval(D._battement, 500);
     D._battement();
+    D._majVoile();
   },
 
   _estTd: function (copie) { return !!copie && copie.type === 'td'; },
@@ -500,8 +525,14 @@ var DevoirEleve = {
     if (att) {
       var valeurs = D._brouillons[att.id] || {};
       corps =
-        '<section class="de-enonce"><div class="de-enonce-tete"><h2 class="de-h2">' + e(att.titre) + '</h2>' +
+        '<section class="de-enonce">' + D._htmlFiligrane(copie.nom) + '<div class="de-enonce-tete"><h2 class="de-h2">' + e(att.titre) + '</h2>' +
           (window.DevoirSurligneur ? DevoirSurligneur.htmlBouton() : '') + '</div>' +
+          // Choix des données noté (2026-12-16) : seulement si le barème de l'exercice le contient
+          // (attribution tirée depuis) ; hors de .de-enonce-texte, pour ne pas décaler les mots.
+          (att.surlignage_note && window.DevoirSurligneur
+            ? '<p class="de-enonce-donnees" role="note"><span class="de-surligneur-pastille" aria-hidden="true"></span>' +
+              (D._estEntrainement(copie) ? 'Le choix des données surlignées est commenté dans le retour.' : 'Le choix des données surlignées compte dans la note.') + '</p>'
+            : '') +
           // Énoncé rédigé par l'enseignant (HTML et formules) : inséré tel quel.
           '<div class="de-enonce-texte">' + att.enonce + '</div>' + D._htmlMedias(att) +
         '</section>' +
@@ -579,7 +610,12 @@ var DevoirEleve = {
       });
     }
     if (window.DevoirSurligneur && att) {
-      DevoirSurligneur.appliquer(D._racine.querySelector('.de-enonce-texte'), D._copieId + '_' + att.id);
+      // Surlignages envoyés avec la copie (2026-12-16) : ceux du serveur si ce poste n'en a pas
+      // (autre poste), et chaque changement programme l'envoi de l'exercice.
+      DevoirSurligneur.appliquer(D._racine.querySelector('.de-enonce-texte'), D._copieId + '_' + att.id, {
+        serveur: ((copie.surlignages || {})[att.id]) || null,
+        surChange: function () { D._surSurlignage(att.id); }
+      });
       DevoirSurligneur.brancherBoutons(D._racine);
     }
     Array.prototype.forEach.call(D._racine.querySelectorAll('.de-symbole'), function (b) {
@@ -647,10 +683,25 @@ var DevoirEleve = {
     var D = DevoirEleve;
     if (!attId || !blocId) return;
     if (!D._brouillons[attId]) D._brouillons[attId] = {};
+    D._surveillerRafale(attId, blocId, D._brouillons[attId][blocId], valeur);
     D._brouillons[attId][blocId] = valeur;
     D._sales[attId] = true;
     D._memoire(D.CLE_BROUILLON + D._copieId, { brouillons: D._brouillons, sales: D._sales });
     D._majEtat();
+    // Changement arrivé alors que le champ n'a plus le focus : MathLive livre parfois ses dernières
+    // frappes juste APRÈS la perte du focus, donc après l'envoi déclenché par la sortie du champ.
+    // Il part tout de suite (ou dès le retour de l'envoi en cours), comme la sortie elle-même ;
+    // sinon il attendrait la minuterie (AUTOSAVE_MS) avec « Enregistré sur ce poste ».
+    if (!D._focusDansBloc(blocId)) D._envoyer(attId);
+  },
+
+  // Le focus est-il dans le champ du bloc (zone de texte, cadre texte + équations ou une de ses
+  // équations) ?
+  _focusDansBloc: function (blocId) {
+    var a = document.activeElement;
+    if (!a || !a.closest || !blocId) return false;
+    var b = window.CSS && CSS.escape ? CSS.escape(blocId) : String(blocId).replace(/["\\]/g, '\\$&');
+    return !!a.closest('[data-pile="' + b + '"], [data-bloc="' + b + '"], [data-bloc-eq="' + b + '"]');
   },
 
   _insererSymbole: function (symbole) {
@@ -699,7 +750,7 @@ var DevoirEleve = {
     var ligne = document.getElementById('de-regles');
     if (ligne && ligne.textContent !== D._texteRegles()) ligne.textContent = D._texteRegles();
     D._racine.classList.toggle('de-enonce-protege', r.copie_enonce === 'bloquee');
-    if (r.sorties === 'libres') D._absence = null;
+    if (r.sorties === 'libres') { D._absence = null; D._sortiePleinEcran = false; }
   },
 
   // Énoncé protégé : copie, coupe, menu contextuel et glisser refusés sur l'énoncé (un frein, pas
@@ -732,18 +783,21 @@ var DevoirEleve = {
     });
   },
 
-  // Page masquée (autre onglet, fenêtre réduite) ou fenêtre inactive (autre application).
+  // Page masquée (autre onglet, fenêtre réduite), fenêtre inactive (autre application) ou sortie
+  // du plein écran pendant la composition (2026-12-15) : une seule absence à la fois, soldée quand
+  // tout est rétabli. Le voile de l'énoncé suit le même état.
   _surFocus: function () {
     var D = DevoirEleve;
+    D._majVoile();
     // TD : pas d'anti-triche, les sorties de page ne sont ni signalées ni comptées.
     if (!D._active(D._copie) || D._renduEnCours || D._estTd(D._copie)) { D._absence = null; return; }
     // Sorties libres (règle du devoir) : rien n'est signalé.
     if (D._regles().sorties === 'libres') { D._absence = null; return; }
-    var absent = document.hidden || !document.hasFocus();
+    var absent = document.hidden || !document.hasFocus() || D._sortiePleinEcran;
     if (absent && !D._absence) {
       // Un rafraîchissement ou une fermeture masque aussi la page : ce n'est pas une sortie.
       if (Date.now() - D._dechargement < 3000) return;
-      D._absence = { debut: Date.now(), source: document.hidden ? 'visibility_hidden' : 'blur', attribution: D._courant };
+      D._absence = { debut: Date.now(), source: document.hidden ? 'visibility_hidden' : !document.hasFocus() ? 'blur' : 'plein_ecran', attribution: D._courant };
       D._envoyer(D._courant);   // la saisie en cours est archivée avant un éventuel remplacement
       D._signaler('focus_perdu', { source: D._absence.source, attribution_id: D._absence.attribution });
     } else if (!absent && D._absence) {
@@ -763,6 +817,199 @@ var DevoirEleve = {
       if (b && /^Le collage/.test(b.textContent)) D._bandeau('');
     }, 5000);
     D._signaler(type, { attribution_id: D._courant, bloc: typeof champ === 'string' ? champ : champ.getAttribute('data-bloc') });
+  },
+
+  // ── Plein écran obligatoire, voile de l'énoncé, filigrane, saisie en rafale (2026-12-15) ──────
+  // Objectif : que l'étudiant reste sur la page pendant l'épreuve, sans sévérité inutile.
+  // - Plein écran exigé dès que les sorties ne sont pas libres (évaluation ou entraînement réglé
+  //   ainsi ; jamais en TD). Demandé au clic « Oui, c'est moi », puis au premier clic ou à la
+  //   première touche tant qu'il n'est pas rétabli. En sortir pendant la composition compte comme
+  //   une sortie de page (source « plein_ecran », même traitement que l'onglet masqué). Après un
+  //   rechargement (plein écran perdu), au lancement de l'épreuve ou après un déverrouillage : écran
+  //   « Revenir en plein écran », sans sortie comptée (seule une sortie constatée compte).
+  //   Navigateur sans plein écran, ou qui le refuse : rien n'est imposé, l'épreuve continue.
+  // - Clavier verrouillé en plein écran (Keyboard Lock, Chrome/Edge sur ordinateur : Échap à
+  //   maintenir, Alt+Tab, touche Windows…) ; raccourcis de navigation encore captables refusés.
+  //   Impossible à empêcher depuis une page : Ctrl+Alt+Suppr, gestes du pavé tactile, Échap
+  //   maintenu ; ces sorties sont constatées et comptées.
+  // - Voile : énoncé et saisie masqués tant que la page n'est pas au premier plan (capture
+  //   d'écran, autre fenêtre) ou que le plein écran exigé n'est pas rétabli. Sorties libres : rien.
+  // - Saisie en rafale : signal seulement (journal, tableau de bord), ni blocage ni point retiré.
+
+  // Composition surveillée : copie en cours (hors TD), sorties non libres, pas en train de rendre.
+  _compositionSurveillee: function () {
+    var D = DevoirEleve;
+    return D._active(D._copie) && !D._renduEnCours && !D._estTd(D._copie) && D._regles().sorties !== 'libres';
+  },
+
+  _apiPleinEcran: function () {
+    var el = document.documentElement;
+    return !!(document.fullscreenEnabled && el && typeof el.requestFullscreen === 'function');
+  },
+
+  _pleinEcranExige: function () {
+    var D = DevoirEleve;
+    return D._compositionSurveillee() && D._apiPleinEcran() && !D._pleinEcranRefuse;
+  },
+
+  // À n'appeler que pendant un geste de l'étudiant (le navigateur l'exige). Deux refus pendant un
+  // vrai geste : le navigateur ne veut pas du plein écran, il n'est plus imposé.
+  _demanderPleinEcran: function () {
+    var D = DevoirEleve;
+    if (!D._apiPleinEcran() || D._pleinEcranRefuse || document.fullscreenElement) return;
+    var pendantGeste = !navigator.userActivation || navigator.userActivation.isActive;
+    var p;
+    try { p = document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { p = Promise.reject(e); }
+    if (!p || typeof p.then !== 'function') return;
+    p.then(function () { D._echecsPleinEcran = 0; D._verrouillerClavier(); }).catch(function () {
+      if (!pendantGeste) return;
+      D._echecsPleinEcran++;
+      if (D._echecsPleinEcran >= 2) { D._pleinEcranRefuse = true; D._sortiePleinEcran = false; D._surFocus(); }
+    });
+  },
+
+  // Premier clic ou première touche (écoute en capture sur le document) : plein écran redemandé
+  // tant qu'il est exigé et absent. Un clic n'importe où sur l'écran « Revenir » suffit donc.
+  _surGeste: function (ev) {
+    var D = DevoirEleve;
+    if (ev.type === 'keydown' && (ev.key === 'Escape' || ev.repeat)) return;   // Échap n'est pas un geste admis
+    if (D._pleinEcranExige() && !document.fullscreenElement) D._demanderPleinEcran();
+  },
+
+  _surPleinEcran: function () {
+    var D = DevoirEleve;
+    if (document.fullscreenElement) {
+      D._sortiePleinEcran = false;
+      D._verrouillerClavier();
+    } else {
+      D._libererClavier();
+      // Sortie constatée pendant la composition (un rechargement n'en est pas une).
+      if (D._pleinEcranExige() && Date.now() - D._dechargement >= 3000) D._sortiePleinEcran = true;
+    }
+    D._surFocus();
+  },
+
+  _verrouillerClavier: function () {
+    var D = DevoirEleve;
+    var k = navigator.keyboard;
+    if (D._clavierVerrouille || !k || typeof k.lock !== 'function' || !document.fullscreenElement || !D._compositionSurveillee()) return;
+    D._clavierVerrouille = true;
+    try {
+      k.lock().catch(function () { D._clavierVerrouille = false; });
+    } catch (e) { D._clavierVerrouille = false; }
+  },
+
+  _libererClavier: function () {
+    var D = DevoirEleve;
+    var k = navigator.keyboard;
+    D._clavierVerrouille = false;
+    if (k && typeof k.unlock === 'function') { try { k.unlock(); } catch (e) { /* rien à libérer */ } }
+  },
+
+  // Copie rendue : le clavier et l'écran sont rendus à l'étudiant.
+  _quitterPleinEcran: function () {
+    var D = DevoirEleve;
+    D._sortiePleinEcran = false;
+    D._libererClavier();
+    if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+      try { var p = document.exitFullscreen(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* déjà sorti */ }
+    }
+  },
+
+  // Raccourcis de navigation refusés pendant la composition surveillée (ceux que le navigateur
+  // laisse à la page ; Ctrl+T/N/W ne le sont qu'avec le clavier verrouillé). Sans arrêter
+  // l'événement : les autres écoutes de la page le reçoivent toujours. Ctrl+Z / Ctrl+Y repérés.
+  _surRaccourci: function (ev) {
+    var D = DevoirEleve;
+    var mod = ev.ctrlKey || ev.metaKey;
+    var touche = (ev.key || '').toLowerCase();
+    if (mod && (touche === 'z' || touche === 'y')) D._annulationA = Date.now();
+    if (!D._compositionSurveillee()) return;
+    var navigation = (mod && !ev.altKey && ['t', 'n', 'w', 'l', 'r'].indexOf(touche) !== -1) ||
+      ev.key === 'F5' || ev.key === 'BrowserBack' || ev.key === 'BrowserForward' || ev.key === 'BrowserRefresh' ||
+      (ev.altKey && !mod && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight'));
+    if (navigation) ev.preventDefault();
+  },
+
+  // '' (rien), 'plein_ecran' (exigé et absent) ou 'focus' (page pas au premier plan).
+  _motifVoile: function () {
+    var D = DevoirEleve;
+    if (!D._compositionSurveillee()) return '';
+    if (D._pleinEcranExige() && !document.fullscreenElement) return 'plein_ecran';
+    if (document.hidden || !document.hasFocus()) return 'focus';
+    return '';
+  },
+
+  // Voile #de-voile-ae (dans <body>, hors de l'écran reconstruit) : couvre énoncé, saisie et
+  // palette « Formules » ; rien n'est effacé dessous. Relu à chaque battement et changement d'état.
+  _majVoile: function () {
+    var D = DevoirEleve;
+    var motif = D._motifVoile();
+    var voile = document.getElementById('de-voile-ae');
+    if (!motif) {
+      if (voile && voile.parentNode) voile.parentNode.removeChild(voile);
+      if (document.body) document.body.classList.remove('de-voile-actif');
+      return;
+    }
+    if (!voile) {
+      voile = document.createElement('div');
+      voile.id = 'de-voile-ae';
+      voile.className = 'de-voile-ae';
+      voile.setAttribute('role', 'alertdialog');
+      voile.setAttribute('aria-modal', 'true');
+      voile.setAttribute('aria-labelledby', 'de-voile-ae-titre');
+      document.body.appendChild(voile);
+    }
+    if (voile.getAttribute('data-motif') !== motif) {
+      voile.setAttribute('data-motif', motif);
+      voile.innerHTML = '<div class="de-voile-ae-carte">' + (motif === 'plein_ecran'
+        ? '<h2 class="de-h2" id="de-voile-ae-titre">Revenir en plein écran</h2>' +
+          '<p class="de-info">L\'épreuve se fait en plein écran. L\'énoncé et vos réponses réapparaissent dès qu\'il est rétabli : rien de ce que vous avez saisi n\'est perdu.</p>' +
+          '<button class="de-btn" type="button" id="de-voile-ae-bouton">Revenir en plein écran</button>'
+        : '<h2 class="de-h2" id="de-voile-ae-titre">Énoncé masqué</h2>' +
+          '<p class="de-info">L\'énoncé est masqué quand cette page n\'est plus au premier plan. Cliquez ici pour reprendre votre épreuve : vos réponses sont conservées.</p>') +
+        '<p class="de-voile-ae-temps" id="de-voile-ae-temps"></p></div>';
+    }
+    document.body.classList.add('de-voile-actif');
+    var temps = document.getElementById('de-voile-ae-temps');
+    var m = document.getElementById('de-minuteur');
+    var texte = m && m.textContent ? 'Temps restant : ' + m.textContent : '';
+    if (temps && temps.textContent !== texte) temps.textContent = texte;
+  },
+
+  // Filigrane du nom de l'étudiant en fond de l'énoncé (discret, non sélectionnable, sans clic) :
+  // une photo de l'écran porte le nom de son auteur.
+  _htmlFiligrane: function (nom) {
+    if (!nom) return '';
+    return '<div class="de-filigrane" aria-hidden="true">' + new Array(61).join('<span>' + DevoirEleve._esc(nom) + '</span>') + '</div>';
+  },
+
+  // Longueur du texte d'une réponse, équations exclues : une équation (éditeur, palette
+  // « Formules ») produit d'un coup un long LaTeX, ce n'est pas une rafale.
+  _longueurTexte: function (valeur) {
+    var v = typeof valeur === 'string' ? valeur : '';
+    if (typeof DevoirEquation === 'undefined' || typeof DevoirEquation.decouper !== 'function') return v.length;
+    return DevoirEquation.decouper(v).reduce(function (n, s) { return n + (s.type === 'equation' ? 0 : String(s.texte || '').length); }, 0);
+  },
+
+  // Saisie d'un champ : texte ajouté compté (DevoirAntitriche.rafale : ≥ 120 caractères en 3 s,
+  // un signal par champ toutes les 30 s au plus). Ignoré : TD, collage permis, texte rétabli par
+  // Ctrl+Z / Ctrl+Y, ou recollé depuis ses propres réponses.
+  _surveillerRafale: function (attId, blocId, avant, apres) {
+    var D = DevoirEleve;
+    if (!window.DevoirAntitriche || !DevoirAntitriche.rafale || !D._active(D._copie) || D._estTd(D._copie) || D._renduEnCours || D._collagePermis()) return;
+    var maintenant = Date.now();
+    var ajout = D._longueurTexte(apres) - D._longueurTexte(avant);
+    if (maintenant - D._annulationA < 1500 || maintenant - D._collageASoiA < 1500) ajout = 0;
+    var cle = D._copieId + '|' + attId + '|' + blocId;
+    var r = DevoirAntitriche.rafale(D._rafales[cle], maintenant, ajout);
+    D._rafales[cle] = r.etat;
+    if (!r.signal) return;
+    var R = DevoirAntitriche.RAFALE;
+    D._signaler('saisie_rafale', {
+      attribution_id: attId, bloc: blocId,
+      caracteres: Math.min(r.signal.caracteres, R.max_caracteres), duree_ms: Math.min(r.signal.duree_ms, R.max_duree_ms)
+    });
   },
 
   // ── Couper-coller de son propre texte (2026-12-15) ─────────────────────────────
@@ -822,6 +1069,28 @@ var DevoirEleve = {
     return t || null;
   },
 
+  // ── Surligneur des données (2026-12-16) ─────────────────────────────────────
+  // Surlignages d'un exercice à envoyer ({ indices, passages }, DevoirSurligneur.donnees), ou null
+  // (rien sur ce poste, onglet « Questions de cours », TD : rien n'est envoyé).
+  _surlignage: function (attId) {
+    var D = DevoirEleve;
+    if (!window.DevoirSurligneur || !D._copieId || D._estTd(D._copie)) return null;
+    var att = ((D._copie && D._copie.attributions) || []).find(function (a) { return a.id === attId; });
+    if (!att || att.cours) return null;
+    return DevoirSurligneur.donnees(D._copieId + '_' + attId);
+  },
+
+  // Surlignage ou retrait par l'étudiant : l'exercice est à renvoyer, comme après une saisie
+  // (même minuterie, même mémoire du poste).
+  _surSurlignage: function (attId) {
+    var D = DevoirEleve;
+    if (!attId || !D._active(D._copie) || !D._surlignage(attId)) return;
+    if (!D._brouillons[attId]) D._brouillons[attId] = {};
+    D._sales[attId] = true;
+    D._memoire(D.CLE_BROUILLON + D._copieId, { brouillons: D._brouillons, sales: D._sales });
+    D._majEtat();
+  },
+
   // ── Brouillon automatique ───────────────────────────────────────────────────
   // force : envoie même sans modification (pour signaler le changement d'exercice).
   _envoyer: function (attId, force) {
@@ -831,16 +1100,19 @@ var DevoirEleve = {
     // Un envoi est déjà parti : ce qui a été saisi depuis repartira dès son retour (sans attendre la minuterie).
     if (D._envois[attId]) { D._aRenvoyer[attId] = true; return D._envois[attId]; }
     var envoye = JSON.stringify(D._brouillons[attId] || {});
+    // Surlignages de l'énoncé (2026-12-16) : envoyés avec l'exercice, comparés eux aussi au retour.
+    var surlignage = D._surlignage(attId);
+    var envoyeSurligne = JSON.stringify(surlignage);
+    var demande = { copie_id: D._copieId, attribution_id: attId, blocs: D._brouillons[attId] || {}, exercice_courant: D._courant };
+    if (surlignage) demande.surlignage = surlignage;
     D._dernierEnvoi = Date.now();
-    D._envois[attId] = DevoirFirebase.appeler('saveDraft', {
-      copie_id: D._copieId, attribution_id: attId, blocs: D._brouillons[attId] || {}, exercice_courant: D._courant
-    }).then(function (r) {
+    D._envois[attId] = DevoirFirebase.appeler('saveDraft', demande).then(function (r) {
       delete D._envois[attId];
       D._caler(r.maintenant);
       D._horsLigne = false;
       // Rien n'a été tapé pendant l'envoi : l'exercice est à jour sur le serveur. Copie close entre-
       // temps (temps écoulé, enseignant) : rien n'a été enregistré, la saisie reste à joindre au rendu.
-      if (r.statut === 'en_cours' && JSON.stringify(D._brouillons[attId] || {}) === envoye) delete D._sales[attId];
+      if (r.statut === 'en_cours' && JSON.stringify(D._brouillons[attId] || {}) === envoye && JSON.stringify(D._surlignage(attId)) === envoyeSurligne) delete D._sales[attId];
       var encore = D._aRenvoyer[attId] && D._sales[attId];
       delete D._aRenvoyer[attId];
       if (encore) D._envoyer(attId);
@@ -909,9 +1181,13 @@ var DevoirEleve = {
     }
     if (reste <= 0) { D._rendre(true); return; }
     D._memoire(D.CLE_VIE + D._copieId, Date.now());
-    // Toutes les 3 minutes après modification ; toutes les 3 s hors ligne, pour repartir vite.
+    // Toutes les 30 s après modification ; toutes les 3 s hors ligne, pour repartir vite.
     var delai = D._horsLigne ? 3000 : D.AUTOSAVE_MS;
     if (Object.keys(D._sales).length && Date.now() - D._dernierEnvoi >= delai) D._toutEnvoyer();
+    // Plein écran rétabli pendant la salle d'attente, puis épreuve lancée : clavier verrouillé ;
+    // voile tenu à jour (temps restant, focus perdu sans événement).
+    if (document.fullscreenElement) D._verrouillerClavier();
+    D._majVoile();
   },
 
   // « Il reste 5 minutes », puis « Il reste 1 minute » : bandeau #de-bandeau (role="status", lu par
@@ -980,6 +1256,7 @@ var DevoirEleve = {
       return;
     }
     D._renduEnCours = true;
+    D._majVoile();   // l'étudiant voit l'envoi de sa copie, même hors du plein écran
     Array.prototype.forEach.call(D._racine.querySelectorAll('.de-champ, .de-btn, .de-onglet, .dv-td-champ'), function (x) { x.disabled = true; });
     if (window.DevoirEditeurEquation) DevoirEditeurEquation.figer(D._racine, true);
     D._bandeau(!D._active(D._copie) ? 'Envoi de votre dernière saisie…' : auto ? 'Temps écoulé : envoi de votre copie…' : 'Envoi de votre copie…');
@@ -987,7 +1264,12 @@ var DevoirEleve = {
     var brouillons = {};
     if (!sansSaisie) Object.keys(D._sales).forEach(function (attId) { brouillons[attId] = D._brouillons[attId] || {}; });
     var joints = Object.keys(brouillons).length > 0;
-    DevoirFirebase.appeler('submitCopy', { copie_id: copieId, auto: !!auto, brouillons: brouillons }).then(function (r) {
+    var demande = { copie_id: copieId, auto: !!auto, brouillons: brouillons };
+    // Surlignages de l'énoncé des exercices joints (2026-12-16), dernière saisie de fin d'épreuve comprise.
+    var surlignages = {};
+    Object.keys(brouillons).forEach(function (attId) { var s = D._surlignage(attId); if (s) surlignages[attId] = s; });
+    if (Object.keys(surlignages).length) demande.surlignages = surlignages;
+    DevoirFirebase.appeler('submitCopy', demande).then(function (r) {
       if (D._copieId !== copieId) return;   // la page est passée à une autre copie
       D._caler(r.maintenant);
       D._renduEnCours = false;
@@ -1071,6 +1353,10 @@ var DevoirEleve = {
     var D = DevoirEleve;
     if (D._tic) { clearInterval(D._tic); D._tic = null; }
     var verrouillee = copie.statut === 'verrouillee';
+    // Copie rendue ou mise en attente : plus de voile ; une évaluation rend l'écran et le clavier
+    // (l'entraînement garde le plein écran d'un exercice à l'autre).
+    D._majVoile();
+    if (!D._estEntrainement(copie)) D._quitterPleinEcran();
     // La copie locale de la saisie n'est effacée que si tout est sur le serveur. Copie verrouillée :
     // l'enseignant peut la rouvrir, la saisie pas encore envoyée reste sur le poste.
     var incomplete = !verrouillee && D._saisieIncomplete();
@@ -1108,6 +1394,7 @@ var DevoirEleve = {
   // Sortie de l'écran de fin : la copie n'est plus suivie, retour au choix Évaluation / TD.
   _quitterCopie: function () {
     var D = DevoirEleve;
+    D._quitterPleinEcran();
     D._arreter();
     D._memoire(D.CLE, null);
     if (D._copieId) D._memoire(D.CLE_VIE + D._copieId, null);

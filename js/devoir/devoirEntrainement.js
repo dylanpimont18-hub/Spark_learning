@@ -136,6 +136,30 @@ var DevoirEntrainement = (function () {
     return typeof n === 'number' && isFinite(n) ? String(Math.round(n * 100) / 100).replace('.', ',') : '';
   }
 
+  // Avis sur le choix des données surlignées, montré à l'étudiant avec son corrigé (2026-12-16) :
+  // jamais de points (l'entraînement n'a pas de note pour l'étudiant). bareme : celui de la partie
+  // privée (figé au tirage) ; fiche : fiche de correction de l'exercice (devoir_corrections) ou
+  // null ; passages : passages surlignés envoyés avec la copie. null si le barème ne note pas les
+  // données (exercice tiré avant ce critère). Sinon { passages, etat: 'en_attente' } tant que la
+  // pré-correction n'a rien proposé (« indisponible » si elle a échoué), ou { passages, etat: 'pret', verdict, remarque } :
+  // verdict « complet » (tous les points), « partiel », « a_revoir » (zéro) ; la note de
+  // l'enseignant (fiche modifiée ou validée) prime sur la proposition.
+  function avisDonnees(bareme, fiche, passages) {
+    var critere = (bareme || []).filter(function (b) { return b && b.surlignage === true; })[0];
+    if (!critere) return null;
+    var p = (passages || []).filter(function (x) { return typeof x === 'string' && x.trim(); });
+    var ia = fiche && fiche.ia ? (fiche.ia.criteres || []).filter(function (c) { return c && c.critere_id === critere.id; })[0] : null;
+    var finale = fiche && fiche.finale ? (fiche.finale.criteres || []).filter(function (c) { return c && c.critere_id === critere.id; })[0] : null;
+    var parEnseignant = !!fiche && (fiche.statut === 'validee' || (fiche.modifications || []).length > 0);
+    var source = parEnseignant && finale ? finale : ia;
+    // Pré-correction en échec : l'avis viendra de l'enseignant (ou jamais), inutile de l'attendre.
+    if (!source) return { passages: p, etat: fiche && fiche.statut === 'erreur_ia' ? 'indisponible' : 'en_attente' };
+    var max = typeof source.points_max === 'number' ? source.points_max : critere.points;
+    var pts = typeof source.points_obtenus === 'number' ? source.points_obtenus : 0;
+    var verdict = max > 0 && pts >= max - 1e-9 ? 'complet' : pts > 0 ? 'partiel' : 'a_revoir';
+    return { passages: p, etat: 'pret', verdict: verdict, remarque: ia && typeof ia.justification === 'string' ? ia.justification : '' };
+  }
+
   function titre(chapitres) {
     var ch = (Array.isArray(chapitres) ? chapitres : []).slice().sort();
     if (!ch.length) return 'Entraînement';
@@ -154,6 +178,7 @@ var DevoirEntrainement = (function () {
     etudiantsDuTableau: etudiantsDuTableau,
     grille: grille,
     noteFr: noteFr,
+    avisDonnees: avisDonnees,
     titre: titre
   };
 })();

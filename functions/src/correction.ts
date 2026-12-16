@@ -122,12 +122,20 @@ function coutIaFiche(avant: Donnees | null | undefined, nouveaux: AppelIa[]): Do
   return { appels: anciens.concat(horodates).slice(-APPELS_GARDES), total };
 }
 
+// Passages de l'énoncé surlignés par l'étudiant pour un exercice (copie.surlignages, écrit par
+// saveDraft / submitCopy) ; liste vide si rien n'a été surligné ou envoyé.
+export function passagesSurlignes(copie: Donnees, attributionId: string): string[] {
+  const s = ((copie && copie.surlignages) || {})[attributionId];
+  return s && Array.isArray(s.passages) ? s.passages.filter((p: any) => typeof p === 'string' && p.trim()) : [];
+}
+
 function finaleDepuis(proposition: Donnees | null, bareme: Critere[]): Donnees {
   const criteres = bareme.map((b) => {
     const c = proposition ? proposition.criteres.find((x: Donnees) => x.critere_id === b.id) : null;
     const critere: Donnees = { critere_id: b.id, label: b.label, points_obtenus: c ? c.points_obtenus : 0, points_max: b.points };
     // « element » : élément attendu d'une question rédigée ; TD : champ, long, capture, justification.
     if (b.nature) critere.nature = b.nature;
+    if (b.surlignage === true) critere.surlignage = true;   // choix des données (2026-12-16)
     return critere;
   });
   return {
@@ -404,7 +412,7 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
     const td = pa.type === 'td';
     // Question de cours : chaque élément porte le bloc (q1, q2, q3) où l'IA doit le chercher.
     const bareme: Critere[] = (pa.bareme || []).map((b: Donnees) => td ? critereTd(b) : b.nature === 'element'
-      ? Object.assign({ id: b.id, label: b.label, points: b.points, nature: 'element', attendu: b.attendu || '' }, b.bloc ? { bloc: b.bloc } : {})
+      ? Object.assign({ id: b.id, label: b.label, points: b.points, nature: 'element', attendu: b.attendu || '' }, b.bloc ? { bloc: b.bloc } : {}, b.surlignage === true ? { surlignage: true } : {})
       : { id: b.id, label: b.label, points: b.points });
     const base: Donnees = {
       session_id: copie.session_id, copie_id: copieId, etudiant_id: copie.etudiant_id, attribution_id: a.id,
@@ -471,6 +479,9 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
         reponse: reponses
       };
       if (pa.cours) demande.cours = true;
+      // Choix des données (2026-12-16) : passages de l'énoncé surlignés par l'étudiant, envoyés avec
+      // sa copie (saveDraft, submitCopy). Copie tirée avant ce critère : rien n'est joint.
+      if (bareme.some((b) => b.surlignage === true)) demande.surlignage = { passages: passagesSurlignes(copie, a.id) };
     }
     const finale = (prop: Donnees | null) => td ? finaleTd(auto, prop, bareme) : finaleDepuis(prop, bareme);
     let proposition: Donnees | null = null;

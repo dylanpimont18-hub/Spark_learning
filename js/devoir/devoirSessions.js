@@ -23,6 +23,11 @@ var DevoirSessions = {
   _reglesCreation: null,   // règles anti-triche du formulaire de création (DevoirAntitriche.normaliser)
   _prefill: null,          // devoir dupliqué : { titre, classe_id, n, duree }
   _echecsDepart: null,     // départs impossibles au lancement : { session_id, liste: [{ copie_id, nom, message }] }
+  // Suivi en direct (2026-12-15) : copie d'un étudiant affichée dans le panneau « Voir » (#ds-voir,
+  // hors de la zone reconstruite à chaque brouillon) ; repères dépliés ; dernier HTML posé.
+  _voirEtudiant: null,
+  _voirOuverts: {},
+  _voirHtml: '',
 
   LIBELLES_STATUT: { brouillon: 'brouillon', ouverte: 'ouverte', terminee: 'terminée', archivee: 'archivée' },
   LIBELLES_COPIE: { en_attente: 'prêt', connecte: 'connecté', en_cours: 'en cours', rendue: 'rendu', rendue_auto: 'rendu (temps écoulé)', verrouillee: 'verrouillé' },
@@ -65,6 +70,7 @@ var DevoirSessions = {
     DevoirSessions._ecoutes.forEach(function (stop) { stop(); });
     DevoirSessions._ecoutes = [];
     if (DevoirSessions._tic) { clearInterval(DevoirSessions._tic); DevoirSessions._tic = null; }
+    DevoirSessions._retirerVoir();
     DevoirCorrection.quitter();
   },
 
@@ -82,6 +88,7 @@ var DevoirSessions = {
       S._majTemps();
       var champ = garde && document.getElementById(garde.id);
       if (champ) { if (champ.type === 'number') champ.value = garde.valeur; champ.focus(); }
+      S._majVoir();   // panneau « Voir » : hors du tableau, remis à jour s'il a changé
     }
     else S._zone.innerHTML = S._htmlListe();
   },
@@ -90,6 +97,7 @@ var DevoirSessions = {
     DevoirSessions.quitter();
     DevoirSessions._vue = 'liste';
     DevoirSessions._session = null;
+    DevoirSessions._voirEtudiant = null;
     DevoirSessions.render(DevoirSessions._zone);
   },
 
@@ -522,6 +530,8 @@ var DevoirSessions = {
     var S = DevoirSessions;
     S.quitter();
     S._vue = 'direct';
+    // Le panneau « Voir » reste sur le même étudiant si l'on rouvre le même devoir.
+    if (!S._session || S._session.id !== id) S._voirEtudiant = null;
     S._session = S._sessions.find(function (s) { return s.id === id; }) || { id: id };
     S._copies = [];
     S._evenements = [];
@@ -572,18 +582,24 @@ var DevoirSessions = {
       if (tolerees.length) cellule.push('<span class="dv-etat dv-etat--info">' + tolerees.length + ' sortie' + (tolerees.length > 1 ? 's' : '') + ' tolérée' + (tolerees.length > 1 ? 's' : '') + ', ' + e(S._secondes(horsPage)) + ' hors de la page</span>');
       if (breves) cellule.push('<span class="dv-carte-meta">' + breves + ' brève' + (breves > 1 ? 's' : '') + '</span>');
       if (c.collages_bloques) cellule.push('<span class="dv-etat dv-etat--avert">' + c.collages_bloques + ' collage' + (c.collages_bloques > 1 ? 's' : '') + ' bloqué' + (c.collages_bloques > 1 ? 's' : '') + '</span>');
+      // Saisie en rafale (2026-12-15) : long texte apparu en quelques secondes ; signal seulement.
+      if (c.saisies_rafale) cellule.push('<span class="dv-etat dv-etat--avert ds-rafale" title="Un long texte est apparu en quelques secondes dans une réponse : voir le journal">' + c.saisies_rafale + ' saisie' + (c.saisies_rafale > 1 ? 's' : '') + ' en rafale</span>');
       if (c.absence_depuis && S._estActive(c)) cellule.push('<span class="dv-etat dv-etat--ko ds-absence" data-depuis="' + S._ms(c.absence_depuis) + '">hors de la page</span>');
       if (incidents.length) {
         cellule.push('<span class="dv-carte-meta">dernière : ' + e(S._heure(incidents[0].horodatage)) + ', ' + e(S._secondes(incidents[0].duree_absence_ms)) + '</span>');
       }
       var actions = '';
+      // Suivi en direct : la copie telle qu'elle est arrivée au serveur (dernier envoi de la page).
+      if ((c.attributions || []).length) {
+        actions += '<button class="dv-btn-secondaire ds-voir-btn' + (S._voirEtudiant === etu.id ? ' active' : '') + '" data-etudiant="' + e(etu.id) + '" onclick="DevoirSessions._voir(\'' + e(etu.id) + '\')" title="Afficher sa copie en direct : exercice en cours, réponses, surlignages">Voir</button>';
+      }
       // Lancée, mais le départ de cette copie a échoué (tirage impossible) : relance possible.
       if (ouverte && s.lancee_a && c.statut === 'en_attente' && c.uid) actions += '<button class="ap-save-btn" onclick="DevoirSessions._relancerDepart()" title="Tire de nouveau ses exercices ; il finit à la même heure que la classe">Relancer le départ</button>';
       if (incidents.length) actions += '<button class="dv-btn-secondaire" onclick="DevoirSessions._annulerIncident(\'' + e(incidents[0].id) + '\')" title="Faux positif : rétablit l\'exercice d\'origine et décrémente le compteur">Annuler le dernier incident</button>';
       if (c.statut === 'verrouillee' && ouverte) actions += '<button class="ap-save-btn" onclick="DevoirSessions._deverrouiller(\'' + e(c.id) + '\')">Déverrouiller</button>';
       if (ouverte && c.uid) actions += '<button class="dv-btn-secondaire" onclick="DevoirSessions._liberer(\'' + e(c.id) + '\')" title="Permet à l\'étudiant de reprendre sa copie sur un autre poste">Libérer le nom</button>';
       if (!c.uid) actions += '<span class="dv-etat dv-etat--info">nom libéré</span>';
-      return '<tr class="ds-ligne">' +
+      return '<tr class="ds-ligne' + (S._voirEtudiant === etu.id ? ' ds-ligne--vue' : '') + '">' +
         '<td>' + e(etu.nom) + '</td>' +
         '<td><span class="dv-etat dv-etat--' + classeEtat + '">' + e(S.LIBELLES_COPIE[c.statut] || c.statut) + '</span></td>' +
         '<td>' + (courant && S._estActive(c) ? (rang + 1) + ' / ' + visibles.length + ' <span class="dv-carte-meta">' + e(courant.titre) + '</span>' : '—') + '</td>' +
@@ -715,7 +731,8 @@ var DevoirSessions = {
     ((S._session && S._session.etudiants) || []).forEach(function (x) { noms[x.id] = x.nom; });
     var LIB = {
       join: 'entrée', depart: 'début de l\'épreuve', nom_rendu: 'nom rendu par l\'étudiant', reconnect: 'reconnexion', submit: 'copie rendue', timeout: 'rendu automatique', nom_libere: 'nom libéré',
-      blur: 'fenêtre inactive', visibility_hidden: 'onglet masqué', paste_blocked: 'collage bloqué', drop_blocked: 'glisser-déposer bloqué',
+      blur: 'fenêtre inactive', visibility_hidden: 'onglet masqué', plein_ecran: 'sortie du plein écran', paste_blocked: 'collage bloqué', drop_blocked: 'glisser-déposer bloqué',
+      saisie_rafale: 'saisie en rafale (long texte apparu en quelques secondes)',
       incident_annule: 'incident annulé', copie_deverrouillee: 'copie déverrouillée', remplacement_manuel: 'exercice remplacé par l\'enseignant',
       regles: 'règles modifiées', depart_echec: 'départ impossible (tirage des exercices)',
       brouillons_fin: 'dernière saisie reçue après la fin', brouillons_refuses: 'dernière saisie non enregistrée'
@@ -753,10 +770,174 @@ var DevoirSessions = {
     Array.prototype.forEach.call(S._zone.querySelectorAll('.ds-absence'), function (el) {
       el.textContent = 'hors de la page depuis ' + S._duree(maintenant - Number(el.getAttribute('data-depuis')));
     });
+    S._majDepuisVoir(maintenant);
     if (expiree && maintenant - S._dernierSync > 10000 && S._session) {
       S._dernierSync = maintenant;
       DevoirFirebase.appeler('syncSession', { session_id: S._session.id }).catch(function (err) { console.error('[DevoirSessions] syncSession :', err); });
     }
+  },
+
+  // ── Suivi en direct : la copie d'un étudiant (2026-12-15) ────────────────────────
+  // Bouton « Voir » d'une ligne du tableau : panneau latéral #ds-voir (dans <body>, hors de la zone
+  // reconstruite à chaque brouillon reçu). Il montre la copie telle qu'elle est sur le serveur
+  // (la page de l'étudiant l'envoie toutes les 30 s au plus tard si elle a changé) et se remet à
+  // jour tout seul, seulement quand son contenu change (défilement et repères dépliés gardés).
+
+  // Pure : ce que le panneau montre d'une copie. Exercices dans l'ordre de l'étudiant (questions
+  // de cours en tête), puis les exercices remplacés (réponses conservées). Surlignages : champ
+  // « surlignages.<attribution> = { indices, passages } » s'il existe (null sinon).
+  donneesVoir: function (copie) {
+    var ms = DevoirOutils.ms;
+    copie = copie || {};
+    var reponses = copie.reponses || {};
+    var surlignages = copie.surlignages || null;
+    var active = DevoirOutils.estActive(copie);
+    var parRang = (copie.attributions || []).slice().sort(function (a, b) { return (a.rang || 0) - (b.rang || 0); });
+    var visibles = parRang.filter(function (a) { return a.statut === 'active' || a.statut === 'rendue'; });
+    var ecartes = parRang.filter(function (a) { return a.statut !== 'active' && a.statut !== 'rendue'; });
+    var avant = visibles.filter(function (a) { return a.cours; }).length;
+    var dernier = 0;
+    var decrire = function (a, libelle, ecarte) {
+      var r = reponses[a.id] || {};
+      var blocs = r.blocs || {};
+      var quand = ms(r.sauvegardee_a);
+      if (quand > dernier) dernier = quand;
+      var s = surlignages && surlignages[a.id];
+      var passages = s && Array.isArray(s.passages)
+        ? s.passages.map(function (p) { return typeof p === 'string' ? p : (p && (p.texte || p.passage)) || ''; }).filter(function (p) { return String(p).trim(); })
+        : null;
+      return {
+        id: a.id, libelle: libelle, titre: a.titre || '', statut: a.statut, ecarte: ecarte,
+        enCours: active && !ecarte && a.id === copie.exercice_courant,
+        enonce: a.enonce || '',
+        blocs: (a.blocs || []).map(function (b) { return { id: b.id, label: b.label || b.id, long: !!b.long, texte: typeof blocs[b.id] === 'string' ? blocs[b.id] : '' }; }),
+        passages: passages,
+        envoye_a: quand
+      };
+    };
+    var exercices = visibles.map(function (a, i) {
+      return decrire(a, a.cours ? 'Questions de cours' : 'Exercice ' + (i + 1 - avant), false);
+    }).concat(ecartes.map(function (a) { return decrire(a, 'Exercice remplacé', true); }));
+    return { nom: copie.nom || '', statut: copie.statut || '', active: active, exercices: exercices, dernier_envoi: dernier || ms(copie.updated_at) };
+  },
+
+  _voir: function (etudiantId) {
+    var S = DevoirSessions;
+    S._voirEtudiant = S._voirEtudiant === etudiantId ? null : etudiantId;
+    S._voirHtml = '';
+    S._afficher();
+    var fermer = document.querySelector('#ds-voir .ds-voir-fermer');
+    if (fermer) fermer.focus();
+  },
+
+  _fermerVoir: function () {
+    var S = DevoirSessions;
+    var etudiant = S._voirEtudiant;
+    S._voirEtudiant = null;
+    S._retirerVoir();
+    S._afficher();
+    var bouton = etudiant && document.querySelector('.ds-voir-btn[data-etudiant="' + etudiant + '"]');
+    if (bouton) bouton.focus();
+  },
+
+  _retirerVoir: function () {
+    var el = document.getElementById('ds-voir');
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+    DevoirSessions._voirHtml = '';
+  },
+
+  _htmlVoir: function () {
+    var S = DevoirSessions;
+    var e = S._esc;
+    var s = S._session || {};
+    var etu = (s.etudiants || []).find(function (x) { return x.id === S._voirEtudiant; }) || { nom: '' };
+    var copie = S._copies.find(function (c) { return c.etudiant_id === S._voirEtudiant; });
+    var tete = function (nom, ligne) {
+      return '<div class="ds-voir-tete"><div class="ds-voir-titre"><h3 class="dv-h3">' + e(nom) + '</h3>' + ligne + '</div>' +
+        '<button class="dv-btn-secondaire ds-voir-fermer" onclick="DevoirSessions._fermerVoir()" aria-label="Fermer la copie en direct">Fermer</button></div>';
+    };
+    if (!copie) return tete(etu.nom, '<p class="dv-aide">Pas encore de copie pour cet étudiant.</p>');
+    var d = S.donneesVoir(copie);
+    var ouvert = function (cle) { return S._voirOuverts[cle] ? ' open' : ''; };
+    var reponse = function (b) {
+      if (!b.texte.trim()) return '<div class="dc-bloc-texte dc-bloc-texte--vide">rien de saisi pour l\'instant</div>';
+      var html = typeof DevoirEquation !== 'undefined' ? DevoirEquation.htmlReponse(b.texte) : e(b.texte);
+      return '<div class="dc-bloc-texte">' + html + '</div>';
+    };
+    var carte = function (x) {
+      return '<section class="ds-voir-ex' + (x.enCours ? ' ds-voir-ex--courant' : '') + (x.ecarte ? ' ds-voir-ex--ecarte' : '') + '" data-att="' + e(x.id) + '">' +
+        '<div class="ds-voir-ex-titre"><strong>' + e(x.libelle) + '</strong> <span class="dv-carte-meta">' + e(x.titre) + '</span>' +
+          (x.enCours ? ' <span class="dv-etat dv-etat--ok">en cours</span>' : '') +
+          (x.ecarte ? ' <span class="dv-etat dv-etat--info">remplacé, réponses conservées</span>' : '') +
+          (x.envoye_a ? ' <span class="dv-carte-meta">envoyé à ' + e(S._heure(x.envoye_a)) + '</span>' : '') + '</div>' +
+        // Énoncé rédigé par l'enseignant (HTML et formules), comme dans l'écran de correction.
+        '<details class="dv-details ds-voir-enonce" data-cle="enonce|' + e(x.id) + '"' + ouvert('enonce|' + x.id) + '><summary>Énoncé</summary><div class="dv-enonce">' + x.enonce + '</div></details>' +
+        x.blocs.map(function (b) {
+          return '<div class="dc-bloc' + (b.long ? ' dc-bloc--long' : '') + '"><div class="dc-bloc-label">' + e(b.label) + '</div>' + reponse(b) + '</div>';
+        }).join('') +
+        (x.passages === null ? '' : '<div class="ds-voir-surlignages"><div class="dc-bloc-label">Données surlignées dans l\'énoncé</div>' +
+          (x.passages.length ? '<ul class="ds-voir-passages">' + x.passages.map(function (p) { return '<li>' + e(p) + '</li>'; }).join('') + '</ul>'
+            : '<p class="dv-aide">Aucune donnée surlignée pour l\'instant.</p>') + '</div>') +
+      '</section>';
+    };
+    var courants = d.exercices.filter(function (x) { return !x.ecarte; });
+    var ecartes = d.exercices.filter(function (x) { return x.ecarte; });
+    var ligne = '<p class="dv-aide">' + e(S.LIBELLES_COPIE[d.statut] || d.statut) +
+      (d.dernier_envoi ? ' · dernier envoi à ' + e(S._heure(d.dernier_envoi)) + ' <span class="ds-voir-depuis" data-depuis="' + d.dernier_envoi + '"></span>' : ' · rien d\'envoyé pour l\'instant') + '</p>' +
+      '<p class="dv-aide ds-voir-aide">Réponses telles qu\'elles sont arrivées au serveur : la page de l\'étudiant les envoie au plus tard toutes les 30 secondes.</p>';
+    return tete(d.nom || etu.nom, ligne) +
+      '<div class="ds-voir-corps">' + courants.map(carte).join('') +
+        (ecartes.length ? '<details class="dv-details ds-voir-ecartes" data-cle="ecartes"' + ouvert('ecartes') + '><summary>Exercices remplacés (' + ecartes.length + ')</summary>' + ecartes.map(carte).join('') + '</details>' : '') +
+      '</div>';
+  },
+
+  // Pose ou met à jour le panneau, seulement si son contenu a changé.
+  _majVoir: function () {
+    var S = DevoirSessions;
+    if (!S._voirEtudiant || S._vue !== 'direct' || !S._session || !S._session.titre) { S._retirerVoir(); return; }
+    var el = document.getElementById('ds-voir');
+    if (!el) {
+      el = document.createElement('aside');
+      el.id = 'ds-voir';
+      el.className = 'ds-voir';
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-modal', 'false');
+      el.setAttribute('aria-label', 'Copie en direct');
+      // Repères dépliés (énoncés, exercices remplacés) : gardés d'une mise à jour à l'autre.
+      el.addEventListener('toggle', function (ev) {
+        var cle = ev.target && ev.target.getAttribute && ev.target.getAttribute('data-cle');
+        if (cle) S._voirOuverts[cle] = ev.target.open;
+      }, true);
+      document.body.appendChild(el);
+      S._voirHtml = '';
+    }
+    var html = S._htmlVoir();
+    if (html === S._voirHtml) return;
+    var corps = el.querySelector('.ds-voir-corps');
+    var haut = corps ? corps.scrollTop : 0;
+    el.innerHTML = html;
+    S._voirHtml = html;
+    corps = el.querySelector('.ds-voir-corps');
+    if (corps) corps.scrollTop = haut;
+    // Formules des énoncés ; les réponses sont déjà rendues (DevoirEquation) et restent telles quelles.
+    if (window.renderMathInElement) {
+      try {
+        renderMathInElement(el, {
+          delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }],
+          ignoredClasses: ['dc-bloc-texte', 'ds-voir-passages', 'ds-voir-tete'],
+          macros: { '\\cdotp': '⋅' },
+          throwOnError: false
+        });
+      } catch (err) { /* un énoncé mal formé ne doit pas bloquer le suivi */ }
+    }
+    S._majDepuisVoir(Date.now());
+  },
+
+  _majDepuisVoir: function (maintenant) {
+    var el = document.querySelector('#ds-voir .ds-voir-depuis');
+    if (!el) return;
+    var s = Math.max(0, Math.round((maintenant - Number(el.getAttribute('data-depuis'))) / 1000));
+    el.textContent = '(il y a ' + (s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s') + ')';
   },
 
   _prolonger: async function () {
@@ -790,3 +971,6 @@ var DevoirSessions = {
     await DevoirSessions._action('releaseName', { copie_id: copieId }, 'Nom libéré.');
   }
 };
+
+// Tests Node des fonctions pures (donneesVoir) : node scripts/test-devoir-direct.js
+if (typeof module !== 'undefined' && module.exports) module.exports = DevoirSessions;

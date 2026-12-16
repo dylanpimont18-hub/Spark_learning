@@ -16,17 +16,28 @@
 //   IA_ERREUR_UNITE            → TD : dans un bloc, zéro sur ce critère et une erreur « conversion
 //                                d'unités » qui le cite dans critere_ids (dédoublonnage d'une copie)
 //
+// Critère « Choix des données » (2026-12-16, « source » : « passages_surlignes ») : tous ses points
+// si des passages sont surlignés (cités, séparés par « … »), zéro sinon ; les mots-clés ci-dessus
+// ne le touchent pas.
+//
 // Partie de TD (« mode »: "td" dans <donnees>) : le contenu peut être une liste de blocs (texte puis
 // captures en image) ; les erreurs portent critere_ids et « etapes » reste vide.
 const http = require('http');
 const { PORTS, HOTE } = require('./devoir-emulateur.js');
 
-const journal = [];          // requêtes reçues : { cle, modele, systeme, message, images, corps }
+const journal = [];          // requêtes reçues : { cle, modele, systeme, systemeBlocs, message, images, passages, corps }
 const dejaVues = {};         // attribution_id → nombre d'appels
 
 function extraire(message, balise) {
   const m = new RegExp('<' + balise + '>([\\s\\S]*?)</' + balise + '>').exec(message);
   return m ? JSON.parse(m[1]) : null;
+}
+// Passages surlignés : dernier bloc du message (la consigne « Choix des données » cite la balise).
+function passagesSurlignes(message) {
+  const debut = message.lastIndexOf('<passages_surlignes>\n');
+  const fin = message.lastIndexOf('\n</passages_surlignes>');
+  if (debut === -1 || fin < debut) return [];
+  try { return JSON.parse(message.slice(debut + '<passages_surlignes>\n'.length, fin)); } catch (e) { return []; }
 }
 
 function corriger(message) {
@@ -43,7 +54,18 @@ function corriger(message) {
   // Question rédigée : un critère « element » est validé dès qu'une rédaction existe, avec pour
   // citation le début de cette rédaction (mot pour mot, comme le demande le prompt).
   const redaction = Object.keys(reponse).map((k) => reponse[k]).filter((t) => (t || '').trim()).sort((a, b) => b.length - a.length)[0] || '';
+  const passages = passagesSurlignes(message);
   const criteres = donnees.bareme.map((c) => {
+    if (c.source === 'passages_surlignes') {
+      const ok = passages.length > 0;
+      return {
+        critere_id: c.critere_id, points_obtenus: ok ? c.points_max : 0, points_max: c.points_max,
+        statut: ok ? 'valide' : 'absent',
+        justification: ok ? 'Vous avez surligné les données utiles (correction simulée).' : 'Rien n\'est surligné dans l\'énoncé (correction simulée).',
+        extrait_reponse: passages.join(' … '),
+        incertain: false
+      };
+    }
     const element = c.nature === 'element';
     // Question de cours : l'élément se cherche dans le bloc de sa question (champ « bloc »).
     const source = element ? (c.bloc ? (reponse[c.bloc] || '') : redaction) : (reponse[c.critere_id] || '');
@@ -130,7 +152,10 @@ function demarrer() {
       const images = typeof contenu === 'string' ? 0 : contenu.filter((b) => b.type === 'image').length;
       // Le SDK envoie une vraie clé « sk-ant-… » dans x-api-key, toute autre valeur en jeton Bearer.
       const cle = req.headers['x-api-key'] || String(req.headers.authorization || '').replace(/^Bearer /, '');
-      journal.push({ cle, modele: demande.model, systeme: demande.system, message, images, corps: demande });
+      // Prompt système : liste de blocs mis en cache (2026-12-16), texte mis bout à bout pour les
+      // tests ; la liste reçue reste dans « systemeBlocs ».
+      const systeme = Array.isArray(demande.system) ? demande.system.map((b) => (b && b.text) || '').join('\n') : demande.system;
+      journal.push({ cle, modele: demande.model, systeme, systemeBlocs: demande.system, message, images, passages: passagesSurlignes(message), corps: demande });
       const texte = corriger(message);
       res.writeHead(200, { 'Content-Type': 'application/json', 'request-id': 'req_test_' + journal.length });
       res.end(JSON.stringify({

@@ -18,9 +18,14 @@ const Antitriche: any = require('../vendor/devoirAntitriche.js');
 
 const ABSENCE_MAX_MS = 4 * 60 * 60 * 1000;
 const COLLAGES_JOURNALISES_MAX = 300;   // au-delà, un script qui spamme n'écrit plus rien
+// Saisie en rafale (2026-12-15) : la page en envoie au plus une par champ toutes les 30 s ;
+// au-delà de ce nombre par copie, plus rien n'est écrit.
+const RAFALES_JOURNALISEES_MAX = 100;
 
-function sourceValide(v: any): 'blur' | 'visibility_hidden' {
-  return v === 'visibility_hidden' ? 'visibility_hidden' : 'blur';
+// Source d'une sortie de page : onglet masqué, fenêtre inactive, ou sortie du plein écran
+// (2026-12-15, même traitement que les deux autres).
+function sourceValide(v: any): 'blur' | 'visibility_hidden' | 'plein_ecran' {
+  return v === 'visibility_hidden' || v === 'plein_ecran' ? v : 'blur';
 }
 
 function secondes(ms: number): string {
@@ -254,6 +259,35 @@ export const logEvent = onCall(OPTIONS, async (req) => {
         session_id: copie.session_id, copie_id: copieId, etudiant_id: copie.etudiant_id, type,
         attribution_id: att ? att.id : null,
         detail: typeof d.bloc === 'string' ? 'bloc « ' + d.bloc.slice(0, 40) + ' »' : null
+      }));
+      return { note: true };
+    });
+  }
+
+  // Saisie en rafale : un long texte apparu en quelques secondes dans un champ de réponse. Signal
+  // seulement (journal, tableau de bord) : la copie n'est ni bloquée ni pénalisée. Valeurs
+  // contrôlées strictement (entiers bornés, bloc de l'exercice) ; TD et collage permis : ignoré.
+  if (type === 'saisie_rafale') {
+    const mesure = Antitriche.validerRafale(d);
+    if (!mesure) throw new HttpsError('invalid-argument', 'Saisie en rafale : nombre de caractères ou durée invalide.');
+    const bloc = d.bloc === undefined || d.bloc === null ? null : texte(d.bloc, 'bloc', 40);
+    return db().runTransaction(async (tx) => {
+      const cs = await tx.get(copieRef);
+      if (!cs.exists || (cs.data() as Donnees).uid !== uid) throw new HttpsError('permission-denied', 'Cette copie n\'est pas la vôtre.');
+      const copie = cs.data() as Donnees;
+      if (copie.type === 'td') return { note: false, ignore: true };
+      if (Antitriche.deCopie(copie).collage === 'permis') return { note: false, ignore: true };
+      if (!estActive(copie)) return { note: false };
+      const att = (copie.attributions || []).find((a: Donnees) => a.id === d.attribution_id);
+      if (bloc !== null && !(att && (att.blocs || []).some((b: Donnees) => b.id === bloc))) {
+        throw new HttpsError('invalid-argument', 'Bloc de réponse inconnu.');
+      }
+      if ((copie.saisies_rafale || 0) >= RAFALES_JOURNALISEES_MAX) return { note: false };
+      tx.update(copieRef, { saisies_rafale: FieldValue.increment(1), updated_at: FieldValue.serverTimestamp() });
+      tx.set(refNouvelEvenement(), donneesEvenement({
+        session_id: copie.session_id, copie_id: copieId, etudiant_id: copie.etudiant_id, type,
+        attribution_id: att ? att.id : null, caracteres: mesure.caracteres, duree_saisie_ms: mesure.duree_ms,
+        detail: Antitriche.texteRafale(mesure.caracteres, mesure.duree_ms) + (bloc ? ', bloc « ' + bloc + ' »' : '')
       }));
       return { note: true };
     });

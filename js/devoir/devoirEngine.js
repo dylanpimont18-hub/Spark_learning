@@ -810,8 +810,16 @@ var DevoirEngine = (function () {
   // Conversion faite au tirage, pour les évaluations créées depuis (session.format_reponse) : la
   // banque garde ses quatre blocs, et un exercice qui a son propre barème (lecture de diagramme)
   // n'est pas converti.
+  // 2026-12-16 (Dylan) : critère « Choix des données » ajouté en tête : l'étudiant surligne dans
+  // l'énoncé les données utiles au calcul, l'IA juge ce choix sur les passages surlignés.
+  // Données 10, formule littérale 35, application numérique 15, résultat 15, unités 25 (le reste).
+  // Seulement pour les exercices tirés depuis (le barème est figé dans la copie au tirage) : une
+  // copie tirée avant garde 40/20/15/25 sans critère données (PARTS_REPONSE_UNIQUE_SANS_DONNEES),
+  // et la correction accepte les deux barèmes.
   var IDS_DEMARCHE = ['methode', 'calcul', 'resultat', 'unite'];
-  var PARTS_REPONSE_UNIQUE = { methode: 0.40, calcul: 0.20, resultat: 0.15 };   // unités : le reste (0,25)
+  var PARTS_REPONSE_UNIQUE = { donnees: 0.10, methode: 0.35, calcul: 0.15, resultat: 0.15 };   // unités : le reste (0,25)
+  var PARTS_REPONSE_UNIQUE_SANS_DONNEES = { methode: 0.40, calcul: 0.20, resultat: 0.15 };   // copies tirées avant le 2026-12-16
+  var CRITERE_DONNEES = 'donnees';
   var BLOC_REPONSE_UNIQUE = { id: 'reponse', label: 'Votre réponse', points: 0, long: true };
 
   // Les quatre blocs de calcul d'un barème par défaut, dans l'ordre : l'actuel (40/20/15/25) ou
@@ -844,14 +852,22 @@ var DevoirEngine = (function () {
     return copie;
   }
 
-  // Critères du bloc unique, avec ce que la copie doit montrer pour cette variante.
-  function criteresReponseUnique(total, corrige) {
+  // Critères du bloc unique, avec ce que la copie doit montrer pour cette variante. Même principe
+  // d'arrondi qu'avant : chaque part arrondie au point, les unités prennent le reste (total exact).
+  // sansDonnees : barème des copies tirées avant le 2026-12-16 (40/20/15/25, sans « Choix des données »).
+  function criteresReponseUnique(total, corrige, sansDonnees) {
     var c = corrige || {};
+    var parts = sansDonnees ? PARTS_REPONSE_UNIQUE_SANS_DONNEES : PARTS_REPONSE_UNIQUE;
     var p = {};
     var somme = 0;
-    ['methode', 'calcul', 'resultat'].forEach(function (id) { p[id] = Math.round(total * PARTS_REPONSE_UNIQUE[id]); somme += p[id]; });
+    Object.keys(parts).forEach(function (id) { p[id] = Math.round(total * parts[id]); somme += p[id]; });
     var resultat = c.valeur_affichee ? c.valeur_affichee + (c.unite ? ' ' + c.unite : '') : 'la valeur du corrigé';
-    return [
+    // surlignage : critère jugé sur les passages de l'énoncé surlignés par l'étudiant (pas dans sa réponse).
+    var donnees = sansDonnees ? [] : [
+      { id: CRITERE_DONNEES, label: 'Choix des données', points: p.donnees, nature: 'element', surlignage: true,
+        attendu: 'Les données de l\'énoncé utiles au calcul, surlignées dans l\'énoncé : toutes celles que le corrigé utilise, sans donnée inutile.' }
+    ];
+    return donnees.concat([
       { id: 'methode', label: 'Formule littérale', points: p.methode, nature: 'element',
         attendu: 'La relation écrite en lettres, avec le symbole de chaque grandeur, avant toute valeur numérique (les unités sont jugées à part).' },
       { id: 'calcul', label: LIBELLES_BLOCS.calcul, points: p.calcul, nature: 'element',
@@ -860,15 +876,58 @@ var DevoirEngine = (function () {
         attendu: 'Le résultat final juste : ' + resultat + ' (arrondi raisonnable toléré).' },
       { id: 'unite', label: 'Unités', points: total - somme, nature: 'element',
         attendu: 'L\'unité de chaque grandeur utilisée (dans la formule, une légende ou l\'application numérique) et l\'unité juste du résultat final' + (c.unite ? ' : ' + c.unite : '') + '.' }
-    ];
+    ]);
   }
 
   function baremeUnique(ex, corrige) {
     var total = typeof ex.points_demarche === 'number' ? ex.points_demarche : 100;
     var elements = typeExercice(ex) === 'chiffre' ? [] : (corrige && corrige.elements) || [];
-    return criteresReponseUnique(total, corrige).concat(elements.map(function (el) {
+    // Un élément attendu qui porterait déjà l'identifiant « donnees » : barème d'avant (pas de doublon).
+    var collision = elements.some(function (el) { return el && el.id === CRITERE_DONNEES; });
+    return criteresReponseUnique(total, corrige, collision).concat(elements.map(function (el) {
       return { id: el.id, label: el.label, points: el.points, nature: 'element', attendu: el.attendu };
     }));
+  }
+
+  // Le barème (figé au tirage) note-t-il le choix des données surlignées ? Faux pour une copie
+  // tirée avant le 2026-12-16, une question de cours ou un TD.
+  function aCritereDonnees(bareme) {
+    return (bareme || []).some(function (b) { return b && b.surlignage === true; });
+  }
+
+  // ── Surlignages envoyés avec la copie (2026-12-16) ─────────────────────────
+  // Par exercice : { indices: [n…], passages: ['mots consécutifs réunis', …] }. indices : rang des
+  // mots (span.de-mot) de l'énoncé, pour les replacer à l'écran de l'enseignant ; passages : texte
+  // des suites de mots consécutifs, lu par l'IA. Contrôle strict côté serveur (saveDraft,
+  // submitCopy) : renvoie la valeur normalisée (indices entiers triés sans doublon, passages
+  // nettoyés), ou lève une Error au message français.
+  var SURLIGNAGE = { indices_max: 3000, indice_max: 100000, passages_max: 300, passage_max: 600 };
+  function validerSurlignage(v) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('Surlignage invalide.');
+    var cles = Object.keys(v);
+    if (cles.some(function (k) { return k !== 'indices' && k !== 'passages'; })) throw new Error('Surlignage invalide : champ inconnu.');
+    var indices = v.indices === undefined ? [] : v.indices;
+    var passages = v.passages === undefined ? [] : v.passages;
+    if (!Array.isArray(indices) || !Array.isArray(passages)) throw new Error('Surlignage invalide : listes attendues.');
+    if (indices.length > SURLIGNAGE.indices_max) throw new Error('Surlignage invalide : trop de mots surlignés.');
+    if (passages.length > SURLIGNAGE.passages_max) throw new Error('Surlignage invalide : trop de passages.');
+    var vus = {};
+    var propres = [];
+    indices.forEach(function (n) {
+      if (typeof n !== 'number' || !isFinite(n) || Math.floor(n) !== n || n < 0 || n > SURLIGNAGE.indice_max) {
+        throw new Error('Surlignage invalide : numéro de mot incorrect.');
+      }
+      if (!vus[n]) { vus[n] = true; propres.push(n); }
+    });
+    propres.sort(function (a, b) { return a - b; });
+    var textes = [];
+    passages.forEach(function (p) {
+      if (typeof p !== 'string' || p.length > SURLIGNAGE.passage_max) throw new Error('Surlignage invalide : passage trop long ou incorrect.');
+      // Caractères de contrôle retirés (hors saut de ligne et tabulation, ramenés à une espace).
+      var t = p.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (t) textes.push(t);
+    });
+    return { indices: propres, passages: textes };
   }
 
   // ── Questions de cours (décision de Dylan, 2026-12-12) ─────────────────────
@@ -1073,6 +1132,14 @@ var DevoirEngine = (function () {
     baremeDe: baremeDe,
     versReponseUnique: versReponseUnique,
     estDemarcheStandard: estDemarcheStandard,
+    criteresReponseUnique: criteresReponseUnique,
+    baremeUnique: baremeUnique,
+    PARTS_REPONSE_UNIQUE: PARTS_REPONSE_UNIQUE,
+    PARTS_REPONSE_UNIQUE_SANS_DONNEES: PARTS_REPONSE_UNIQUE_SANS_DONNEES,
+    CRITERE_DONNEES: CRITERE_DONNEES,
+    aCritereDonnees: aCritereDonnees,
+    SURLIGNAGE: SURLIGNAGE,
+    validerSurlignage: validerSurlignage,
     CATEGORIE_COURS: CATEGORIE_COURS,
     COURS: COURS,
     estQuestionCours: estQuestionCours,

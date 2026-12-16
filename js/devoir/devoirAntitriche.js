@@ -65,16 +65,58 @@ var DevoirAntitriche = (function () {
   }
 
   // Ce que l'étudiant lit avant et pendant l'épreuve : factuel, sans accusation, sans parler de
-  // la correction.
+  // la correction. Plein écran (2026-12-15) : demandé dès que les sorties ne sont pas libres ; en
+  // sortir compte comme une sortie de la page. Suivi en direct : l'enseignant voit la copie.
   function phrasesEtudiant(r) {
     var n = normaliser(r);
     var p = [];
     if (n.sorties === 'interdites') p.push('Ne quittez pas cette page pendant l\'épreuve : les sorties sont consignées pour votre enseignant.');
     else if (n.sorties === 'notees') p.push('Vous pouvez consulter votre cours. Les sorties de cette page sont consignées pour votre enseignant.');
     else p.push('Vous pouvez consulter votre cours et quitter cette page.');
+    if (n.sorties !== 'libres') p.push('L\'épreuve se fait en plein écran : en sortir compte comme une sortie de la page.');
     if (n.collage === 'bloque') p.push('Le collage est désactivé : saisissez vos réponses au clavier.');
     if (n.copie_enonce === 'bloquee') p.push('L\'énoncé ne peut pas être copié.');
+    p.push('Votre enseignant peut voir votre copie pendant l\'épreuve.');
     return p;
+  }
+
+  // ── Saisie en rafale (2026-12-15) ──────────────────────────────────────────────
+  // Un long texte apparu en quelques secondes dans un champ de réponse (outil qui tape à la place
+  // de l'étudiant, extension qui insère un texte) : signalé à l'enseignant, jamais bloqué, sans
+  // effet sur la note. Seuils : au moins « caracteres » caractères ajoutés en « fenetre_ms » au
+  // plus ; un signal par champ toutes les « intervalle_ms » au plus. Bornes de validation du
+  // serveur : max_caracteres, max_duree_ms.
+  var RAFALE = { caracteres: 120, fenetre_ms: 3000, intervalle_ms: 30000, max_caracteres: 20000, max_duree_ms: 60000 };
+
+  // etat : { ajouts: [{ t, n }], dernier: ms du dernier signal } (absent : neuf). ajout : nombre de
+  // caractères ajoutés à l'instant t (≤ 0 : rien à compter). Renvoie un nouvel état, et le signal
+  // { caracteres, duree_ms } quand le seuil est franchi (l'état repart alors de zéro).
+  function rafale(etat, t, ajout) {
+    etat = etat || {};
+    var dernier = typeof etat.dernier === 'number' ? etat.dernier : null;
+    var ajouts = (etat.ajouts || []).filter(function (a) { return t - a.t <= RAFALE.fenetre_ms; });
+    if (ajout > 0) ajouts.push({ t: t, n: ajout });
+    var total = ajouts.reduce(function (s, a) { return s + a.n; }, 0);
+    if (total >= RAFALE.caracteres && (dernier === null || t - dernier >= RAFALE.intervalle_ms)) {
+      return { etat: { ajouts: [], dernier: t }, signal: { caracteres: total, duree_ms: Math.max(0, t - ajouts[0].t) } };
+    }
+    return { etat: { ajouts: ajouts, dernier: dernier }, signal: null };
+  }
+
+  function entierBorne(v, min, max) {
+    return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= min && v <= max;
+  }
+
+  // Signal reçu par le serveur : { caracteres, duree_ms } entiers et bornés, sinon null (refusé).
+  function validerRafale(d) {
+    d = d || {};
+    if (!entierBorne(d.caracteres, 1, RAFALE.max_caracteres) || !entierBorne(d.duree_ms, 0, RAFALE.max_duree_ms)) return null;
+    return { caracteres: d.caracteres, duree_ms: d.duree_ms };
+  }
+
+  // « 152 caractères en 1,2 s » (journal de l'enseignant).
+  function texteRafale(caracteres, dureeMs) {
+    return caracteres + ' caractère' + (caracteres > 1 ? 's' : '') + ' en ' + (dureeMs < 100 ? 'moins de 0,1 s' : secondes(dureeMs));
   }
 
   function secondes(ms) { return String(Math.round(ms / 100) / 10).replace('.', ',') + ' s'; }
@@ -101,7 +143,11 @@ var DevoirAntitriche = (function () {
     deCopie: deCopie,
     modeleDe: modeleDe,
     phrasesEtudiant: phrasesEtudiant,
-    resume: resume
+    resume: resume,
+    RAFALE: RAFALE,
+    rafale: rafale,
+    validerRafale: validerRafale,
+    texteRafale: texteRafale
   };
 })();
 

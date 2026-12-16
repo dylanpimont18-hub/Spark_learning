@@ -147,4 +147,33 @@ test('champ de saisie : zone de texte, champ de points, liste ; pas une case à 
   assert.strictEqual(C._enSaisie(null), false);
 });
 
+// ── Données surlignées (2026-12-16) ─────────────────────────────────────────────
+console.log('Données surlignées par l\'étudiant (énoncé et liste des passages)');
+const paDonnees = { bareme: [{ id: 'donnees', points: 10, surlignage: true }, { id: 'methode', points: 35 }] };
+const paAncien = { bareme: [{ id: 'methode', points: 40 }] };
+test('surlignage d\'une copie : indices et passages, noté si le barème a le critère', () => {
+  const copie = { surlignages: { a1: { indices: [3, 4, -1, 'x'], passages: ['U = 0,35', ' ', 12] } } };
+  assert.deepStrictEqual(C.surlignageDe(copie, { id: 'a1' }, paDonnees), { indices: [3, 4], passages: ['U = 0,35'], note: true });
+  assert.deepStrictEqual(C.surlignageDe(copie, { id: 'a1' }, paAncien), { indices: [3, 4], passages: ['U = 0,35'], note: false });
+});
+test('rien de surligné : liste vide si le critère compte, rien du tout sinon', () => {
+  assert.deepStrictEqual(C.surlignageDe({}, { id: 'a1' }, paDonnees), { indices: [], passages: [], note: true });
+  assert.strictEqual(C.surlignageDe({}, { id: 'a1' }, paAncien), null);
+  assert.strictEqual(C.surlignageDe({ surlignages: { autre: { indices: [1], passages: ['x'] } } }, { id: 'a1' }, null), null);
+});
+test('copie de TD, question de cours, copie absente : pas de surlignage', () => {
+  const copie = { surlignages: { a1: { indices: [1], passages: ['x'] } } };
+  assert.strictEqual(C.surlignageDe(Object.assign({ type: 'td' }, copie), { id: 'a1' }, paDonnees), null);
+  assert.strictEqual(C.surlignageDe(copie, { id: 'a1', cours: true }, paDonnees), null);
+  assert.strictEqual(C.surlignageDe(null, { id: 'a1' }, paDonnees), null);
+});
+test('liste des passages : échappée, mention « non notées » pour une copie tirée avant le critère', () => {
+  global.DevoirAdmin = global.DevoirAdmin || { _esc: DevoirOutils.esc };   // l'écran échappe par DevoirAdmin
+  const h = C._htmlPassages({ indices: [1], passages: ['<b>S</b> = 12 m²'], note: true });
+  assert.ok(h.indexOf('&lt;b&gt;S&lt;/b&gt; = 12 m²') !== -1 && h.indexOf('<b>') === -1);
+  assert.ok(h.indexOf('non notées') === -1);
+  assert.ok(C._htmlPassages({ indices: [1], passages: ['x'], note: false }).indexOf('non notées') !== -1);
+  assert.ok(/Rien n'a été surligné/.test(C._htmlPassages({ indices: [], passages: [], note: true })));
+});
+
 console.log(passes + ' test(s) réussi(s)' + (process.exitCode ? ', des échecs' : '') + '.');

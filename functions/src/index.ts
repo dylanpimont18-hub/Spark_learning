@@ -7,6 +7,6 @@ export { runPreCorrection, saveCorrection, validateCorrection } from './correcti
 export { onCopieEcrite, traiterFile, balayerDevoirs, queuePreCorrection } from './file';
 export { correctionPrompts } from './consignes';
 export { joinTdSpace, startTdCopy, extendTdCopy, resetTdCopy, uploadCapture } from './td';
-export { publishFeedback } from './retour';
+export { publishFeedback, listTdFeedback } from './retour';
 export { nextTrainingExercise, getTrainingCorrection } from './entrainement';
 export { deleteGrade, resetClassGrades, deleteSession, deleteClass, deleteStudent } from './notes';

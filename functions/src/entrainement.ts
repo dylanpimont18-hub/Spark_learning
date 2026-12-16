@@ -288,8 +288,16 @@ export const getTrainingCorrection = onCall(OPTIONS, async (req) => {
     throw new HttpsError('failed-precondition', 'Le corrigé s\'affiche une fois l\'exercice rendu.');
   }
   const privees: Donnees = (ps.exists ? (ps.data() as Donnees).attributions : null) || {};
-  const exercices = (c.attributions || [])
-    .filter((a: Donnees) => a && ATTRIBUTIONS_ECARTEES.indexOf(a.statut) === -1 && privees[a.id])
+  const gardees = (c.attributions || []).filter((a: Donnees) => a && ATTRIBUTIONS_ECARTEES.indexOf(a.statut) === -1 && privees[a.id]);
+  // Choix des données (2026-12-16) : avis de la pré-correction (ou de l'enseignant) sur les passages
+  // surlignés, sans aucun point ; fiches lues seulement si le barème note les données.
+  const avecDonnees = gardees.filter((a: Donnees) => (privees[a.id].bareme || []).some((b: Donnees) => b && b.surlignage === true));
+  const fiches: Record<string, Donnees> = {};
+  if (avecDonnees.length) {
+    (await db().getAll(...avecDonnees.map((a: Donnees) => db().collection(COL.corrections).doc(a.id))))
+      .forEach((doc) => { if (doc.exists) fiches[doc.id] = doc.data() as Donnees; });
+  }
+  const exercices = gardees
     .map((a: Donnees) => ({
       id: a.id,
       titre: a.titre || '',
@@ -298,7 +306,8 @@ export const getTrainingCorrection = onCall(OPTIONS, async (req) => {
       medias: a.medias || [],
       reponse: (((c.reponses || {})[a.id] || {}).blocs) || {},
       type: privees[a.id].type || null,
-      corrige: corrigePourEtudiant(privees[a.id].corrige)
+      corrige: corrigePourEtudiant(privees[a.id].corrige),
+      choix_donnees: Entrainement.avisDonnees(privees[a.id].bareme, fiches[a.id] || null, (((c.surlignages || {})[a.id] || {}).passages) || [])
     }));
   return {
     copie_id: copieId, session_id: sessionId, titre: titreCopie(c),

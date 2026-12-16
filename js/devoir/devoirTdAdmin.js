@@ -198,8 +198,10 @@ var DevoirTdAdmin = {
     T._enCours = false;
     if (bouton) bouton.disabled = false;
     if (!r) return;
-    T._messageImport('<p class="dv-msg dv-msg--ok">TD importé : « ' + e(lot.titre) + ' », version ' + e(lot.version || '—') + '.</p>');
+    // Liste relue AVANT d'annoncer l'import : « TD importé, version v2 » ne s'affiche jamais à côté
+    // d'une carte qui montre encore l'ancienne version.
     try { T._tds = await DevoirStore.listTd(); } catch (err) { console.error(err); }
+    T._messageImport('<p class="dv-msg dv-msg--ok">TD importé : « ' + e(lot.titre) + ' », version ' + e(lot.version || '—') + '.</p>');
     T._afficher();
   },
 

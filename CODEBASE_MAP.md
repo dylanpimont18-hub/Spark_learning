@@ -484,6 +484,7 @@ Moteur pur de la rubrique TD du module devoir (sans DOM) ; global `DevoirTd` + `
 Moteur de variantes du module devoir en classe (MVP-1, 2026-11-26). Pur, sans DOM ; navigateur + Node (`module.exports`), réutilisable par les Cloud Functions. Format : `docs/evaluation/CAHIER-DES-CHARGES.md` §11 + paramètres liste `{nom, valeurs}` et ligne de catalogue `{nom, colonnes, lignes}`.
 - `CHAPITRES` / `chapitreDe(id)` / `libelleChapitre(id)` — périmètre : les 16 chapitres enseignés par Dylan (dossier `Desktop/cours/Dylan` : 01…10c, 12, 13, 15, 16), avec savoir et notion ; `chapitre` obligatoire dans `valider()`
 - `creerCalculateur(math)` — instance mathjs, fonctions dangereuses désactivées
+- `PARTS_REPONSE_UNIQUE` (2026-12-16 : données 0,10 / méthode 0,35 / calcul 0,15 / résultat 0,15, unités = reste 0,25) et `PARTS_REPONSE_UNIQUE_SANS_DONNEES` (ancien 0,40/0,20/0,15) ; `criteresReponseUnique(total, corrige, sansDonnees)` / `baremeUnique` ; `CRITERE_DONNEES` / `aCritereDonnees(bareme)` — les copies tirées avant gardent leur barème ; `SURLIGNAGE` / `validerSurlignage(v)` — bornes du format `{indices, passages}`
 - `pourStockage(ex)` / `depuisStockage(ex)` — lignes de catalogue `[[..]]` ↔ `[{v:[..]}]` (Firestore refuse les tableaux imbriqués) ; toute écriture/lecture d'exercice y passe
 - `valider(ex, calc)` — `{erreurs, avertissements}` : schéma, symboles en liste blanche, toutes combinaisons calculées
 - `instancier(ex, calc, {rng})` — tire valeurs, calcule données, rend énoncé/corrigé
@@ -532,7 +533,8 @@ Moteur pur des règles anti-triche d'une évaluation (2026-12-04) ; global `Devo
 - `normaliser(r)` — valeurs inconnues → défauts, délai 500–60 000 ms, quota 0–5
 - `deCopie(copie)` — `copie.regles`, sinon anciens champs délai/quota
 - `modeleDe(r)` — clé du modèle ou null (délai/quota ignorés hors sorties interdites)
-- `phrasesEtudiant(r)` / `resume(r)` — ligne lue par l'étudiant (jamais l'IA) ; ligne pour l'enseignant
+- `phrasesEtudiant(r)` / `resume(r)` — ligne lue par l'étudiant (jamais l'IA) ; ligne pour l'enseignant ; se termine toujours par « Votre enseignant peut voir votre copie pendant l'épreuve. » (+ phrase plein écran si sorties non libres)
+- `RAFALE` / `rafale(etat, t, ajout)` / `validerRafale(d)` / `texteRafale(c, ms)` — saisie en rafale (≥ 120 caractères en ≤ 3 s, un signal par champ / 30 s), validation serveur, libellé du journal
 - Tests : `node scripts/test-devoir-antitriche.js`
 
 ## js/devoir/devoirAdmin.js
@@ -615,6 +617,7 @@ Tirage serveur avec le moteur partagé (`functions/vendor/devoirEngine.js`, copi
 
 ## functions/src/session.ts
 MVP-2 : sessions, entrée, brouillon, rendu.
+- `appliquerSurlignage` / `surlignagesJoints` — `surlignages` de `saveDraft` / `submitCopy` validés (`DevoirEngine.validerSurlignage`) → `devoir_copies.surlignages.<attId>` ; ignorés en TD et pour la partie cours ; format invalide → `invalid-argument`
 - `createSession` lit `pre_correction_auto` (absent = non) ; `fermer` et `syncSession` appellent `declencherSession` (`file.ts`)
 - `createSession` / `updateSession` — crée, ouvre (code), ferme, prolonge, archive ; une nouvelle évaluation porte `format_reponse: 'unique'` (bloc de réponse unique au tirage, `demarrerCopie` ; les séances plus anciennes gardent leurs quatre blocs) ; `type: 'td'` → `creerSessionTd(d)` (un TD, sans code aléatoire, `lancer` refusé ; refusé s'il existe déjà une séance non archivée du même TD pour la classe : « Ce TD existe déjà pour cette classe : rouvrez-le. ») ; `type: 'entrainement'` → `creerSessionEntrainement` (entrainement.ts ; ouvert sans code, `lancer` et `prolonger` refusés, `regles` permis)
 - `updateSession` action `rouvrir` — TD ou entraînement `terminee` → `ouverte` (même séance ; copies rendues inchangées) ; refusée pour une évaluation ou une séance archivée
@@ -639,7 +642,7 @@ MVP-2 : sessions, entrée, brouillon, rendu.
 
 ## functions/src/antitriche.ts
 MVP-3 : perte de focus, remplacement, collage, annulation.
-- `logEvent` — focus_perdu, focus_revenu, paste_blocked, drop_blocked (sans effet sur une copie de TD ; règles de la copie : sorties `libres` → focus ignoré, `collage: 'permis'` → collage ignoré)
+- `logEvent` — `saisie_rafale` (2026-12-16 : validée, compteur sur la copie, journal, plafond `RAFALES_JOURNALISEES_MAX`) ; source `plein_ecran` acceptée pour focus_perdu ; focus_perdu, focus_revenu, paste_blocked, drop_blocked (sans effet sur une copie de TD ; règles de la copie : sorties `libres` → focus ignoré, `collage: 'permis'` → collage ignoré)
 - `traiterRetour(copieId, uid, o)` — mesure l'absence, remplace ou verrouille ; `notees` → événement `effet: 'tolere'` (ou `bref` sous le délai), sans remplacement, verrou ni message ; `libres` → absence en cours soldée sans rien journaliser (règle changée pendant l'absence)
 - `replaceAssignment` / `cancelIncident` / `unlockCopy` — actions de l'enseignant (`replaceAssignment` sans effet sur un TD ; le remplaçant suit le format de réponse de la séance)
 - `remplacerDans(...)` — onglet « Questions de cours » remplacé par 3 autres questions (jamais vues d'abord, complétées jusqu'à 3), même rang ; `messageRemplacement(delai, restants, cours)`
@@ -672,6 +675,7 @@ Rubrique TD : entrée par code fixe de classe, minuteur propre à chaque copie, 
 
 ## functions/src/retour.ts
 Publication du retour d'un TD (enseignant), réservée aux sessions `type: 'td'`.
+- `listTdFeedback({copie_id})` / `correctionPourEtudiant(copieId, c, corrigeIci)` — « Mes corrections » pendant un TD (2026-12-16) : identité tirée de la copie de TD en cours de ce poste ; seulement ses TD au retour publié, récents d'abord, sans barème ni IA ; refus : copie d'un autre, évaluation, entraînement, rendue, temps écoulé ; réveil `{ping}`
 - `publishFeedback({session_id})` — copies `validee` : `devoir_copies.retour`, accès au PDF ; une transaction par copie (correction, copie, fiches relues) ; `{publiees, ignorees, inchangees}`
 - `construireRetour(copie, correction, fiches)` — note /20, parties comptées (rang), erreurs IA uniques qui ont coûté des points (`DevoirTd.erreurPubliee`)
 - `refAcces(uid, tdId)` — document `devoir_td_acces/<uid>_<td>` lu par `storage.rules`
@@ -690,6 +694,8 @@ Suppression définitive (enseignant) : notes, devoirs, et depuis le 2026-12-10 u
 
 ## functions/src/ia.ts
 MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, testable seul.
+- Choix des données (2026-12-16, `VERSION_PROMPT` 2026-12-16.1) : `CONSIGNE_DONNEES` dans le message (vaut aussi avec les consignes perso) + bloc `<passages_surlignes>` ; `aCritereDonnees` / `estCritereDonnees` / `passagesDe` ; `citationPresente` accepte un passage surligné pour ce seul critère ; `controler` : points sans rien de surligné → écart, critère incertain ; règles 18 (données) et 19 (ne pas mentionner les règles) du prompt
+- `blocsSysteme` / `appelerModele` — prompt système en bloc `cache_control: {type: 'ephemeral'}` (consignes perso comprises) ; coût : écriture/lecture du cache déjà comptées
 - `CONSIGNE_COURS` — consigne de la partie « Questions de cours » (dans le message, pas dans le système que l'enseignant peut remplacer) : explication avec ses mots, une formule seule ne suffit pas, `etapes` vides ; `d.cours` → élément cherché dans son `bloc` (q1…q3), `etapes` forcées à `[]` par `controler`
 - `construireMessage(d)` — données et réponse, sous code interne ; critères `bloc` ou `element` (avec `attendu`) ; réponse passée par `enDonnee` (JSON, « < » et « > » échappés : une balise écrite par l'étudiant ne ferme pas `<reponse_etudiant>`)
 - `ETAPES_DEMARCHE` — cinq étapes imposées dans `etapes` (Analyser, Choisir la méthode, Calculer, Contrôler, Conclure) ; règles 12 à 14 du prompt
@@ -712,6 +718,7 @@ MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, test
 
 ## functions/src/correction.ts
 MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.correction`.
+- `passagesSurlignes` — passages de `copie.surlignages.<attId>` joints à la demande de l'IA (2026-12-16)
 - `preCorrigerCopie(copieId, {sansIa, forcer})` — corps de la pré-correction, partagé par `runPreCorrection` et la file (`file.ts`) ; réserve la copie (`pre_correction.etat = en_cours`, 10 min) : une seconde exécution renvoie `{deja_en_cours: true}` ; plafond du jour atteint → `resource-exhausted` sans fiche en erreur
 - `reserverAppel(entrainement)` / `appelsMaxParJour()` / `appelsMaxEntrainement()` — compteurs `devoir_tentatives/ia_<jour>` (300 par défaut) et, pour un exercice d'entraînement, `ia_entrainement_<jour>` (moitié du plafond, `DEVOIR_IA_APPELS_MAX_ENTRAINEMENT`) : l'entraînement n'épuise jamais la part des évaluations
 - `ecrireNoteEstimee(copieId)` — `correction.note_estimee` (même calcul que la validation), après pré-correction et après `saveCorrection`
@@ -801,9 +808,11 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - `_ecranAttente(copie)` — nom en grand jusqu'au lancement
 - `CONSIGNE` — consigne générale « expliquez tout, formule en lettres avec les unités », « contrôlez votre résultat » (attente et copie) ; l'analyse critique n'est plus demandée (2026-12-10)
 - `_surCopie(copie)` / `_ecranCopie()` — état serveur en direct, écran d'épreuve
-- `_majBloc(attId, blocId, valeur)` — saisie d'un bloc : brouillon, copie locale, envoi programmé (évaluation et TD)
+- `_majBloc(attId, blocId, valeur)` — saisie d'un bloc : brouillon, copie locale, envoi programmé (évaluation et TD) ; un changement arrivé alors que le focus a quitté le bloc (`_focusDansBloc` : MathLive livre parfois ses dernières frappes ~10 ms après le blur) part tout de suite (renvoyé au retour d'un envoi en cours)
 - `_ecranCopie()` — en-tête d'énoncé `.de-enonce-tete` (titre + surligneur, `DevoirSurligneur.appliquer` sur `.de-enonce-texte`) ; bloc `reponse` (format unique) : grand cadre, aide et texte indicatif propres ; blocs libres (`DevoirEquation.estBlocEquation`) en cadre texte + équations (`DevoirEditeurEquation.htmlPile`, `<div class="de-bloc">`, barre affichée), les autres en textarea ; palette `.de-symboles` seulement s'il reste un champ simple ; `_brancherTexte(t)` (focus, collage bloqué), `_signalerLimite()` (bandeau de longueur maximale) ; `_insererSymbole` passe d'abord par `DevoirEditeurEquation.inserer` ; `_collageBloque(type, champ|blocId)`
-- `_envoyer(attId, force)` / `_toutEnvoyer()` — brouillon automatique, reprise hors ligne ; minuterie `AUTOSAVE_MS` = 3 min (filet de sécurité : envoi immédiat en quittant une case, en changeant d'exercice, en quittant la page, au rendu) ; une saisie faite pendant un envoi en cours repart dès son retour (`_aRenvoyer`)
+- `_surlignage(attId)` / `_surSurlignage(attId)` — surlignages de l'exercice joints au brouillon et au rendu (évaluation, entraînement ; jamais TD ni cours) ; phrase « Le choix des données surlignées compte dans la note » si le barème a le critère `donnees`
+- Anti-triche (2026-12-16, sorties non libres) : `_pleinEcranExige` / `_demanderPleinEcran` / `_surGeste` / `_surPleinEcran` — plein écran demandé au démarrage puis au premier geste, sortie = sortie de page (source `plein_ecran`), écran « Revenir en plein écran » ; `_verrouillerClavier` / `_libererClavier` (`navigator.keyboard.lock`, Chrome/Edge) ; `_surRaccourci` (Ctrl+T/N/W/L/R, F5, Alt+←→ neutralisés) ; `_majVoile` / `_motifVoile` — voile sur l'énoncé et la saisie quand la page perd le focus ; `_htmlFiligrane` — nom de l'étudiant en filigrane (hors TD) ; `_surveillerRafale` — ≥ 120 caractères en ≤ 3 s → signal `saisie_rafale` (jamais bloquant)
+- `_envoyer(attId, force)` / `_toutEnvoyer()` — brouillon automatique, reprise hors ligne ; minuterie `AUTOSAVE_MS` = 30 s (2026-12-16, suivi en direct ; était 3 min) (filet de sécurité : envoi immédiat en quittant une case, en changeant d'exercice, en quittant la page, au rendu) ; une saisie faite pendant un envoi en cours repart dès son retour (`_aRenvoyer`)
 - `_majEtat()` — indicateur « Enregistré sur ce poste » (pas encore envoyé) / « Enregistré » / « Hors connexion »
 - `_battement()` / `_rendre(auto, apresAttente)` — minuteur, rendu anticipé ou automatique ; TD : attend au plus 10 s une capture en route
 - `_surFocus()` / `_collageBloque(type, champ)` — signale sorties de page et collages (jamais en TD, ni sorties si règles `libres`)
@@ -817,9 +826,10 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - `cleHistorique` passé à l'éditeur : copie|exercice|bloc (Ctrl+Z survit à la reconstruction de l'écran)
 
 ## js/devoir/devoirSurligneur.js
-Surligneur de l'énoncé (page étudiant, évaluation et TD) ; global `DevoirSurligneur`. Marques gardées sur le poste seulement (localStorage `spark_devoir_surligne_<copieId>_<attId>`), jamais envoyées au serveur ; marche aussi sur un énoncé protégé.
+Surligneur ROUGE des données de l'énoncé (variable CSS `--surligneur-donnees`) ; global `DevoirSurligneur`, chargé aussi par `index.html` (écran de correction). Depuis le 2026-12-16, les marques d'une évaluation ou d'un entraînement partent au serveur avec le brouillon et le rendu (`{indices, passages}` → `devoir_copies.surlignages.<attId>`) et sont notées par l'IA (critère « Choix des données ») ; localStorage `spark_devoir_surligne_<copieId>_<attId>` gardé pour le rechargement, le serveur le remplit s'il est vide (autre poste). TD : marques locales seulement. Marche sur un énoncé protégé.
 - htmlBouton() / brancherBoutons(racine) / basculer() / actif() — bouton « Surligneur » (classe `de-surligneur-actif` sur le corps)
-- appliquer(conteneur, cle) — découpe le texte en `span.de-mot` (une formule KaTeX = un mot), remet les marques ; clic ou glissé pour surligner, clic pour retirer
+- appliquer(conteneur, cle, opts) — découpe le texte en `span.de-mot` (une formule KaTeX = un mot), remet les marques ; clic ou glissé pour surligner, clic pour retirer ; `opts.surChangement` prévient la page (envoi)
+- donnees(cle) / lireDonnees / ecrire / regrouperPassages(indices, mots) / passagesDe / texteMot / marquer(conteneur, indices) — `{indices, passages}` (mots consécutifs réunis) ; `marquer` sert à l'écran de correction
 - effacer(prefixeCle) — oublie les marques d'une copie (écran de fin)
 - decouperMots(texte) — fonction pure (mots et espaces)
 
@@ -835,6 +845,7 @@ Surligneur de l'énoncé (page étudiant, évaluation et TD) ; global `DevoirSur
 ## js/devoir/devoirEleveTd.js
 Écran étudiant de la rubrique TD : code de classe, nom, liste, démarrage, composition dans le fil du sujet, captures ; global `DevoirEleveTd` + `module.exports` (fonction pure).
 - reduireImage(largeur, hauteur, max) — largeur ramenée à 1600 px, hauteur proportionnelle
+- « Mes corrections » (2026-12-16) : `basculerCorrections` / `ouvrirCorrections` / `fermerCorrections` — bouton de l'en-tête du TD ; la composition est masquée (classe `dv-td-corrections-ouvert` sur le corps), jamais reconstruite ; minuteur visible ; « Revenir à mon TD » ; `_chargerCorrections` (`listTdFeedback`) / `_afficherListeCorrections` / `_afficherCorrection` / `_htmlRetourCorps(r, prefixe)` (rendu commun avec `ecranRetour`) / `_katexDans` ; `_surCollageGlobal` ignore le collage panneau ouvert ; rien n'est journalisé
 - ecranCode() / ecranNoms() / ecranListe(tds) — entrée par joinTdSpace (`_entrainements` : section « Entraînement » de `DevoirEleveEntrainement` sous les TD), un TD par ligne ; « Voir la correction » (TD corrigé, sur ce poste ou nom libéré) ; `_reprendreIci(td)` : startTdCopy puis ouverture (nom libéré)
 - ecranDemarrage(td) / _commencer(td) — annonce 3 h, confirmation, startTdCopy
 - surCopie(copie) / ecranComposition(copie, zone) — énoncé construit une seule fois ; bouton « Surligneur » dans l'en-tête, marques par partie (`copieId_attId`)
@@ -857,6 +868,7 @@ Sous-onglet « Évaluations » : liste, création, tableau de bord en direct (le
 - `render(zone)` / `quitter()` — entrée (sessions `type: 'td'` et `entrainement` écartées), arrêt des écoutes
 - `_questionsCours()` / `_htmlCours()` — questions de cours actives des chapitres choisis ; `#ds-cours` dans le résumé (« + 3 questions de cours … 4 points sur 20 » ou « pas de questions de cours ») ; `_exercicesActifs` les écarte ; carte de session « · 3 questions de cours parmi N »
 - `_surRegles` / `_choisirModele` — préfixe `den` : délégués à `DevoirEntrainementAdmin`
+- Suivi en direct (2026-12-16) : bouton « Voir » par ligne de `_htmlDirect` → `_voir` / `_htmlVoir` / `_majVoir` / `_majDepuisVoir` / `_fermerVoir` / `_retirerVoir` — panneau à droite (exercice en cours, saisie rendue KaTeX, données surlignées, dernier envoi), mis à jour à chaque brouillon sans perdre défilement ni parties dépliées ; `donneesVoir(copie)` pur (`module.exports`, `scripts/test-devoir-direct.js`) ; badge « N saisie(s) en rafale »
 - `_htmlCreation()` / `_htmlResume()` — parcours court « Nouveau devoir » : chapitre, difficulté (`NIVEAUX`), nombre d'exercices, temps imparti, bloc « Règles de l'épreuve » ; réglages avancés repliés ; `_prefill` (devoir dupliqué)
 - `_htmlRegles(regles, prefixe)` — bloc règles : modèles (`DevoirAntitriche.MODELES`), sortie interdite/tolérée/libre, délai (s) et remplacements (si interdite), collage, copie de l'énoncé, phrase lue par l'étudiant ; `dsr` = création (`_reglesCreation`, `_poserReglesCreation`), `dsd` = tableau de bord et salle d'attente (`_enregistrerRegles` → `updateSession('regles')` à chaque changement)
 - `_lireRegles(prefixe, avant)` / `_surRegles(prefixe)` / `_choisirModele(prefixe, cle)` — lecture du bloc, changement, modèle
@@ -879,6 +891,7 @@ Sous-onglet « Évaluations » : liste, création, tableau de bord en direct (le
 ## js/devoir/devoirCorrection.js
 Relecture des copies : liste triée (confiance basse en tête), copie par copie, validation. Page enseignant sans mention de l'IA (libellés « pré-correction », « proposition », « proposé » ; ni modèle ni version de prompt affichés), vérifié par le test e2e de relecture.
 - `ouvrir(zone, session, {retour, libelle})` — écoute copies et fiches ; lien de retour vers Évaluations (défaut) ou TD
+- `surlignageDe` / `_marquerSurlignages` / `_htmlPassages` — énoncé avec les mots surlignés par l'étudiant (rouge, mêmes indices), liste des passages (« non notées » si copie tirée avant le critère) ; badge « Données surlignées » sur la fiche du critère `donnees`
 - `_htmlExercice(...)` — copie de TD : délègue à `DevoirCorrectionTd.htmlCarte` ; partie cours : titre « Questions de cours » et badge « compte pour 4 points sur 20 »
 - `_sansDoute()` / `_validerSansDoute()` — TD : « Valider les copies sans point à voir » (aucune fiche prioritaire, en erreur IA ou avec une réponse à voir), après confirmation, `validateCorrection` une à une
 - `_groupeTd()` / `_validables()` / `_validerTout()` — sous-onglet TD (TD et entraînement) : « Valider toutes les copies (N) » (`#dc-valider-tout`) : copies `a_relire` sans fiche en erreur IA, réponses à voir comprises (notées avec les points des fiches) ; jamais une copie en cours, en file ou sans fiche (nommées dans la confirmation « Non touchées ») ; rien n'est supprimé
@@ -909,6 +922,7 @@ Rapport détaillé d'un devoir (évaluation ou TD) à enregistrer en PDF par l'e
 ## js/devoir/devoirEntrainement.js
 Moteur pur de l'entraînement en continu ; global `DevoirEntrainement` + `module.exports`, copié dans `functions/vendor/`. Tests : `node scripts/test-devoir-entrainement.js`.
 - `DIFFICULTE_MAX` (3) / `surPapier(ex)` — limite facile + moyen ; énoncé « fourni sur papier »
+- `avisDonnees(bareme, fiche, passages)` — avis sur le choix des données pour le retour d'entraînement (jamais de points)
 - `candidats(exercices, chapitres)` — actifs, chapitres choisis, difficulté 1 à 3 (absente = 1), hors papier, hors questions de cours (`categorie: 'cours'`), triés par id
 - `suivant(listeIds, faitsIds, actifsIds, rng)` — au hasard parmi les non faits encore actifs, `null` si épuisé
 - `avancement(listeIds, faitsIds, actifsIds)` — `{faits, total}` (un exercice fait puis retiré reste compté)
@@ -922,6 +936,7 @@ Moteur pur de l'entraînement en continu ; global `DevoirEntrainement` + `module
 ## js/devoir/devoirEleveEntrainement.js
 Écran étudiant de l'entraînement (dans l'espace TD) ; global `DevoirEleveEntrainement`. La composition est celle de `DevoirEleve` (copie `type: 'entrainement'` : pas de minuteur, « Rendre l'exercice », onglet « Exercice <numéro fixe> »).
 - `libelleExercice(x)` — « Exercice <numéro> » (rang à défaut, anciennes copies)
+- `TEXTES_DONNEES` / `htmlDonnees(avis, e)` / `_suivreAvis` — encadré « Choix des données » du retour (`choix_donnees` de `getTrainingCorrection`), redemandé toutes les 15 s (12 fois au plus) tant que la pré-correction n'a pas répondu
 - `htmlSection(entrainements)` / `brancher(racine)` — section « Entraînement » sous les TD (`ecranListe`), « Commencer » / « Continuer » / « Terminé » / « Fermé », « Mes corrigés (N) », « N exercices faits sur T »
 - `lancer(sessionId, bouton, zoneErreur)` — `nextTrainingExercise`, puis `_ouvrir` (mémoire locale `type: 'entrainement'`) ou `ecranTermine`
 - `ecranFin(copie)` — arrête l'écoute de la copie, puis comparaison avec le corrigé (`getTrainingCorrection`) + « Exercice suivant » (absent si fermé par l'enseignant : `rendue_auto`) + « Retour à la liste » ; échec → « Afficher le corrigé » (nouvel essai)
@@ -943,7 +958,7 @@ Entraînement côté enseignant, dans la zone du sous-onglet TD (`DevoirTdAdmin.
 ## js/devoir/devoirTdAdmin.js
 Sous-onglet « TD » : import d'un lot + PDF du corrigé, TD importés, séances, ouverture pour une classe, suivi en direct.
 - `render(zone)` / `quitter()` — entrée, arrêt des écoutes (entraînements : `_entrainements`, bloc `DevoirEntrainementAdmin.htmlBloc` en tête de liste ; `_vue === 'entrainement'` : zone tenue par DevoirEntrainementAdmin)
-- `_importer()` — `DevoirStore.saveLotTd`, erreurs du lot affichées, remplacement de version après confirmation
+- `_importer()` — `DevoirStore.saveLotTd`, erreurs du lot affichées, remplacement de version après confirmation ; « TD importé » annoncé seulement après relecture de la liste (la carte montre déjà la nouvelle version)
 - `_preparerOuverture(tdId)` / `_ouvrirPourClasse()` — classe (avec code des TD), durée (180 min par défaut) ; `createSession({type:'td'})` + `updateSession('ouvrir')` ; séance non archivée du même TD pour la classe : brouillon ouvert, TD fermé rouvert (`_rouvrir`)
 - `_rouvrir(id)` — « Rouvrir » (liste des séances, tableau d'un TD fermé) : `updateSession('rouvrir')`
 - `_supprimerSeance(id)` — « Supprimer » sur une séance fermée ou archivée : confirmation, `deleteSession`
@@ -993,6 +1008,9 @@ Fausse API Anthropic locale (port 5998) : aucun appel réel. Mots-clés `IA_JSON
 
 ## scripts/test-devoir-{ia,regles,fonctions,e2e,tout}.js
 Suites de tests du module (`DEVOIR_E2E_SEULE=equation` : la seule `suiteEquation` ; `DEVOIR_E2E_SEULE=cours` : la seule `suiteCours` (questions de cours : création, onglet, banque) ; fonctions : `suiteQuestionsCours` (liste figée, tirage, remplacement, consigne IA, note 4 + 16) ; 232 tests au 2026-11-29 : IA 29, règles 21 dont Storage 4, fonctions 130 dont `suiteTd`, `suiteTdCorrection` et `suiteTdPublication` (chaque suite TD sur son clone du TD de référence, `clonerTd(id)`), bout en bout 52 dont `suiteTd` 6 (poste partagé) et `suiteTdEnseignant` 6) : contrôles IA, règles Firestore, Cloud Functions, bout en bout Puppeteer, enchaînement. `cliquerEnDirect(page, sel)` (e2e) : clic atomique sur un écran reconstruit en direct. `DEVOIR_E2E_SEULE=td` : la seule rubrique TD du bout en bout ; `pngTest(l, h)` : PNG de test sans dépendance. `suiteRegles` (fonctions, 7 tests, 2026-12-04) : sorties notées et libres, collage permis, règles changées pendant une absence, ancien appel sans `regles`. `suiteSuppressionDonnees` (fonctions, 4 tests, 2026-12-10, en dernier) : `deleteStudent` et `deleteClass` sur une classe à part (évaluation, TD, entraînement) et une classe témoin intacte. `suiteDonnees` (e2e, `DEVOIR_E2E_SEULE=donnees`, 2 tests) : « Supprimer ses données » et suppression de la classe depuis l'onglet Classes, confirmées en tapant « supprimer <nom> ».
+
+## scripts/test-devoir-direct.js / scripts/test-devoir-surligneur.js
+Tests Node purs (2026-12-16) : données du panneau « Voir » du suivi en direct (`DevoirSessions.donneesVoir`) ; surligneur (passages, format, validation). e2e : `DEVOIR_E2E_SEULE=direct` (`suiteDirect`, faux plein écran en headless via `preparerPage`).
 
 ## scripts/test-devoir-antitriche.js / scripts/test-devoir-store.js
 Tests Node purs : moteur des règles (`DevoirAntitriche`) ; tri des copies à corriger (`DevoirStore.trierACorriger`).

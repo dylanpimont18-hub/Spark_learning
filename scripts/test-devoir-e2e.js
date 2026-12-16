@@ -136,13 +136,33 @@ async function ligneTableau(page, nom) {
 }
 
 // ── Étudiant ───────────────────────────────────────────────────────────────
-async function nouvelEtudiant(navigateur) {
+// options.pleinEcran : faux plein écran pilotable (suiteDirect) ; sinon le navigateur est présenté
+// sans plein écran : rien n'est imposé à l'étudiant, comme sur un navigateur qui ne l'offre pas.
+async function nouvelEtudiant(navigateur, options) {
   const contexte = await navigateur.createBrowserContext();   // stockage et identité séparés
   const page = await contexte.newPage();
+  await preparerPage(page, options);
+  return { contexte, page };
+}
+
+async function preparerPage(page, options) {
   await page.setViewport({ width: 1100, height: 850 });
   page.on('pageerror', (e) => console.error('    [erreur page étudiant] ' + e.message));
+  await page.evaluateOnNewDocument((faux) => {
+    if (!faux) {
+      Object.defineProperty(Document.prototype, 'fullscreenEnabled', { configurable: true, get: () => false });
+      return;
+    }
+    // Faux plein écran (headless) : demandes comptées, sortie déclenchée par le test.
+    let element = null;
+    const changer = () => setTimeout(() => document.dispatchEvent(new Event('fullscreenchange')), 0);
+    window.__demandesPleinEcran = 0;
+    Object.defineProperty(Document.prototype, 'fullscreenEnabled', { configurable: true, get: () => true });
+    Object.defineProperty(Document.prototype, 'fullscreenElement', { configurable: true, get: () => element });
+    Element.prototype.requestFullscreen = function () { window.__demandesPleinEcran++; element = this; changer(); return Promise.resolve(); };
+    Document.prototype.exitFullscreen = function () { element = null; changer(); return Promise.resolve(); };
+  }, !!(options && options.pleinEcran));
   await premierPlan(page, true);
-  return { contexte, page };
 }
 
 // En classe, chaque étudiant a son poste, et sa page est au premier plan. Ici les 11 pages
@@ -202,8 +222,8 @@ async function choisirClasse(page) {
 }
 
 // attente === true : l'épreuve n'est pas lancée, l'étudiant arrive sur l'écran d'attente.
-async function entrer(navigateur, code, etudiant, attente) {
-  const etu = await nouvelEtudiant(navigateur);
+async function entrer(navigateur, code, etudiant, attente, options) {
+  const etu = await nouvelEtudiant(navigateur, options);
   await saisirCode(etu.page, code);
   await etu.page.click('.de-nom[data-id="' + etudiant.id + '"]');
   await etu.page.waitForSelector('#de-confirmer', { timeout: ATTENTE });
@@ -361,6 +381,7 @@ async function suiteMvp2(test, ctx) {
     await remplir(bilal.page, 'methode', ' + suite');
     await bilal.page.close({ runBeforeUnload: false });
     bilal.page = await bilal.contexte.newPage();
+    await preparerPage(bilal.page);
     await bilal.page.goto(E.URL_SITE + '/devoirs', { waitUntil: 'networkidle2' });
     await bilal.page.waitForSelector('.de-champ', { timeout: ATTENTE });
     assert.strictEqual(await valeurChamp(bilal.page, 'methode'), 'Formule de Bilal K. + suite');
@@ -1207,6 +1228,8 @@ async function suiteEquation(test, ctx) {
     assert.ok(/ 2×3−1,5\+4\/2\s*\$3\\times\s*2\{,\}5\\times\s*7\$\s*$/.test(await enregistre()), JSON.stringify(await enregistre()));
   });
   await test('réponse unique : le surligneur marque l\'énoncé, sans toucher à la réponse, et tient au rechargement', async () => {
+    // Choix des données (2026-12-16) : annoncé à l'étudiant, puisque le barème le note.
+    assert.ok(/Le choix des données surlignées compte dans la note/.test(await texte(alice.page, '.de-enonce-donnees')), 'phrase sur le surlignage noté');
     await alice.page.click('.de-surligneur');
     await alice.page.waitForFunction(() => document.body.classList.contains('de-surligneur-actif'), { timeout: ATTENTE });
     const mots = await alice.page.$$('.de-enonce-texte .de-mot');
@@ -1218,11 +1241,37 @@ async function suiteEquation(test, ctx) {
     await mots[3].click();
     assert.strictEqual(await alice.page.$$eval('.de-enonce-texte .de-surligne', (l) => l.length), 1);
     await alice.page.click('.de-surligneur');
+    // Surlignage rouge (variable --surligneur-donnees), jamais l'ancien jaune.
+    // Couleur lue par un canevas (color-mix peut donner « color(srgb …) » plutôt que « rgb(…) »).
+    const fond = await alice.page.$eval('.de-enonce-texte .de-surligne', (m) => {
+      const cx = document.createElement('canvas').getContext('2d');
+      cx.fillStyle = getComputedStyle(m).backgroundColor;
+      cx.fillRect(0, 0, 1, 1);
+      return Array.from(cx.getImageData(0, 0, 1, 1).data);
+    });
+    assert.ok(fond[3] > 0 && fond[0] > fond[1] + 40 && fond[0] > fond[2] + 40, 'surlignage rouge : ' + fond.join(','));
+    // Envoyé avec le brouillon (sans attendre la minuterie de 30 s) et enregistré dans la copie.
+    const motSurligne = await alice.page.$eval('.de-enonce-texte .de-surligne', (m) => m.textContent.replace(/\s+/g, ' ').trim());
+    await alice.page.evaluate(() => DevoirEleve._toutEnvoyer());
+    let sl = null;
+    for (let i = 0; i < 80; i++) {
+      sl = ((await copieDe(alice.id, sessionId)).surlignages || {})[attId] || null;
+      if (sl && sl.indices.length === 1) break;
+      await E.attendre(250);
+    }
+    assert.ok(sl && sl.indices.length === 1, 'surlignage envoyé avec le brouillon : ' + JSON.stringify(sl));
+    assert.strictEqual(sl.passages.length, 1, 'un passage');
+    if (!/^\$/.test(sl.passages[0])) assert.strictEqual(sl.passages[0], motSurligne, 'passage = mot surligné');
     const avant = await enregistre();
     await alice.page.reload({ waitUntil: 'networkidle2' });
     await alice.page.waitForSelector('.de-enonce-texte .de-surligne', { timeout: ATTENTE });
     assert.strictEqual(await alice.page.$$eval('.de-enonce-texte .de-surligne', (l) => l.length), 1, 'surlignage gardé sur ce poste');
     assert.strictEqual(await enregistre(), avant, 'la copie n\'a pas changé');
+    // Autre poste (mémoire du navigateur vide) : le serveur rend le surlignage.
+    await alice.page.evaluate(() => Object.keys(localStorage).filter((k) => k.indexOf('spark_devoir_surligne_') === 0).forEach((k) => localStorage.removeItem(k)));
+    await alice.page.reload({ waitUntil: 'networkidle2' });
+    await alice.page.waitForSelector('.de-enonce-texte .de-surligne', { timeout: ATTENTE });
+    assert.strictEqual(await alice.page.$$eval('.de-enonce-texte .de-surligne', (l) => l.length), 1, 'surlignage rendu par le serveur');
     await capture(alice.page, 'surligneur');
   });
   await test('réponse unique : une réponse ne dépasse jamais la longueur que le serveur accepte', async () => {
@@ -1311,6 +1360,11 @@ async function suiteEquation(test, ctx) {
     const t = await prof.$$eval('.dc-bloc-texte', (l) => l.map((x) => x.innerText).join(' | '));
     assert.ok(!/\\frac|\\mathrm|\$\\/.test(t), 'aucun LaTeX brut : ' + t);
     assert.ok(/donc environ 1,2 W/.test(t), t);
+    // Données surlignées par l'étudiant : en rouge dans l'énoncé (mêmes mots) et en liste.
+    await prof.waitForSelector('.dc-enonce-surligne .de-surligne', { timeout: ATTENTE });
+    assert.strictEqual(await prof.$$eval('.dc-enonce-surligne .de-surligne', (l) => l.length), 1, 'mot surligné replacé dans l\'énoncé');
+    assert.strictEqual(await prof.$$eval('.dc-passages-liste li', (l) => l.length), 1, 'liste des passages surlignés');
+    assert.strictEqual(await prof.$$eval('.dc-passages .dv-carte-meta', (l) => l.length), 0, 'critère noté (copie tirée avec le nouveau barème)');
     await capture(prof, 'equation-correction');
   });
   await test('pré-correction : l\'enseignant lit et modifie les consignes, sans mention de l\'IA à l\'écran', async () => {
@@ -1898,7 +1952,8 @@ async function suiteTdEnseignant(test, ctx) {
     assert.deepStrictEqual([corrige.version, corrige.td_id, corrige.champs.c1.attendu], ['v2', 'td-import', '3,60']);
     const f = await E.lireFichier('devoir_td_corriges/td-import/corrige.pdf');
     assert.ok(f.existe && f.contentType === 'application/pdf', JSON.stringify(f));
-    assert.ok(/version v2/.test(await texte(prof, '.dv-td-adm-td[data-td="td-import"]')));
+    const carteTd = await texte(prof, '.dv-td-adm-td[data-td="td-import"]');
+    assert.ok(/version v2/.test(carteTd), 'carte du TD à la version v2 : ' + carteTd);
 
     // 2. Ouverture pour une classe : rappel du code de la classe, tableau de suivi.
     await prof.click('.dv-td-adm-td[data-td="td-import"] .dv-td-adm-ouvrir');
@@ -2027,7 +2082,8 @@ async function suiteTdEnseignant(test, ctx) {
     assert.strictEqual((await E.lire('devoir_copies_prive/' + copieAlice)).donnees.correction.note_finale, 14.5);
     // Copie validée : « Copie suivante à corriger » (focus) ouvre une copie encore à relire.
     await prof.waitForSelector('#dc-prochaine', { timeout: ATTENTE });
-    assert.ok(/copies? pré-corrigées? encore à valider/.test(await texte(prof, '#dc-prochaine + .dv-aide')));
+    const resteAValider = await texte(prof, '#dc-prochaine + .dv-aide');
+    assert.ok(/copies? pré-corrigées? encore à valider/.test(resteAValider), 'copies restantes annoncées : ' + resteAValider);
     await prof.waitForFunction(() => document.activeElement && document.activeElement.id === 'dc-prochaine', { timeout: ATTENTE });
     const prochaine = (await texte(prof, '#dc-prochaine')).replace(/^Copie suivante à corriger : /, '').replace(/ →$/, '');
     await cliquerEnDirect(prof, '#dc-prochaine');
@@ -2128,6 +2184,116 @@ async function suiteTdEnseignant(test, ctx) {
     await page.waitForSelector('#de-entree-td', { timeout: ATTENTE });
     assert.strictEqual(await page.$('#dv-td-retour-note'), null, 'retour non réaffiché après rafraîchissement');
     await aliceTd.contexte.close();
+  });
+
+  // « Mes corrections » pendant un TD (spec 2026-12-15 §4) : la composition est masquée, jamais
+  // reconstruite ; le minuteur continue ; aucune sortie de page n'est comptée.
+  await test('td : « Mes corrections » pendant un TD affiche la correction publiée ; « Revenir à mon TD » retrouve la saisie intacte, le minuteur a continué', async () => {
+    // Un autre TD pour la classe (une séance non archivée par TD) : Alice le compose sur un nouveau
+    // poste, pendant qu'elle relit le retour publié du TD importé.
+    for (const col of ['devoir_td', 'devoir_td_corriges']) {
+      const d = (await E.lire(col + '/td-import')).donnees;
+      await E.ecrire(col + '/td-import-c', Object.assign({}, d, col === 'devoir_td' ? { id: 'td-import-c', titre: 'TD suivant' } : { td_id: 'td-import-c' }));
+    }
+    const cs = await E.appeler('createSession', { type: 'td', td_id: 'td-import-c', classe_id: 'classe-demo', titre: 'TD suivant' }, ctx.profCompte.jeton);
+    assert.ok(cs.ok, cs.message);
+    const sid = cs.resultat.session_id;
+    assert.ok((await E.appeler('updateSession', { session_id: sid, action: 'ouvrir' }, ctx.profCompte.jeton)).ok);
+    const alice = await entrerTd(ctx.navigateur, ctx.classe.etudiants[0]);
+    const page = alice.page;
+    await page.click('.dv-td-ligne[data-session="' + sid + '"] .dv-td-commencer');
+    await page.waitForSelector('#dv-td-commencer', { timeout: ATTENTE });
+    await page.click('#dv-td-commencer');
+    await page.waitForSelector('#dv-td-confirmer', { timeout: ATTENTE });
+    await page.click('#dv-td-confirmer');
+    await page.waitForSelector('.dv-td-enonce [data-bloc="c1"]', { timeout: ATTENTE });
+    const copieC = (await copieDe(alice.id, sid))._id;
+    const cC = await copieDe(alice.id, sid);
+    const attBc = cC.attributions.find((a) => a.partie === 'ex1').id;
+    // Saisie : un trou et une justification de la partie A, puis la partie B, où la case reste active.
+    await page.$eval('.dv-td-enonce [data-bloc="c1"]', (t) => { t.__marque = 'c1'; t.focus(); });
+    await page.keyboard.type('3,6');
+    await page.$eval('.dv-td-enonce [data-bloc="j3"]', (t) => { t.__marque = 'j3'; t.focus(); });
+    await page.keyboard.type('Lu dans les propriétés.');
+    await page.click('.dv-td-partie[data-att="' + attBc + '"]');
+    await page.$eval('.dv-td-enonce [data-bloc="c4"]', (t) => { t.__marque = 'c4'; t.focus(); });
+    await page.keyboard.type('63');
+    const secondes = (t) => t.split(':').map(Number).reduce((s, x) => s * 60 + x, 0);
+    const minuteurAvant = secondes(await texte(page, '#de-minuteur'));
+    assert.strictEqual(await texte(page, '#dv-td-mes-corrections'), 'Mes corrections');
+
+    // 1. « Mes corrections » : la copie est masquée, le minuteur reste à l'écran.
+    await page.click('#dv-td-mes-corrections');
+    await page.waitForSelector('#dv-td-corrections:not([hidden]) .dv-td-mescorr-item', { timeout: ATTENTE });
+    assert.deepStrictEqual(await page.evaluate(() => [
+      document.getElementById('dv-td-composition').hidden,
+      document.body.classList.contains('dv-td-corrections-ouvert'),
+      document.getElementById('dv-td-mes-corrections').textContent,
+      document.getElementById('dv-td-mes-corrections').getAttribute('aria-expanded'),
+      !!document.getElementById('de-minuteur').offsetParent,
+      !!document.getElementById('de-rendre').offsetParent
+    ]), [true, true, 'Revenir à mon TD', 'true', true, false], 'copie masquée, minuteur visible, « Rendre » masqué');
+    const retourPublie = (await E.lire('devoir_copies/' + copieAlice)).donnees.retour;
+    const noteAttendue = await page.evaluate((n) => DevoirOutils.fr(n) + ' / 20', retourPublie.note);
+    const items = await page.$$eval('.dv-td-mescorr-item', (l) => l.map((b) => [b.getAttribute('data-copie'),
+      b.querySelector('.dv-td-mescorr-item-titre').textContent.trim(), b.querySelector('.dv-td-mescorr-note').textContent.trim(),
+      /^Publiée le \d{1,2} \S+ \d{4}$/.test(b.querySelector('.dv-td-mescorr-date').textContent.trim())]));
+    assert.deepStrictEqual(items, [[copieAlice, 'TD importé', noteAttendue, true]], 'seule la correction publiée d\'Alice (pas le TD en cours)');
+
+    // 2. Détail : même rendu que l'écran du retour, rien du barème ; corrigé PDF : autre poste.
+    await page.click('.dv-td-mescorr-item[data-copie="' + copieAlice + '"]');
+    await page.waitForSelector('#dv-td-mescorr-detail', { timeout: ATTENTE });
+    assert.strictEqual(await texte(page, '#dv-td-mescorr-note'), noteAttendue);
+    assert.deepStrictEqual(await page.$$eval('#dv-td-mescorr-detail .dv-td-retour-partie-titre', (l) => l.map((h) => h.textContent.replace(/\s+/g, ' ').trim())),
+      ['Partie A — ' + base.parties[0].titre, 'Exercice 1 — ' + base.parties[1].titre + ' bonus']);
+    assert.deepStrictEqual(await page.$$eval('#dv-td-mescorr-detail .dv-td-retour-points', (l) => l.map((x) => x.textContent.trim())),
+      await page.evaluate((ps) => ps.map((p) => DevoirOutils.fr(p.points) + ' / ' + DevoirOutils.fr(p.max)), retourPublie.parties));
+    assert.ok(await page.$('#dv-td-mescorr-corrige-ailleurs'), 'nouveau poste : le corrigé PDF se lit là où le TD a été composé');
+    const textePanneau = await texte(page, '#dv-td-corrections');
+    assert.ok(!/Attendu|3,60|barème|confiance/i.test(textePanneau), 'ni attendu ni barème : ' + textePanneau.slice(0, 200));
+    await capture(page, 'td-mes-corrections');
+    // Le minuteur a continué pendant la lecture.
+    await E.attendre(2200);
+    const minuteurPendant = secondes(await texte(page, '#de-minuteur'));
+    assert.ok(minuteurPendant <= minuteurAvant - 2, 'minuteur : ' + minuteurAvant + ' s → ' + minuteurPendant + ' s');
+    // Aucune sortie de page ni collage journalisé pour la copie du TD en cours.
+    const ev = (await E.chercher('devoir_evenements', 'copie_id', copieC)).docs.map((e) => e.type);
+    assert.ok(!ev.some((t) => /focus|paste|drop/.test(t)), 'rien de signalé : ' + ev.join());
+
+    // 3. « Revenir à mon TD » : même partie, mêmes champs (jamais reconstruits), saisie intacte.
+    await page.click('#dv-td-revenir');
+    await page.waitForFunction(() => document.getElementById('dv-td-corrections').hidden && !document.getElementById('dv-td-composition').hidden, { timeout: ATTENTE });
+    assert.deepStrictEqual(await page.evaluate((attB) => [
+      document.body.classList.contains('dv-td-corrections-ouvert'),
+      document.getElementById('dv-td-mes-corrections').textContent,
+      !document.querySelector('.dv-td-enonce[data-att="' + attB + '"]').hidden,
+      DevoirEleve._courant === attB,
+      !!document.getElementById('de-rendre').offsetParent
+    ], attBc), [false, 'Mes corrections', true, true, true], 'partie B toujours affichée');
+    assert.deepStrictEqual(await page.$eval('.dv-td-enonce', () => ['c1', 'j3', 'c4'].map((b) => {
+      const t = document.querySelector('.dv-td-enonce [data-bloc="' + b + '"]');
+      const pile = t.closest('.de-eq-pile');
+      return [t.__marque, pile ? window.DevoirEditeurEquation.valeur(pile) : t.value];
+    })), [['c1', '3,6'], ['j3', 'Lu dans les propriétés.'], ['c4', '63']], 'mêmes éléments, mêmes valeurs');
+    assert.ok(secondes(await texte(page, '#de-minuteur')) <= minuteurPendant, 'le minuteur poursuit');
+    // La saisie part au serveur comme d'habitude.
+    await attendreEnregistre(page);
+    const lu = await copieDe(alice.id, sid);
+    const attAc = lu.attributions.find((a) => a.partie === 'A').id;
+    assert.deepStrictEqual([lu.reponses[attAc].blocs.c1, lu.reponses[attBc].blocs.c4], ['3,6', '63']);
+
+    // 4. Rouvert puis refermé par le bouton de l'en-tête ; Alice rend, la séance est fermée.
+    await page.click('#dv-td-mes-corrections');
+    await page.waitForSelector('#dv-td-corrections:not([hidden]) .dv-td-mescorr-item', { timeout: ATTENTE });
+    await page.click('#dv-td-mes-corrections');
+    await page.waitForFunction(() => document.getElementById('dv-td-corrections').hidden, { timeout: ATTENTE });
+    await page.click('#de-rendre');
+    await page.waitForSelector('#de-confirmer-rendu', { timeout: ATTENTE });
+    await page.click('#de-confirmer-rendu');
+    await attendreTexte(page, '#dv-td-fin', /TD rendu\./, 'TD rendu');
+    assert.strictEqual(await page.evaluate(() => document.body.classList.contains('dv-td-corrections-ouvert')), false);
+    assert.ok((await E.appeler('updateSession', { session_id: sid, action: 'fermer' }, ctx.profCompte.jeton)).ok);
+    await alice.contexte.close();
   });
 
   await test('td : sans IA, une seule note saisie ne rend pas la copie validable « sans point à voir » ; « Valider toutes les copies » la valide sans toucher aux copies en cours', async () => {
@@ -2468,6 +2634,7 @@ async function suiteEntrainement(test, ctx) {
     const copies = await copiesDe();
     assert.strictEqual(copies.length, 1);
     assert.ok(/P = U x I/.test(await etu.page.$eval('.de-champ[data-bloc="reponse"]', (t) => t.textContent)), 'saisie retrouvée');
+    assert.ok(/Le choix des données surlignées est commenté dans le retour/.test(await texte(etu.page, '.de-enonce-donnees')), 'entraînement : surlignage commenté, pas noté');
   });
 
   await test('entraînement : rendu, l\'étudiant compare sa réponse au corrigé détaillé de sa variante, sans note', async () => {
@@ -2480,6 +2647,8 @@ async function suiteEntrainement(test, ctx) {
     assert.ok(await etu.page.$$eval('.de-ent-etapes li', (l) => l.length) >= 1, 'étapes du corrigé');
     assert.ok(await etu.page.$('.de-ent-colonne--corrige .katex'), 'formules du corrigé rendues');
     assert.ok(/Comparez votre démarche/.test(await texte(etu.page, '.de-ent-consigne')));
+    // Choix des données (2026-12-16) : passages surlignés (rien ici) et avis, jamais de points.
+    assert.ok(/Vos données surlignées/.test(await texte(etu.page, '.de-ent-donnees')) && /rien surligné/.test(await texte(etu.page, '.de-ent-donnees')), 'encadré « Vos données surlignées »');
     const page = await texte(etu.page, '.de-ent-page');
     assert.ok(!/\/\s*20|\bpoints?\b|\bnote\b|barème/i.test(page.replace(/votre enseignant notera/i, '')), 'ni note, ni points, ni barème : ' + page.slice(0, 200));
     await capture(etu.page, 'entrainement-corrige');
@@ -2691,6 +2860,130 @@ async function suiteDonnees(test, ctx) {
   });
 }
 
+// ── Suivi en direct et anti-triche (2026-12-15) ──────────────────────────────────
+// Faux plein écran (headless) : requestFullscreen / exitFullscreen simulés dans la page.
+async function suiteDirect(test, ctx) {
+  console.log('Suivi en direct et anti-triche — « Voir », saisie en rafale, plein écran, voile');
+  if (!ctx.prof) ctx.prof = await ouvrirPanneauDevoirs(ctx.navigateur);
+  const prof = ctx.prof;
+  let sessionId, etu;
+  const ligneIncidents = (nom, motif) => prof.waitForFunction((n, src) => {
+    const tr = Array.from(document.querySelectorAll('.ds-table tbody tr')).find((r) => r.cells[0].textContent.trim() === n);
+    return tr && new RegExp(src).test(tr.cells[5].textContent);
+  }, { timeout: ATTENTE }, nom, motif.source);
+  const journal = async () => {
+    await prof.evaluate(() => { const j = document.querySelector('.ds-journal'); if (j) j.open = true; });
+    return texte(prof, '.ds-journal');
+  };
+
+  await test('entrée : plein écran demandé au clic « Oui, c\'est moi », nom en filigrane, règles annoncées', async () => {
+    await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
+    // Un tableau de bord ou une correction peut être resté ouvert : retour à la liste.
+    for (let i = 0; i < 4; i++) {
+      await prof.waitForFunction(() => document.querySelector('#dv-sessions .dv-toolbar, #dv-sessions .ds-retour'), { timeout: ATTENTE });
+      if (await prof.$('#dv-sessions .dv-toolbar')) break;
+      await cliquerEnDirect(prof, '#dv-sessions .ds-retour');
+    }
+    const code = await creerEtOuvrirSession(prof, 'Devoir suivi en direct', true, { classe: ctx.classe.nom });
+    sessionId = (await E.lister('devoir_sessions')).docs.find((s) => s.titre === 'Devoir suivi en direct')._id;
+    etu = await entrer(ctx.navigateur, code, ctx.classe.etudiants[3], false, { pleinEcran: true });
+    assert.strictEqual(await etu.page.evaluate(() => window.__demandesPleinEcran), 1, 'une demande, au clic');
+    assert.ok(await etu.page.evaluate(() => !!document.fullscreenElement), 'en plein écran');
+    assert.strictEqual(await etu.page.$('#de-voile-ae'), null, 'aucun voile');
+    const f = await etu.page.$eval('.de-enonce .de-filigrane', (el) => ({ texte: el.textContent, clic: getComputedStyle(el).pointerEvents, sel: getComputedStyle(el).userSelect }));
+    assert.ok(f.texte.indexOf(etu.nom) === 0, 'filigrane : ' + f.texte.slice(0, 40));
+    assert.deepStrictEqual([f.clic, f.sel], ['none', 'none']);
+    const regles = await texte(etu.page, '#de-regles');
+    assert.ok(/peut voir votre copie pendant l'épreuve/.test(regles) && /plein écran/.test(regles), regles);
+  });
+
+  await test('« Voir » : la copie en direct, mise à jour à chaque envoi sans nouveau clic', async () => {
+    await composer(etu.page, { methode: 'Premier jet' });
+    await cliquerEnDirect(prof, '.ds-voir-btn[data-etudiant="' + etu.id + '"]');
+    await prof.waitForSelector('#ds-voir', { timeout: ATTENTE });
+    await attendreTexte(prof, '#ds-voir', /Premier jet/, 'réponse dans le panneau');
+    const panneau = await texte(prof, '#ds-voir');
+    assert.ok(panneau.indexOf(etu.nom) !== -1 && /en cours/.test(panneau) && /dernier envoi à/.test(panneau), panneau.slice(0, 300));
+    assert.ok(await prof.$('#ds-voir .ds-voir-ex--courant details.ds-voir-enonce:not([open])'), 'énoncé replié');
+    await composer(etu.page, { methode: ' puis la suite' });
+    await attendreTexte(prof, '#ds-voir', /Premier jet puis la suite/, 'panneau mis à jour');
+    // Équation au fil du texte : rendue par KaTeX dans le panneau.
+    await etu.page.evaluate(() => { DevoirEleve._majBloc(DevoirEleve._courant, 'unite', 'en $\\mathrm{W}$'); return DevoirEleve._envoyer(DevoirEleve._courant); });
+    await prof.waitForFunction(() => !!document.querySelector('#ds-voir .ds-voir-ex--courant .dc-bloc-texte .katex'), { timeout: ATTENTE });
+    assert.ok(await prof.$('#ds-voir'), 'le panneau reste ouvert pendant les reconstructions du tableau');
+  });
+
+  await test('saisie en rafale : signalée (tableau de bord, journal), la copie n\'est pas bloquée', async () => {
+    const long = 'Texte apparu d\'un coup dans la réponse. '.repeat(5);
+    await etu.page.$eval('.de-champ[data-bloc="calcul"]', curseurEnFin);
+    await etu.page.keyboard.sendCharacter(long);
+    const c = await attendreCopie(etu.id, sessionId, (x) => x.saisies_rafale === 1, 'saisie en rafale comptée');
+    const ev = (await E.chercher('devoir_evenements', 'copie_id', c._id)).docs.filter((e) => e.type === 'saisie_rafale');
+    assert.strictEqual(ev.length, 1);
+    assert.ok(ev[0].caracteres >= 120 && /bloc « calcul »/.test(ev[0].detail), JSON.stringify(ev[0]));
+    assert.strictEqual(c.changements_utilises || 0, 0, 'aucune sortie comptée');
+    assert.ok((await valeurChamp(etu.page, 'calcul')).indexOf('Texte apparu') !== -1, 'le texte reste dans la réponse');
+    await ligneIncidents(etu.nom, /1 saisie en rafale/);
+    assert.ok(/saisie en rafale/.test(await journal()));
+    // Frappe ordinaire au clavier : rien de plus.
+    await composer(etu.page, { resultat: '42' });
+    await E.attendre(500);
+    assert.strictEqual((await copieDe(etu.id, sessionId)).saisies_rafale, 1);
+  });
+
+  await test('sortie du plein écran : écran « Revenir », comptée comme une sortie, rétablie au premier clic', async () => {
+    await etu.page.evaluate(() => document.exitFullscreen());
+    await etu.page.waitForSelector('#de-voile-ae[data-motif="plein_ecran"]', { timeout: ATTENTE });
+    assert.ok(/Revenir en plein écran/.test(await texte(etu.page, '#de-voile-ae')));
+    await attendreCopie(etu.id, sessionId, (x) => !!x.absence_depuis, 'absence constatée par le serveur');
+    await E.attendre(2600);
+    await etu.page.click('#de-voile-ae');
+    await etu.page.waitForFunction(() => !!document.fullscreenElement && !document.getElementById('de-voile-ae'), { timeout: ATTENTE });
+    const c = await attendreCopie(etu.id, sessionId, (x) => x.changements_utilises === 1, 'sortie comptée');
+    const incident = (await E.chercher('devoir_evenements', 'copie_id', c._id)).docs.find((e) => e.incident);
+    assert.deepStrictEqual([incident.type, incident.effet], ['plein_ecran', 'remplacement'], JSON.stringify(incident));
+    await ligneIncidents(etu.nom, /1 sortie de page/);
+    assert.ok(/sortie du plein écran/.test(await journal()));
+  });
+
+  await test('rechargement : écran « Revenir en plein écran », sans sortie comptée de plus', async () => {
+    etu.page.on('dialog', (d) => d.accept());   // « Quitter la page ? » (épreuve surveillée)
+    await etu.page.reload({ waitUntil: 'networkidle2' });
+    await etu.page.waitForSelector('#de-voile-ae[data-motif="plein_ecran"]', { timeout: ATTENTE });
+    await E.attendre(1500);
+    let c = await copieDe(etu.id, sessionId);
+    assert.deepStrictEqual([c.changements_utilises, c.absence_depuis], [1, null]);
+    await etu.page.keyboard.press('Shift');   // première touche : plein écran redemandé
+    await etu.page.waitForFunction(() => !!document.fullscreenElement && !document.getElementById('de-voile-ae'), { timeout: ATTENTE });
+    await E.attendre(500);
+    c = await copieDe(etu.id, sessionId);
+    assert.strictEqual(c.changements_utilises, 1);
+  });
+
+  await test('page plus au premier plan : énoncé voilé, puis rendu au retour', async () => {
+    await premierPlan(etu.page, false);
+    const autre = await etu.contexte.newPage();
+    await autre.goto('about:blank');
+    await autre.bringToFront();
+    await etu.page.waitForSelector('#de-voile-ae[data-motif="focus"]', { timeout: ATTENTE });
+    assert.ok(/Énoncé masqué/.test(await texte(etu.page, '#de-voile-ae')));
+    await etu.page.bringToFront();
+    await premierPlan(etu.page, true);
+    await etu.page.evaluate(() => window.focus());
+    await autre.close();
+    await etu.page.waitForFunction(() => !document.getElementById('de-voile-ae'), { timeout: ATTENTE });
+  });
+
+  await test('copie rendue : plein écran quitté ; l\'enseignant ferme le panneau', async () => {
+    await rendre(etu.page);
+    assert.strictEqual(await etu.page.evaluate(() => !!document.fullscreenElement), false);
+    await cliquerEnDirect(prof, '#ds-voir .ds-voir-fermer');
+    await prof.waitForFunction(() => !document.getElementById('ds-voir'), { timeout: ATTENTE });
+    await E.appeler('updateSession', { session_id: sessionId, action: 'fermer' }, ctx.profCompte.jeton);
+    await etu.contexte.close();
+  });
+}
+
 async function lancer() {
   const cadre = E.cadre();
   const etat = cadre.etat;
@@ -2739,6 +3032,9 @@ async function lancer() {
     if (veut('auto')) await suiteAuto(test, ctx);
     if (veut('entrainement')) await suiteEntrainement(test, ctx);
     if (veut('donnees')) await suiteDonnees(test, ctx);
+    // DEVOIR_E2E_SEULE=direct : le seul suivi en direct et anti-triche du 2026-12-15 (« Voir »,
+    // saisie en rafale, plein écran, voile).
+    if (veut('direct')) await suiteDirect(test, ctx);
   } finally {
     await navigateur.close();
     serveurIa.close();

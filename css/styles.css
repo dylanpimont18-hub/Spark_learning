@@ -5155,6 +5155,33 @@ html:has(.dc-barre-mobile) { scroll-padding-bottom: 6rem; }
 .de-regles--attente { max-width: 40rem; margin: 0 auto var(--space-md); border: 0; text-align: left; padding: 0 0.2rem; }
 .de-confirmation .de-regles { padding: 0; border: 0; margin-top: 0.4rem; }
 .de-enonce-protege .de-enonce { -webkit-user-select: none; user-select: none; }
+/* ══ Suivi en direct et anti-triche (2026-12-15) ══ */
+/* Page étudiant : filigrane du nom en fond de l'énoncé (discret, ni sélection ni clic). */
+.de-enonce { position: relative; }
+.de-enonce > :not(.de-filigrane) { position: relative; z-index: 1; }
+.de-filigrane { position: absolute; inset: 0; z-index: 0; overflow: hidden; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 2.4rem 3.2rem; padding: 1rem; pointer-events: none; -webkit-user-select: none; user-select: none; color: var(--text); opacity: 0.06; font: 700 1.05rem/1 'Poppins', sans-serif; white-space: nowrap; }
+.de-filigrane span { display: inline-block; transform: rotate(-24deg); }
+/* Voile : plein écran à rétablir, ou page plus au premier plan ; couvre énoncé, saisie et palette. */
+.de-voile-ae { position: fixed; inset: 0; z-index: calc(var(--z-toast) + 10); background: var(--bg); display: flex; align-items: center; justify-content: center; padding: var(--space-lg); cursor: pointer; }
+.de-voile-ae-carte { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: var(--space-xl); max-width: 32rem; display: flex; flex-direction: column; align-items: center; gap: var(--space-md); text-align: center; }
+.de-voile-ae-temps { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text-muted); }
+/* Tableau de bord : panneau « Voir » (copie d'un étudiant en direct), à droite de l'écran. */
+.ds-voir { position: fixed; top: 0; right: 0; bottom: 0; width: min(38rem, 100vw); z-index: calc(var(--z-header) + 10); display: flex; flex-direction: column; background: var(--bg-card); border-left: 1px solid var(--border); box-shadow: var(--shadow); }
+.ds-voir-tete { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-md); padding: var(--space-md) var(--space-lg); border-bottom: 1px solid var(--border); }
+.ds-voir-titre .dv-h3 { margin: 0 0 0.2rem; }
+.ds-voir-titre .dv-aide { margin: 0; }
+.ds-voir-aide { font-size: 0.78rem; }
+.ds-voir-corps { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-md) var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md); }
+.ds-voir-ex { border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: var(--radius); padding: var(--space-sm) var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm); }
+.ds-voir-ex--courant { border-left-color: var(--fed); }
+.ds-voir-ex--ecarte { opacity: 0.75; }
+.ds-voir-ex-titre { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem; }
+.ds-voir-surlignages { display: flex; flex-direction: column; gap: 0.2rem; }
+.ds-voir-passages { margin: 0; padding-left: 1.2rem; font-size: 0.9rem; }
+.ds-voir-ecartes > summary { cursor: pointer; }
+.ds-ligne--vue td { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+.ds-voir-btn.active { border-color: var(--primary); color: var(--primary); }
+@media print { .ds-voir, .de-voile-ae { display: none !important; } }
 .dc-demarche li { line-height: 1.5; }
 /* ══ Module devoir — rubrique TD, écran étudiant (js/devoir/devoirEleveTd.js) ══ */
 .dv-td-entrees { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-md); }
@@ -5263,6 +5290,39 @@ textarea.dv-td-champ { display: block; width: 100%; min-height: 5.5rem; resize: 
   .dv-td-sommaire ul { flex-direction: row; overflow-x: auto; padding-bottom: 0.2rem; }
   .dv-td-partie { min-width: 9.5rem; }
   .dv-td-enonce { padding: var(--space-md); }
+}
+/* ══ Mes corrections en TD (2026-12-15) : panneau dans la page du TD, la composition masquée (js/devoir/devoirEleveTd.js) ══ */
+.dv-td-cadre[hidden], .dv-td-mescorr[hidden] { display: none; }
+.dv-td-mes-corr { padding: 0.4rem 0.9rem; font-size: 0.85rem; min-height: 36px; border-radius: 999px; }
+.dv-td-mescorr { max-width: 860px; width: 100%; margin: 0 auto; padding: var(--space-md) var(--space-lg) var(--space-2xl); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-lg); }
+.dv-td-mescorr-barre { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap; background: var(--bg-card); border: 1px solid var(--border); border-left: 4px solid var(--primary); border-radius: var(--radius); padding: var(--space-md) var(--space-lg); }
+.dv-td-mescorr-intro { min-width: 0; flex: 1 1 18rem; }
+.dv-td-mescorr-intro .de-h2 { margin: 0; }
+.dv-td-mescorr-intro .de-info { margin: 0.2rem 0 0; }
+.dv-td-mescorr-corps { display: flex; flex-direction: column; gap: var(--space-md); }
+.dv-td-mescorr-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-sm); }
+.dv-td-mescorr-item { width: 100%; display: flex; align-items: center; gap: var(--space-md); text-align: left; font: inherit; color: var(--text); background: var(--bg-card); border: 1px solid var(--border); border-left: 4px solid var(--fed); border-radius: 10px; padding: 0.75rem 0.9rem; min-height: 44px; cursor: pointer; }
+.dv-td-mescorr-item:hover { border-color: var(--primary); }
+.dv-td-mescorr-item:focus-visible, .dv-td-mescorr-retour-liste:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.dv-td-mescorr-item-texte { display: flex; flex-direction: column; gap: 0.15rem; margin-right: auto; min-width: 0; }
+.dv-td-mescorr-item-titre { font-weight: 700; overflow-wrap: anywhere; }
+.dv-td-mescorr-date { font-size: 0.85rem; color: var(--text-muted); }
+.dv-td-mescorr-date:empty { display: none; }
+.dv-td-mescorr-note { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--primary); }
+.dv-td-mescorr-voir { font-size: 0.85rem; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+.dv-td-mescorr-detail { display: flex; flex-direction: column; gap: var(--space-lg); background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-lg); }
+.dv-td-mescorr-detail .de-titre { margin: 0; }
+/* Panneau ouvert : ni rendu, ni surligneur, ni palette « Formules » (la copie est masquée). */
+body.dv-td-corrections-ouvert #de-rendre, body.dv-td-corrections-ouvert .de-surligneur, body.dv-td-corrections-ouvert #dv-td-rendre-aide { display: none; }
+body.dv-td-corrections-ouvert .de-eq-palette { display: none !important; }
+body.dv-td-corrections-ouvert.de-avec-palette #devoir { margin-left: 0; padding-bottom: 0; }
+@media (max-width: 700px) {
+  .dv-td-mescorr { padding: var(--space-sm) var(--space-md) var(--space-xl); gap: var(--space-md); }
+  .dv-td-mescorr-barre { padding: var(--space-md); }
+  .dv-td-mescorr-barre .de-btn { width: 100%; }
+  .dv-td-mescorr-item { flex-wrap: wrap; }
+  .dv-td-mescorr-voir { display: none; }
+  .dv-td-mescorr-detail { padding: var(--space-md); }
 }
 /* ══ Module devoir — rubrique TD, panneau enseignant (js/devoir/devoirTdAdmin.js, devoirCorrectionTd.js) ══ */
 .dv-msg--ok { border-color: var(--success); background: color-mix(in srgb, var(--success) 10%, transparent); margin: 0; }
@@ -5451,12 +5511,27 @@ textarea.dv-td-champ + .de-eq-zone, .de-eq-zone.dv-td-champ { margin: 0.3rem 0 v
 /* Surligneur de l'énoncé (2026-12-04) */
 .de-enonce-tete { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap; }
 .de-enonce-tete .de-h2 { margin-top: 0; }
-.de-surligneur { display: inline-flex; align-items: center; gap: 0.4rem; border: 1px solid #d4a900; background: transparent; color: var(--text); border-radius: 999px; padding: 0.3rem 0.9rem; font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; min-height: 36px; }
-.de-surligneur-pastille { width: 14px; height: 14px; border-radius: 3px; background: #ffe14d; border: 1px solid #c9a400; }
-.de-surligneur.actif { background: #fff3b0; color: #4d3b00; border-color: #c9a400; }
+/* Surligneur des données (2026-12-15) : rouge, couleur réglable ici seulement (--surligneur-donnees). */
+:root { --surligneur-donnees: #e5484d; }
+[data-theme="dark"] { --surligneur-donnees: #ff6b6f; }
+.de-surligneur { display: inline-flex; align-items: center; gap: 0.4rem; border: 1px solid var(--surligneur-donnees); background: transparent; color: var(--text); border-radius: 999px; padding: 0.3rem 0.9rem; font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; min-height: 36px; }
+.de-surligneur-pastille { display: inline-block; flex: none; width: 14px; height: 14px; border-radius: 3px; background: color-mix(in srgb, var(--surligneur-donnees) 45%, transparent); border: 1px solid var(--surligneur-donnees); }
+.de-surligneur.actif { background: color-mix(in srgb, var(--surligneur-donnees) 18%, transparent); color: var(--text); border-color: var(--surligneur-donnees); }
 .de-surligneur:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.de-mot.de-surligne, .de-mot.de-surligne-apercu { background: #ffe873; color: #1f1a00; border-radius: 2px; }
-.de-mot.de-surligne-apercu { background: #fff2a8; }
+.de-mot.de-surligne, .de-mot.de-surligne-apercu { background: color-mix(in srgb, var(--surligneur-donnees) 32%, transparent); color: var(--text); border-radius: 2px; box-shadow: inset 0 -2px 0 var(--surligneur-donnees); }
+.de-mot.de-surligne-apercu { background: color-mix(in srgb, var(--surligneur-donnees) 16%, transparent); box-shadow: none; }
+.de-enonce-donnees { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 var(--space-sm); font-size: 0.9rem; font-weight: 600; color: var(--text); }
+/* Correction (enseignant) : énoncé surligné par l'étudiant, passages, critère « Choix des données ». */
+.dv-enonce .de-mot.de-surligne { background: color-mix(in srgb, var(--surligneur-donnees) 32%, transparent); }
+.dc-passages { margin: var(--space-sm) 0; }
+.dc-passages-liste { display: flex; flex-wrap: wrap; gap: 0.35rem 0.6rem; list-style: none; padding-left: 0; margin: 0.3rem 0 0; }
+.dc-surligne-donnee, .de-ent-passage { background: color-mix(in srgb, var(--surligneur-donnees) 28%, transparent); color: var(--text); border-radius: 3px; padding: 0 0.2rem; box-shadow: inset 0 -2px 0 var(--surligneur-donnees); }
+.dc-puce-donnees { border-color: var(--surligneur-donnees); color: var(--text); background: color-mix(in srgb, var(--surligneur-donnees) 14%, transparent); }
+/* Entraînement : passages surlignés et avis (sans points) dans le retour de l'étudiant. */
+.de-ent-donnees { margin-top: var(--space-md); padding-top: var(--space-sm); border-top: 1px solid var(--border); }
+.de-ent-passages { display: flex; flex-wrap: wrap; gap: 0.35rem 0.6rem; list-style: none; padding-left: 0; margin: 0.3rem 0 var(--space-sm); }
+.de-ent-avis { font-weight: 600; margin: 0.3rem 0; }
+.de-ent-avis-commentaire { margin: 0.2rem 0 0; color: var(--text-muted); }
 .de-surligneur-actif .de-mot { cursor: pointer; }
 .de-surligneur-actif .de-enonce, .de-surligneur-actif .dv-td-enonce { -webkit-user-select: none; user-select: none; }
 
