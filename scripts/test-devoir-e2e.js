@@ -2973,8 +2973,13 @@ async function suiteRang(test, ctx) {
       const attendu = Rang.emblemeDe(Math.min(stocke.saison.index + 1, Rang.INDEX_MAITRE)).palier;
       const avant = await corps(etu.page);
       assert.strictEqual(avant, attendu, 'palier visé par défaut : division suivante (' + attendu + ')');
+      // Widget haut (effets des gains validés) : le défilement doux de la page (scroll-behavior: smooth)
+      // décalerait le clic ; on amène chaque bouton au centre, sans animation, avant de cliquer.
+      const auCentre = (sel) => etu.page.$eval(sel, (el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await auCentre('.dv-rang-changer');
       await etu.page.click('.dv-rang-changer');
-      await etu.page.waitForSelector('.dv-rang-cible[data-index="8"]', { timeout: ATTENTE });
+      await etu.page.waitForSelector('.dv-rang-cible[data-index="8"]', { visible: true, timeout: ATTENTE });
+      await auCentre('.dv-rang-cible[data-index="8"]');
       await etu.page.click('.dv-rang-cible[data-index="8"]');
       await etu.page.waitForFunction(() => document.body.getAttribute('data-palier-vise') === 'argent', { timeout: ATTENTE });
       assert.notStrictEqual(await corps(etu.page), avant, 'couleur changée');
