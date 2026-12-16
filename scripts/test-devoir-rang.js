@@ -449,6 +449,30 @@ test('badges : régulier = 4 semaines actives de suite', () => {
   eq(M.badges(rej(cassee), []).length, 0);
 });
 
+test('badge régulier : jamais attribué pendant une semaine neutre', () => {
+  const evts = troisParSemaine(5);
+  const neutre4 = { debut: T0 + 4 * SEM * 60e3 - 60e3, fin: T0 + 5 * SEM * 60e3 - 1 };   // couvre la 5e semaine
+  const sans = e => M.badges(e, []).map(x => x.id);
+  eq(sans(rej(evts)), ['regulier']);
+  // 4e semaine neutre : la série n'est pas allongée par une semaine neutre, le badge n'est pas donné à la 4e
+  const e = rej(troisParSemaine(4), [saison()], { objectif: null, pauses: [{ debut: T0 + 3 * SEM * 60e3 - 60e3, fin: T0 + 4 * SEM * 60e3 - 1 }], vus: {}, classe: null });
+  eq(sans(e), []);
+  // 5 semaines dont la dernière est neutre : badge obtenu à la 4e (non neutre), pas à la 5e
+  const e5 = rej(evts, [saison()], { objectif: null, pauses: [neutre4], vus: {}, classe: null });
+  eq(M.badges(e5, [])[0].obtenu_a, T0 + 3 * SEM * 60e3 + 2 * 60e3);
+});
+
+test('quête après promo manquée : remonte les PS mais jamais au-delà de 100 avant la porte', () => {
+  const m = 5000 * JOUR;
+  const manquee = gravir(11).concat([promoEvt('pa', m, 0.3), promoEvt('pb', m + 1, 0.5, { essai: 2 })]);
+  eq(rej(manquee).saison.ps, 75);
+  // 3e exercice de la semaine = la quête commune s'achève : 75 + 60,5 plafonné à 100, pas de division
+  const e = rej(manquee.concat([evt('q1', { s: 0, minute: m + 2 })]));
+  eq(e.effets_par_copie.q1.some(x => x.type === 'quete' && x.id === 'commune'), true);
+  eq(e.saison.index, 11); eq(e.saison.ps, 100);
+  eq(M.peutLancerPromo(e.saison).raison, 'attente');   // l'attente de 2 exercices s'applique toujours
+});
+
 test('badges : raid réussi (classe) = au moins 1 exercice dans la semaine, une seule fois', () => {
   const opts = (n) => ({ objectif: null, pauses: [], vus: {}, classe: { taille: 20, comptes_semaine: { [W0]: n } } });
   const evts = [evt('r1', { s: 0.5, minute: 0 })];
@@ -502,7 +526,7 @@ function feuilles(o, chemin, sortie) {
 test('vuePublique : aucun θ ni b nulle part (parcours récursif des clés et des valeurs)', () => {
   const s0 = saison({ id: 's0', chapitre: '04', etat: 'fermee', periodes: [{ debut: T0 - 1, fin: T0 + 1e6 }] });
   const evts = gravir(11).concat([
-    evt('old', { chapitre: '04', s: 0.37, minute: 5 }), evt('autre', { chapitre: '07', s: 0.41, minute: 6 })
+    evt('old', { chapitre: '04', s: 0.37, minute: 5, b: 1062.7 }), evt('autre', { chapitre: '07', s: 0.41, minute: 6, b: 1137.3 }), evt('x5', { chapitre: '05', s: 0.37, minute: 8, b: 1033.3 })
   ]);
   const e = rej(evts, [saison(), s0], { objectif: 16, pauses: [], vus: { n1: true }, classe: { taille: 20, comptes_semaine: { [W0]: 12 } } });
   e.en_attente = 2;
@@ -510,8 +534,16 @@ test('vuePublique : aucun θ ni b nulle part (parcours récursif des clés et de
   const v = M.vuePublique(e, maintenant);
   const interdites = ['theta', 'b', 'b_au_moment', 'brut', 'chapitres_theta', 'theta_semaines'];
   feuilles(v, []).forEach(f => f.chemin.forEach(k => { if (interdites.includes(k)) throw new Error('fuite : ' + f.chemin.join('.')); }));
-  const secrets = [e.theta.global].concat(Object.values(e.theta.chapitres).map(c => c.t)).filter(x => x > 1000 || x < 1000);
-  feuilles(v, []).forEach(f => { if (typeof f.valeur === 'number' && secrets.includes(f.valeur) && !/ps|index|a|obtenu_a|fermee_a|debut|fin/.test(f.chemin[f.chemin.length - 1])) throw new Error('valeur θ : ' + f.chemin.join('.') + '=' + f.valeur); });
+  // Valeurs secrètes : θ global et par chapitre, b des événements. Seules les clés EXACTES de la liste blanche
+  // peuvent légitimement porter un nombre (aucune expression régulière).
+  const secrets = [e.theta.global].concat(Object.values(e.theta.chapitres).map(c => c.t), [1062.7, 1137.3, 1033.3]);
+  eq(secrets.every(x => x !== 1000 && !Number.isInteger(x)), true);   // décimales particulières : pas de collision légitime
+  const blanche = ['ps', 'progression', 'index', 'a', 'fermee_a', 'obtenu_a', 'n', 'gain_affiche', 'affiche', 'longueur', 'bonus', 'niveau', 'essais_ouverts', 'fait', 'cible', 'objectif', 'exercices_comptes', 'en_attente', 'seuil', 'chapitres_comptes', 'restant'];
+  feuilles(v, []).forEach(f => {
+    const cle = f.chemin[f.chemin.length - 1];
+    if (typeof f.valeur === 'number' && secrets.includes(f.valeur) && !blanche.includes(cle)) throw new Error('valeur θ : ' + f.chemin.join('.') + '=' + f.valeur);
+  });
+  eq(secrets.some(x => feuilles(v, []).some(f => f.valeur === x)), false);   // et même sous une clé autorisée
   if (/theta|b_au_moment/.test(JSON.stringify(v))) throw new Error('theta dans la vue');
   // contenu
   eq(v.saison.chapitre, '05'); eq(v.saison.embleme.libelle, 'Argent I'); eq(v.saison.ps, 100); eq(v.saison.progression, 100);

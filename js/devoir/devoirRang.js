@@ -300,7 +300,7 @@ var DevoirRang = (function () {
         theta.n++;
         if (tCh.t >= 1150 && tCh.n >= 8) ajouterBadge('maitrise_' + cle, 'Maîtrise · Ch ' + evt.chapitre, String(evt.chapitre), evt.rendue_a);
         courant[sem] = (courant[sem] || 0) + 1;
-        if (courant[sem] === 3 && serieImpl(function (w) { return w === sem ? true : activePassee(w); }, estNeutre, sem).longueur >= 4) {
+        if (courant[sem] === 3 && !estNeutre(sem) && serieImpl(function (w) { return w === sem ? true : activePassee(w); }, estNeutre, sem).longueur >= 4) {
           ajouterBadge('regulier', 'Régulier', null, evt.rendue_a);
         }
       }
