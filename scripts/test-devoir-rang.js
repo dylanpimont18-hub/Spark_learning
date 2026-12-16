@@ -784,31 +784,95 @@ test('htmlWidget : gains non vus, quêtes, série et raid de la classe (sans nom
   contient(h, 'Régulier');
 });
 
-test('htmlBandeau : attente / tard / gain avec division et promo (textes exacts, au « vous »)', () => {
-  const a = R.htmlBandeau({ phase: 'attente' }, escH);
-  contient(a, 'Vos PS arrivent dès que votre copie est corrigée…');
-  if (a.indexOf('role="status"') === -1) throw new Error('role status');
-  contient(R.htmlBandeau({ phase: 'tard' }, escH), 'Vos PS seront ajoutés dès la correction.');
-  const g = R.htmlBandeau({ phase: 'gain', effets: [
-    { type: 'gain', affiche: 85, message: 'Belle copie' },
-    { type: 'division', index: 14, libelle: 'Or II' },
-    { type: 'porte', palier_vise: 'platine' },
-    { type: 'objectif_atteint', index: 14 },
-    { type: 'quete', id: 'commune', gain_affiche: 60 }
-  ] }, escH);
-  contient(g, '+85 PS · Belle copie');
-  contient(g, 'Nouvelle division : Or II');
-  if (g.indexOf('or-2.webp') === -1) throw new Error('emblème de la division');
-  contient(g, 'Votre promo vous attend');
-  contient(g, 'Objectif atteint : Or II');
-  contient(g, 'Quête de la semaine accomplie : +60 PS');
-  contient(R.htmlBandeau({ phase: 'gain', effets: [{ type: 'palier', palier: 'or', index: 12, libelle: 'Or IV' }] }, escH), 'Nouveau palier : Or IV');
-  contient(R.htmlBandeau({ phase: 'gain', effets: [{ type: 'promo_gagnee', palier_vise: 'platine', index: 16, libelle: 'Platine IV' }] }, escH), 'Promotion gagnée : Platine IV');
-  contient(R.htmlBandeau({ phase: 'gain', effets: [{ type: 'promo_manquee', palier_vise: 'platine' }] }, escH), 'Pas cette fois : encore deux exercices et vous retentez.');
-  contient(R.htmlBandeau({ phase: 'gain', effets: [] }, escH), 'Votre copie est corrigée');
-  // Le message vient du serveur : échappé.
-  if (R.htmlBandeau({ phase: 'gain', effets: [{ type: 'gain', affiche: 5, message: '<b>m</b>' }] }, escH).indexOf('<b>m</b>') !== -1) throw new Error('non échappé');
-  eq(R.htmlBandeau(null, escH), '');
+test('htmlWidget : gains non vus → effets de leur copie (division, palier, porte, promo, objectif, quête), sinon la ligne du gain', () => {
+  const tous = ['gain', 'division', 'palier', 'porte', 'promo_gagnee', 'promo_manquee', 'objectif_atteint', 'quete'];
+  const v = vueDe({
+    gains_non_vus: [{ copie_id: 'c1', gain_affiche: 85, message: 'Belle copie', a: 1 }, { copie_id: 'c2', gain_affiche: 30, message: 'Bon travail', a: 2 }],
+    effets_par_copie: {
+      c1: [
+        { type: 'gain', affiche: 85, message: 'Belle copie' },
+        { type: 'division', index: 14, libelle: 'Or II' },
+        { type: 'palier', palier: 'or', index: 12, libelle: 'Or IV' },
+        { type: 'porte', palier_vise: 'platine' },
+        { type: 'promo_gagnee', palier_vise: 'platine', index: 16, libelle: 'Platine IV' },
+        { type: 'promo_manquee', palier_vise: 'platine' },
+        { type: 'objectif_atteint', index: 14 },
+        { type: 'quete', id: 'commune', gain_affiche: 60 }
+      ]
+    }
+  });
+  const h = R.htmlWidget(v, escH);
+  contient(h, '+85 PS · Belle copie');
+  contient(h, 'Nouvelle division : Or II');
+  if (h.indexOf('or-2.webp') === -1) throw new Error('emblème de la division');
+  contient(h, 'Nouveau palier : Or IV');
+  contient(h, 'Votre promo vous attend : promotion vers Platine');
+  contient(h, 'Promotion gagnée : Platine IV');
+  contient(h, 'Pas cette fois : encore deux exercices et vous retentez.');
+  contient(h, 'Objectif atteint : Or II');
+  contient(h, 'Quête de la semaine accomplie : +60 PS');
+  tous.forEach((t) => { if (h.indexOf('dv-rang-effet--' + t) === -1) throw new Error('effet ' + t + ' absent'); });
+  // c2 sans effets connus (hors des 10 dernières copies) : la ligne du gain.
+  contient(h, '+30 PS · Bon travail');
+  // Effets vides (copie vide) : la ligne du gain, jamais une liste vide.
+  const vide = R.htmlWidget(vueDe({ gains_non_vus: [{ copie_id: 'c3', gain_affiche: 5, message: 'Copie rendue', a: 1 }], effets_par_copie: { c3: [] } }), escH);
+  contient(vide, '+5 PS · Copie rendue');
+  // Messages et libellés venus du serveur : échappés.
+  const hostile = R.htmlWidget(vueDe({
+    gains_non_vus: [{ copie_id: 'c4', gain_affiche: 5, message: '<b>g</b>', a: 1 }, { copie_id: 'c5', gain_affiche: 5, message: '<i>x</i>', a: 2 }],
+    effets_par_copie: { c4: [{ type: 'gain', affiche: 5, message: '<b>m</b>' }, { type: 'division', index: 14, libelle: '<script>d</script>' }] }
+  }), escH);
+  ['<b>m</b>', '<script>d</script>', '<i>x</i>'].forEach((m) => { if (hostile.indexOf(m) !== -1) throw new Error('non échappé : ' + m); });
+  // Plus de trois gains : les trois premiers seulement (inchangé).
+  const quatre = R.htmlWidget(vueDe({ gains_non_vus: [1, 2, 3, 4].map((i) => ({ copie_id: 'g' + i, gain_affiche: i, message: 'Gain ' + i, a: i })) }), escH);
+  contient(quatre, 'Gain 3');
+  absent(quatre, 'Gain 4');
+});
+
+test('htmlWidget : copies en attente de validation → « 1 exercice attend… » / « N exercices attendent… » ; rien à 0', () => {
+  eq(R.texteEnAttente(1), '1 exercice attend la validation de votre enseignant.');
+  eq(R.texteEnAttente(3), '3 exercices attendent la validation de votre enseignant.');
+  eq(R.texteEnAttente(0), '');
+  eq(R.texteEnAttente(undefined), '');
+  const un = R.htmlWidget(vueDe({ en_attente: 1 }), escH);
+  contient(un, '1 exercice attend la validation de votre enseignant.');
+  if (un.indexOf('dv-rang-en-attente') === -1) throw new Error('classe de la ligne en attente');
+  contient(R.htmlWidget(vueDe({ en_attente: 2 }), escH), '2 exercices attendent la validation de votre enseignant.');
+  absent(R.htmlWidget(vueDe({ en_attente: 0 }), escH), 'validation de votre enseignant');
+  if (R.htmlWidget(vueDe({ en_attente: 0 }), escH).indexOf('dv-rang-en-attente') !== -1) throw new Error('ligne vide affichée');
+  // Sans saison aussi : les copies comptent pour le rang de l'année.
+  contient(R.htmlWidget(vueDe({ saison: null, en_attente: 4 }), escH), '4 exercices attendent la validation de votre enseignant.');
+  // Valeur inattendue (texte) : jamais injectée.
+  absent(R.htmlWidget(vueDe({ en_attente: '<b>2</b>' }), escH), '<b>');
+});
+
+test('htmlEnvoi / annoncerEnvoi : bandeau fixe après le rendu, texte exact, aucun appel serveur, aucun minuteur', () => {
+  const TEXTE = 'Copie envoyée. Vos PS apparaîtront quand votre enseignant aura validé la correction.';
+  eq(R.TEXTES.envoi, TEXTE);
+  const h = R.htmlEnvoi(escH);
+  eq(texteDe(h), TEXTE);
+  if (h.indexOf('role="status"') === -1 || h.indexOf('dv-rang-bandeau') === -1) throw new Error(h);
+  const appels = [];
+  const minuteurs = [];
+  const avant = { setTimeout: global.setTimeout, setInterval: global.setInterval };
+  global.DevoirFirebase = { appeler: (nom) => { appels.push(nom); return Promise.resolve({}); } };
+  global.setTimeout = (fn, ms) => { minuteurs.push(ms); return 0; };
+  global.setInterval = (fn, ms) => { minuteurs.push(ms); return 0; };
+  try {
+    const zone = { innerHTML: '', isConnected: true };
+    R.annoncerEnvoi(zone);
+    eq(texteDe(zone.innerHTML), TEXTE);
+    R.annoncerEnvoi(null);              // zone absente : rien, sans erreur
+  } finally {
+    global.setTimeout = avant.setTimeout; global.setInterval = avant.setInterval;
+    delete global.DevoirFirebase;
+  }
+  eq(appels, [], 'aucun appel au serveur');
+  eq(minuteurs, [], 'aucun minuteur');
+  // Le suivi du gain a disparu (décision du 2026-12-16) : plus de polling dans le fichier.
+  ['suivreGain', 'arreter', 'htmlBandeau', 'INTERVALLE_MS', 'DUREE_MAX_MS'].forEach((k) => eq(R[k], undefined, k));
+  const source = fs.readFileSync(path.join(__dirname, '..', 'js', 'devoir', 'devoirEleveRang.js'), 'utf8');
+  ['setTimeout', 'setInterval', 'MutationObserver', 'leger'].forEach((m) => { if (source.indexOf(m) !== -1) throw new Error('reste du suivi : ' + m); });
 });
 
 test('textes : confirmation au niveau du moteur (Or et Platine au niveau 4), libellé d\'un exercice de promo', () => {
@@ -821,8 +885,7 @@ test('textes : confirmation au niveau du moteur (Or et Platine au niveau 4), lib
   eq(R.TEXTES.promo_attend, 'Votre promo vous attend');
   eq(R.TEXTES.pas_de_saison, 'Pas de saison en cours');
   eq(R.TEXTES.annee_absente, 'Rang de l\'année : après votre premier chapitre');
-  eq(R.TEXTES.attente, 'Vos PS arrivent dès que votre copie est corrigée…');
-  eq(R.TEXTES.tard, 'Vos PS seront ajoutés dès la correction.');
+  eq(R.TEXTES.envoi, 'Copie envoyée. Vos PS apparaîtront quand votre enseignant aura validé la correction.');
   eq(R.TEXTES.promo_manquee, 'Pas cette fois : encore deux exercices et vous retentez.');
 });
 
@@ -834,9 +897,9 @@ test('textes : tout au « vous », jamais « tu », jamais punitif', () => {
   const v4 = vueDe({ saison: saisonDe({ promo: { palier_vise: 'or', niveau: 4, seuil: 0.6, resultats: [false], essais_ouverts: 2 }, peut_promo: { ok: false, raison: 'promo_en_cours', palier_vise: 'or' } }) });
   const v5 = vueDe({ saison: saisonDe({ peut_promo: { ok: false, raison: 'attente', palier_vise: 'or', restant: 2 } }), objectif: { embleme: M.emblemeDe(13) } });
   const tout = [R.htmlWidget(v1, escH), R.htmlWidget(v2, escH), R.htmlWidget(v3, escH), R.htmlWidget(v4, escH), R.htmlWidget(v5, escH), R.htmlChoixObjectif(v1, escH),
-    R.htmlBandeau({ phase: 'attente' }, escH), R.htmlBandeau({ phase: 'tard' }, escH),
-    R.htmlBandeau({ phase: 'gain', effets: ['gain', 'division', 'palier', 'porte', 'promo_gagnee', 'promo_manquee', 'objectif_atteint', 'quete'].map((t) =>
-      ({ type: t, affiche: 10, message: 'Belle copie', index: 14, libelle: 'Or II', palier: 'or', palier_vise: 'or', gain_affiche: 60 })) }, escH),
+    R.htmlEnvoi(escH), R.htmlWidget(vueDe({ en_attente: 1 }), escH), R.htmlWidget(vueDe({ en_attente: 5 }), escH),
+    R.htmlWidget(vueDe({ gains_non_vus: [{ copie_id: 'c', gain_affiche: 10, message: 'Belle copie', a: 1 }], effets_par_copie: { c: ['gain', 'division', 'palier', 'porte', 'promo_gagnee', 'promo_manquee', 'objectif_atteint', 'quete'].map((t) =>
+      ({ type: t, affiche: 10, message: 'Belle copie', index: 14, libelle: 'Or II', palier: 'or', palier_vise: 'or', gain_affiche: 60 })) } }), escH),
     R.htmlConfirmation('or', escH), R.texteConfirmation('or')].concat(Object.keys(R.TEXTES).map((k) => R.TEXTES[k])).map(texteDe).join(' \n ');
   const tutoiement = /(^|[^a-zà-ÿ'])(tu|toi|ton|ta|tes|te|t'|t’)(?=$|[^a-zà-ÿ])/i;
   const m = tutoiement.exec(tout);
@@ -876,20 +939,15 @@ test('poserCouleur : palier connu posé sur body (data-palier-vise), inconnu ou 
   delete global.document;
 });
 
-test('oublier (poste partagé, C22) : couleur retirée, T._rang = null, suivi arrêté', () => {
+test('oublier (poste partagé, C22) : couleur retirée, T._rang = null', () => {
   global.document = fauxDocument();
   global.DevoirEleveTd = { _rang: vueDe() };
   R.poserCouleur('or');
-  let annule = 0;
-  const planifier = R._planifier, annuler = R._annuler;
-  R._planifier = () => 42; R._annuler = (id) => { if (id === 42) annule++; };
-  R._minuteur = 42;
+  const generation = R._generation;
   R.oublier();
   eq('palierVise' in global.document.body.dataset, false);
   eq(global.DevoirEleveTd._rang, null);
-  eq(annule, 1);
-  eq(R._minuteur, null);
-  R._planifier = planifier; R._annuler = annuler;
+  eq(R._generation, generation + 1, 'réponses d\'avant ignorées');
   delete global.document; delete global.DevoirEleveTd;
 });
 
@@ -902,69 +960,10 @@ test('classe éteinte (rang null) : rien de visible, couleur retirée', () => {
   delete global.document;
 });
 
-let ORIGINAUX = null;
-// suivreGain : getMyRank toutes les 10 s, 3 min au plus ; horloge et minuteur simulés.
-function bancSuivi(reponses) {
-  const etat = { appels: [], minuteurs: [], maintenant: 1000000, annules: 0 };
-  ORIGINAUX = { _maintenant: R._maintenant, _planifier: R._planifier, _annuler: R._annuler };
-  R._maintenant = () => etat.maintenant;
-  R._planifier = (fn, ms) => { etat.minuteurs.push({ fn, ms }); return etat.minuteurs.length; };
-  R._annuler = (id) => { if (id) etat.annules++; };
-  global.DevoirFirebase = { appeler: (nom, d) => { etat.appels.push({ nom, d }); const r = reponses(etat.appels.length, d); return r instanceof Error ? Promise.reject(r) : Promise.resolve(r); } };
-  global.DevoirEleveTd = { _rang: null };
-  global.document = fauxDocument();
-  etat.zone = { innerHTML: '', isConnected: true };
-  // Avance d'un tour : exécute le dernier minuteur posé (après 10 s).
-  etat.tour = async () => { const m = etat.minuteurs.shift(); if (!m) return false; etat.maintenant += m.ms; m.fn(); await new Promise((r) => setImmediate(r)); return true; };
-  return etat;
-}
-function finBanc() {
-  R.arreter();
-  Object.assign(R, ORIGINAUX);
-  delete global.DevoirFirebase; delete global.DevoirEleveTd; delete global.document;
-}
 const flush = () => new Promise((r) => setImmediate(r));
 
 const testsAsync = [];
 function testAsync(nom, fn) { testsAsync.push([nom, fn]); }
-
-testAsync('suivreGain : attente, puis gain dès que effets_par_copie[copie] arrive ; arrêt, vus marqués, couleur', async () => {
-  const sans = { rang: vueDe() };
-  const avec = { rang: vueDe({ palier_vise: 'platine', effets_par_copie: { c9: [{ type: 'gain', affiche: 85, message: 'Belle copie' }] } }) };
-  const b = bancSuivi((n) => (n <= 2 ? sans : avec));
-  try {
-    R.suivreGain('c9', { session_id: 's-promo', etudiant_id: 'e1' }, b.zone);
-    contient(b.zone.innerHTML, 'Vos PS arrivent dès que votre copie est corrigée…');
-    await flush();
-    eq(b.appels.length, 1);
-    // I2 : suivi en mode léger (état stocké seulement, sans relire la classe).
-    eq(b.appels[0], { nom: 'getMyRank', d: { session_id: 's-promo', etudiant_id: 'e1', leger: true } });
-    eq(b.minuteurs.length, 1); eq(b.minuteurs[0].ms, 10000);
-    await b.tour();               // 2e appel, toujours rien
-    contient(b.zone.innerHTML, 'Vos PS arrivent');
-    await b.tour();               // 3e appel : les effets sont là
-    await flush();
-    contient(b.zone.innerHTML, '+85 PS · Belle copie');
-    eq(b.minuteurs.length, 0, 'plus aucun minuteur');
-    eq(global.DevoirEleveTd._rang.palier_vise, 'platine');
-    eq(global.document.body.dataset.palierVise, 'platine');
-    const vus = b.appels.filter((x) => x.d.marquer_vus === true);
-    eq(vus.length, 1, 'gain vu marqué une fois');
-    eq(vus[0].d.leger, undefined, 'marquer_vus : vue complète');
-  } finally { finBanc(); }
-});
-
-testAsync('suivreGain (I3) : copie traitée sans effet (vide, hors saison) → « Votre copie est corrigée : votre rang est à jour. » dès le premier tour', async () => {
-  const b = bancSuivi(() => ({ rang: vueDe({ effets_par_copie: { c5: [] } }) }));
-  try {
-    R.suivreGain('c5', { session_id: 's', etudiant_id: 'e' }, b.zone);
-    await flush(); await flush();
-    contient(b.zone.innerHTML, 'Votre copie est corrigée : votre rang est à jour.');
-    absent(b.zone.innerHTML, 'Vos PS seront ajoutés');
-    eq(b.minuteurs.length, 0, 'plus de suivi');
-    eq(b.appels.filter((x) => x.d.leger === true).length, 1, 'un seul appel de suivi');
-  } finally { finBanc(); }
-});
 
 // Appels en attente contrôlés par le test (réponse tardive sur un poste partagé).
 function bancDiffere() {
@@ -974,7 +973,7 @@ function bancDiffere() {
   global.document = fauxDocument();
   return etat;
 }
-function finDiffere() { R.arreter(); delete global.DevoirFirebase; delete global.DevoirEleveTd; delete global.document; delete global.DevoirEleve; }
+function finDiffere() { delete global.DevoirFirebase; delete global.DevoirEleveTd; delete global.document; delete global.DevoirEleve; }
 
 testAsync('poste partagé (I4) : une réponse de charger() arrivée après oublier() ne pose ni la vue ni la couleur', async () => {
   const b = bancDiffere();
@@ -991,24 +990,6 @@ testAsync('poste partagé (I4) : une réponse de charger() arrivée après oubli
     b.appels[1].ok({ rang: vueDe({ palier_vise: 'or' }) });
     eq((await q).palier_vise, 'or');
     eq(global.document.body.dataset.palierVise, 'or');
-  } finally { finDiffere(); }
-});
-
-testAsync('poste partagé (I4) : marquer_vus du suivi, répondu après oublier(), n\'écrase pas la vue de l\'étudiant suivant', async () => {
-  const b = bancDiffere();
-  try {
-    const zone = { innerHTML: '', isConnected: true };
-    R.suivreGain('c9', { session_id: 's', etudiant_id: 'e-ancien' }, zone);
-    b.appels[0].ok({ rang: vueDe({ effets_par_copie: { c9: [{ type: 'gain', affiche: 85, message: 'Belle copie' }] } }) });
-    await flush(); await flush();
-    const vus = b.appels.filter((x) => x.d.marquer_vus === true);
-    eq(vus.length, 1);
-    R.oublier();
-    const suivant = vueDe({ palier_vise: 'bronze' });
-    global.DevoirEleveTd._rang = suivant;          // l'étudiant suivant est entré
-    vus[0].ok({ rang: vueDe({ palier_vise: 'platine' }) });
-    await flush(); await flush();
-    eq(global.DevoirEleveTd._rang, suivant, 'vue de l\'étudiant suivant intacte');
   } finally { finDiffere(); }
 });
 
@@ -1059,58 +1040,6 @@ testAsync('refus de startPromotion et de setRankGoal (I5) : message du serveur e
   } finally { finDiffere(); }
   const source = fs.readFileSync(path.join(__dirname, '..', 'js', 'devoir', 'devoirEleveRang.js'), 'utf8');
   if (/dv-rang-statut--alerte/.test(source) || /dv-rang-statut--alerte/.test(CSS)) throw new Error('style d\'alerte encore présent');
-});
-
-testAsync('suivreGain : au-delà de 3 min sans effet → « Vos PS seront ajoutés dès la correction. », plus de minuteur', async () => {
-  const b = bancSuivi(() => ({ rang: vueDe() }));
-  try {
-    R.suivreGain('c1', { session_id: 's', etudiant_id: 'e' }, b.zone);
-    await flush();
-    let tours = 0;
-    while (await b.tour()) { tours++; await flush(); if (tours > 40) throw new Error('jamais arrêté'); }
-    contient(b.zone.innerHTML, 'Vos PS seront ajoutés dès la correction.');
-    eq(b.appels.length <= 19 && b.appels.length >= 18, true, 'appels : ' + b.appels.length);
-    eq(b.minuteurs.length, 0);
-  } finally { finBanc(); }
-});
-
-testAsync('suivreGain : la page change (zone retirée ou arreter) → plus aucun appel ni minuteur', async () => {
-  const b = bancSuivi(() => ({ rang: vueDe() }));
-  try {
-    R.suivreGain('c1', { session_id: 's', etudiant_id: 'e' }, b.zone);
-    await flush();
-    b.zone.isConnected = false;
-    await b.tour();
-    await flush();
-    eq(b.appels.length, 1, 'aucun appel après le départ de la page');
-    eq(b.minuteurs.length, 0);
-    // arreter() annule le minuteur posé.
-    b.zone.isConnected = true;
-    R.suivreGain('c2', { session_id: 's', etudiant_id: 'e' }, b.zone);
-    await flush();
-    eq(b.minuteurs.length, 1);
-    const annulesAvant = b.annules;
-    R.arreter();
-    eq(b.annules, annulesAvant + 1);
-    const appelsAvant = b.appels.length;
-    await b.tour(); await flush();         // un minuteur qui partirait quand même ne fait rien
-    eq(b.appels.length, appelsAvant);
-  } finally { finBanc(); }
-});
-
-testAsync('suivreGain : rangs éteints entre-temps (refus du serveur) → bandeau retiré, couleur retirée, arrêt', async () => {
-  const refus = Object.assign(new Error('Rangs fermés'), { code: 'functions/failed-precondition' });
-  const b = bancSuivi(() => refus);
-  try {
-    global.document.body.dataset.palierVise = 'or';
-    global.DevoirEleveTd._rang = vueDe();
-    R.suivreGain('c1', { session_id: 's', etudiant_id: 'e' }, b.zone);
-    await flush(); await flush();
-    eq(b.zone.innerHTML, '');
-    eq(b.minuteurs.length, 0);
-    eq('palierVise' in global.document.body.dataset, false);
-    eq(global.DevoirEleveTd._rang, null);
-  } finally { finBanc(); }
 });
 
 // Couleurs de palier lues dans css/styles.css : contraste AA (≥ 4,5) en clair et en sombre.

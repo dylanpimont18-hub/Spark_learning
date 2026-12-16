@@ -1,39 +1,30 @@
 // Vue étudiant des rangs de l'entraînement (page devoir.html, espace TD) : widget en tête de la
-// section « Entraînement », bandeau de gain après le rendu d'un exercice, lancement d'une
-// promotion, choix de l'objectif et couleur du palier visé (CdC docs/rang/, §6.1 à §6.4).
+// section « Entraînement », bandeau fixe après le rendu d'un exercice, lancement d'une promotion,
+// choix de l'objectif et couleur du palier visé (CdC docs/rang/, §6.1 à §6.4).
+// Seule une note VALIDÉE par l'enseignant compte pour le rang (décision du 2026-12-16) : après le
+// rendu, aucun PS ni aucun appel au serveur, seulement un bandeau fixe ; les gains apparaissent
+// dans le widget à la visite suivante, une fois la copie validée.
 // Classe éteinte : le serveur renvoie un rang null et RIEN de ce fichier n'apparaît (ni widget,
 // ni bandeau, ni couleur). θ et b ne sont jamais reçus ni affichés (vuePublique, devoirRang.js).
-// Fonctions HTML pures (htmlWidget, htmlBandeau, htmlChoixObjectif, htmlConfirmation), testées
+// Fonctions HTML pures (htmlWidget, htmlEnvoi, htmlChoixObjectif, htmlConfirmation), testées
 // en Node : node scripts/test-devoir-rang.js. Dépend de DevoirRang (js/devoir/devoirRang.js),
 // chargé avant ce fichier.
 // Serveur : getMyRank, setRankGoal (functions/src/rang.ts), startPromotion (entrainement.ts).
 var DevoirEleveRang = {
-  INTERVALLE_MS: 10000,      // suivi du gain : getMyRank toutes les 10 s…
-  DUREE_MAX_MS: 180000,      // … pendant 3 min au plus
   ESSAIS_PROMO: 3,
 
   // Textes de l'étudiant : toujours au « vous », jamais punitifs (décision de l'enseignant Q4).
   TEXTES: {
-    attente: 'Vos PS arrivent dès que votre copie est corrigée…',
-    tard: 'Vos PS seront ajoutés dès la correction.',
+    envoi: 'Copie envoyée. Vos PS apparaîtront quand votre enseignant aura validé la correction.',
     promo_attend: 'Votre promo vous attend',
     promo_manquee: 'Pas cette fois : encore deux exercices et vous retentez.',
     pas_de_saison: 'Pas de saison en cours',
     annee_absente: 'Rang de l\'année : après votre premier chapitre',
-    corrigee: 'Votre copie est corrigée : votre rang est à jour.',
     objectif_atteint: 'Objectif atteint : choisissez un nouvel objectif.',
     lancement: 'Ouverture de votre promotion…'
   },
 
-  _jeton: 0,           // suivi du gain en cours (un suivi plus récent ou un arrêt l'invalide)
   _generation: 0,      // étudiant du poste : oublier() l'incrémente, une réponse d'avant est ignorée (C22)
-  _minuteur: null,
-  _observateur: null,
-
-  // Horloge et minuteur (remplacés par les tests).
-  _maintenant: function () { return Date.now(); },
-  _planifier: function (fn, ms) { return setTimeout(fn, ms); },
-  _annuler: function (id) { clearTimeout(id); },
 
   // ── Textes et petits calculs (purs) ─────────────────────────────────────────
   libellePalier: function (palier) {
@@ -65,6 +56,13 @@ var DevoirEleveRang = {
   },
 
   _pluriel: function (n, mot) { return n + ' ' + mot + (n > 1 ? 's' : ''); },
+
+  // Copies rendues qui attendent la validation de l'enseignant (vue.en_attente) ; '' à 0.
+  texteEnAttente: function (n) {
+    n = typeof n === 'number' && isFinite(n) ? Math.floor(n) : 0;
+    if (n <= 0) return '';
+    return n === 1 ? '1 exercice attend la validation de votre enseignant.' : n + ' exercices attendent la validation de votre enseignant.';
+  },
 
   _fr: function (n) { return typeof DevoirOutils !== 'undefined' ? DevoirOutils.fr(n) : String(n); },
 
@@ -102,6 +100,7 @@ var DevoirEleveRang = {
     return '<section class="dv-rang-widget" aria-label="Votre rang">' +
       tete +
       R._htmlGains(vue, esc) +
+      R._htmlEnAttente(vue, esc) +
       (s ? R._htmlPromo(s, esc) + R._htmlObjectif(vue, esc) : '') +
       R._htmlSemaine(vue, esc) +
       '<p class="dv-rang-statut" role="status"></p>' +
@@ -115,13 +114,24 @@ var DevoirEleveRang = {
       '<span>' + esc('Rang de l\'année : ' + vue.annee.embleme.libelle) + '</span></p>';
   },
 
-  // Gains arrivés pendant l'absence de l'étudiant (marqués vus par brancher).
+  // Gains arrivés pendant l'absence de l'étudiant (copies validées depuis ; marqués vus par
+  // brancher) : pour chacun, les effets de sa copie (gain, division, palier, porte, promo,
+  // objectif, quête) s'ils sont connus, sinon la ligne du gain.
   _htmlGains: function (vue, esc) {
+    var R = DevoirEleveRang;
     var gains = vue.gains_non_vus || [];
     if (!gains.length) return '';
+    var effets = vue.effets_par_copie || {};
     return '<ul class="dv-rang-gains">' + gains.slice(0, 3).map(function (g) {
+      var lignes = (Array.isArray(effets[g.copie_id]) ? effets[g.copie_id] : []).map(function (fx) { return R._htmlEffet(fx, esc); }).filter(Boolean);
+      if (lignes.length) return lignes.join('');
       return '<li class="dv-rang-gain">' + esc('+' + (Number(g.gain_affiche) || 0) + ' PS · ' + (g.message || '')) + '</li>';
     }).join('') + '</ul>';
+  },
+
+  _htmlEnAttente: function (vue, esc) {
+    var texte = DevoirEleveRang.texteEnAttente(vue.en_attente);
+    return texte ? '<p class="dv-rang-en-attente">' + esc(texte) + '</p>' : '';
   },
 
   _htmlPromo: function (s, esc) {
@@ -230,29 +240,17 @@ var DevoirEleveRang = {
     '</div>';
   },
 
-  // ── Bandeau après le rendu (HTML pur) ───────────────────────────────────────
-  // etat : { phase: 'attente' } | { phase: 'tard' } | { phase: 'gain', effets, vue? }.
-  htmlBandeau: function (etat, esc) {
-    var R = DevoirEleveRang;
-    if (!etat) return '';
-    if (etat.phase === 'attente') {
-      return '<div class="dv-rang-bandeau dv-rang-bandeau--attente" role="status">' +
-        '<span class="dv-rang-indicateur" aria-hidden="true"></span>' + esc(R.TEXTES.attente) + '</div>';
-    }
-    if (etat.phase === 'tard') {
-      return '<div class="dv-rang-bandeau dv-rang-bandeau--tard" role="status">' + esc(R.TEXTES.tard) + '</div>';
-    }
-    if (etat.phase !== 'gain') return '';
-    var effets = (etat.effets || []).map(function (fx) { return R._htmlEffet(fx, esc); }).filter(Boolean);
-    if (!effets.length) effets = ['<li class="dv-rang-effet">' + esc(R.TEXTES.corrigee) + '</li>'];
-    var s = etat.vue && etat.vue.saison;
-    var barre = s
-      ? '<p class="dv-rang-bandeau-rang">' + esc(s.embleme.libelle + ' · ' + (Number(s.ps) || 0) + ' PS') + '</p>' +
-        '<div class="dv-rang-barre dv-rang-barre--anime" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
-          Math.max(0, Math.min(100, Number(s.progression) || 0)) + '" aria-label="Progression vers la division suivante">' +
-          '<span class="dv-rang-barre-remplie" style="width:' + Math.max(0, Math.min(100, Number(s.progression) || 0)) + '%"></span></div>'
-      : '';
-    return '<div class="dv-rang-bandeau dv-rang-bandeau--gain" role="status"><ul class="dv-rang-effets">' + effets.join('') + '</ul>' + barre + '</div>';
+  // ── Bandeau après le rendu ──────────────────────────────────────────────────
+  // Texte fixe (décision du 2026-12-16) : la note estimée par l'IA ne compte plus, il n'y a donc
+  // rien à attendre ici ; aucun appel au serveur, aucun minuteur.
+  htmlEnvoi: function (esc) {
+    return '<div class="dv-rang-bandeau" role="status">' + esc(DevoirEleveRang.TEXTES.envoi) + '</div>';
+  },
+
+  annoncerEnvoi: function (zone) {
+    if (!zone) return;
+    var esc = typeof DevoirEleve !== 'undefined' ? DevoirEleve._esc : DevoirOutils.esc;
+    zone.innerHTML = DevoirEleveRang.htmlEnvoi(esc);
   },
 
   // Un effet du rejeu (devoirRang.js, rejouer) en une ligne ; jamais de gain brut.
@@ -292,7 +290,6 @@ var DevoirEleveRang = {
   // écran du code, premier écran, entrée dans une évaluation).
   oublier: function () {
     DevoirEleveRang._generation++;
-    DevoirEleveRang.arreter();
     DevoirEleveRang._majVue(null);
   },
 
@@ -413,76 +410,6 @@ var DevoirEleveRang = {
       if (bouton) bouton.disabled = false;
       if (statut) statut.textContent = D._messageErreur(err);
     });
-  },
-
-  // ── Bandeau après le rendu : suivi du gain ──────────────────────────────────
-  // getMyRank toutes les 10 s, 3 min au plus, en mode léger (état stocké seulement : la classe
-  // n'est pas relue à chaque tour) ; s'arrête dès que effets_par_copie[copieId] est là (même vide :
-  // copie vide ou hors saison, « corrigée »),
-  // dès que la zone quitte la page, ou à l'appel d'arreter(). Jamais de minuteur laissé derrière.
-  // contexte : séance DE LA COPIE (C13 : une copie de promo peut venir d'une autre séance).
-  suivreGain: function (copieId, contexte, zone) {
-    var R = DevoirEleveRang;
-    R.arreter();
-    if (!copieId || !zone || !contexte || !contexte.session_id || !contexte.etudiant_id) return;
-    var jeton = R._jeton;
-    var debut = R._maintenant();
-    var esc = typeof DevoirEleve !== 'undefined' ? DevoirEleve._esc : DevoirOutils.esc;
-    var actif = function () { return jeton === R._jeton && zone.isConnected !== false; };
-    zone.innerHTML = R.htmlBandeau({ phase: 'attente' }, esc);
-    R._surveiller(zone);
-    var suite = function () {
-      if (R._maintenant() - debut >= R.DUREE_MAX_MS) {
-        zone.innerHTML = R.htmlBandeau({ phase: 'tard' }, esc);
-        R.arreter();
-        return;
-      }
-      R._minuteur = R._planifier(tour, R.INTERVALLE_MS);
-    };
-    var tour = function () {
-      R._minuteur = null;
-      if (!actif()) { if (jeton === R._jeton) R.arreter(); return; }
-      DevoirFirebase.appeler('getMyRank', { session_id: contexte.session_id, etudiant_id: contexte.etudiant_id, leger: true }).then(function (r) {
-        if (!actif()) return;
-        var vue = r && r.rang;
-        if (vue) R._majVue(vue);
-        var effets = vue && vue.effets_par_copie ? vue.effets_par_copie[copieId] : null;
-        if (effets) {
-          zone.innerHTML = R.htmlBandeau({ phase: 'gain', effets: effets, vue: vue }, esc);
-          R.arreter();
-          // Gain montré : marqué vu (il ne revient pas dans la liste) ; vue complète en retour.
-          R._marquerVus(contexte);
-          return;
-        }
-        suite();
-      }).catch(function (err) {
-        if (!actif()) return;
-        // Rangs éteints entre-temps : plus rien du rang à l'écran.
-        if (err && /failed-precondition/.test(String(err.code || ''))) {
-          zone.innerHTML = '';
-          R.oublier();
-          return;
-        }
-        suite();   // réseau : on réessaie au tour suivant, dans la limite des 3 min
-      });
-    };
-    tour();
-  },
-
-  // La zone du bandeau quitte la page (écran suivant) : le suivi s'arrête aussitôt.
-  _surveiller: function (zone) {
-    var R = DevoirEleveRang;
-    if (typeof MutationObserver === 'undefined' || typeof document === 'undefined' || !document.body) return;
-    R._observateur = new MutationObserver(function () { if (!zone.isConnected) R.arreter(); });
-    R._observateur.observe(document.body, { childList: true, subtree: true });
-  },
-
-  arreter: function () {
-    var R = DevoirEleveRang;
-    R._jeton++;
-    if (R._minuteur !== null && R._minuteur !== undefined) R._annuler(R._minuteur);
-    R._minuteur = null;
-    if (R._observateur) { R._observateur.disconnect(); R._observateur = null; }
   }
 };
 

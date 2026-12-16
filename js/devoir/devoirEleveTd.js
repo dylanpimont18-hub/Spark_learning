@@ -1000,7 +1000,6 @@ var DevoirEleveTd = {
     var T = DevoirEleveTd;
     T._oublierCopie();
     document.body.classList.remove('dv-td-corrections-ouvert');
-    if (window.DevoirEleveRang) DevoirEleveRang.arreter();
     D._arreter();
     D._copie = null;
     D._copieId = null;

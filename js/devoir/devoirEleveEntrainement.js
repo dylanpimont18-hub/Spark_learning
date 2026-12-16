@@ -69,7 +69,8 @@ var DevoirEleveEntrainement = {
 
   // Exercice en cours (repris tel quel, même commencé sur un autre poste) ou exercice suivant.
   // Promotion lancée (rangs) : la copie de promotion, qui peut venir d'une autre séance (son
-  // session_id est renvoyé, C13), ou l'attente de la note d'un essai rendu (sans limite de temps).
+  // session_id est renvoyé, C13). Un essai rendu qui attend la validation de l'enseignant ne
+  // bloque plus rien : le serveur donne un exercice de la liste (décision du 2026-12-16).
   lancer: function (sessionId, bouton, zoneErreur) {
     var D = DevoirEleve;
     var T = DevoirEleveTd;
@@ -77,16 +78,9 @@ var DevoirEleveEntrainement = {
     if (!T._etudiant) return T.ecranCode();
     if (bouton) bouton.disabled = true;
     var zone = zoneErreur || document.querySelector('.de-erreur');
-    if (zone) zone.classList.remove('dv-rang-message');
     DevoirFirebase.appeler('nextTrainingExercise', { session_id: sessionId, etudiant_id: T._etudiant.id }).then(function (r) {
       D._caler(r.maintenant);
       if (r.termine) return E.ecranTermine(r);
-      if (r.attente_promo) {
-        // Message final du serveur, au « vous » : affiché tel quel, comme une information.
-        if (bouton) bouton.disabled = false;
-        if (zone) { zone.classList.add('dv-rang-message'); zone.textContent = r.message || ''; }
-        return;
-      }
       E._ouvrir(r.copie_id, r.session_id || sessionId);
     }).catch(function (err) {
       if (bouton) bouton.disabled = false;
@@ -103,7 +97,6 @@ var DevoirEleveEntrainement = {
       // Rangs allumés pour la classe : relus à la reprise (couleur, bandeau) ; éteints : aucun appel.
       rang: !!T._rang
     });
-    if (window.DevoirEleveRang) DevoirEleveRang.arreter();
     D._arreter();
     D._copie = null;
     D._courant = null;
@@ -277,8 +270,8 @@ var DevoirEleveEntrainement = {
         '<p class="de-info" id="dv-ent-fin">' + message + '</p>' +
         '<p class="de-info">Chargement du corrigé…</p>' +
       '</div></main>';
-    // Rangs allumés (vue connue) avec une saison ouverte, ou copie de promotion : bandeau du gain,
-    // suivi sur la séance DE LA COPIE (une copie de promo peut venir d'une autre séance, C13).
+    // Rangs allumés (vue connue) avec une saison ouverte, ou copie de promotion : bandeau fixe
+    // « Copie envoyée… » (les PS n'arrivent qu'à la validation de l'enseignant, 2026-12-16).
     var rang = DevoirEleveTd._rang;
     var bandeau = !!(window.DevoirEleveRang && rang && (rang.saison || copie.promo));
     E._charger(copie.session_id, copie.etudiant_id, copieId).then(function (r) {
@@ -292,7 +285,7 @@ var DevoirEleveEntrainement = {
         recharger: function () { return E._charger(copie.session_id, copie.etudiant_id, copieId); }
       });
       var zoneRang = document.getElementById('dv-rang-bandeau');
-      if (zoneRang) DevoirEleveRang.suivreGain(copieId, { session_id: copie.session_id, etudiant_id: copie.etudiant_id }, zoneRang);
+      if (zoneRang) DevoirEleveRang.annoncerEnvoi(zoneRang);
       var suivant = document.getElementById('dv-ent-suivant');
       if (suivant) suivant.focus();
     }).catch(function (err) {

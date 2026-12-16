@@ -5653,10 +5653,11 @@ textarea.dv-td-champ + .de-eq-zone, .de-eq-zone.dv-td-champ { margin: 0.3rem 0 v
 .dv-rang-libelle { font-size: 1.15rem; color: var(--text); }
 .dv-rang-barre { height: 10px; border-radius: 999px; background: color-mix(in srgb, var(--primary) 14%, var(--bg-card)); overflow: hidden; }
 .dv-rang-barre-remplie { display: block; height: 100%; background: var(--primary); border-radius: inherit; }
-.dv-rang-barre--anime .dv-rang-barre-remplie { animation: dv-rang-remplir 1.2s ease-out; }
 .dv-rang-annee { display: flex; align-items: center; gap: var(--space-sm); font-size: 0.85rem; color: var(--text-muted); }
 .dv-rang-gains { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; }
 .dv-rang-gain { font-weight: 700; color: var(--primary); }
+/* Copies rendues qui attendent la validation de l'enseignant : information neutre. */
+.dv-rang-widget .dv-rang-en-attente { font-size: 0.9rem; font-weight: 600; color: var(--text-muted); }
 .dv-rang-promo, .dv-rang-objectif { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
 .dv-rang-promo .de-confirmation, .dv-rang-confirmation:not(:empty) { flex-basis: 100%; }
 .dv-rang-promo-etat, .dv-rang-objectif-texte { font-weight: 600; }
@@ -5675,23 +5676,11 @@ textarea.dv-td-champ + .de-eq-zone, .de-eq-zone.dv-td-champ { margin: 0.3rem 0 v
 .dv-rang-collection-liste { list-style: none; margin: var(--space-xs) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-md); font-size: 0.85rem; }
 .dv-rang-collection-liste li { display: flex; align-items: center; gap: var(--space-xs); }
 .dv-rang-widget .dv-rang-badges { font-size: 0.85rem; color: var(--text-muted); margin-top: var(--space-xs); }
-/* Attente d'une copie de promotion (message du serveur) : information, pas une alerte. */
-.de-erreur.dv-rang-message { color: var(--text); }
-
-.dv-rang-bandeau { display: flex; flex-direction: column; gap: var(--space-xs); padding: 0.75rem 1rem; border-radius: 10px; border: var(--border-width-lg) solid var(--primary); background: color-mix(in srgb, var(--primary) 8%, var(--bg-card)); color: var(--text); font-weight: 600; }
-.dv-rang-bandeau--attente, .dv-rang-bandeau--tard { flex-direction: row; align-items: center; gap: var(--space-sm); font-weight: 500; }
-.dv-rang-indicateur { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--primary) 30%, transparent); border-top-color: var(--primary); animation: dv-rang-tourner 1s linear infinite; }
-.dv-rang-bandeau--gain { animation: dv-rang-apparaitre 0.5s ease-out; }
-.dv-rang-effets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+/* Bandeau fixe après le rendu (« Copie envoyée… ») : les PS n'arrivent qu'à la validation. */
+.dv-rang-bandeau { padding: 0.75rem 1rem; border-radius: 10px; border: var(--border-width-lg) solid var(--primary); background: color-mix(in srgb, var(--primary) 8%, var(--bg-card)); color: var(--text); font-weight: 500; }
+/* Effets d'une copie validée (gain, division, palier, promo…), dans la liste des gains du widget. */
 .dv-rang-effet { display: flex; align-items: center; gap: var(--space-sm); }
 .dv-rang-effet--gain { font-size: 1.2rem; font-weight: 800; color: var(--primary); }
-.dv-rang-bandeau-rang { margin: var(--space-xs) 0 0; font-size: 0.9rem; }
-@keyframes dv-rang-tourner { to { transform: rotate(360deg); } }
-@keyframes dv-rang-apparaitre { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-@keyframes dv-rang-remplir { from { width: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .dv-rang-indicateur, .dv-rang-bandeau--gain, .dv-rang-barre--anime .dv-rang-barre-remplie { animation: none; }
-}
 @media (max-width: 520px) { .dv-rang-tete { align-items: flex-start; } .dv-rang-tete .dv-rang-embleme[width="96"] { width: 72px; height: 72px; } }
 
 /* ── Rangs de l'entraînement : onglet « Rangs » de l'enseignant (js/devoir/devoirRangAdmin.js) ── */
