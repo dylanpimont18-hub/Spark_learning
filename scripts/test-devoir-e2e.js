@@ -2782,7 +2782,9 @@ async function suiteEntrainement(test, ctx) {
 
 // ── Rangs de l'entraînement (docs/rang/, Task 9) ─────────────────────────────────
 // L'enseignant allume la classe et ouvre la saison du chapitre 01 en créant l'entraînement ;
-// un étudiant voit son widget (Fer IV), le bandeau de gain après un rendu, change d'objectif
+// un étudiant voit son widget (Fer IV), le bandeau fixe après un rendu (« Copie envoyée… »), la
+// ligne « en attente de validation », puis son gain une fois la copie validée par l'enseignant
+// (seule une note validée compte, décision du 2026-12-16), change d'objectif
 // (couleur du palier visé), puis entre dans une évaluation (couleur retirée). Un second étudiant,
 // placé à la porte de l'Or par des événements écrits directement, lance sa promotion. Enfin la
 // classe éteinte n'affiche plus rien du jeu. La classe de démonstration est TOUJOURS rendue
@@ -2801,11 +2803,35 @@ function versionsCache(chemin) {
 }
 
 async function suiteRang(test, ctx) {
-  console.log('Rangs de l\'entraînement — widget, bandeau de gain, objectif, promotion, classe éteinte');
+  console.log('Rangs de l\'entraînement — widget, bandeau après le rendu, gain validé, objectif, promotion, classe éteinte');
   const jeton = ctx.profCompte.jeton;
   const CLASSE = ctx.classe.id;
   const ID_N4 = 'e2e-rang-promo-n4';
-  const TEXTE_ATTENTE = 'Vos PS arrivent dès que votre copie est corrigée…';
+  const TEXTE_ENVOI = 'Copie envoyée. Vos PS apparaîtront quand votre enseignant aura validé la correction.';
+  // Condition sur l'émulateur, relue toutes les 250 ms (jamais d'attente fixe).
+  const attendreQue = async (fn, quoi, ms) => {
+    const fin = Date.now() + (ms || 90000);
+    for (;;) {
+      const v = await fn();
+      if (v) return v;
+      if (Date.now() > fin) throw new Error('délai dépassé : ' + quoi);
+      await E.attendre(250);
+    }
+  };
+  // Copie pré-corrigée par la fausse IA (fiches écrites, note estimée posée).
+  const preCorrigee = (copieId) => attendreQue(async () => {
+    const pr = await E.lire('devoir_copies_prive/' + copieId);
+    return pr.ok && pr.donnees.pre_correction && pr.donnees.pre_correction.etat === 'faite' && typeof pr.donnees.correction.note_estimee === 'number';
+  }, 'pré-correction de ' + copieId);
+  // « 1 exercice attend… » → 1 ; « 3 exercices attendent… » → 3 ; ligne absente → 0.
+  const enAttente = async (page) => {
+    const t = await page.$eval('.dv-rang-widget .dv-rang-en-attente', (el) => el.textContent.trim()).catch(() => null);
+    if (t === null) return 0;
+    const m = /^(\d+) (exercice attend|exercices attendent) la validation de votre enseignant\.$/.exec(t);
+    assert.ok(m, 'ligne en attente : « ' + t + ' »');
+    assert.strictEqual(m[2], Number(m[1]) === 1 ? 'exercice attend' : 'exercices attendent', 'accord : ' + t);
+    return Number(m[1]);
+  };
   const etudiant = ctx.classe.etudiants[10];     // widget, bandeau, objectif, évaluation, classe éteinte
   const promu = ctx.classe.etudiants[8];         // promotion (événements écrits directement)
   const contextes = [];
@@ -2890,35 +2916,55 @@ async function suiteRang(test, ctx) {
       await capture(etu.page, 'rang-widget');
     });
 
-    await test('rang : exercice rendu — bandeau « Vos PS arrivent… », puis « +… PS » après la fausse IA', async () => {
+    await test('rang : exercice rendu — bandeau fixe « Copie envoyée… », aucun appel à getMyRank, aucun PS avant la validation', async () => {
       await etu.page.click('.dv-ent-lancer[data-session="' + sessionId + '"]');
       await etu.page.waitForSelector('.de-champ[data-bloc="reponse"]', { timeout: ATTENTE });
       await remplir(etu.page, 'reponse', 'P = U x I donc P = 230 x 10 = 2300 W');
       await etu.page.evaluate(() => document.activeElement && document.activeElement.blur());
       await attendreEnregistre(etu.page);
-      // Chaque texte du bandeau est relevé : l'attente peut ne durer qu'un instant.
+      // Appels au serveur relevés à partir du rendu : le bandeau n'en fait aucun.
       await etu.page.evaluate(() => {
-        window.__bandeaux = [];
-        new MutationObserver(() => {
-          const z = document.getElementById('dv-rang-bandeau');
-          const t = z ? z.textContent.trim() : '';
-          if (t && window.__bandeaux[window.__bandeaux.length - 1] !== t) window.__bandeaux.push(t);
-        }).observe(document.body, { childList: true, subtree: true, characterData: true });
+        window.__appels = [];
+        const appeler = DevoirFirebase.appeler;
+        DevoirFirebase.appeler = function (nom) { window.__appels.push(nom); return appeler.apply(this, arguments); };
       });
       await rendreExercice(etu.page);
-      await etu.page.waitForFunction(() => (window.__bandeaux || []).some((t) => /^\+\d+ PS · /.test(t)), { timeout: 90000 })
-        .catch(async () => { throw new Error('gain jamais affiché — bandeaux : ' + JSON.stringify(await etu.page.evaluate(() => window.__bandeaux))); });
-      const vus = await etu.page.evaluate(() => window.__bandeaux);
-      assert.strictEqual(vus[0], TEXTE_ATTENTE, 'attente d\'abord : ' + JSON.stringify(vus));
-      assert.ok(/^\+\d+ PS · /.test(await texte(etu.page, '#dv-rang-bandeau .dv-rang-effet--gain')), 'ligne du gain');
-      assert.ok(/ · \d+ PS$/.test(await texte(etu.page, '#dv-rang-bandeau .dv-rang-bandeau-rang')), 'rang à jour sous le gain');
+      await attendreTexte(etu.page, '#dv-rang-bandeau', new RegExp('^' + TEXTE_ENVOI.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'), 'bandeau fixe');
       const copie = (await E.chercher('devoir_copies', 'session_id', sessionId)).docs.find((c) => c.etudiant_id === etudiant.id);
-      assert.ok((await E.lire('devoir_rang_evenements/' + copie._id)).ok, 'événement de rang de la copie');
+      etu.copieId = copie._id;
+      // La fausse IA pré-corrige : note estimée posée, mais aucun PS (seule la validation compte).
+      await preCorrigee(copie._id);
+      assert.strictEqual((await E.lire('devoir_rang_evenements/' + copie._id)).ok, false, 'note estimée : aucun événement de rang');
+      assert.strictEqual(await texte(etu.page, '#dv-rang-bandeau'), TEXTE_ENVOI, 'bandeau inchangé');
+      assert.strictEqual(await etu.page.$('#dv-rang-bandeau .dv-rang-effet'), null, 'aucun gain dans le bandeau');
+      const appels = await etu.page.evaluate(() => window.__appels);
+      assert.ok(appels.indexOf('getMyRank') === -1, 'aucun appel à getMyRank après le rendu : ' + JSON.stringify(appels));
       await capture(etu.page, 'rang-bandeau');
     });
 
-    await test('rang : « Changer » d\'objectif — body[data-palier-vise] passe du palier visé par défaut à argent', async () => {
+    await test('rang : retour à la liste — « … attend la validation de votre enseignant » ; l\'enseignant valide ; à la visite suivante, le gain s\'affiche et l\'attente disparaît', async () => {
       await etu.page.click('#dv-ent-retour');
+      await etu.page.waitForSelector('.dv-rang-widget .dv-rang-en-attente', { timeout: ATTENTE });
+      const avant = await enAttente(etu.page);
+      assert.ok(avant >= 1, 'copie rendue en attente de validation');
+      assert.strictEqual(await etu.page.$('.dv-rang-widget .dv-rang-effet--gain, .dv-rang-widget .dv-rang-gain'), null, 'aucun gain avant la validation');
+      assert.strictEqual(await texte(etu.page, '.dv-rang-widget .dv-rang-libelle'), 'Fer IV · 0 PS', 'aucun PS avant la validation');
+      await capture(etu.page, 'rang-en-attente');
+      const v = await E.appeler('validateCorrection', { copie_id: etu.copieId }, jeton);
+      assert.ok(v.ok, v.message);
+      const evt = (await E.lire('devoir_rang_evenements/' + etu.copieId)).donnees;
+      assert.ok(evt, 'événement de rang créé par la validation');
+      assert.strictEqual(evt.source, 'finale');
+      // Visite suivante : la page est rechargée, l'étudiant entre de nouveau.
+      await entrerSurPage(etu.page, etudiant);
+      await etu.page.waitForSelector('.dv-rang-widget .dv-rang-effet--gain', { timeout: ATTENTE });
+      assert.ok(/^\+\d+ PS · /.test(await texte(etu.page, '.dv-rang-widget .dv-rang-effet--gain')), 'ligne du gain');
+      assert.ok(/ · \d+ PS$/.test(await texte(etu.page, '.dv-rang-widget .dv-rang-libelle')), 'rang à jour');
+      assert.strictEqual(await enAttente(etu.page), avant - 1, 'la copie validée n\'attend plus');
+      await capture(etu.page, 'rang-gain-valide');
+    });
+
+    await test('rang : « Changer » d\'objectif — body[data-palier-vise] passe du palier visé par défaut à argent', async () => {
       await etu.page.waitForSelector('.dv-rang-widget', { timeout: ATTENTE });
       // Après le premier gain, l'objectif par défaut est la division suivante de l'état stocké.
       const Rang = require('../js/devoir/devoirRang.js');
@@ -3046,7 +3092,10 @@ async function suiteRang(test, ctx) {
         if (!notee) await E.attendre(250);
       }
       assert.ok(notee, 'copie notée par la fausse IA');
-      assert.strictEqual((await E.lire('devoir_rang_evenements/' + rendue._id)).ok, false, 'classe éteinte : aucun événement de rang');
+      await preCorrigee(rendue._id);
+      const v = await E.appeler('validateCorrection', { copie_id: rendue._id }, jeton);
+      assert.ok(v.ok, v.message);
+      assert.strictEqual((await E.lire('devoir_rang_evenements/' + rendue._id)).ok, false, 'classe éteinte : aucun événement de rang, même validée');
       assert.strictEqual(await corps(x.page), null);
       await x.page.click('#dv-ent-retour');
       await x.page.waitForSelector('.dv-ent-liste', { timeout: ATTENTE });
@@ -3310,7 +3359,7 @@ async function lancer() {
     // DEVOIR_E2E_SEULE=auto : la seule pré-correction automatique et la relecture sur téléphone.
     // DEVOIR_E2E_SEULE=entrainement : le seul entraînement en continu (espace TD).
     // DEVOIR_E2E_SEULE=donnees : la seule suppression d'un étudiant et d'une classe (onglet Classes).
-    // DEVOIR_E2E_SEULE=rang : les seuls rangs de l'entraînement (widget, bandeau de gain, objectif,
+    // DEVOIR_E2E_SEULE=rang : les seuls rangs de l'entraînement (widget, bandeau après le rendu, gain validé, objectif,
     //   promotion, classe éteinte) ; la classe de démonstration est rendue éteinte à la fin.
     // Plusieurs rubriques : DEVOIR_E2E_SEULE=td,auto
     const seules = (process.env.DEVOIR_E2E_SEULE || '').split(',').filter(Boolean);
