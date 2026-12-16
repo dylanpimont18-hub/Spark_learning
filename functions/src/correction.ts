@@ -9,6 +9,7 @@ import {
   NOTE_SUR, stable
 } from './commun';
 import { finaliserExpirees } from './session';
+import { majRangCopie } from './rang';
 import { consignesEnVigueur } from './consignes';
 import {
   Demande, Critere, ImageCapture, MODELE_PAR_DEFAUT, preCorriger, appelerModele, reponseVide, correctionReponseVide,
@@ -355,6 +356,8 @@ export async function ecrireNoteEstimee(copieId: string): Promise<number | null>
     note = noteDesFiches(fiches);
   }
   await db().collection(COL.prive).doc(copieId).set({ correction: { note_estimee: note } }, { merge: true });
+  // Rangs de l'entraînement : le jeu ne casse jamais une note.
+  try { await majRangCopie(copieId); } catch (e) { console.warn('rang : ' + (e as Error).message); }
   return note;
 }
 
@@ -647,7 +650,7 @@ export const validateCorrection = onCall({ region: REGION, maxInstances: 10 }, a
   const cs = await copieRef.get();
   if (!cs.exists) throw new HttpsError('not-found', 'Copie introuvable.');
   if (estActive(cs.data() as Donnees)) throw new HttpsError('failed-precondition', 'Cette copie est encore en cours.');
-  return db().runTransaction(async (tx) => {
+  const resultat = await db().runTransaction(async (tx) => {
     const lue = await tx.get(copieRef);
     if (!lue.exists) throw new HttpsError('not-found', 'Copie introuvable.');
     const copie = lue.data() as Donnees;
@@ -680,4 +683,7 @@ export const validateCorrection = onCall({ region: REGION, maxInstances: 10 }, a
     }, { merge: true });
     return { note_finale: note, note_sur: NOTE_SUR, points, points_max: max };
   });
+  // Rangs de l'entraînement : la note validée remplace l'estimée ; le jeu ne casse jamais une note.
+  try { await majRangCopie(copieId); } catch (e) { console.warn('rang : ' + (e as Error).message); }
+  return resultat;
 });

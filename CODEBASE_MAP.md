@@ -601,7 +601,7 @@ Rapport, décisions et gestes de mise en service : `docs/evaluation/RAPPORT-MVP-
 Socle des Cloud Functions (europe-west1) : Firestore admin, constantes, journal.
 - `exigerEnseignant(req)` — refuse si `users/{uid}.role` n'est pas admin
 - `journaliser(e)` / `donneesEvenement(e)` — ajoute au journal `devoir_evenements`
-- `COL`, `DEFAUTS`, `GRACE_MS`, `estActive(copie)` — noms de collections, valeurs par défaut (`COL.td`/`tdCorriges`/`tdAcces`, `COL.config` = `devoir_config`, `DEFAUTS.duree_td_minutes` = 180)
+- `COL`, `DEFAUTS`, `GRACE_MS`, `estActive(copie)` — noms de collections, valeurs par défaut (`COL.td`/`tdCorriges`/`tdAcces`, `COL.config` = `devoir_config`, rangs : `COL.rang`/`rangEvenements`/`rangSaisons`/`rangCases` = `devoir_rang*`, serveur seul ; `DEFAUTS.duree_td_minutes` = 180)
 - `stockage()` — Storage admin chargé à la demande (démarrage à froid plus court ; mathjs et SDK Anthropic aussi différés dans `tirage.ts`/`ia.ts`)
 - `estReveil(req)` / `REVEIL` — `{ ping: true }` : réponse immédiate `{ pong: true }`, en tête des 8 fonctions de l'étudiant (réveil anticipé)
 - Petites fonctions communes (2026-12-15, plus de copies locales) : `STATUTS_RENDUS` (`rendue`, `rendue_auto`), `NOTE_SUR` (20), `etudiantsActifs(classe)` (sans `actif: false`), `pluriel(n, mot)`, `stable(v)` (JSON à clés triées), `millis(ts)` (0 si absente) / `millisOuNull(ts)` (null si absente)
@@ -683,7 +683,8 @@ Publication du retour d'un TD (enseignant), réservée aux sessions `type: 'td'`
 
 ## functions/src/notes.ts
 Suppression définitive (enseignant) : notes, devoirs, et depuis le 2026-12-10 un étudiant ou une classe entière avec toutes leurs données (décision de Dylan : effacer au fur et à mesure, quand il le souhaite). Une note emporte sa copie ; le journal est gardé (événement `suppression_note`), l'historique des exercices tirés non — sauf pour un étudiant ou une classe, où tout part.
-- `effacerCopie(copieId, detail, journal = true)` — copie, partie privée, fiches `devoir_corrections`, accès au corrigé (`refAcces`), captures `devoir_td/<copie>/`, demandes de `devoir_file` ; refuse une copie en salle d'attente ou en cours ; `journal = false` : pas d'événement par copie
+- `effacerCopie(copieId, detail, journal = true, rejeux?)` — copie, partie privée, fiches `devoir_corrections`, accès au corrigé (`refAcces`), captures `devoir_td/<copie>/`, demandes de `devoir_file`, événement de rang (`retirerRangCopie`, try/catch) ; refuse une copie en salle d'attente ou en cours ; `journal = false` : pas d'événement par copie ni de rejeu de rang ; `rejeux` (`deleteSession`, `resetClassGrades`) : un seul rejeu de rang par étudiant à la fin (`rejouerDifferes`)
+- Rangs (2026-12-16) : `deleteStudent` → `purgerRangEtudiant`, `deleteClass` → `purgerRangClasse` (try/catch, avant les suppressions)
 - `supprimerTout(refs)` — suppression par lots de 400
 - `copiesDe(sessionIds, etudiantId?)` / `exigerAucuneCopieEnCours(copies, message)` — copies visibles et privées d'une classe (ou d'un étudiant), vérifiées avant toute écriture : jamais de suppression à moitié
 - `deleteGrade({copie_id})` — une note ; un TD supprimé peut être refait
@@ -721,7 +722,7 @@ MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.corre
 - `passagesSurlignes` — passages de `copie.surlignages.<attId>` joints à la demande de l'IA (2026-12-16)
 - `preCorrigerCopie(copieId, {sansIa, forcer})` — corps de la pré-correction, partagé par `runPreCorrection` et la file (`file.ts`) ; réserve la copie (`pre_correction.etat = en_cours`, 10 min) : une seconde exécution renvoie `{deja_en_cours: true}` ; plafond du jour atteint → `resource-exhausted` sans fiche en erreur
 - `reserverAppel(entrainement)` / `appelsMaxParJour()` / `appelsMaxEntrainement()` — compteurs `devoir_tentatives/ia_<jour>` (300 par défaut) et, pour un exercice d'entraînement, `ia_entrainement_<jour>` (moitié du plafond, `DEVOIR_IA_APPELS_MAX_ENTRAINEMENT`) : l'entraînement n'épuise jamais la part des évaluations
-- `ecrireNoteEstimee(copieId)` — `correction.note_estimee` (même calcul que la validation), après pré-correction et après `saveCorrection`
+- `ecrireNoteEstimee(copieId)` — `correction.note_estimee` (même calcul que la validation), après pré-correction et après `saveCorrection` ; puis `majRangCopie` (rangs de l'entraînement, try/catch : le jeu ne casse jamais une note) ; `validateCorrection` l'appelle aussi après sa transaction
 - `noteDesFiches(fiches)` — note sur 20 par `Moteur.noteSur20Ponderee` (fiche `cours: true` : 4 points, exercices : 16) ; utilisée par `ecrireNoteEstimee` et `validateCorrection` (TD : `DevoirTd.noteTd`)
 - `runPreCorrection` — par copie, secret `ANTHROPIC_API_KEY`, option `sans_ia` ; consignes en vigueur lues par `consignesEnVigueur()` (version `enseignant-<ms>` si modifiées) ; TD : champs décidés par `DevoirTd.corrigerAuto` (source `auto`, y compris `sans_ia`), le reste à l'IA, puis dédoublonnage ; une fiche TD « sans IA » encore incomplète est reprise par un passage avec l'IA, une fiche entièrement auto est sautée
 - `decisionsAuto(pa, bareme, reponses)` — critères décidés gratuitement (TD)
@@ -733,6 +734,17 @@ MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.corre
 - `validateCorrection` — note sur 20 au demi-point (`noteDesFiches`) ; TD : `DevoirTd.noteTd` (bonus ajoutés aux points hors maximum, plafond 20)
 - `noterAppelSession(sessionId, appel)` — cumule chaque appel facturé sur `devoir_sessions.ia_cout` {appels, jetons_entree, jetons_sortie, jetons_cache_ecriture, jetons_cache_lecture, cout_usd, appels_sans_prix, maj_a} par `FieldValue.increment` ; `coutIaFiche(avant, appels)` — champ `cout_ia` de la fiche (20 derniers appels, total)
 - `saveCorrection` : fiche identique à celle enregistrée (points à ±0,005, commentaire, axes, compte_dans_note) → rien n'est écrit, `{inchangee: true}`, une copie validée garde sa note ; `validateCorrection` : lecture des fiches et écritures dans une transaction (2026-12-15)
+
+## functions/src/rang.ts
+Rangs de l'entraînement, partie interne (docs/rang/, moteur `functions/vendor/devoirRang.js`) : interrupteur par classe `devoir_config/rangs` (`classes[id].actif`, `pauses[id]`), un événement par copie notée (`devoir_rang_evenements/{copieId}`), cases b (`devoir_rang_cases/ch05_3`), état rejoué (`devoir_rang/{classe}_{étudiant}`). Aucune requête à index composite (égalité sur un champ, filtre en mémoire).
+- `rangsActifs(classeId)` — classe allumée ? (config illisible : éteinte)
+- `majRangCopie(copieId)` — copie d'entraînement rendue et notée (finale si validée, sinon estimée), classe allumée → crée l'événement (b de la case lu, case mise à jour par `kCase`, E avec θ du chapitre stocké ; copie vide : case intacte) ou met à jour `s`/`source`/`vide`/`promo` ; chapitre et difficulté lus dans la banque, puis `session.exercices`, puis `copie.promo.niveau` (défaut 1) ; puis `rejouerEtudiant` ; ne lève jamais (`console.warn`)
+- `rejouerEtudiant(classeId, etudiantId, {contexte?, marquer_vus?, objectif?})` — événements de l'étudiant + `devoir_rang` lus et écrits dans une transaction ; `DevoirRang.rejouer` ; garde objectif, gains vus, `promo_lancee` (effacée quand la série est jouée)
+- `chargerContexteClasse(classeId, evenements?)` — saisons (dates en ms, réglages complétés), pauses, taille, comptes hebdomadaires de toute l'histoire de la classe (raid)
+- `retirerRangCopie(copieId, {rejouer, differes?})` / `rejouerDifferes(differes)` — événement supprimé, rejeu immédiat ou différé (un par étudiant) ; classe éteinte : rejeu seulement si un état existe
+- `purgerRangEtudiant(classeId, etudiantId)` / `purgerRangClasse(classeId)` — états, événements (et saisons, entrée de l'interrupteur pour une classe)
+- `importerHistorique(classeId)` — copies d'entraînement notées de la classe, dans l'ordre de `rendue_a`, θ suivi en mémoire ; second import sans effet ; `{crees}`
+- `rejouerClasse(classeId)` — tous les étudiants de la classe, lecture partagée
 
 ## functions/src/file.ts
 File d'attente de la pré-correction (2026-12-08) : le serveur pré-corrige sans navigateur ouvert. Collection serveur seule `devoir_file` (`{copie_id, session_id, etat: en_file|en_pause|echec, origine, essais}`) ; état recopié dans `devoir_copies_prive.pre_correction` pour le panneau.

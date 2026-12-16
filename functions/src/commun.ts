@@ -57,7 +57,13 @@ export const COL = {
   // Réglages de l'enseignant (consignes de la pré-correction) : serveur seulement.
   config: 'devoir_config',
   // File d'attente de la pré-correction (functions/src/file.ts) : serveur seul.
-  file: 'devoir_file'
+  file: 'devoir_file',
+  // Rangs de l'entraînement (functions/src/rang.ts, docs/rang/) : serveur seul, aucune règle client.
+  // L'interrupteur par classe est le document devoir_config/rangs.
+  rang: 'devoir_rang',                        // état rejoué d'un étudiant d'une classe
+  rangEvenements: 'devoir_rang_evenements',   // une ligne par copie d'entraînement notée (id = copie)
+  rangSaisons: 'devoir_rang_saisons',
+  rangCases: 'devoir_rang_cases'              // difficulté b par chapitre × niveau (id 'ch05_3')
 };
 
 // Valeurs par défaut du cahier des charges (§11).
