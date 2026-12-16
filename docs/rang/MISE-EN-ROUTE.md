@@ -1,7 +1,7 @@
 # Rangs de l'entraînement — mise en route de janvier
 
 > Une page pour allumer les rangs en classe. Tout est déjà codé et **éteint** : rien ne change pour les étudiants tant que vous n'avez pas fait l'étape 1.
-> Préalable : branche fusionnée, fonctions déployées (`firebase deploy --only functions:devoir`) et site en ligne (cache `?v=121`).
+> Préalable : branche fusionnée, fonctions déployées (`firebase deploy --only functions:devoir`) et site en ligne (cache `?v=122`).
 > Règles du jeu : `docs/rang/CAHIER-DES-CHARGES-RANGS.md`.
 
 ## 1. Allumer la classe BTS1
@@ -14,7 +14,16 @@ L'onglet Rangs n'existe que dans le suivi d'un entraînement. Si la classe n'en 
 
 Juste après l'allumage, une seconde question propose **Importer l'historique** : répondez **OK**.
 
-Les exercices d'entraînement déjà notés calibrent le score caché de chaque étudiant. Ils ne rapportent **aucun PS** : tout le monde démarre la saison à Fer IV. Un second import ne fait rien de plus (bouton « Importer l'historique » de l'onglet, si vous avez répondu « Annuler »).
+Les exercices d'entraînement déjà **validés** calibrent le score caché de chaque étudiant. Ils ne rapportent **aucun PS** : tout le monde démarre la saison à Fer IV. Un second import ne fait rien de plus (bouton « Importer l'historique » de l'onglet, si vous avez répondu « Annuler »). Une copie seulement pré-corrigée par l'IA, jamais validée, n'est pas importée.
+
+## 2 bis. Sans validation, aucun PS
+
+**Seule une note que vous avez validée compte pour le rang** (décision du 2026-12-16). La note estimée par l'IA ne rapporte rien : tant que vous n'avez pas validé la correction d'un exercice d'entraînement, l'étudiant ne gagne aucun PS pour lui.
+
+- Après le rendu, l'étudiant lit : « Copie envoyée. Vos PS apparaîtront quand votre enseignant aura validé la correction. » Son widget affiche « N exercices attendent la validation de votre enseignant. »
+- **Validez régulièrement les copies d'entraînement** (relecture, puis « Valider ») : ses PS apparaissent à sa visite suivante.
+- Une copie de promotion attend aussi votre validation ; pendant ce temps, l'étudiant continue l'entraînement avec les exercices de la liste. La promotion reprend dès la validation.
+- Une copie validée puis modifiée (dévalidée) garde ses PS jusqu'à la validation suivante, qui les recalcule.
 
 ## 3. Ouvrir l'entraînement du chapitre en cours, avec sa saison
 
@@ -37,7 +46,7 @@ Onglet **Rangs** → bloc **Banque** : nombre d'exercices du chapitre aux niveau
 
 À dire, tel quel ou presque :
 
-> « À partir d'aujourd'hui, l'entraînement a des rangs. Chaque exercice d'entraînement rendu et corrigé vous rapporte des PS, des points Spark. Avec les PS, vous montez de Fer IV jusqu'à Maître.
+> « À partir d'aujourd'hui, l'entraînement a des rangs. Chaque exercice d'entraînement rendu, corrigé puis validé par votre enseignant vous rapporte des PS, des points Spark : ils apparaissent après cette validation, pas tout de suite. Avec les PS, vous montez de Fer IV jusqu'à Maître.
 >
 > Chacun ne voit que son propre rang : il n'y a aucun classement, vous montez contre les exercices, pas contre vos camarades. Tout le monde peut monter.
 >
@@ -67,8 +76,8 @@ Onglet **Rangs** → **Éteindre les rangs** → confirmer.
 
 Les étudiants ne voient plus rien du jeu : ni widget, ni bandeau, ni couleur. **Rien n'est effacé** : rallumer la classe rend à chacun son rang tel qu'il était à l'extinction. Les notes ne sont jamais touchées, allumé ou éteint.
 
-Rallumer ne recalcule rien : les exercices notés pendant que la classe était éteinte ne comptent pour le rang qu'après un nouveau clic sur **Importer l'historique** (onglet **Rangs**), qui les ajoute et recalcule la classe.
+Rallumer ne recalcule rien : les exercices validés pendant que la classe était éteinte ne comptent pour le rang qu'après un nouveau clic sur **Importer l'historique** (onglet **Rangs**), qui les ajoute et recalcule la classe.
 
 Pour un seul exercice litigieux : ligne de l'étudiant dépliée dans le tableau → **Retirer du jeu** (réversible par « Remettre »). Ne retirez pas du jeu une copie de promotion au milieu d'une série : attendez que la série soit jouée (promotion gagnée ou manquée).
 
-Un exercice noté qui manque au rang d'un étudiant (rare : enregistrement interrompu) se rattrape en le notant de nouveau (validation de la note) ou par **Importer l'historique**.
+Un exercice validé qui manque au rang d'un étudiant (rare : enregistrement interrompu) se rattrape en validant de nouveau sa correction ou par **Importer l'historique**.

@@ -40,6 +40,7 @@ Deux choses doivent quand même être solides dès le départ :
 | Q2 — Banque insuffisante | Rester au niveau 4 : **le même exercice peut revenir** jusqu'à 3 fois dans une série, avec d'autres valeurs |
 | Q3 — Délai d'une copie de promotion | **Aucune limite de temps** : la copie attend sa note, posée par l'IA ou à la main par l'enseignant ; pas d'expiration automatique |
 | Q4 — Ton | **Tous les textes des rangs au « vous »** (messages de ce cahier convertis au vouvoiement, sens inchangé) |
+| Q5 — Note qui compte (2026-12-16) | **Seule une note validée par l'enseignant compte pour le rang.** La note estimée par l'IA ne crée ni ne modifie aucun événement ; la validation crée l'événement (ou le met à jour si la copie est revalidée avec une autre note). L'import de l'historique ne prend que les copies validées. Une copie validée puis dévalidée garde son événement avec la dernière note validée jusqu'à la validation suivante (aucun PS ne disparaît). Après le rendu, l'étudiant ne voit plus de PS : bandeau fixe « Copie envoyée. Vos PS apparaîtront quand votre enseignant aura validé la correction. » ; les gains apparaissent dans le widget à sa visite suivante. Une copie de promotion attend aussi la validation, **sans bloquer** l'entraînement (exercice de la liste en attendant). Série et quêtes restent datées par le rendu (`rendue_a`) |
 
 ### 1.2 Hors périmètre (protection de la pédagogie)
 
@@ -54,8 +55,8 @@ Deux choses doivent quand même être solides dès le départ :
 
 | Terme | Sens |
 |---|---|
-| **Exercice compté** | Copie d'entraînement rendue, notée (estimée ou validée), non vide, non annulée |
-| **S** | Score d'un exercice entre 0 et 1 : note sur 20 ÷ 20. Note validée (`correction.note_finale`) si elle existe, sinon note estimée (`correction.note_estimee`) |
+| **Exercice compté** | Copie d'entraînement rendue, **validée par l'enseignant**, non vide, non annulée (Q5 : la note estimée ne compte pas) |
+| **S** | Score d'un exercice entre 0 et 1 : note sur 20 ÷ 20, toujours la note validée (`correction.note_finale`, `correction.statut = 'validee'`) ; copie dévalidée : la dernière note validée, gardée dans l'événement |
 | **θ** (thêta) | Score caché de l'étudiant (type Elo) : un global + un par chapitre |
 | **b** | Difficulté d'un exercice sur la même échelle que θ, tenue par case « chapitre × niveau de difficulté » |
 | **Index d'emblème** | 0 = Fer IV, 1 = Fer III, …, 23 = Diamant I, 24 = Maître |
@@ -143,6 +144,7 @@ Seuls **quatre paliers ont une « porte »**. On passe de Fer à Bronze et de Br
 - **Banque insuffisante** (moins de 3 exercices disponibles au niveau exigé) : on prend le niveau disponible le plus haut, avec un seuil de réussite relevé à S ≥ 0,75. Le panneau enseignant affiche, par chapitre, le nombre d'exercices de niveau 2 à 5 disponibles (§6.5).
 - Une promotion commencée **reste ouverte** jusqu'à sa fin, même si la saison est fermée entre-temps : elle se termine alors sur le dernier rang, sans nouveaux PS.
 - Un exercice de promotion met à jour θ et b, mais ne rapporte pas de PS.
+- **Attente de validation (Q5)** : un essai rendu compte à sa validation par l'enseignant. Pendant l'attente, l'étudiant n'est **pas bloqué** : `nextTrainingExercise` lui donne un exercice de la liste ; « Continuer ma promo » (`startPromotion`) répond « Votre copie de promotion attend la validation de votre enseignant. En attendant, continuez l'entraînement. » (fiche en erreur IA, pré-correction en échec ou en pause : « Votre copie de promotion attend sa correction : prévenez votre enseignant. En attendant, continuez l'entraînement. »). La série reprend (essai suivant) dès la validation, au prochain `nextTrainingExercise` ou `startPromotion`. Un exercice de la liste commencé pendant l'attente se termine d'abord (« Terminez d'abord votre exercice en cours. »).
 
 ### 3.5 Saisons
 
@@ -197,7 +199,7 @@ L'identifiant est **celui de la copie**, donc l'écriture est **idempotente** : 
   case_id: 'ch05_3',
   b_au_moment: 1087.4,                      // b de la case lu à la création (rejeu déterministe)
   s: 0.72,                                  // note / 20
-  source: 'estimee' | 'finale',
+  source: 'finale',                         // note validée (Q5) ; 'estimee' sur d'anciens événements d'avant le 2026-12-16
   vide: false,
   promo: null | { palier_vise: 'platine', essai: 1 },
   annule: false,                            // exercice retiré du jeu par l'enseignant
@@ -280,9 +282,9 @@ DevoirRang = {
 
 | Fonction | Type | Rôle |
 |---|---|---|
-| `majRangCopie(copieId)` | interne | Lit la copie et sa partie privée. Si c'est une copie `type: 'entrainement'` avec une note (finale, sinon estimée) : crée ou met à jour l'événement (§4.1). À la **création**, lit b de la case, puis met à jour la case dans une transaction. Rejoue ensuite l'étudiant (`rejouerEtudiant`). Note retirée → événement supprimé, puis rejeu. |
+| `majRangCopie(copieId)` | interne | Appelée après `validateCorrection`. Lit la copie et sa partie privée. Si c'est une copie `type: 'entrainement'` **validée** (note finale, Q5) : crée ou met à jour l'événement (§4.1). À la **création**, lit b de la case, puis met à jour la case dans une transaction. Rejoue ensuite l'étudiant (`rejouerEtudiant`). Note retirée → événement supprimé, puis rejeu. |
 | `rejouerEtudiant(classeId, etudiantId)` | interne | Lit ses événements, les saisons de la classe et son objectif, appelle `DevoirRang.rejouer`, écrit `devoir_rang` en conservant `derniers_gains[].vu`. |
-| `getMyRank({classe_id, etudiant_id})` | appelable étudiant | Même contrôle d'accès que `getTrainingCorrection` (étudiant de la classe active). Renvoie la vue publique **sans θ** : saison, emblème, PS, promotion, objectif, rang de l'année, collection, gains non vus, et `en_attente` (exercices rendus pas encore notés). Option `marquer_vus: true`. |
+| `getMyRank({classe_id, etudiant_id})` | appelable étudiant | Même contrôle d'accès que `getTrainingCorrection` (étudiant de la classe active). Renvoie la vue publique **sans θ** : saison, emblème, PS, promotion, objectif, rang de l'année, collection, gains non vus, et `en_attente` (exercices rendus pas encore validés par l'enseignant). Option `marquer_vus: true`. Pas de mode léger (le suivi du gain après le rendu est retiré, Q5). |
 | `setRankGoal({classe_id, etudiant_id, index})` | appelable étudiant | Objectif strictement au-dessus du rang actuel, 24 au plus. |
 | `startPromotion({session_id, etudiant_id})` | appelable étudiant | Vérifie `peutLancerPromo`, ouvre la promo (`promo.resultats = []`) et crée la **copie de l'exercice de promotion**. |
 | `manageRankSeason({action, classe_id, chapitre?, saison_id?, reglages?})` | appelable enseignant | `ouvrir` (refusé si une saison est déjà ouverte pour la classe), `fermer` (rejoue toute la classe, fige les emblèmes, écrit `bilan`), `rouvrir`, `regler`. |
@@ -294,22 +296,21 @@ DevoirRang = {
 
 | Fichier | Endroit | Pourquoi |
 |---|---|---|
-| `functions/src/correction.ts` | fin de `ecrireNoteEstimee(copieId)` | Couvre la pré-correction automatique (file) et chaque `saveCorrection` |
-| `functions/src/correction.ts` | après la transaction de `validateCorrection` | La note validée remplace l'estimée |
-| `functions/src/correction.ts` | `saveCorrection` qui remet `note_finale: null` (l.618) | Déjà couvert par `ecrireNoteEstimee` en fin de fonction : à vérifier |
+| `functions/src/correction.ts` | après la transaction de `validateCorrection` | Seul point d'appel : seule la note validée compte (Q5). `ecrireNoteEstimee` (pré-correction, `saveCorrection`) n'appelle plus `majRangCopie` |
+| `functions/src/correction.ts` | `saveCorrection` qui remet `note_finale: null` | Aucun appel : la copie dévalidée garde son événement (dernière note validée) jusqu'à la validation suivante |
 | `functions/src/notes.ts` | `deleteGrade`, `effacerCopie` | Supprimer l'événement de la copie, puis rejouer l'étudiant |
 | `functions/src/notes.ts` | `deleteStudent`, `deleteClass` | Supprimer `devoir_rang` et les événements (et les saisons pour une classe) |
 
-**Promotion : réutiliser la création de copie de `nextTrainingExercise`** (`functions/src/entrainement.ts`). Il faut extraire la partie « créer la copie d'un exercice » (`tx.create`, rang = plus haut + 1, attribution par `construireAttribution`, inscription dans `devoir_historique`) en une fonction `creerCopieExercice(tx, session, etudiantId, exercice, extra)`, appelée par `nextTrainingExercise` et `startPromotion`. Une copie de promotion porte `promo: { palier_vise, essai }` et `numero: null`. Elle suit ensuite le chemin normal : rendu, file, pré-correction, `ecrireNoteEstimee`, `majRangCopie`.
+**Promotion : réutiliser la création de copie de `nextTrainingExercise`** (`functions/src/entrainement.ts`). Il faut extraire la partie « créer la copie d'un exercice » (`tx.create`, rang = plus haut + 1, attribution par `construireAttribution`, inscription dans `devoir_historique`) en une fonction `creerCopieExercice(tx, session, etudiantId, exercice, extra)`, appelée par `nextTrainingExercise` et `startPromotion`. Une copie de promotion porte `promo: { palier_vise, essai }` et `numero: null`. Elle suit ensuite le chemin normal : rendu, file, pré-correction, `ecrireNoteEstimee`, puis validation par l'enseignant (`validateCorrection` → `majRangCopie`).
 
-Pendant une promotion ouverte, `nextTrainingExercise` renvoie l'exercice de promotion en cours, et l'essai suivant après chaque rendu, tant que la série n'est pas jouée. Un étudiant ne peut donc pas sortir d'une promotion en faisant un exercice normal.
+Pendant une promotion ouverte, `nextTrainingExercise` renvoie l'exercice de promotion en cours, et l'essai suivant après chaque essai validé, tant que la série n'est pas jouée. Un essai rendu qui attend la validation ne bloque pas : `nextTrainingExercise` donne un exercice de la liste (Q5).
 
 `functions/src/index.ts` : exporter `getMyRank, setRankGoal, startPromotion, manageRankSeason, rankAdmin`.
 `js/devoir/devoirFirebase.js` : ajouter `getMyRank` à `FONCTIONS_ETUDIANT` (réveil anticipé).
 
 ### 5.3 Délai de la note
 
-Le gain n'est **pas immédiat** : la pré-correction passe par la file (`file.ts`), avec l'appel à l'IA, d'où un délai de 30 s à 2 min. L'interface doit l'assumer (§6.2). Les jours de forte activité, le plafond quotidien d'appels IA pour l'entraînement (`ia_entrainement_<jour>`, moitié du plafond global) peut mettre des copies **en pause** : les PS arrivent alors plus tard, sans rien perdre. Les promotions et un usage accru augmentent les appels ; voir le bloc « Coût de l'IA » du Suivi.
+Le gain n'est **pas immédiat** : il attend la **validation par l'enseignant** (Q5), après la pré-correction par la file (`file.ts`). L'interface l'assume (§6.2) : aucun PS après le rendu, les gains apparaissent à la visite suivante. Les jours de forte activité, le plafond quotidien d'appels IA pour l'entraînement (`ia_entrainement_<jour>`, moitié du plafond global) peut mettre des copies **en pause** : les PS arrivent alors plus tard, sans rien perdre. Les promotions et un usage accru augmentent les appels ; voir le bloc « Coût de l'IA » du Suivi.
 
 ---
 
@@ -330,11 +331,11 @@ Global `DevoirEleveRang`, chargé par `devoir.html` après `devoirEleveEntrainem
 
 ### 6.2 Après le rendu d'un exercice
 
-Dans `DevoirEleveEntrainement.ecranFin`, le corrigé détaillé s'affiche comme aujourd'hui. On ajoute un bandeau de rang :
+Dans `DevoirEleveEntrainement.ecranFin`, le corrigé détaillé s'affiche comme aujourd'hui. On ajoute un bandeau de rang **fixe** (Q5, 2026-12-16 ; il remplace le suivi du gain toutes les 10 s) :
 
-- **Pendant la pré-correction** : « Tes PS arrivent dès que ta copie est corrigée… » (petit indicateur). Le bandeau appelle `getMyRank` toutes les 10 s, pendant 3 min au plus.
-- **À l'arrivée** : animation « +85 PS · Belle copie », puis la barre se remplit. Selon les effets renvoyés : passage de division (l'emblème change), promotion ouverte, gagnée ou manquée, objectif atteint.
-- **Au-delà de 3 min** : « Tes PS seront ajoutés dès la correction. » Les gains non vus s'affichent au retour dans la liste (`derniers_gains[].vu = false`), puis sont marqués vus.
+- « Copie envoyée. Vos PS apparaîtront quand votre enseignant aura validé la correction. » (`DevoirEleveRang.annoncerEnvoi`), sans aucun appel au serveur ni minuteur.
+- Dans le widget de la liste : « 1 exercice attend la validation de votre enseignant. » / « N exercices attendent la validation de votre enseignant. » (`vue.en_attente`).
+- À la visite suivante après la validation, le widget montre chaque gain non vu avec les effets de sa copie (gain « +85 PS · Belle copie », nouvelle division, nouveau palier, promotion ouverte, gagnée ou manquée, objectif atteint, quête), puis les marque vus (`derniers_gains[].vu`).
 - Copie de promotion : titre « Promotion vers Platine · essai 2/3 » au lieu de « Exercice <n> » (`libelleExercice` dans `devoirEleveEntrainement.js`, onglet dans `devoirEleve.js`).
 
 ### 6.3 Écran de promotion
@@ -388,7 +389,7 @@ Global `DevoirRangAdmin`, chargé par `index.html`. Il s'insère comme **troisi�
 **Nouveaux**
 - `js/devoir/devoirRang.js` — moteur pur (copié dans `functions/vendor/`)
 - `functions/src/rang.ts` — fonctions serveur
-- `js/devoir/devoirEleveRang.js` — widget, bandeau de gain, objectif, promotion
+- `js/devoir/devoirEleveRang.js` — widget (gains validés, copies en attente), bandeau fixe après le rendu, objectif, promotion
 - `js/devoir/devoirRangAdmin.js` — onglet « Rangs »
 - `scripts/test-devoir-rang.js` — tests Node du moteur
 - `images/devoir/emblemes/*.webp` — **déjà générés** (25 fichiers, 556 Ko au total)
@@ -411,8 +412,8 @@ Global `DevoirRangAdmin`, chargé par `index.html`. Il s'insère comme **troisi�
 | Suite | Contenu |
 |---|---|
 | `node scripts/test-devoir-rang.js` (nouveau, Node pur) | `attendu`, `kTheta` ; gain (bornes de fÉcart, fDiff, plafond du jour à 4, copie vide = 0, arrondi à 5) ; passage de division avec report ; blocage à 100 PS avant une porte ; promotion gagnée en 2, gagnée en 3, manquée (75 PS + attente de 2) ; repli de niveau de promotion ; ancien chapitre = θ seul ; Maître sans division ; `rangAnnee` (2/3 meilleurs, arrondi) ; **rejeu déterministe** (même entrée = même état, ordre par `rendue_a`) ; note validée qui remplace l'estimée ; événement annulé |
-| `test-devoir-fonctions` (émulateurs) : nouvelle `suiteRang` | Note estimée → événement + état ; `validateCorrection` → mise à jour ; `deleteGrade` → retrait ; `startPromotion` refusé si non éligible ; copie de promotion créée hors liste, `nextTrainingExercise` renvoie la promo en cours ; `getMyRank` sans θ, refusé pour un autre étudiant hors classe ; `manageRankSeason` (deux saisons ouvertes refusées, fermeture qui fige les emblèmes) ; `deleteStudent` / `deleteClass` sans données de rang orphelines |
-| e2e : `DEVOIR_E2E_SEULE=rang` | Widget affiché après le nom ; rendu → bandeau en attente → « +… PS » ; lancement d'une promo ; changement d'objectif → `data-palier-vise` posé, retiré à l'entrée d'une évaluation |
+| `test-devoir-fonctions` (émulateurs) : nouvelle `suiteRang` | Note estimée seule → aucun événement ; `validateCorrection` → événement `finale` + état ; dévalidation → événement inchangé ; revalidation → mise à jour ; `en_attente` = copies non validées ; promo rendue non validée → exercice de la liste, `startPromotion` en attente, validée → essai suivant ; `deleteGrade` → retrait ; `startPromotion` refusé si non éligible ; copie de promotion créée hors liste, `nextTrainingExercise` renvoie la promo en cours ; `getMyRank` sans θ, refusé pour un autre étudiant hors classe ; `manageRankSeason` (deux saisons ouvertes refusées, fermeture qui fige les emblèmes) ; `deleteStudent` / `deleteClass` sans données de rang orphelines |
+| e2e : `DEVOIR_E2E_SEULE=rang` | Widget affiché après le nom ; rendu → bandeau fixe « Copie envoyée… », aucun appel à `getMyRank` ; ligne « en attente » ; validation par l'enseignant → « +… PS » à la visite suivante ; lancement d'une promo ; changement d'objectif → `data-palier-vise` posé, retiré à l'entrée d'une évaluation |
 
 Rappel : les e2e demandent Java ; Revit occupe le port 8080 (voir les notes sur le port 8085 temporaire).
 
@@ -423,7 +424,7 @@ Rappel : les e2e demandent Java ; Revit occupe le port 8080 (voir les notes sur 
 ### Phase 1 — Version minimale (≈ 2 à 3 semaines de développement)
 1. Moteur `devoirRang.js` + tests Node.
 2. `rang.ts` : événements, rejeu, `getMyRank`, `manageRankSeason`, `rankAdmin` (liste, annuler, rejouer) ; appels depuis `correction.ts` et `notes.ts`.
-3. Widget étudiant (emblème, PS, barre, collection) et bandeau de gain après rendu.
+3. Widget étudiant (emblème, PS, barre, collection) et bandeau fixe après rendu (Q5).
 4. Onglet « Rangs » (saison, tableau, retrait d'un exercice).
 5. Promotions (`creerCopieExercice`, `startPromotion`, écran de promo).
 6. Objectif + couleur du palier.
