@@ -510,7 +510,7 @@ async function suiteMvp2(test, prof, exercices, classe) {
   // Réveil anticipé (js/devoir/devoirEleve.js) : la page étudiant appelle ces fonctions avec
   // { ping: true } dès son ouverture, pour que le clic de l'étudiant ne paie pas leur démarrage.
   await test('réveil anticipé : { ping: true } répond aussitôt, sans compte, sans rien écrire ni compter', async () => {
-    const REVEILLEES = ['listOpenClasses', 'joinSession', 'saveDraft', 'submitCopy', 'logEvent', 'joinTdSpace', 'startTdCopy', 'uploadCapture', 'nextTrainingExercise'];
+    const REVEILLEES = ['listOpenClasses', 'joinSession', 'saveDraft', 'submitCopy', 'logEvent', 'joinTdSpace', 'startTdCopy', 'uploadCapture', 'nextTrainingExercise', 'getMyRank'];
     for (const nom of REVEILLEES) {
       const r = await E.appeler(nom, { ping: true });
       assert.ok(r.ok, nom + ' : ' + r.message);
@@ -3681,6 +3681,273 @@ async function suiteRang(test, prof, exercices, fausseIa) {
       assert.strictEqual(etat.theta.chapitres.ch09.n, 1);
       assert.deepStrictEqual([etat.saison, etat.derniers_gains, etat.emblemes], [null, [], []], 'aucun PS, aucun emblème');
     });
+
+    // ── Fonctions appelables (Task 5) : classe à part, éteinte au départ ─────────
+    const SECRETS = ['theta', 'b', 'b_au_moment'];
+    const sansSecret = (v, chemin) => {
+      if (v && typeof v === 'object') {
+        for (const k of Object.keys(v)) {
+          assert.ok(SECRETS.indexOf(k) === -1, 'clé ' + k + ' exposée à l\'étudiant (' + (chemin || '') + ')');
+          sansSecret(v[k], (chemin || '') + '.' + k);
+        }
+      }
+    };
+    const CL = 'classe-api';
+    const posteA = await E.connexionAnonyme();
+    const t0 = new Date();
+    await E.ecrire('devoir_classes/' + CL, { nom: 'Classe des rangs API', annee_scolaire: '2026-2027', code_td: 'RAPI', etudiants: [
+      { id: 'etu-a1', nom: 'Ana A.', actif: true }, { id: 'etu-a2', nom: 'Ali A.', actif: true }, { id: 'etu-a3', nom: 'Aya A.', actif: true }], created_at: t0, updated_at: t0 });
+    const admin = (action, extra) => E.appeler('rankAdmin', Object.assign({ action, classe_id: CL }, extra || {}), prof.jeton);
+    const saisons = async () => (await E.chercher('devoir_rang_saisons', 'classe_id', CL)).docs;
+    let entA, copieA1, copieA2;
+
+    await test('rang : classe éteinte : rien d\'écrit, rien d\'exposé (joinTdSpace.rang null, getMyRank refusé)', async () => {
+      entA = await creerEntrainement(prof, ['09'], { classe_id: CL });
+      const casAvant = await lireDoc('devoir_rang_cases/ch09_2');
+      copieA1 = await exerciceNote(posteA, entA.session_id, 'etu-a1');
+      for (const col of ['devoir_rang', 'devoir_rang_evenements', 'devoir_rang_saisons']) {
+        assert.deepStrictEqual((await E.chercher(col, 'classe_id', CL)).docs, [], col + ' : rien pour une classe éteinte');
+      }
+      assert.deepStrictEqual(await lireDoc('devoir_rang_cases/ch09_2'), casAvant, 'les cases ne bougent pas');
+      const j = await E.appeler('joinTdSpace', { code: 'RAPI', etudiant_id: 'etu-a1' }, posteA.jeton);
+      assert.ok(j.ok, j.message);
+      assert.strictEqual(j.resultat.rang, null);
+      assert.deepStrictEqual((await E.chercher('devoir_rang', 'classe_id', CL)).docs, [], 'joinTdSpace n\'écrit rien');
+      const g = await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-a1' }, posteA.jeton);
+      assert.deepStrictEqual([g.code, g.message], ['FAILED_PRECONDITION', 'Les rangs ne sont pas encore ouverts pour votre classe.']);
+      const s = await E.appeler('setRankGoal', { session_id: entA.session_id, etudiant_id: 'etu-a1', index: 3 }, posteA.jeton);
+      assert.strictEqual(s.code, 'FAILED_PRECONDITION');
+      const o = await admin('etat');
+      assert.deepStrictEqual(o.resultat, { actif: false, saison_ouverte: null });
+      const m = await E.appeler('manageRankSeason', { action: 'ouvrir', classe_id: CL, chapitre: '09' }, prof.jeton);
+      assert.strictEqual(m.code, 'FAILED_PRECONDITION');
+      assert.deepStrictEqual((await saisons()), [], 'aucune saison créée');
+    });
+
+    await test('rang : rankAdmin et manageRankSeason réservés à l\'enseignant ; interrupteur', async () => {
+      for (const [nom, d] of [['rankAdmin', { action: 'etat', classe_id: CL }], ['manageRankSeason', { action: 'fermer', classe_id: CL }]]) {
+        assert.strictEqual((await E.appeler(nom, d, posteA.jeton)).code, 'PERMISSION_DENIED', nom);
+        assert.strictEqual((await E.appeler(nom, d)).code, 'UNAUTHENTICATED', nom);
+      }
+      assert.strictEqual((await admin('interrupteur', { actif: 'oui' })).code, 'INVALID_ARGUMENT');
+      assert.strictEqual((await admin('inconnue')).code, 'INVALID_ARGUMENT');
+      assert.strictEqual((await E.appeler('rankAdmin', { action: 'etat', classe_id: 'nulle-part' }, prof.jeton)).code, 'NOT_FOUND');
+      const r = await admin('interrupteur', { actif: true });
+      assert.deepStrictEqual(r.resultat, { actif: true });
+      assert.deepStrictEqual((await admin('etat')).resultat, { actif: true, saison_ouverte: null });
+      const cfg = await lireDoc('devoir_config/rangs');
+      assert.strictEqual(cfg.classes[CL].actif, true);
+      assert.strictEqual(cfg.classes['classe-demo'].actif, true, 'les autres classes gardent leur interrupteur');
+    });
+
+    await test('rang : importer rend l\'historique sans PS, une seule fois', async () => {
+      const casAvant = await lireDoc('devoir_rang_cases/ch09_2');
+      const r = await admin('importer');
+      assert.ok(r.ok, r.message);
+      assert.strictEqual(r.resultat.crees, 1);
+      const evt = await evenementRang(copieA1);
+      assert.ok(evt, 'événement importé');
+      assert.strictEqual(evt.classe_id, CL);
+      const etat = await etatRang(CL, 'etu-a1');
+      assert.strictEqual(etat.theta.chapitres.ch09.n, 1, 'θ posé');
+      assert.deepStrictEqual([etat.saison, etat.derniers_gains, etat.emblemes], [null, [], []], 'aucun PS (D2)');
+      const cas = await lireDoc('devoir_rang_cases/ch09_2');
+      assert.strictEqual(cas.n, casAvant.n + 1, 'b de la case posé une fois');
+      const encore = await admin('importer');
+      assert.strictEqual(encore.resultat.crees, 0, 'second import : aucun effet');
+      assert.deepStrictEqual(await lireDoc('devoir_rang_cases/ch09_2'), cas, 'case inchangée');
+      assert.deepStrictEqual(await evenementRang(copieA1), evt, 'événement inchangé');
+    });
+
+    await test('rang : sans saison ouverte, setRankGoal refusé (« Pas de saison en cours »)', async () => {
+      const s = await E.appeler('setRankGoal', { session_id: entA.session_id, etudiant_id: 'etu-a1', index: 3 }, posteA.jeton);
+      assert.deepStrictEqual([s.code, s.message], ['FAILED_PRECONDITION', 'Pas de saison en cours']);
+      const g = await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-a1' }, posteA.jeton);
+      assert.ok(g.ok, g.message);
+      assert.strictEqual(g.resultat.rang.saison, null);
+      sansSecret(g.resultat);
+    });
+
+    let saison1;
+    await test('rang : deux saisons ouvertes refusées ; exercices attendus = ceux du chapitre dans la liste', async () => {
+      const liste = (await lireDoc('devoir_sessions/' + entA.session_id)).exercices.filter((x) => x.chapitre === '09').length;
+      const o = await E.appeler('manageRankSeason', { action: 'ouvrir', classe_id: CL, chapitre: '09' }, prof.jeton);
+      assert.ok(o.ok, o.message);
+      saison1 = o.resultat.saison_id;
+      assert.strictEqual(o.resultat.reglages.exercices_attendus, Math.max(3, Math.min(12, liste)));
+      const doc = await lireDoc('devoir_rang_saisons/' + saison1);
+      assert.deepStrictEqual([doc.classe_id, doc.chapitre, doc.etat, doc.periodes.length, doc.periodes[0].fin], [CL, '09', 'ouverte', 1, null]);
+      assert.deepStrictEqual((await admin('etat')).resultat, { actif: true, saison_ouverte: { chapitre: '09' } });
+      const encore = await E.appeler('manageRankSeason', { action: 'ouvrir', classe_id: CL, chapitre: '10' }, prof.jeton);
+      assert.strictEqual(encore.code, 'FAILED_PRECONDITION');
+      assert.strictEqual((await saisons()).length, 1);
+    });
+
+    await test('rang : getMyRank sans θ ni b ; refusé pour un nom hors classe ; joinTdSpace expose la même vue', async () => {
+      copieA2 = await exerciceNote(posteA, entA.session_id, 'etu-a2');
+      const etat = await attendreQue(async () => { const e = await etatRang(CL, 'etu-a2'); return e && e.theta && e.theta.n === 1 ? e : null; });
+      assert.ok(etat, 'état rejoué');
+      const g = await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-a2' }, posteA.jeton);
+      assert.ok(g.ok, g.message);
+      const v = g.resultat.rang;
+      assert.strictEqual(v.saison.chapitre, '09');
+      assert.strictEqual(v.en_attente, 0);
+      assert.strictEqual(v.gains_non_vus.length, 1);
+      assert.strictEqual(v.gains_non_vus[0].copie_id, copieA2);
+      assert.ok(v.raid && v.raid.objectif === 9 && v.raid.fait >= 1, 'raid de la semaine recalculé : ' + JSON.stringify(v.raid));
+      sansSecret(g.resultat);
+      assert.strictEqual((await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-01' }, posteA.jeton)).code, 'NOT_FOUND', 'nom d\'une autre classe');
+      assert.strictEqual((await E.appeler('getMyRank', { session_id: 'td-ou-autre', etudiant_id: 'etu-a2' }, posteA.jeton)).code, 'NOT_FOUND');
+      assert.strictEqual((await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-a2' })).code, 'UNAUTHENTICATED');
+      const j = await E.appeler('joinTdSpace', { code: 'RAPI', etudiant_id: 'etu-a2' }, posteA.jeton);
+      assert.ok(j.ok, j.message);
+      sansSecret(j.resultat);
+      assert.deepStrictEqual([j.resultat.rang.saison.chapitre, j.resultat.rang.gains_non_vus.length], ['09', 1]);
+      // Étudiant sans document : un état vide rejoué (classe allumée).
+      assert.strictEqual(await etatRang(CL, 'etu-a3'), null);
+      const j3 = await E.appeler('joinTdSpace', { code: 'RAPI', etudiant_id: 'etu-a3' }, posteA.jeton);
+      assert.ok(j3.resultat.rang && j3.resultat.rang.saison.chapitre === '09', 'état vide rejoué');
+      assert.ok(await etatRang(CL, 'etu-a3'), 'document créé');
+      // Raid calculé à la volée : un compteur périmé dans l'état stocké ne compte pas.
+      const stocke = await etatRang(CL, 'etu-a2');
+      await E.ecrire('devoir_rang/' + CL + '_etu-a2', Object.assign({}, stocke, { classe: { taille: 3, comptes_semaine: {} } }));
+      const g2 = await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-a2' }, posteA.jeton);
+      assert.ok(g2.resultat.rang.raid.fait >= 1, 'raid non lu dans l\'état stocké');
+    });
+
+    await test('rang : marquer_vus vide gains_non_vus', async () => {
+      const g = await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-a2', marquer_vus: true }, posteA.jeton);
+      assert.ok(g.ok, g.message);
+      assert.deepStrictEqual(g.resultat.rang.gains_non_vus, []);
+      assert.ok((await etatRang(CL, 'etu-a2')).derniers_gains.every((x) => x.vu === true), 'persisté');
+      assert.deepStrictEqual((await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-a2' }, posteA.jeton)).resultat.rang.gains_non_vus, []);
+    });
+
+    await test('rang : setRankGoal refuse ≤ rang actuel et > 24, accepte un rang au-dessus', async () => {
+      const but = (index) => E.appeler('setRankGoal', { session_id: entA.session_id, etudiant_id: 'etu-a2', index }, posteA.jeton);
+      const courant = (await etatRang(CL, 'etu-a2')).saison.index;
+      for (const i of [courant, 0, -1, 25, 3.5, '4', null]) assert.strictEqual((await but(i)).code, 'INVALID_ARGUMENT', 'index ' + i);
+      const r = await but(courant + 2);
+      assert.ok(r.ok, r.message);
+      assert.strictEqual(r.resultat.rang.objectif.embleme.index, courant + 2);
+      sansSecret(r.resultat);
+      assert.strictEqual((await etatRang(CL, 'etu-a2')).objectif, courant + 2);
+      const maitre = await but(24);
+      assert.strictEqual(maitre.resultat.rang.objectif.embleme.palier, 'maitre');
+    });
+
+    await test('rang : regler borne chaque réglage', async () => {
+      const r = (reglages) => E.appeler('manageRankSeason', { action: 'regler', classe_id: CL, saison_id: saison1, reglages }, prof.jeton);
+      for (const mauvais of [{ exercices_attendus: 2 }, { exercices_attendus: 61 }, { exercices_attendus: 5.5 }, { plafond_jour: 0 }, { plafond_jour: 21 },
+        { attente_apres_promo: -1 }, { attente_apres_promo: 11 }, { coef_gain: 0.4 }, { coef_gain: 2.1 }, { raid_par_etudiant: 0 }, { raid_par_etudiant: 11 },
+        { seuil_promo: 0.5 }, { coef_gain: '1' }]) {
+        assert.strictEqual((await r(mauvais)).code, 'INVALID_ARGUMENT', JSON.stringify(mauvais));
+      }
+      assert.strictEqual((await E.appeler('manageRankSeason', { action: 'regler', classe_id: CL, saison_id: 'nulle', reglages: {} }, prof.jeton)).code, 'NOT_FOUND');
+      const bon = await r({ exercices_attendus: 3, plafond_jour: 20, attente_apres_promo: 0, coef_gain: 0.5, raid_par_etudiant: 1 });
+      assert.ok(bon.ok, bon.message);
+      const doc = await lireDoc('devoir_rang_saisons/' + saison1);
+      assert.deepStrictEqual([doc.reglages.exercices_attendus, doc.reglages.plafond_jour, doc.reglages.attente_apres_promo, doc.reglages.coef_gain, doc.reglages.raid_par_etudiant], [3, 20, 0, 0.5, 1]);
+      assert.strictEqual(doc.reglages.seuil_promo, Rang.REGLAGES_DEFAUT.seuil_promo, 'les autres réglages restent');
+      await r({ exercices_attendus: 12, plafond_jour: 4, attente_apres_promo: 2, coef_gain: 1, raid_par_etudiant: 3 });
+    });
+
+    await test('rang : fermer fige les emblèmes et écrit le bilan (sans noms) ; rouvrir ajoute une période', async () => {
+      const f = await E.appeler('manageRankSeason', { action: 'fermer', classe_id: CL }, prof.jeton);
+      assert.ok(f.ok, f.message);
+      assert.strictEqual(f.resultat.saison_id, saison1);
+      assert.strictEqual(f.resultat.bilan.effectif, 1, 'un étudiant a joué dans la saison (a2)');
+      const doc = await lireDoc('devoir_rang_saisons/' + saison1);
+      assert.deepStrictEqual([doc.etat, doc.periodes.length], ['fermee', 1]);
+      assert.ok(doc.periodes[0].fin && doc.fermee_a, 'période close');
+      const somme = Object.values(doc.bilan.repartition).reduce((a, b) => a + b, 0);
+      assert.deepStrictEqual([somme, doc.bilan.effectif], [1, 1]);
+      assert.ok(Object.keys(doc.bilan.repartition).every((k) => /^(fer|bronze|argent|or|platine|diamant)-[1-4]$|^maitre$/.test(k)), 'clés palier-div');
+      assert.ok(!/etu-a|Ali|Ana/.test(JSON.stringify(doc.bilan)), 'aucun nom');
+      const etat = await etatRang(CL, 'etu-a2');
+      assert.strictEqual(etat.saison, null);
+      assert.deepStrictEqual([etat.emblemes.length, etat.emblemes[0].saison_id, typeof etat.emblemes[0].fermee_a], [1, saison1, 'number']);
+      assert.strictEqual((await E.appeler('manageRankSeason', { action: 'fermer', classe_id: CL, saison_id: saison1 }, prof.jeton)).code, 'FAILED_PRECONDITION');
+      assert.strictEqual((await E.appeler('manageRankSeason', { action: 'rouvrir', classe_id: CL }, prof.jeton)).code, 'INVALID_ARGUMENT', 'saison_id requis');
+      // Une autre saison ouverte bloque la réouverture.
+      const o2 = await E.appeler('manageRankSeason', { action: 'ouvrir', classe_id: CL, chapitre: '09' }, prof.jeton);
+      assert.ok(o2.ok, o2.message);
+      assert.strictEqual((await E.appeler('manageRankSeason', { action: 'rouvrir', classe_id: CL, saison_id: saison1 }, prof.jeton)).code, 'FAILED_PRECONDITION');
+      assert.strictEqual((await E.appeler('manageRankSeason', { action: 'fermer', classe_id: CL, saison_id: o2.resultat.saison_id }, prof.jeton)).ok, true);
+      const r = await E.appeler('manageRankSeason', { action: 'rouvrir', classe_id: CL, saison_id: saison1 }, prof.jeton);
+      assert.ok(r.ok, r.message);
+      const re = await lireDoc('devoir_rang_saisons/' + saison1);
+      assert.deepStrictEqual([re.etat, re.periodes.length, re.periodes[1].fin, re.fermee_a], ['ouverte', 2, null, null]);
+      assert.strictEqual((await E.appeler('manageRankSeason', { action: 'rouvrir', classe_id: CL, saison_id: saison1 }, prof.jeton)).code, 'FAILED_PRECONDITION', 'déjà ouverte');
+    });
+
+    await test('rang : rankAdmin : liste avec θ, événements, annuler / rétablir, disponibilité, pause, indicateurs', async () => {
+      const l = await admin('liste');
+      assert.ok(l.ok, l.message);
+      const a2 = l.resultat.etats.find((e) => e.etudiant_id === 'etu-a2');
+      assert.ok(a2 && typeof a2.theta.global === 'number' && a2.nom === 'Ali A.', 'θ et nom pour l\'enseignant');
+      assert.ok(l.resultat.saisons.some((s) => s.id === saison1), 'saisons');
+      assert.ok(l.resultat.cases.some((c) => c.id === 'ch09_2' && typeof c.b === 'number'), 'cases du chapitre');
+      assert.strictEqual(typeof l.resultat.raid.objectif, 'number');
+
+      const ev = await admin('evenements', { etudiant_id: 'etu-a2' });
+      assert.strictEqual(ev.resultat.evenements.length, 1);
+      assert.strictEqual(typeof ev.resultat.evenements[0].b_au_moment, 'number');
+      assert.strictEqual(ev.resultat.evenements[0].id, copieA2);
+
+      assert.strictEqual((await admin('annuler', { copie_id: 'nulle' })).code, 'NOT_FOUND');
+      assert.ok((await admin('annuler', { copie_id: copieA2 })).ok);
+      assert.strictEqual((await evenementRang(copieA2)).annule, true);
+      assert.strictEqual((await etatRang(CL, 'etu-a2')).theta.n, 0, 'rejeu sans la copie annulée');
+      assert.ok((await admin('retablir', { copie_id: copieA2 })).ok);
+      assert.strictEqual((await evenementRang(copieA2)).annule, false);
+      assert.strictEqual((await etatRang(CL, 'etu-a2')).theta.n, 1);
+      const rj = await admin('rejouer');
+      assert.ok(rj.ok && rj.resultat.rejoues >= 2, 'rejeu de la classe');
+
+      // Disponibilité : actifs, hors papier, hors questions de cours.
+      const avant = (await admin('disponibilite', { chapitre: '09' })).resultat.disponibilite;
+      assert.deepStrictEqual(Object.keys(avant).sort(), ['2', '3', '4', '5']);
+      assert.ok(avant[2] >= 3, 'les exercices de la suite');
+      const modele = Object.assign({}, base, { chapitre: '09', difficulte: 4, titre: 'Dispo' });
+      await E.ecrire('devoir_exercices/rang-dispo-ok', modele);
+      await E.ecrire('devoir_exercices/rang-dispo-cours', Object.assign({}, modele, { categorie: 'cours' }));
+      await E.ecrire('devoir_exercices/rang-dispo-inactif', Object.assign({}, modele, { actif: false }));
+      await E.ecrire('devoir_exercices/rang-dispo-papier', Object.assign({}, modele, { enonce_modele: 'Le diagramme est fourni sur papier.' }));
+      await E.ecrire('devoir_exercices/rang-dispo-facile', Object.assign({}, modele, { difficulte: 1 }));
+      try {
+        const apres = (await admin('disponibilite', { chapitre: '09' })).resultat.disponibilite;
+        assert.deepStrictEqual([apres[2], apres[3], apres[4], apres[5]], [avant[2], avant[3], avant[4] + 1, avant[5]]);
+      } finally {
+        for (const x of ['ok', 'cours', 'inactif', 'papier', 'facile']) await E.supprimer('devoir_exercices/rang-dispo-' + x);
+      }
+
+      const debut = Date.now() + 86400000;
+      assert.strictEqual((await admin('pause', { debut, fin: debut - 1 })).code, 'INVALID_ARGUMENT');
+      const p = await admin('pause', { debut, fin: debut + 86400000 });
+      assert.ok(p.ok, p.message);
+      assert.deepStrictEqual(p.resultat.pauses, [{ debut, fin: debut + 86400000 }]);
+      assert.strictEqual((await lireDoc('devoir_config/rangs')).pauses[CL].length, 1);
+      assert.strictEqual((await admin('pause', { supprimer: 3 })).code, 'INVALID_ARGUMENT');
+      assert.deepStrictEqual((await admin('pause', { supprimer: 0 })).resultat.pauses, []);
+
+      const ind = await admin('indicateurs', { depuis: Date.now() - 86400000 });
+      assert.ok(ind.ok, ind.message);
+      assert.ok(Array.isArray(ind.resultat.indicateurs.semaines));
+      assert.ok((await admin('indicateurs')).ok);
+    });
+
+    await test('rang : interrupteur éteint → getMyRank refusé de nouveau, données conservées', async () => {
+      assert.ok((await admin('interrupteur', { actif: false })).ok);
+      const g = await E.appeler('getMyRank', { session_id: entA.session_id, etudiant_id: 'etu-a2' }, posteA.jeton);
+      assert.strictEqual(g.code, 'FAILED_PRECONDITION');
+      assert.strictEqual((await E.appeler('joinTdSpace', { code: 'RAPI', etudiant_id: 'etu-a2' }, posteA.jeton)).resultat.rang, null);
+      assert.ok(await etatRang(CL, 'etu-a2'), 'données conservées');
+      await E.appeler('updateSession', { session_id: entA.session_id, action: 'fermer' }, prof.jeton);
+      const d = await E.appeler('deleteClass', { classe_id: CL }, prof.jeton);
+      assert.ok(d.ok, d.message);
+      assert.deepStrictEqual((await E.chercher('devoir_rang_saisons', 'classe_id', CL)).docs, []);
+    });
   } finally {
     // C32 : la classe de démonstration est éteinte pour les suites suivantes (avant tout nettoyage :
     // une copie encore dans la file ne peut plus rien écrire).
@@ -3694,7 +3961,7 @@ async function suiteRang(test, prof, exercices, fausseIa) {
     // Traces anonymes des suppressions de classe-rang : suiteSuppressionDonnees compte les siennes.
     for (const type of ['suppression_etudiant', 'suppression_classe']) {
       for (const ev of (await E.chercher('devoir_evenements', 'type', type)).docs) {
-        if (/« Classe des rangs »/.test(ev.detail || '')) await E.supprimer('devoir_evenements/' + ev._id);
+        if (/« Classe des rangs( API)? »/.test(ev.detail || '')) await E.supprimer('devoir_evenements/' + ev._id);
       }
     }
   }

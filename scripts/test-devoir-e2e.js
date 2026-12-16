@@ -1057,7 +1057,7 @@ async function suiteReveil(test, ctx) {
     await page.goto(E.URL_SITE + '/devoirs', { waitUntil: 'networkidle2' });
     await page.waitForSelector('#de-entree-evaluation', { timeout: ATTENTE });
     assert.deepStrictEqual(reveillees.slice().sort(),
-      ['getTrainingCorrection', 'joinSession', 'joinTdSpace', 'listOpenClasses', 'logEvent', 'nextTrainingExercise', 'saveDraft', 'startTdCopy', 'submitCopy', 'uploadCapture']);
+      ['getMyRank', 'getTrainingCorrection', 'joinSession', 'joinTdSpace', 'listOpenClasses', 'logEvent', 'nextTrainingExercise', 'saveDraft', 'startTdCopy', 'submitCopy', 'uploadCapture']);
     // L'accueil reste utilisable : l'écran des classes s'affiche normalement, sans erreur.
     await page.click('#de-entree-evaluation');
     await page.waitForSelector('#de-retour-accueil', { timeout: ATTENTE });

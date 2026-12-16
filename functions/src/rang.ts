@@ -15,8 +15,10 @@
 //   casse jamais une note.
 // Toutes ces collections sont réservées au serveur : firestore.rules n'en mentionne aucune, donc
 // tout accès client est refusé par défaut.
+import { onCall } from 'firebase-functions/v2/https';
 import {
-  db, COL, Donnees, HttpsError, Timestamp, FieldValue, STATUTS_RENDUS, etudiantsActifs, millis
+  db, COL, OPTIONS, Donnees, HttpsError, Timestamp, FieldValue, STATUTS_RENDUS, etudiantsActifs, millis, uidDe, exigerEnseignant,
+  texte, entier, estReveil, REVEIL
 } from './commun';
 import { chargerExercices } from './tirage';
 
@@ -450,3 +452,347 @@ export async function rejouerClasse(classeId: string): Promise<number> {
   for (const etudiantId of ids) if (etudiantId) await rejouerEtudiant(classeId, etudiantId, { contexte: ctx });
   return ids.size;
 }
+
+// ── Fonctions appelables (Task 5) ────────────────────────────────────────────
+const MESSAGE_RANGS_FERMES = 'Les rangs ne sont pas encore ouverts pour votre classe.';
+const MESSAGE_SEANCE = 'Entraînement introuvable.';
+const MESSAGE_NOM = 'Nom introuvable dans la liste de la classe.';
+
+// Valeur Firestore → JSON pour l'enseignant : Timestamp en ms, récursif.
+function enMs(v: any): any {
+  if (v === null || v === undefined || typeof v !== 'object') return v;
+  if (typeof v.toMillis === 'function') return v.toMillis();
+  if (Array.isArray(v)) return v.map(enMs);
+  const o: Donnees = {};
+  Object.keys(v).forEach((k) => { o[k] = enMs(v[k]); });
+  return o;
+}
+
+// Copies d'entraînement rendues de l'étudiant dans cette classe qui n'ont encore ni note estimée ni finale.
+async function compterEnAttente(classeId: string, etudiantId: string): Promise<number> {
+  const sessions = (await db().collection(COL.sessions).where('classe_id', '==', classeId).get()).docs
+    .filter((d) => (d.data() as Donnees).type === TYPE_ENTRAINEMENT);
+  let n = 0;
+  for (const s of sessions) {
+    const copies = (await db().collection(COL.copies).where('session_id', '==', s.id).where('etudiant_id', '==', etudiantId).get()).docs
+      .filter((d) => STATUTS_RENDUS.indexOf((d.data() as Donnees).statut) !== -1);
+    if (!copies.length) continue;
+    const prives = await db().getAll(...copies.map((c) => db().collection(COL.prive).doc(c.id)));
+    prives.forEach((p) => { if (!noteDe(p.exists ? (p.data() as Donnees).correction : undefined)) n++; });
+  }
+  return n;
+}
+
+// Vue publique de l'état d'un étudiant (jamais θ ni b). Le raid de la semaine est recalculé sur les
+// événements de la classe (C25), pas lu dans l'état stocké. Classe éteinte : null, rien n'est écrit.
+export async function vueRang(classeId: string, etudiantId: string,
+  o: { marquer_vus?: boolean; objectif?: number | null; contexte?: ContexteClasse } = {}): Promise<Donnees | null> {
+  if (!(await rangsActifs(classeId))) return null;
+  const ctx = o.contexte || await chargerContexteClasse(classeId);
+  const snap = await refRang(classeId, etudiantId).get();
+  let etat: Donnees;
+  if (!snap.exists || o.marquer_vus === true || o.objectif !== undefined) {
+    etat = await rejouerEtudiant(classeId, etudiantId, { contexte: ctx, marquer_vus: o.marquer_vus, objectif: o.objectif });
+  } else etat = snap.data() as Donnees;
+  const en_attente = await compterEnAttente(classeId, etudiantId);
+  return Rang.vuePublique(Object.assign({}, etat, { classe: ctx.classe, en_attente }));
+}
+
+// Même contrôle d'accès que getTrainingCorrection (C35) : séance d'entraînement + étudiant actif de la classe.
+async function accesEntrainement(d: Donnees): Promise<{ sessionId: string; etudiantId: string; classeId: string }> {
+  const sessionId = texte(d.session_id, 'session_id');
+  const etudiantId = texte(d.etudiant_id, 'etudiant_id');
+  const ss = await db().collection(COL.sessions).doc(sessionId).get();
+  if (!ss.exists || (ss.data() as Donnees).type !== TYPE_ENTRAINEMENT) throw new HttpsError('not-found', MESSAGE_SEANCE);
+  const session = ss.data() as Donnees;
+  const classe = await db().collection(COL.classes).doc(session.classe_id).get();
+  const etudiants: Donnees[] = classe.exists ? etudiantsActifs(classe.data() as Donnees) : (session.etudiants || []);
+  if (!etudiants.some((e) => e.id === etudiantId)) throw new HttpsError('not-found', MESSAGE_NOM);
+  return { sessionId, etudiantId, classeId: session.classe_id };
+}
+
+async function exigerRangsActifs(classeId: string): Promise<void> {
+  if (!(await rangsActifs(classeId))) throw new HttpsError('failed-precondition', MESSAGE_RANGS_FERMES);
+}
+
+export const getMyRank = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;
+  uidDe(req);
+  const d = req.data || {};
+  const { etudiantId, classeId } = await accesEntrainement(d);
+  await exigerRangsActifs(classeId);
+  const vue = await vueRang(classeId, etudiantId, { marquer_vus: d.marquer_vus === true });
+  if (!vue) throw new HttpsError('failed-precondition', MESSAGE_RANGS_FERMES);
+  return { rang: vue, maintenant: Date.now() };
+});
+
+export const setRankGoal = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;
+  uidDe(req);
+  const d = req.data || {};
+  const { etudiantId, classeId } = await accesEntrainement(d);
+  const index = entier(d.index, 'index', 1, Rang.INDEX_MAITRE);
+  await exigerRangsActifs(classeId);
+  const ctx = await chargerContexteClasse(classeId);
+  const etat = await rejouerEtudiant(classeId, etudiantId, { contexte: ctx });
+  if (!etat.saison) throw new HttpsError('failed-precondition', 'Pas de saison en cours');
+  if (index <= etat.saison.index) throw new HttpsError('invalid-argument', 'Choisissez un rang au-dessus du vôtre.');
+  const vue = await vueRang(classeId, etudiantId, { objectif: index, contexte: ctx });
+  return { rang: vue, maintenant: Date.now() };
+});
+
+// ── Saisons (enseignant) ─────────────────────────────────────────────────────
+const BORNES_REGLAGES: Record<string, { min: number; max: number; entier: boolean }> = {
+  exercices_attendus: { min: 3, max: 60, entier: true },
+  plafond_jour: { min: 1, max: 20, entier: true },
+  attente_apres_promo: { min: 0, max: 10, entier: true },
+  coef_gain: { min: 0.5, max: 2, entier: false },
+  raid_par_etudiant: { min: 1, max: 10, entier: true }
+};
+
+function reglagesValides(brut: any): Donnees {
+  if (!estObjet(brut)) throw new HttpsError('invalid-argument', 'Paramètre « reglages » invalide.');
+  const sortie: Donnees = {};
+  Object.keys(brut).forEach((k) => {
+    const b = BORNES_REGLAGES[k];
+    const v = brut[k];
+    if (!b) throw new HttpsError('invalid-argument', 'Réglage inconnu : ' + k + '.');
+    if (typeof v !== 'number' || !isFinite(v) || v < b.min || v > b.max || (b.entier && !Number.isInteger(v))) {
+      throw new HttpsError('invalid-argument', 'Réglage « ' + k + ' » : valeur entre ' + b.min + ' et ' + b.max + ' attendue.');
+    }
+    sortie[k] = v;
+  });
+  return sortie;
+}
+
+async function exigerClasse(classeId: string): Promise<Donnees> {
+  const c = await db().collection(COL.classes).doc(classeId).get();
+  if (!c.exists) throw new HttpsError('not-found', 'Classe introuvable.');
+  return c.data() as Donnees;
+}
+
+// Saison visée : celle de saison_id (de cette classe), à défaut l'unique saison ouverte.
+async function saisonVisee(classeId: string, saisonId: any): Promise<FirebaseFirestore.DocumentSnapshot> {
+  if (saisonId !== undefined && saisonId !== null) {
+    const s = await db().collection(COL.rangSaisons).doc(texte(saisonId, 'saison_id')).get();
+    if (!s.exists || (s.data() as Donnees).classe_id !== classeId) throw new HttpsError('not-found', 'Saison introuvable.');
+    return s;
+  }
+  const ouvertes = (await db().collection(COL.rangSaisons).where('classe_id', '==', classeId).get()).docs
+    .filter((x) => (x.data() as Donnees).etat === 'ouverte');
+  if (!ouvertes.length) throw new HttpsError('not-found', 'Aucune saison ouverte pour cette classe.');
+  return ouvertes[0];
+}
+
+// Exercices attendus par défaut : exercices de CE chapitre dans la liste des entraînements ouverts de la classe.
+async function exercicesAttendusDefaut(classeId: string, chapitre: string): Promise<number> {
+  const sessions = (await db().collection(COL.sessions).where('classe_id', '==', classeId).get()).docs
+    .filter((d) => { const s = d.data() as Donnees; return s.type === TYPE_ENTRAINEMENT && s.statut === 'ouverte'; });
+  const ids = new Set<string>();
+  sessions.forEach((d) => ((d.data() as Donnees).exercices || []).forEach((x: Donnees) => { if (x && x.chapitre === chapitre) ids.add(x.id); }));
+  if (!ids.size) return Rang.REGLAGES_DEFAUT.exercices_attendus;
+  return Math.max(BORNES_REGLAGES.exercices_attendus.min, Math.min(Rang.REGLAGES_DEFAUT.exercices_attendus, ids.size));
+}
+
+// Répartition d'une saison fermée : « palier-div » → effectif, sans aucun nom.
+async function bilanSaison(classeId: string, saisonId: string): Promise<Donnees> {
+  const etats = await db().collection(COL.rang).where('classe_id', '==', classeId).get();
+  const repartition: Record<string, number> = {};
+  let effectif = 0;
+  etats.docs.forEach((d) => {
+    const e = ((d.data() as Donnees).emblemes || []).find((x: Donnees) => x.saison_id === saisonId);
+    if (!e) return;
+    const f = Rang.emblemeDe(e.index).fichier;
+    repartition[f] = (repartition[f] || 0) + 1;
+    effectif++;
+  });
+  return { repartition, effectif };
+}
+
+export const manageRankSeason = onCall(OPTIONS, async (req) => {
+  await exigerEnseignant(req);
+  const d = req.data || {};
+  const action = d.action;
+  const classeId = texte(d.classe_id, 'classe_id');
+  await exigerClasse(classeId);
+  const col = db().collection(COL.rangSaisons);
+
+  if (action === 'ouvrir') {
+    const chapitre = texte(d.chapitre, 'chapitre', 20);
+    await exigerRangsActifs(classeId);
+    const attendus = await exercicesAttendusDefaut(classeId, chapitre);
+    const reglages = Object.assign({}, Rang.REGLAGES_DEFAUT, { exercices_attendus: attendus }, d.reglages !== undefined ? reglagesValides(d.reglages) : {});
+    const ref = col.doc();
+    await db().runTransaction(async (tx) => {
+      const ouvertes = (await tx.get(col.where('classe_id', '==', classeId))).docs.filter((x) => (x.data() as Donnees).etat === 'ouverte');
+      if (ouvertes.length) throw new HttpsError('failed-precondition', 'Une saison est déjà ouverte pour cette classe : fermez-la d\'abord.');
+      const maintenant = Timestamp.now();
+      tx.set(ref, { classe_id: classeId, chapitre, etat: 'ouverte', periodes: [{ debut: maintenant, fin: null }], reglages, ouverte_a: maintenant, fermee_a: null, bilan: null });
+    });
+    await rejouerClasse(classeId);
+    return { saison_id: ref.id, reglages };
+  }
+
+  if (action === 'fermer') {
+    const s = await saisonVisee(classeId, d.saison_id);
+    const sd = s.data() as Donnees;
+    if (sd.etat !== 'ouverte') throw new HttpsError('failed-precondition', 'Cette saison est déjà fermée.');
+    const maintenant = Timestamp.now();
+    const periodes: Donnees[] = (sd.periodes as Donnees[]).map((p) => Object.assign({}, p));
+    periodes[periodes.length - 1].fin = maintenant;
+    await s.ref.update({ etat: 'fermee', fermee_a: maintenant, periodes });
+    await rejouerClasse(classeId);
+    const bilan = await bilanSaison(classeId, s.id);
+    await s.ref.update({ bilan: Object.assign(bilan, { fermee_a: maintenant.toMillis() }) });
+    return { saison_id: s.id, bilan };
+  }
+
+  if (action === 'rouvrir') {
+    const s = await saisonVisee(classeId, texte(d.saison_id, 'saison_id'));
+    await db().runTransaction(async (tx) => {
+      const cur = await tx.get(s.ref);
+      const sd = cur.data() as Donnees;
+      if (sd.etat !== 'fermee') throw new HttpsError('failed-precondition', 'Cette saison n\'est pas fermée.');
+      const ouvertes = (await tx.get(col.where('classe_id', '==', classeId))).docs.filter((x) => (x.data() as Donnees).etat === 'ouverte');
+      if (ouvertes.length) throw new HttpsError('failed-precondition', 'Une autre saison est déjà ouverte pour cette classe.');
+      tx.update(s.ref, { etat: 'ouverte', fermee_a: null, periodes: (sd.periodes as Donnees[]).concat([{ debut: Timestamp.now(), fin: null }]) });
+    });
+    await rejouerClasse(classeId);
+    return { saison_id: s.id };
+  }
+
+  if (action === 'regler') {
+    const s = await saisonVisee(classeId, d.saison_id);
+    const maj = reglagesValides(d.reglages);
+    const reglages = Object.assign({}, Rang.REGLAGES_DEFAUT, estObjet((s.data() as Donnees).reglages) ? (s.data() as Donnees).reglages : {}, maj);
+    await s.ref.update({ reglages });
+    await rejouerClasse(classeId);
+    return { saison_id: s.id, reglages };
+  }
+  throw new HttpsError('invalid-argument', 'Action inconnue.');
+});
+
+// ── Administration (enseignant) ──────────────────────────────────────────────
+async function disponibilite(chapitre: string): Promise<Record<string, number>> {
+  const banque = await db().collection(COL.exercices).where('chapitre', '==', chapitre).get();
+  const n: Record<string, number> = { 2: 0, 3: 0, 4: 0, 5: 0 };
+  banque.docs.forEach((doc) => {
+    const x = doc.data() as Donnees;
+    const niv = x.difficulte || 1;
+    if (x.actif === false || x.categorie === 'cours' || Entrainement.surPapier(x) || niv < 2 || niv > 5) return;
+    n[niv]++;
+  });
+  return n;
+}
+
+async function modifierPauses(classeId: string, f: (liste: Donnees[]) => Donnees[]): Promise<Donnees[]> {
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(refConfig());
+    const cfg = snap.exists ? snap.data() as Donnees : {};
+    const brutes = estObjet(cfg.pauses) && Array.isArray(cfg.pauses[classeId]) ? cfg.pauses[classeId] : [];
+    const liste = f(brutes.map((p: Donnees) => ({ debut: ms(p.debut, 'pause'), fin: ms(p.fin, 'pause') })));
+    tx.set(refConfig(), { pauses: { [classeId]: liste } }, { merge: true });
+    return liste;
+  });
+}
+
+export const rankAdmin = onCall(OPTIONS, async (req) => {
+  await exigerEnseignant(req);
+  const d = req.data || {};
+  const action = d.action;
+  const classeId = texte(d.classe_id, 'classe_id');
+  const classe = await exigerClasse(classeId);
+
+  if (action === 'etat') {
+    const ouverte = (await db().collection(COL.rangSaisons).where('classe_id', '==', classeId).get()).docs
+      .map((x) => x.data() as Donnees).find((x) => x.etat === 'ouverte');
+    return { actif: await rangsActifs(classeId), saison_ouverte: ouverte ? { chapitre: ouverte.chapitre } : null };
+  }
+
+  if (action === 'interrupteur') {
+    if (typeof d.actif !== 'boolean') throw new HttpsError('invalid-argument', 'Paramètre « actif » invalide.');
+    await refConfig().set({ classes: { [classeId]: { actif: d.actif, maj_a: FieldValue.serverTimestamp() } } }, { merge: true });
+    return { actif: d.actif };
+  }
+
+  if (action === 'liste') {
+    const noms: Record<string, string> = {};
+    ((classe.etudiants || []) as Donnees[]).forEach((e) => { noms[e.id] = e.nom; });
+    const [etats, saisons, evts, ctx] = await Promise.all([
+      db().collection(COL.rang).where('classe_id', '==', classeId).get(),
+      db().collection(COL.rangSaisons).where('classe_id', '==', classeId).get(),
+      evenementsClasse(classeId),
+      chargerContexteClasse(classeId)
+    ]);
+    const ouverte = saisons.docs.find((x) => (x.data() as Donnees).etat === 'ouverte');
+    const chapitre = typeof d.chapitre === 'string' && d.chapitre ? d.chapitre : (ouverte ? (ouverte.data() as Donnees).chapitre : null);
+    const cases = chapitre ? (await db().collection(COL.rangCases).where('chapitre', '==', chapitre).get()).docs.map((c) => Object.assign({ id: c.id }, enMs(c.data()))) : [];
+    const semaine = Rang.semaineParis(Date.now());
+    return {
+      actif: await rangsActifs(classeId),
+      etats: etats.docs.map((x) => { const e = enMs(x.data()); delete e.maj_a; return Object.assign({ nom: noms[e.etudiant_id] || null }, e); }),
+      saisons: saisons.docs.map((x) => Object.assign({ id: x.id }, enMs(x.data()))),
+      cases,
+      raid: Object.assign({ semaine }, Rang.raidDeLaSemaine(evts, semaine, ctx.classe.taille, ctx.classe.reglages)),
+      pauses: ctx.pauses
+    };
+  }
+
+  if (action === 'evenements') {
+    const etudiantId = texte(d.etudiant_id, 'etudiant_id');
+    const snap = await db().collection(COL.rangEvenements).where('etudiant_id', '==', etudiantId).get();
+    return {
+      evenements: snap.docs.filter((x) => (x.data() as Donnees).classe_id === classeId)
+        .map((x) => Object.assign({ id: x.id }, enMs(x.data()))).sort((a: Donnees, b: Donnees) => (a.rendue_a || 0) - (b.rendue_a || 0))
+    };
+  }
+
+  if (action === 'annuler' || action === 'retablir') {
+    const copieId = texte(d.copie_id, 'copie_id');
+    const ref = db().collection(COL.rangEvenements).doc(copieId);
+    const snap = await ref.get();
+    if (!snap.exists || (snap.data() as Donnees).classe_id !== classeId) throw new HttpsError('not-found', 'Événement introuvable.');
+    await ref.update({ annule: action === 'annuler', maj_a: FieldValue.serverTimestamp() });
+    await rejouerEtudiant(classeId, (snap.data() as Donnees).etudiant_id);
+    return { copie_id: copieId, annule: action === 'annuler' };
+  }
+
+  if (action === 'rejouer') return { rejoues: await rejouerClasse(classeId) };
+
+  if (action === 'disponibilite') return { disponibilite: await disponibilite(texte(d.chapitre, 'chapitre', 20)) };
+
+  if (action === 'importer') return importerHistorique(classeId);
+
+  if (action === 'pause') {
+    let liste: Donnees[];
+    if (d.supprimer !== undefined) {
+      const i = entier(d.supprimer, 'supprimer', 0, 1000);
+      liste = await modifierPauses(classeId, (l) => {
+        if (i >= l.length) throw new HttpsError('invalid-argument', 'Pause introuvable.');
+        return l.filter((_, j) => j !== i);
+      });
+    } else {
+      const debut = entier(d.debut, 'debut', 0, 9e15);
+      const fin = d.fin === undefined || d.fin === null ? null : entier(d.fin, 'fin', 0, 9e15);
+      if (fin !== null && fin <= debut) throw new HttpsError('invalid-argument', 'La fin doit suivre le début.');
+      liste = await modifierPauses(classeId, (l) => l.concat([{ debut, fin }]));
+    }
+    await rejouerClasse(classeId);
+    return { pauses: liste };
+  }
+
+  if (action === 'indicateurs') {
+    const depuis = d.depuis === undefined || d.depuis === null ? null : entier(d.depuis, 'depuis', 0, 9e15);
+    const evts = await evenementsClasse(classeId);
+    const actifs = etudiantsActifs(classe).map((e: Donnees) => e.id);
+    const thetaDepart: Record<string, number> = {};
+    if (depuis !== null) {
+      actifs.forEach((id: string) => {
+        thetaDepart[id] = Rang.rejouer(evts.filter((e) => e.etudiant_id === id && e.rendue_a < depuis), [], {}).theta.global;
+      });
+    }
+    const lancement = depuis === null ? {} : { a: depuis, etudiants: actifs, theta_depart: thetaDepart };
+    return { indicateurs: Rang.indicateurs(evts, evts.map((e) => ({ s: e.s, vide: e.vide })), lancement) };
+  }
+  throw new HttpsError('invalid-argument', 'Action inconnue.');
+});

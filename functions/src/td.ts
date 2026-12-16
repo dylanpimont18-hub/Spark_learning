@@ -11,6 +11,7 @@ import {
 import { idCopie, figer, normaliserCode, clesTentatives, verifierTentatives, noterEchec, lireCopieDe, enregistrerVersion } from './session';
 import { accesPermis, poserAcces, refAcces } from './retour';
 import { ligneEspace } from './entrainement';
+import { vueRang } from './rang';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const DevoirTd: any = require('../vendor/devoirTd.js');
@@ -105,7 +106,11 @@ export const joinTdSpace = onCall(OPTIONS, async (req) => {
   const entrainements = lignesEnt.filter((x) => x.statut === 'ouverte' || x.rendus > 0);
   entrainements.sort((a, b) => (a.statut === 'ouverte' ? 0 : 1) - (b.statut === 'ouverte' ? 0 : 1) ||
     String(a.titre).localeCompare(String(b.titre), 'fr', { numeric: true }));
-  return { etape: 'tds', classe_nom: classe.nom || '', etudiant: { id: etudiant.id, nom: etudiant.nom }, tds, entrainements, maintenant: Date.now() };
+  // Rang de l'entraînement (functions/src/rang.ts) : null si les rangs sont éteints pour cette classe
+  // (rien n'est écrit) ; une panne du jeu ne bloque jamais l'espace TD.
+  let rang: Donnees | null = null;
+  try { rang = await vueRang(classeDoc.id, etudiantId); } catch (e) { console.warn('rang : espace TD : ' + (e as Error).message); }
+  return { etape: 'tds', classe_nom: classe.nom || '', etudiant: { id: etudiant.id, nom: etudiant.nom }, tds, entrainements, rang, maintenant: Date.now() };
 });
 
 // ── Étudiant : clic sur « Commencer » ────────────────────────────────────────
