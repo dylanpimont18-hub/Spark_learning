@@ -551,6 +551,7 @@ var DevoirEngine = (function () {
     var erreurs = [];
     var avert = [];
     if (!ex || typeof ex !== 'object' || Array.isArray(ex)) return { erreurs: ["L'exercice doit être un objet JSON."], avertissements: [] };
+    if (estDossier(ex)) return validerDossier(ex, calc);
 
     if (typeof ex.id !== 'string' || !ID_RE.test(ex.id)) {
       erreurs.push('id : 3 à 80 caractères, minuscules, chiffres et tirets (ex. « bilan-thermique-salle »).');
@@ -974,6 +975,140 @@ var DevoirEngine = (function () {
     };
   }
 
+  // ── Dossiers type examen (2026-12-17) ───────────────────────────────────────
+  // Un dossier : un contexte de bâtiment et ses documents techniques (DT) puis exactement quatre
+  // questions liées, sur des valeurs tirées une seule fois. Réuni en une attribution (comme les
+  // questions de cours) : blocs q1…q4, critères qN_<critère> rattachés à leur bloc, un critère
+  // « Choix des données » commun. 400 points : il pèse quatre exercices courts dans la note.
+  // Spec : docs/superpowers/specs/2026-12-17-dossiers-examen-design.md
+  var CATEGORIE_DOSSIER = 'dossier';
+  var DOSSIER = { nb_questions: 4, points_question: 90, points_donnees: 40 };
+  function estDossier(ex) { return !!ex && ex.categorie === CATEGORIE_DOSSIER; }
+
+  // Exercice ordinaire équivalent à une question du dossier (mêmes paramètres et données) : sert à
+  // la validation et au calcul de la variante de chaque question.
+  function exerciceDeQuestion(ex, q) {
+    var calcul = !!q && q.type === 'calcul';
+    var corrige = calcul
+      ? { resultat: q.resultat, unite: q.unite, etapes: q.etapes || [] }
+      : { etapes: (q && q.etapes) || [], elements: q && q.elements };
+    if (!calcul && q && q.reponse_modele !== undefined) corrige.reponse_modele = q.reponse_modele;
+    return {
+      id: ex.id, titre: ex.titre, chapitre: ex.chapitre, tags: ex.tags,
+      type: calcul ? 'chiffre' : 'redige',
+      parametres: ex.parametres, donnees_calculees: ex.donnees_calculees,
+      enonce_modele: (q && q.enonce_modele) || '',
+      corrige: corrige,
+      blocs_reponse: calcul ? blocsParDefaut() : blocsRedige()
+    };
+  }
+
+  function validerDossier(ex, calc) {
+    var erreurs = [];
+    var avert = [];
+    if (typeof ex.id !== 'string' || !ID_RE.test(ex.id)) erreurs.push('id : 3 à 80 caractères, minuscules, chiffres et tirets.');
+    if (typeof ex.titre !== 'string' || !ex.titre.trim()) erreurs.push('titre : obligatoire.');
+    if (!chapitreDe(ex.chapitre)) erreurs.push('chapitre : obligatoire, parmi ' + CHAPITRES.map(function (c) { return c.id; }).join(', ') + '.');
+    if (typeof ex.enonce_modele !== 'string' || !ex.enonce_modele.trim()) erreurs.push('Dossier : contexte (enonce_modele) obligatoire.');
+    if (ex.duree_estimee !== undefined && !(Number.isInteger(ex.duree_estimee) && ex.duree_estimee > 0 && ex.duree_estimee <= 240)) {
+      erreurs.push('duree_estimee : nombre entier de minutes (1 à 240).');
+    }
+    if (!Array.isArray(ex.questions) || ex.questions.length !== DOSSIER.nb_questions) {
+      erreurs.push('Dossier : exactement ' + DOSSIER.nb_questions + ' questions (ici ' + (Array.isArray(ex.questions) ? ex.questions.length : 0) + ').');
+      return { erreurs: erreurs, avertissements: avert };
+    }
+    var vues = {};
+    function ajouter(liste, m) { if (!vues[m]) { vues[m] = true; liste.push(m); } }
+    // Le contexte, contrôlé une fois (gabarits, caractères de contrôle).
+    var contexte = valider({
+      id: ex.id, titre: ex.titre || 'x', chapitre: ex.chapitre, type: 'redige', parametres: ex.parametres,
+      donnees_calculees: ex.donnees_calculees, enonce_modele: ex.enonce_modele,
+      corrige: { elements: [{ id: 'e1', label: 'x', points: 100, attendu: 'x' }] }, blocs_reponse: blocsRedige()
+    }, calc);
+    contexte.erreurs.forEach(function (m) { ajouter(erreurs, 'Contexte : ' + m); });
+    ex.questions.forEach(function (q, i) {
+      var ou = 'Question ' + (i + 1) + ' : ';
+      if (!q || (q.type !== 'calcul' && q.type !== 'redige')) { erreurs.push(ou + 'type « calcul » ou « redige ».'); return; }
+      if (typeof q.enonce_modele !== 'string' || !q.enonce_modele.trim()) erreurs.push(ou + 'énoncé (enonce_modele) obligatoire.');
+      if (q.type === 'redige') {
+        var somme = (Array.isArray(q.elements) ? q.elements : []).reduce(function (s, el) { return s + ((el && el.points) || 0); }, 0);
+        if (Math.abs(somme - DOSSIER.points_question) > 1e-9) erreurs.push(ou + 'les éléments attendus totalisent ' + somme + ' points au lieu de ' + DOSSIER.points_question + '.');
+      }
+      var r = valider(exerciceDeQuestion(ex, q), calc);
+      if (q.type === 'calcul' && q.reponse_modele !== undefined) {
+        if (typeof q.reponse_modele !== 'string') erreurs.push(ou + 'reponse_modele : texte attendu.');
+        else placeholders(q.reponse_modele).forEach(function (nom) {
+          var defs = definitionsVariables(ex);
+          if (!defs[nom]) erreurs.push(ou + 'reponse_modele : {{' + nom + '}} ne correspond à aucune variable.');
+        });
+      }
+      r.erreurs.forEach(function (m) { ajouter(erreurs, (/^parametres|^donnees_calculees|^Calcul impossible/.test(m) ? '' : ou) + m); });
+      r.avertissements.forEach(function (m) {
+        if (/^Le barème totalise/.test(m)) return;   // 90 points par question : voulu
+        ajouter(avert, (/variante/.test(m) ? '' : ou) + m);
+      });
+    });
+    return { erreurs: erreurs, avertissements: avert };
+  }
+
+  // Variante complète d'un dossier pour des valeurs données (exception si un calcul échoue).
+  function construireDossier(ex, calc, valeurs) {
+    var ctx = construireVariante({
+      parametres: ex.parametres, donnees_calculees: ex.donnees_calculees, type: 'redige',
+      enonce_modele: ex.enonce_modele, corrige: { elements: [] }, blocs_reponse: []
+    }, calc, valeurs);
+    var enonce = '<div class="de-dossier-contexte">' + ctx.enonce + '</div>';
+    var questions = [];
+    var blocs = [];
+    var etapes = [];
+    var elements = [];
+    var modeles = [];
+    var detail = [];
+    var bareme = [{
+      id: CRITERE_DONNEES, label: 'Choix des données', points: DOSSIER.points_donnees, nature: 'element', surlignage: true,
+      attendu: 'Les données utiles aux quatre questions, lues dans le contexte et les documents techniques (DT), surlignées : celles que le corrigé utilise, sans donnée inutile.'
+    }];
+    ex.questions.forEach(function (q, i) {
+      var n = i + 1;
+      var bloc = 'q' + n;
+      var qex = exerciceDeQuestion(ex, q);
+      var v = construireVariante(qex, calc, valeurs);
+      var modele = q.reponse_modele ? rendreGabarit(q.reponse_modele, Object.assign({}, valeurs, v.donnees), definitionsVariables(qex)) : '';
+      questions.push({ id: bloc, numero: n, enonce: v.enonce });
+      enonce += '<div class="de-dossier-question"><span class="de-dossier-numero">Question ' + n + '</span>' + v.enonce + '</div>';
+      blocs.push({ id: bloc, label: 'Réponse à la question ' + n, points: 0, long: true });
+      etapes.push('<strong>Question ' + n + '</strong>');
+      v.corrige.etapes.forEach(function (e) { etapes.push(e); });
+      var criteres = q.type === 'calcul'
+        ? criteresReponseUnique(DOSSIER.points_question, v.corrige, true)
+        : (v.corrige.elements || []).map(function (el) { return { id: el.id, label: el.label, points: el.points, nature: 'element', attendu: el.attendu }; });
+      criteres.forEach(function (c) {
+        var critere = { id: bloc + '_' + c.id, label: 'Q' + n + ' — ' + c.label, points: c.points, nature: 'element', attendu: c.attendu, bloc: bloc };
+        bareme.push(critere);
+        elements.push({ id: critere.id, label: critere.label, points: critere.points, attendu: critere.attendu, bloc: bloc });
+      });
+      if (modele) modeles.push('<strong>Question ' + n + '.</strong> ' + modele);
+      detail.push({ numero: n, type: q.type, valeur_affichee: v.corrige.valeur_affichee || '', unite: v.corrige.unite || '', etapes: v.corrige.etapes, reponse_modele: modele });
+    });
+    var corrige = { resultat: null, valeur: null, valeur_affichee: '', unite: '', etapes: etapes, elements: elements, questions: detail };
+    if (modeles.length) corrige.reponse_modele = modeles.join('<br/><br/>');
+    return {
+      type: 'dossier', titre: ex.titre, enonce: enonce, contexte: ctx.enonce, questions: questions, blocs: blocs,
+      corrige: corrige, bareme: bareme, valeurs: valeurs, donnees: ctx.donnees
+    };
+  }
+
+  // Tire les valeurs une fois pour tout le dossier (ESSAIS_INSTANCIATION essais, comme instancier).
+  function assemblerDossier(ex, calc, opts) {
+    var rng = (opts && opts.rng) || Math.random;
+    var essais = (opts && opts.essais) || ESSAIS_INSTANCIATION;
+    var derniere = null;
+    for (var i = 0; i < essais; i++) {
+      try { return construireDossier(ex, calc, tirerValeurs(ex, rng)); } catch (e) { derniere = e; }
+    }
+    throw new Error('aucune variante calculable en ' + essais + ' tirage' + (essais > 1 ? 's' : '') + ' (' + (derniere && derniere.message) + ')');
+  }
+
   // Note sur 20 d'une copie d'évaluation. lignes : [{ points, max, cours }] des fiches comptées.
   // Avec une partie cours et des exercices : 4 × cours + 16 × exercices (chacun ramené à sa part) ;
   // sinon 20 × points / max, comme avant le 2026-12-12. Arrondi au pas donné (0,5 par défaut).
@@ -998,6 +1133,7 @@ var DevoirEngine = (function () {
   // « Exercice 2 » (mot : « Partie » pour un TD). Rang absent : « Exercice ».
   function libelleAttribution(a, mot) {
     if (a && a.cours) return COURS.titre;
+    if (a && a.dossier) return 'Dossier — ' + (a.titre || '');
     return (mot || 'Exercice') + ' ' + (a && a.rang !== undefined && a.rang !== null ? a.rang : '');
   }
 
@@ -1144,6 +1280,11 @@ var DevoirEngine = (function () {
     COURS: COURS,
     estQuestionCours: estQuestionCours,
     assemblerQuestionsCours: assemblerQuestionsCours,
+    CATEGORIE_DOSSIER: CATEGORIE_DOSSIER,
+    DOSSIER: DOSSIER,
+    estDossier: estDossier,
+    assemblerDossier: assemblerDossier,
+    construireDossier: construireDossier,
     noteSur20Ponderee: noteSur20Ponderee,
     libelleAttribution: libelleAttribution,
     nouvelleQuestionCours: nouvelleQuestionCours,

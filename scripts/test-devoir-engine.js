@@ -626,4 +626,63 @@ test('choisirSelonProfil : premier de chaque niveau dans l\'ordre de priorité ;
   assert.deepStrictEqual(E.choisirSelonProfil([exD('f1', 1)], [1, 2]).map((x) => x.id), ['f1'], 'banque épuisée : moins d\'exercices, sans erreur');
 });
 
+// ── Dossiers type examen (2026-12-17) ──────────────────────────────────────
+function dossierExemple() {
+  return {
+    id: 'ch05-dossier-musee', titre: 'Musée — rénovation', chapitre: '05', categorie: 'dossier', type: 'mixte', difficulte: 3, duree_estimee: 30,
+    parametres: [{ nom: 'PhiT', min: 200000, max: 240000, pas: 1000, unite: 'W', decimales: 0 }, { nom: 'S', min: 4000, max: 5000, pas: 50, unite: 'm²', decimales: 0 }],
+    donnees_calculees: [
+      { nom: 'Phi', expression: 'PhiT + 50000', unite: 'W', decimales: 0 },
+      { nom: 'PhiHL', expression: 'Phi + 85000', unite: 'W', decimales: 0 },
+      { nom: 'ratio', expression: '85000 / S', unite: 'W/m²', decimales: 1 }
+    ],
+    enonce_modele: '<p>Musée de {{S}} m².</p><table><tr><td>Φ_T</td><td>{{PhiT}} W</td></tr></table>',
+    questions: [
+      { type: 'calcul', enonce_modele: 'Calculer Φ.', resultat: 'Phi', unite: 'W', etapes: ['Φ = Φ_T + 50 000 = {{Phi}} W'] },
+      { type: 'calcul', enonce_modele: 'Calculer Φ_HL à partir de Φ.', resultat: 'PhiHL', unite: 'W', etapes: ['Φ_HL = {{Phi}} + 85 000 = {{PhiHL}} W'], reponse_modele: 'Φ_HL = {{PhiHL}} W' },
+      { type: 'calcul', enonce_modele: 'Calculer le ratio de relance.', resultat: 'ratio', unite: 'W/m²', etapes: ['{{ratio}} W/m²'] },
+      { type: 'redige', enonce_modele: 'Comparer à 16 W/m². Conclure.', elements: [{ id: 'e1', label: 'Comparaison', points: 50, attendu: '{{ratio}} > 16' }, { id: 'e2', label: 'Conclusion', points: 40, attendu: 'surdimensionné' }], reponse_modele: 'Ratio {{ratio}} W/m².' }
+    ],
+    blocs_reponse: [], corrige: { etapes: [] }, medias: [], origine: { source: 'U41 2024', exercice: '1.1-1.4' }
+  };
+}
+test('dossier : estDossier, validation (quatre questions exactement, points des rédigées)', () => {
+  const d = dossierExemple();
+  assert.ok(E.estDossier(d) && !E.estDossier(exerciceOhm()));
+  assert.deepStrictEqual(E.valider(d, calc).erreurs, []);
+  const trois = dossierExemple(); trois.questions.pop();
+  assert.ok(E.valider(trois, calc).erreurs.some((m) => /exactement 4 questions/.test(m)));
+  const inconnue = dossierExemple(); inconnue.questions[0].resultat = 'X';
+  assert.ok(E.valider(inconnue, calc).erreurs.some((m) => /Question 1 : corrige.resultat/.test(m)));
+  const pts = dossierExemple(); pts.questions[3].elements[1].points = 10;
+  assert.ok(E.valider(pts, calc).erreurs.some((m) => /totalisent 60 points au lieu de 90/.test(m)));
+  const vide = dossierExemple(); vide.enonce_modele = '';
+  assert.ok(E.valider(vide, calc).erreurs.some((m) => /contexte/.test(m)));
+  const gab = dossierExemple(); gab.enonce_modele += '{{Z}}';
+  assert.ok(E.valider(gab, calc).erreurs.some((m) => /\{\{Z\}\}/.test(m)));
+});
+test('dossier : une attribution, quatre blocs, 400 points, critères rattachés, valeurs communes', () => {
+  const d = dossierExemple();
+  const a = E.assemblerDossier(d, calc, { rng: E.rngGraine(3) });
+  assert.strictEqual(a.type, 'dossier');
+  assert.deepStrictEqual(a.blocs.map((b) => [b.id, b.label, b.long]), [1, 2, 3, 4].map((n) => ['q' + n, 'Réponse à la question ' + n, true]));
+  assert.strictEqual(a.bareme.reduce((s, c) => s + c.points, 0), 400);
+  assert.strictEqual(a.bareme.filter((c) => c.surlignage).length, 1);
+  assert.strictEqual(a.bareme[0].points, 40);
+  a.bareme.slice(1).forEach((c) => { assert.ok(/^q[1-4]_/.test(c.id) && c.bloc === c.id.slice(0, 2) && /^Q[1-4] — /.test(c.label), c.id); });
+  [1, 2, 3, 4].forEach((n) => assert.strictEqual(a.bareme.filter((c) => c.bloc === 'q' + n).reduce((s, c) => s + c.points, 0), 90));
+  const Phi = a.valeurs.PhiT + 50000;
+  assert.ok(a.enonce.indexOf(String(a.valeurs.S)) !== -1 || /\d/.test(a.contexte));
+  assert.strictEqual(a.corrige.questions[0].valeur_affichee.replace(/\s/g, ''), String(Phi));
+  assert.ok(a.corrige.questions[1].etapes[0].replace(/\s/g, '').indexOf(String(Phi)) !== -1, 'Q2 réutilise la valeur de Q1 de la même variante');
+  assert.ok(/Question 4<\/span>Comparer/.test(a.enonce) && a.questions.length === 4 && a.questions[3].id === 'q4');
+  assert.ok(/Question 2\.<\/strong> Φ_HL/.test(a.corrige.reponse_modele) && /Question 4\./.test(a.corrige.reponse_modele));
+  assert.ok(a.corrige.etapes[0] === '<strong>Question 1</strong>');
+  assert.deepStrictEqual(a.corrige.elements.map((el) => el.id), a.bareme.slice(1).map((c) => c.id));
+});
+test('dossier : libellé d\'attribution', () => {
+  assert.strictEqual(E.libelleAttribution({ dossier: true, titre: 'Musée' }), 'Dossier — Musée');
+  assert.strictEqual(E.libelleAttribution({ rang: 2 }), 'Exercice 2');
+});
+
 console.log('\n' + passes + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ÉCHOUENT' : ''));
