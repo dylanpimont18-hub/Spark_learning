@@ -4994,6 +4994,14 @@ main { flex: 1; }
 .de-cours-question { padding: var(--space-sm) 0; }
 .de-cours-question + .de-cours-question { border-top: 1px dashed var(--border); }
 .de-cours-numero { display: block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fed); margin-bottom: 0.2rem; }
+/* Dossier type examen (2026-12-17) : contexte et DT en tête, chaque question au-dessus de sa réponse. */
+.de-onglet--dossier:not(.active) { border-color: var(--fed); color: var(--text); }
+.de-enonce-texte table, .de-dossier-contexte table { border-collapse: collapse; margin: var(--space-sm) 0; font-size: 0.92rem; max-width: 100%; display: block; overflow-x: auto; }
+.de-enonce-texte th, .de-enonce-texte td, .de-dossier-contexte th, .de-dossier-contexte td { border: 1px solid var(--border); padding: 0.3rem 0.55rem; text-align: left; vertical-align: top; }
+.de-enonce-texte th, .de-dossier-contexte th { background: color-mix(in srgb, var(--fed) 10%, var(--bg-card)); }
+.de-dossier-question { margin-top: var(--space-md); padding: 0.7rem 0.9rem; background: color-mix(in srgb, var(--fed) 8%, var(--bg-card)); border-left: 4px solid var(--fed); border-radius: var(--radius); line-height: 1.6; }
+.de-dossier-question:first-child { margin-top: 0; }
+.de-dossier-numero { display: block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fed); margin-bottom: 0.2rem; }
 .de-copie { max-width: 860px; width: 100%; margin: 0 auto; padding: var(--space-md) var(--space-lg) var(--space-2xl); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-lg); }
 .de-enonce { background: var(--bg-card); border: 1px solid var(--border); border-left: 4px solid var(--fed); border-radius: var(--radius); padding: var(--space-lg); }
 .de-enonce-texte { line-height: 1.7; font-size: 1.02rem; }

@@ -61,6 +61,11 @@ async function creerEtOuvrirSession(page, titre, lancer, options) {
     await page.select('#ds-classe', id);
   }
   await page.select('#ds-chapitre', opt.chapitre);
+  // { dossier: true } : « Dossier d'examen : 1 dossier par étudiant » (2026-12-17).
+  if (opt.dossier) {
+    await page.waitForSelector('#ds-avec-dossier', { timeout: ATTENTE });
+    await page.select('#ds-avec-dossier', '1');
+  }
   if (opt.n) {
     await page.$eval('#ds-n', (el) => { el.focus(); el.select(); });
     await page.keyboard.type(String(opt.n));
@@ -2836,7 +2841,7 @@ async function suiteEntrainement(test, ctx) {
 // classe éteinte n'affiche plus rien du jeu. La classe de démonstration est TOUJOURS rendue
 // éteinte à la fin (try/finally) : les autres rubriques gardent leur comportement d'origine.
 // Version de cache minimale : la rubrique échoue tant que les pages chargent l'ancien ?v (120).
-const VERSION_CACHE_MIN = 124;
+const VERSION_CACHE_MIN = 125;
 
 // Version ?v des balises locales d'une page (script src, link href) : une seule attendue.
 function versionsCache(chemin) {
@@ -3336,6 +3341,82 @@ async function suiteDirect(test, ctx) {
 // ── Suppression de plusieurs séances à la fois (2026-12-17) ──────────────────────
 // Évaluations, séances de TD, entraînements : cases, « Tout sélectionner », une seule confirmation
 // « supprimer N … » (accents indifférents) ; une séance ouverte n'a pas de case.
+// ── Dossier type examen (2026-12-17) ────────────────────────────────────────
+function dossierE2e(id) {
+  return {
+    id, titre: 'Dossier — musée de test', chapitre: '03', categorie: 'dossier', type: 'mixte', difficulte: 3, duree_estimee: 30, actif: true,
+    parametres: [{ nom: 'PhiT', min: 200000, max: 240000, pas: 1000, unite: 'W', decimales: 0 }, { nom: 'S', min: 4000, max: 5000, pas: 50, unite: 'm²', decimales: 0 }],
+    donnees_calculees: [
+      { nom: 'Phi', expression: 'PhiT + 50000', unite: 'W', decimales: 0 },
+      { nom: 'PhiHL', expression: 'Phi + 85000', unite: 'W', decimales: 0 },
+      { nom: 'ratio', expression: '85000 / S', unite: 'W/m²', decimales: 1 }
+    ],
+    enonce_modele: '<p>Le musée de test ({{S}} m²) est rénové. <em>Comment dimensionner le chauffage ?</em></p><p><strong>DT1 : déperditions</strong></p><table><tr><th>Poste</th><th>Valeur</th></tr><tr><td>Transmission $\\Phi_T$</td><td>{{PhiT}} W</td></tr><tr><td>Relance</td><td>85 000 W</td></tr></table>',
+    questions: [
+      { type: 'calcul', enonce_modele: 'Calculer les déperditions totales $\\Phi$ (renouvellement d\'air : 50 000 W).', resultat: 'Phi', unite: 'W', etapes: ['$\\Phi = \\Phi_T + 50\\,000 = {{Phi}}$ W'] },
+      { type: 'calcul', enonce_modele: 'En déduire la puissance à installer $\\Phi_{HL}$.', resultat: 'PhiHL', unite: 'W', etapes: ['$\\Phi_{HL} = {{PhiHL}}$ W'] },
+      { type: 'calcul', enonce_modele: 'Calculer le ratio de relance par m².', resultat: 'ratio', unite: 'W/m²', etapes: ['{{ratio}} W/m²'] },
+      { type: 'redige', enonce_modele: 'Comparer ce ratio aux 16 W/m² de la norme. Conclure.', elements: [{ id: 'e1', label: 'Comparaison', points: 50, attendu: 'ratio {{ratio}} supérieur à 16' }, { id: 'e2', label: 'Conclusion', points: 40, attendu: 'relance surdimensionnée' }], reponse_modele: 'Ratio {{ratio}} W/m².' }
+    ],
+    blocs_reponse: [], corrige: { etapes: [] }, medias: [], origine: { source: 'test', exercice: '1' },
+    created_at: new Date(), updated_at: new Date()
+  };
+}
+
+async function suiteDossier(test, ctx) {
+  console.log('Dossier type examen dans le navigateur (création, onglet, questions et réponses entrelacées)');
+  const ID = 'e2e-dossier-musee';
+  assert.ok((await E.ecrire('devoir_exercices/' + ID, dossierE2e(ID))).ok, 'dossier semé');
+  // Panneau ouvert après l'ajout : la banque chargée contient le dossier.
+  const prof = await ouvrirPanneauDevoirs(ctx.navigateur);
+  let alice, sessionId;
+  try {
+    await test('dossier : le formulaire propose « 1 dossier par étudiant » et la séance le fige', async () => {
+      await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
+      await prof.waitForSelector('#dv-sessions .dv-toolbar', { timeout: ATTENTE });
+      const code = await creerEtOuvrirSession(prof, 'Devoir avec dossier', false, { chapitre: '03', n: 1, unique: true, dossier: true });
+      sessionId = (await E.lister('devoir_sessions')).docs.find((s) => s.titre === 'Devoir avec dossier')._id;
+      assert.deepStrictEqual((await E.lire('devoir_sessions/' + sessionId)).donnees.dossiers, { ids: [ID], nb: 1 });
+      alice = Object.assign(await nouvelEtudiant(ctx.navigateur), ctx.classe.etudiants[9]);
+      await saisirCode(alice.page, code);
+      assert.ok(/1 dossier d'examen · 1 exercice/.test(await texte(alice.page, '.de-carte .de-info')), await texte(alice.page, '.de-carte .de-info'));
+      await alice.page.click('.de-nom[data-id="' + alice.id + '"]');
+      await alice.page.waitForSelector('#de-confirmer', { timeout: ATTENTE });
+      await alice.page.click('#de-confirmer');
+      await alice.page.waitForSelector('#de-attente-nom', { timeout: ATTENTE });
+      await lancerEpreuve(prof);
+    });
+    await test('dossier : onglet « Dossier d\'examen », contexte et DT, chaque question au-dessus de sa réponse, rien du corrigé', async () => {
+      await alice.page.waitForSelector('.de-onglet--dossier', { timeout: ATTENTE });
+      const onglets = await alice.page.$$eval('.de-onglet', (l) => l.map((o) => o.textContent.replace(/\s+/g, ' ').trim()));
+      assert.deepStrictEqual(onglets.filter((t) => t !== 'Questions de cours'), ['Dossier d\'examen', 'Exercice 1']);
+      await alice.page.click('.de-onglet--dossier');
+      await alice.page.waitForSelector('.de-champ[data-bloc="q4"]', { timeout: ATTENTE });
+      assert.ok(await alice.page.$('.de-enonce-texte table'), 'DT en tableau dans l\'énoncé');
+      // Ordre : question 1, cadre q1, question 2, cadre q2…
+      const ordre = await alice.page.$$eval('.de-reponse .de-dossier-question, .de-reponse .de-champ[data-bloc]', (l) => l.map((x) => x.classList.contains('de-dossier-question') ? 'Q' : x.getAttribute('data-bloc')));
+      assert.deepStrictEqual(ordre.filter((x, i) => i === 0 || x !== ordre[i - 1]), ['Q', 'q1', 'Q', 'q2', 'Q', 'q3', 'Q', 'q4']);
+      assert.ok(/Comparer ce ratio/.test(await texte(alice.page, '.de-reponse')));
+      const html = await alice.page.content();
+      assert.ok(!/barème|bareme|attendu|relance surdimensionnée/i.test(html), 'ni barème ni élément attendu dans la page');
+      await capture(alice.page, 'dossier-etudiant');
+    });
+    await test('dossier : réponses enregistrées question par question, rendu, 400 points au barème privé', async () => {
+      await composer(alice.page, { q1: 'Phi = PhiT + 50000 W', q4: 'Le ratio dépasse 16 W/m² : la relance est surdimensionnée.' });
+      const c = await copieDe(alice.id, sessionId);
+      const dos = c.attributions.find((a) => a.dossier);
+      assert.ok(/PhiT/.test(c.reponses[dos.id].blocs.q1) && /surdimensionnée/.test(c.reponses[dos.id].blocs.q4));
+      const pa = (await E.lire('devoir_copies_prive/' + c._id)).donnees.attributions[dos.id];
+      assert.strictEqual(pa.bareme.reduce((t, x) => t + x.points, 0), 400);
+      await rendre(alice.page);
+    });
+  } finally {
+    await E.supprimer('devoir_exercices/' + ID);
+    if (alice) await alice.contexte.close();
+    await prof.close();
+  }
+}
+
 async function suiteSelection(test, ctx) {
   console.log('Sélection — supprimer plusieurs devoirs, séances de TD et entraînements');
   const prof = ctx.prof || await ouvrirPanneauDevoirs(ctx.navigateur);
@@ -3481,6 +3562,8 @@ async function lancer() {
     if (veut('direct')) await suiteDirect(test, ctx);
     // DEVOIR_E2E_SEULE=selection : la seule suppression de plusieurs séances à la fois (2026-12-17).
     if (veut('selection')) await suiteSelection(test, ctx);
+    // DEVOIR_E2E_SEULE=dossier : le seul dossier type examen (2026-12-17).
+    if (veut('dossier')) await suiteDossier(test, ctx);
   } finally {
     await navigateur.close();
     serveurIa.close();

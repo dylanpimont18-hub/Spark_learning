@@ -18,6 +18,7 @@ var DevoirAdmin = {
   LIBELLES_TYPE: { chiffre: 'Calcul', redige: 'Question rédigée', mixte: 'Calcul et rédaction' },
   // Libellé d'un exercice de la banque : une question de cours (2026-12-12) se distingue d'une question rédigée.
   libelleType: function (ex) {
+    if (DevoirEngine.estDossier(ex)) return 'Dossier d\'examen';
     return DevoirEngine.estQuestionCours(ex) ? 'Question de cours' : DevoirAdmin.LIBELLES_TYPE[DevoirEngine.typeExercice(ex)];
   },
   _filtreGenre: '',   // '' = tout, 'cours' = questions de cours, 'exercices' = le reste
@@ -210,7 +211,9 @@ var DevoirAdmin = {
     var genre = A._filtreGenre || '';
     return A._exercices.filter(function (x) {
       if (filtre && x.chapitre !== filtre) return false;
-      if (genre && DevoirEngine.estQuestionCours(x) !== (genre === 'cours')) return false;
+      // Genre : 'cours', 'dossier' (dossiers type examen, 2026-12-17) ou 'exercices' (le reste).
+      var g = DevoirEngine.estQuestionCours(x) ? 'cours' : DevoirEngine.estDossier(x) ? 'dossier' : 'exercices';
+      if (genre && g !== genre) return false;
       return A.correspondRecherche(x, A._recherche);
     });
   },
@@ -242,6 +245,7 @@ var DevoirAdmin = {
     var filtre = DevoirAdmin._filtreChapitre || '';
     var genre = DevoirAdmin._filtreGenre || '';
     var nbCours = DevoirAdmin._exercices.filter(function (x) { return DevoirEngine.estQuestionCours(x); }).length;
+    var nbDossiers = DevoirAdmin._exercices.filter(function (x) { return DevoirEngine.estDossier(x); }).length;
     var options = '<option value="">Tous les chapitres (' + DevoirAdmin._exercices.length + ')</option>' +
       DevoirEngine.CHAPITRES.map(function (c) {
         return '<option value="' + e(c.id) + '"' + (c.id === filtre ? ' selected' : '') + '>' + e(c.id + ' · ' + c.titre) + ' (' + (compte[c.id] || 0) + ')</option>';
@@ -252,7 +256,8 @@ var DevoirAdmin = {
         '<select class="dv-input dv-filtre" id="dv-filtre-genre" aria-label="Filtrer par genre" onchange="DevoirAdmin._surFiltre(\'_filtreGenre\', this.value)">' +
           '<option value=""' + (genre === '' ? ' selected' : '') + '>Exercices et questions de cours</option>' +
           '<option value="exercices"' + (genre === 'exercices' ? ' selected' : '') + '>Exercices seulement</option>' +
-          '<option value="cours"' + (genre === 'cours' ? ' selected' : '') + '>Questions de cours seulement (' + nbCours + ')</option></select>' +
+          '<option value="cours"' + (genre === 'cours' ? ' selected' : '') + '>Questions de cours seulement (' + nbCours + ')</option>' +
+          '<option value="dossier"' + (genre === 'dossier' ? ' selected' : '') + '>Dossiers d\'examen seulement (' + nbDossiers + ')</option></select>' +
         '<label class="dv-btn-secondaire dv-fichier">Importer un lot (JSON)<input type="file" accept=".json,application/json" onchange="DevoirAdmin._importerLot(this)" /></label>' +
         '<button class="ap-save-btn" onclick="DevoirAdmin._ouvrirExercice(null)">+ Nouvel exercice</button>' +
         '<button class="dv-btn-secondaire" onclick="DevoirAdmin._ouvrirExercice(null, true)">+ Nouvelle question rédigée</button>' +
@@ -517,7 +522,20 @@ var DevoirAdmin = {
     var ex = lu.ex;
     var r = DevoirEngine.valider(ex, DevoirAdmin._calc);
     var html = DevoirAdmin._htmlMessages(r.erreurs, r.avertissements);
-    if (!r.erreurs.length) {
+    if (!r.erreurs.length && DevoirEngine.estDossier(ex)) {
+      // Dossier type examen (2026-12-17) : deux variantes complètes (énoncé, corrigé, barème de 400 points).
+      var esc = DevoirAdmin._esc;
+      html += '<div class="dv-apercu-entete"><span>Dossier d\'examen — ' + DevoirEngine.nombreVariantes(ex).toLocaleString('fr-FR') + ' variante(s) possible(s) — 4 questions, 400 points</span>' +
+        '<button class="dv-btn-secondaire" onclick="DevoirAdmin._previsualiser()">Autres variantes</button></div>';
+      [0, 1].forEach(function (i) {
+        var d = DevoirEngine.assemblerDossier(ex, DevoirAdmin._calc);
+        html += '<article class="dv-variante"><div class="dv-variante-titre">Variante ' + (i + 1) + '</div><div class="dv-enonce">' + d.enonce + '</div>' +
+          '<div class="dv-corrige"><ol class="dv-etapes">' + d.corrige.etapes.map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ol>' +
+          '<div class="dv-corrige-titre">Barème</div><ul class="dv-elements">' + d.bareme.map(function (c) {
+            return '<li><strong>' + esc(c.label) + '</strong> <span class="dv-carte-meta">(' + esc(c.points) + ' pts)</span> — ' + c.attendu + '</li>';
+          }).join('') + '</ul></div></article>';
+      });
+    } else if (!r.erreurs.length) {
       var res = DevoirEngine.variantesDistinctes(ex, DevoirAdmin._calc, DevoirAdmin.NB_VARIANTES);
       var e = DevoirAdmin._esc;
       html += '<div class="dv-apercu-entete"><span>' + e(DevoirAdmin.libelleType(ex)) + ' — ' + res.possibles.toLocaleString('fr-FR') + ' variante(s) possible(s) — barème : ' +

@@ -325,7 +325,35 @@ var DevoirSessions = {
 
   // Exercices proposables au tirage : actifs, hors questions de cours (tirées à part).
   _exercicesActifs: function () {
-    return DevoirAdmin._exercices.filter(function (x) { return x.actif !== false && !DevoirEngine.estQuestionCours(x); });
+    return DevoirAdmin._exercices.filter(function (x) { return x.actif !== false && !DevoirEngine.estQuestionCours(x) && !DevoirEngine.estDossier(x); });
+  },
+
+  // Dossiers type examen (2026-12-17) : actifs, du chapitre choisi. « Dossier d'examen : 1 » →
+  // chaque étudiant en reçoit un, tiré parmi eux ; il compte comme quatre exercices.
+  _avecDossier: false,
+  _dossiers: function () {
+    var S = DevoirSessions;
+    if (!S._filtre) return [];
+    return DevoirAdmin._exercices.filter(function (x) {
+      return x.actif !== false && DevoirEngine.estDossier(x) && (S._filtre === '*' || x.chapitre === S._filtre);
+    });
+  },
+
+  _htmlDossier: function () {
+    var S = DevoirSessions;
+    var e = S._esc;
+    var d = S._dossiers();
+    if (!S._filtre) return '';
+    if (!d.length) return '<p class="ds-resume ds-resume--dossier" id="ds-dossier"><span class="dv-etat dv-etat--info">pas de dossier d\'examen</span> Aucun dossier type examen pour ce chapitre.</p>';
+    var durees = d.map(function (x) { return x.duree_estimee; }).filter(function (m) { return m > 0; });
+    var duree = durees.length ? Math.round(durees.reduce(function (t, m) { return t + m; }, 0) / durees.length) : null;
+    return '<div class="ds-resume ds-resume--dossier" id="ds-dossier">' +
+      '<label class="dv-label">Dossier d\'examen<select class="dv-input" id="ds-avec-dossier" onchange="DevoirSessions._avecDossier = this.value === \'1\'; DevoirSessions._majSelection()">' +
+        '<option value="0"' + (S._avecDossier ? '' : ' selected') + '>Aucun</option>' +
+        '<option value="1"' + (S._avecDossier ? ' selected' : '') + '>1 dossier par étudiant, tiré parmi ' + d.length + '</option></select></label>' +
+      (S._avecDossier ? '<p class="dv-aide">Contexte, documents techniques et <strong>4 questions liées</strong>, valeurs propres à chaque étudiant ; il compte comme <strong>4 exercices</strong> dans la note' +
+        (duree ? ' et demande environ <strong>' + e(duree) + ' minutes</strong> : prévoyez-les dans le temps imparti' : '') + '. Vous pouvez mettre 0 exercice court.</p>' : '') +
+    '</div>';
   },
 
   // Questions de cours (2026-12-12) : actives, des chapitres des exercices retenus. Le serveur
@@ -422,7 +450,7 @@ var DevoirSessions = {
       '</div>' +
       '<div class="dv-champs dv-champs--trois">' +
         '<label class="dv-label">Difficulté souhaitée<select class="dv-input" id="ds-niveau" onchange="DevoirSessions._niveau = this.value; DevoirSessions._recalculer()">' + niveaux + '</select></label>' +
-        '<label class="dv-label">Nombre d\'exercices par étudiant<input class="dv-input" id="ds-n" type="number" min="1" max="10" value="' + e(p.n || 3) + '" oninput="DevoirSessions._majSelection()" /></label>' +
+        '<label class="dv-label">Nombre d\'exercices par étudiant<input class="dv-input" id="ds-n" type="number" min="0" max="10" value="' + e(p.n || 3) + '" oninput="DevoirSessions._majSelection()" /></label>' +
         '<label class="dv-label">Temps imparti (minutes)<input class="dv-input" id="ds-duree" type="number" min="1" max="480" value="' + e(p.duree || 60) + '" /></label>' +
       '</div>' +
       '<div id="ds-resume">' + S._htmlResume() + '</div>' +
@@ -453,7 +481,8 @@ var DevoirSessions = {
     var S = DevoirSessions;
     if (!S._filtre) return '<p class="ds-resume">Choisissez un chapitre : les exercices qui correspondent seront tirés au hasard pour chaque étudiant, avec des valeurs différentes.</p>';
     var nb = Object.keys(S._selection).length;
-    var n = parseInt((document.getElementById('ds-n') || {}).value, 10) || 3;
+    var champN = parseInt((document.getElementById('ds-n') || {}).value, 10);
+    var n = champN >= 0 ? champN : 3;
     // Remplacements à prévoir seulement si une sortie de page remplace l'exercice.
     var regles = S._reglesCreation || DevoirAntitriche.normaliser(null);
     var quota = regles.sorties === 'interdites' ? regles.quota_remplacements : 0;
@@ -464,6 +493,7 @@ var DevoirSessions = {
     return '<p class="ds-resume"><strong>' + nb + ' exercice' + (nb > 1 ? 's' : '') + '</strong> ' + (nb > 1 ? 'correspondent' : 'correspond') +
         (rediges ? ', dont <strong id="ds-nb-rediges">' + rediges + '</strong> à rédiger' : '') + '. Chaque étudiant en recevra ' + n +
         ', tirés au hasard, avec ses propres valeurs.' + avis + '</p>' +
+      S._htmlDossier() +
       S._htmlCours() +
       (papier ? '<label class="ds-resume ds-resume--case"><input type="checkbox" id="ds-papier"' + (S._papier ? ' checked' : '') +
         ' onchange="DevoirSessions._papier = this.checked; DevoirSessions._recalculer()" /> Inclure les ' + papier +
@@ -514,7 +544,8 @@ var DevoirSessions = {
     if (!S._filtre) { S._toast('Choisissez un chapitre.', 'error'); return; }
     var ids = Object.keys(S._selection);
     var n = parseInt(document.getElementById('ds-n').value, 10);
-    if (!(n >= 1)) { S._toast('Indiquez le nombre d\'exercices par étudiant.', 'error'); return; }
+    var dossiers = S._avecDossier ? S._dossiers().map(function (x) { return x.id; }) : [];
+    if (!(n >= (dossiers.length ? 0 : 1))) { S._toast('Indiquez le nombre d\'exercices par étudiant.', 'error'); return; }
     if (ids.length < n) { S._toast('Il faut au moins ' + n + ' exercices : élargissez la difficulté ou baissez le nombre d\'exercices.', 'error'); return; }
     var titre = document.getElementById('ds-titre').value.trim();
     if (!titre) { S._toast('Donnez un titre au devoir.', 'error'); return; }
@@ -526,6 +557,7 @@ var DevoirSessions = {
       exercice_ids: ids,
       duree_minutes: parseInt(document.getElementById('ds-duree').value, 10),
       exercices_par_etudiant: n,
+      dossier_ids: dossiers,
       regles: S._lireRegles('dsr', S._reglesCreation),
       pre_correction_auto: document.getElementById('ds-auto').checked
     });

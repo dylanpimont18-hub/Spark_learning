@@ -334,7 +334,7 @@ var DevoirEleve = {
     D._racine.innerHTML =
       '<main class="de-centre"><div class="de-carte de-carte--large">' +
         '<h1 class="de-titre">' + e(s.titre || 'Devoir') + '</h1>' +
-        '<p class="de-info">' + e(s.classe_nom || '') + ' · ' + (s.questions_cours ? e(s.questions_cours) + ' questions de cours · ' : '') + e(s.exercices_par_etudiant) + ' exercice' + (s.exercices_par_etudiant > 1 ? 's' : '') + ' · ' + e(s.duree_minutes) + ' minutes</p>' +
+        '<p class="de-info">' + e(s.classe_nom || '') + ' · ' + (s.questions_cours ? e(s.questions_cours) + ' questions de cours · ' : '') + (s.dossier ? '1 dossier d\'examen · ' : '') + (s.exercices_par_etudiant || !s.dossier ? e(s.exercices_par_etudiant) + ' exercice' + (s.exercices_par_etudiant > 1 ? 's' : '') + ' · ' : '') + e(s.duree_minutes) + ' minutes</p>' +
         '<p class="de-label">Choisissez votre nom dans la liste</p>' +
         '<p class="de-erreur" role="alert">' + e(erreur || '') + '</p>' +
         '<div class="de-noms">' + etudiants.map(function (x) {
@@ -568,14 +568,16 @@ var DevoirEleve = {
     var foyer = !foyerEq && actif && actif.classList && actif.classList.contains('de-champ')
       ? { bloc: actif.getAttribute('data-bloc'), debut: actif.selectionStart, fin: actif.selectionEnd } : null;
     // Questions de cours (2026-12-12) : onglet en tête, hors de la numérotation des exercices.
-    var avantExercices = visibles.filter(function (a) { return a.cours; }).length;
+    // Dossier type examen (2026-12-17) : onglet « Dossier d'examen », lui aussi hors numérotation.
+    var avantExercices = visibles.filter(function (a) { return a.cours || a.dossier; }).length;
     var onglets = visibles.map(function (a, i) {
       var rempli = Object.keys(D._brouillons[a.id] || {}).some(function (k) { return (D._brouillons[a.id][k] || '').trim(); });
-      return '<button class="de-onglet' + (a.cours ? ' de-onglet--cours' : '') + (a.id === D._courant ? ' active' : '') + '" data-att="' + e(a.id) + '" role="tab" aria-selected="' + (a.id === D._courant) + '">' +
+      return '<button class="de-onglet' + (a.cours ? ' de-onglet--cours' : '') + (a.dossier ? ' de-onglet--dossier' : '') + (a.id === D._courant ? ' active' : '') + '" data-att="' + e(a.id) + '" role="tab" aria-selected="' + (a.id === D._courant) + '">' +
         // Entraînement : numéro fixe de l'exercice dans la liste (le même que dans le tableau des
         // notes de l'enseignant), le rang de tirage pour une copie plus ancienne.
         // Copie de promotion (rangs) : « Promotion vers Platine · essai 2/3 ».
         (a.cours ? 'Questions de cours'
+          : a.dossier ? 'Dossier d\'examen'
           : D._estEntrainement(copie) && copie.promo && window.DevoirEleveEntrainement ? D._esc(DevoirEleveEntrainement.libelleExercice(copie))
           : 'Exercice ' + (D._estEntrainement(copie) && (copie.numero || copie.rang) ? (copie.numero || copie.rang) : i + 1 - avantExercices)) +
         (rempli ? '<span class="de-onglet-puce" aria-label="commencé"></span>' : '') + '</button>';
@@ -593,19 +595,25 @@ var DevoirEleve = {
               (D._estEntrainement(copie) ? 'Le choix des données surlignées est commenté dans le retour.' : 'Le choix des données surlignées compte dans la note.') + '</p>'
             : '') +
           // Énoncé rédigé par l'enseignant (HTML et formules) : inséré tel quel.
-          '<div class="de-enonce-texte">' + att.enonce + '</div>' + D._htmlMedias(att) +
+          // Dossier : le contexte et ses DT ici ; chaque question au-dessus de sa zone de réponse.
+          '<div class="de-enonce-texte">' + (att.dossier && att.contexte ? att.contexte : att.enonce) + '</div>' + D._htmlMedias(att) +
         '</section>' +
         '<section class="de-reponse" aria-label="Votre réponse">' +
           att.blocs.map(function (b) {
             // Bloc réponse unique (2026-12-04) : tout le calcul, rédigé comme sur une copie.
             var unique = b.id === 'reponse';
-            var aide = unique
+            var question = att.dossier && att.questions ? att.questions.filter(function (q) { return q.id === b.id; })[0] : null;
+            var avant = question
+              ? '<div class="de-dossier-question"><span class="de-dossier-numero">Question ' + e(question.numero) + '</span>' + question.enonce + '</div>' : '';
+            var aide = question
+              ? '<span class="de-bloc-aide">Écrivez comme sur une copie : formule en lettres, application numérique et résultat avec son unité, ou des phrases complètes pour une question à rédiger.</span>'
+              : unique
               ? '<span class="de-bloc-aide">Écrivez comme sur une copie : le texte et les équations se suivent (« + Équation dans le texte » ou la palette « Formules », à gauche).</span>'
               : b.long ? '<span class="de-bloc-aide">Rédigez des phrases complètes : chaque idée juste compte, même formulée simplement.</span>' : '';
             // Bloc libre : un cadre où texte et équations se suivent (éditeur visuel). Un <div>, pas
             // un <label> : un clic sur une équation ne doit pas renvoyer le focus ailleurs.
             if (window.DevoirEditeurEquation && DevoirEquation.estBlocEquation(b)) {
-              return '<div class="de-bloc' + (b.long ? ' de-bloc--long' : '') + '" role="group" aria-label="' + e(b.label) + '"><span class="de-bloc-label">' + e(b.label) + '</span>' + aide +
+              return avant + '<div class="de-bloc' + (b.long ? ' de-bloc--long' : '') + '" role="group" aria-label="' + e(b.label) + '"><span class="de-bloc-label">' + e(b.label) + '</span>' + aide +
                 DevoirEditeurEquation.htmlPile(b.id, valeurs[b.id] || '', {
                   classes: 'de-champ' + (b.long ? ' de-champ--long' : ''), rows: unique ? 10 : b.long ? 8 : 3, maxLength: b.long ? 6000 : 2000, etiquette: b.label,
                   placeholder: unique ? 'Données, formule en lettres avec les unités, application numérique, résultat avec son unité.' : ''
@@ -613,7 +621,7 @@ var DevoirEleve = {
               '</div>';
             }
             // Bloc long : question à rédiger (ou conclusion d'un calcul). Zone plus haute, limite relevée.
-            return '<label class="de-bloc' + (b.long ? ' de-bloc--long' : '') + '"><span class="de-bloc-label">' + e(b.label) + '</span>' +
+            return avant + '<label class="de-bloc' + (b.long ? ' de-bloc--long' : '') + '"><span class="de-bloc-label">' + e(b.label) + '</span>' +
               (b.long ? '<span class="de-bloc-aide">Rédigez des phrases complètes : chaque idée juste compte, même formulée simplement.</span>' : '') +
               '<textarea class="de-champ' + (b.long ? ' de-champ--long' : '') + '" data-bloc="' + e(b.id) + '" rows="' + (b.long ? 8 : (b.id === 'unite' || b.id === 'resultat' ? 1 : 3)) +
               '" maxlength="' + (b.long ? 6000 : 2000) + '" spellcheck="false" autocomplete="off">' + e(valeurs[b.id] || '') + '</textarea></label>';
