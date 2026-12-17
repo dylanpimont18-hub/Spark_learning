@@ -32,7 +32,14 @@ for (const f of fichiers) {
     console.log('\n' + tag + ' ' + ex.id + ' — ' + ex.titre + '  [' + E.nombreVariantes(ex) + ' variantes]');
     r.erreurs.forEach(m => console.log('    ERREUR  ' + m));
     r.avertissements.forEach(m => console.log('    avert.  ' + m));
-    if (!r.erreurs.length) {
+    if (!r.erreurs.length && E.estDossier(ex)) {
+      // Dossier type examen (2026-12-17) : une variante complète, question par question.
+      const d = E.assemblerDossier(ex, calc);
+      console.log('    contexte : ' + d.contexte.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 300));
+      d.corrige.questions.forEach((q) => console.log('    Q' + q.numero + ' (' + q.type + ') : ' + (q.valeur_affichee ? q.valeur_affichee + ' ' + q.unite : 'rédigée')));
+      console.log('    barème   : ' + d.bareme.reduce((t, c) => t + c.points, 0) + ' points');
+      if (!ex.origine) { ko++; console.log('    ERREUR  origine absente : indiquer la source du dossier.'); }
+    } else if (!r.erreurs.length) {
       const type = E.typeExercice(ex);
       const g = ex.origine && type !== 'redige' ? E.verifierOrigine(ex, calc) : null;
       if (g) console.log('    garde-fou : ' + ex.corrige.resultat + ' = ' + +g.obtenu.toFixed(6) + ' (corrigé d\'origine : ' + ex.origine.resultat + ')');
