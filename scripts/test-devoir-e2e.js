@@ -3384,7 +3384,7 @@ async function suiteDossier(test, ctx) {
     await test('dossier : le formulaire propose « 1 dossier par étudiant » et la séance le fige', async () => {
       await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
       await prof.waitForSelector('#dv-sessions .dv-toolbar', { timeout: ATTENTE });
-      const code = await creerEtOuvrirSession(prof, 'Devoir avec dossier', false, { chapitre: '03', n: 1, unique: true, dossier: true });
+      const code = await creerEtOuvrirSession(prof, 'Devoir avec dossier', false, { chapitre: '03', n: 1, unique: true, dossier: true, classe: ctx.classe.nom });
       sessionId = (await E.lister('devoir_sessions')).docs.find((s) => s.titre === 'Devoir avec dossier')._id;
       assert.deepStrictEqual((await E.lire('devoir_sessions/' + sessionId)).donnees.dossiers, { ids: [ID], nb: 1 });
       alice = Object.assign(await nouvelEtudiant(ctx.navigateur), ctx.classe.etudiants[9]);
