@@ -3367,8 +3367,18 @@ async function suiteDossier(test, ctx) {
   console.log('Dossier type examen dans le navigateur (création, onglet, questions et réponses entrelacées)');
   const ID = 'e2e-dossier-musee';
   assert.ok((await E.ecrire('devoir_exercices/' + ID, dossierE2e(ID))).ok, 'dossier semé');
-  // Panneau ouvert après l'ajout : la banque chargée contient le dossier.
-  const prof = await ouvrirPanneauDevoirs(ctx.navigateur);
+  // Panneau (re)chargé après l'ajout : la banque chargée contient le dossier. Déjà connecté (autres
+  // rubriques avant) : /connexion n'affiche plus le formulaire, on recharge seulement /admin.
+  let prof;
+  if (ctx.prof) {
+    prof = ctx.prof;
+    await prof.goto(E.URL_SITE + '/admin', { waitUntil: 'networkidle2' });
+    await prof.evaluate(() => { const b = document.getElementById('consent-banner'); if (b) b.remove(); });
+    await prof.waitForSelector('[data-tab="devoirs"]', { timeout: ATTENTE });
+    await prof.click('[data-tab="devoirs"]');
+  } else {
+    prof = ctx.prof = await ouvrirPanneauDevoirs(ctx.navigateur);
+  }
   let alice, sessionId;
   try {
     await test('dossier : le formulaire propose « 1 dossier par étudiant » et la séance le fige', async () => {
@@ -3413,7 +3423,6 @@ async function suiteDossier(test, ctx) {
   } finally {
     await E.supprimer('devoir_exercices/' + ID);
     if (alice) await alice.contexte.close();
-    await prof.close();
   }
 }
 
