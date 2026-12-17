@@ -365,6 +365,46 @@ var DevoirEleve = {
     'Contrôlez votre résultat : est-il vraisemblable ? ' +
     'Un résultat seul, sans explication, compte très peu.',
 
+  // Mode contrôle (évaluation seulement ; demande de Dylan, 2026-12-17) : le surligneur rouge sert
+  // aux données (critère « Choix des données », noté par la pré-correction), et un pense-bête de la
+  // démarche reste affiché en permanence dans l'en-tête collant. Il clignote ; l'étudiant peut
+  // arrêter le clignotement (choix gardé sur le poste). Ni l'entraînement ni le TD ne l'affichent.
+  CONSIGNE_SURLIGNEUR: 'Avec le <strong>surligneur rouge</strong> (bouton « Surligneur »), surlignez dans l\'énoncé les <strong>données</strong> : ' +
+    'le <strong>nom et la valeur</strong> de chaque grandeur utile, ou les éléments qui vous semblent importants. ' +
+    'Ce choix est noté : <strong>tout surligner est pénalisé</strong>.',
+  PENSE_BETE: ['Données surlignées en rouge', 'Formule littérale', 'Unités de chaque grandeur',
+    'Application numérique avec les unités', 'Résultat avec son unité', 'Conclusion'],
+  CLE_PENSE_BETE_FIXE: 'spark_devoir_pense_bete_fixe',
+
+  _penseBeteFixe: function () {
+    try { return localStorage.getItem(DevoirEleve.CLE_PENSE_BETE_FIXE) === '1'; } catch (e) { return false; }
+  },
+
+  _htmlPenseBete: function () {
+    var D = DevoirEleve;
+    var fixe = D._penseBeteFixe();
+    return '<div class="de-pense-bete' + (fixe ? '' : ' de-pense-bete--clignote') + '" id="de-pense-bete" role="note" aria-label="À ne pas oublier">' +
+        '<span class="de-pense-bete-titre">À chaque exercice, n\'oubliez pas :</span>' +
+        '<ol class="de-pense-bete-liste">' + D.PENSE_BETE.map(function (t) { return '<li>' + D._esc(t) + '</li>'; }).join('') + '</ol>' +
+        '<button type="button" class="de-lien de-pense-bete-bouton" id="de-pense-bete-bouton" aria-pressed="' + (fixe ? 'true' : 'false') + '">' +
+          (fixe ? 'Faire clignoter' : 'Arrêter le clignotement') + '</button>' +
+      '</div>';
+  },
+
+  _brancherPenseBete: function () {
+    var D = DevoirEleve;
+    var bouton = document.getElementById('de-pense-bete-bouton');
+    var bloc = document.getElementById('de-pense-bete');
+    if (!bouton || !bloc) return;
+    bouton.addEventListener('click', function () {
+      var fixe = !D._penseBeteFixe();
+      try { localStorage.setItem(D.CLE_PENSE_BETE_FIXE, fixe ? '1' : '0'); } catch (e) { /* poste sans stockage : le choix vaut pour cet écran */ }
+      bloc.classList.toggle('de-pense-bete--clignote', !fixe);
+      bouton.textContent = fixe ? 'Faire clignoter' : 'Arrêter le clignotement';
+      bouton.setAttribute('aria-pressed', fixe ? 'true' : 'false');
+    });
+  },
+
   _confirmerNom: function (etu) {
     var D = DevoirEleve;
     var zone = document.getElementById('de-confirmation');
@@ -422,6 +462,7 @@ var DevoirEleve = {
         '<p class="de-attente-nom" id="de-attente-nom">' + e(copie.nom) + '</p>' +
         '<p class="de-attente-etat" role="status">Prêt. L\'épreuve commencera quand votre enseignant la lancera.</p>' +
         '<p class="de-consigne de-consigne--attente" id="de-consigne">' + D.CONSIGNE + '</p>' +
+        '<p class="de-consigne de-consigne--attente de-consigne--surligneur" id="de-consigne-surligneur">' + D.CONSIGNE_SURLIGNEUR + '</p>' +
         D._htmlRegles('de-regles--attente') +
         '<p class="de-info">Ne fermez pas cette page.</p>' +
         '<button class="de-lien de-attente-lien" id="de-pas-moi">Ce n\'est pas mon nom</button>' +
@@ -512,6 +553,8 @@ var DevoirEleve = {
       if (document.getElementById('dv-td-composition')) return DevoirEleveTd.reactiver();
       return DevoirEleveTd.ecranComposition(copie, D._racine);
     }
+    // Mode contrôle : une évaluation (ni entraînement ni TD) ; consigne du surligneur et pense-bête.
+    var controle = !D._estEntrainement(copie);
     var visibles = D._exercicesVisibles(copie);
     var att = visibles.find(function (a) { return a.id === D._courant; });
     // Si l'écran est reconstruit pendant la frappe (message du serveur, prolongation…), le
@@ -585,15 +628,18 @@ var DevoirEleve = {
         // Entraînement : aucun minuteur, l'étudiant avance à son rythme.
         (D._estEntrainement(copie) ? '' : '<div class="de-minuteur" id="de-minuteur" role="timer" aria-label="Temps restant"></div>') +
         '<button class="de-btn" id="de-rendre">' + (D._estEntrainement(copie) ? 'Rendre l\'exercice' : 'Rendre ma copie') + '</button>' +
+        (controle ? D._htmlPenseBete() : '') +
       '</header>' +
       '<div class="de-bandeau" id="de-bandeau" role="status"></div>' +
       (copie.message && copie.message.texte ? '<div class="de-message" role="alert">' + e(copie.message.texte) + '</div>' : '') +
       '<p class="de-consigne" id="de-consigne">' + D.CONSIGNE + '</p>' +
+      (controle ? '<p class="de-consigne de-consigne--surligneur" id="de-consigne-surligneur">' + D.CONSIGNE_SURLIGNEUR + '</p>' : '') +
       D._htmlRegles() +
       '<nav class="de-onglets" role="tablist">' + onglets + '</nav>' +
       '<main class="de-copie">' + corps + '</main>' +
       '<div id="de-modale"></div>';
     D._katex();
+    if (controle) D._brancherPenseBete();
     Array.prototype.forEach.call(D._racine.querySelectorAll('.de-onglet'), function (b) {
       b.addEventListener('click', function () { D._changerExercice(b.getAttribute('data-att')); });
     });

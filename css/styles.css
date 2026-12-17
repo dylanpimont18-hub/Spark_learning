@@ -5154,6 +5154,26 @@ html:has(.dc-barre-mobile) { scroll-padding-bottom: 6rem; }
 .de-regles { margin: 0; padding: 0.4rem var(--space-lg); font-size: 0.85rem; line-height: 1.45; color: var(--text-muted); border-bottom: 1px solid var(--border); }
 .de-regles--attente { max-width: 40rem; margin: 0 auto var(--space-md); border: 0; text-align: left; padding: 0 0.2rem; }
 .de-confirmation .de-regles { padding: 0; border: 0; margin-top: 0.4rem; }
+/* Mode contrôle (2026-12-17) : consigne du surligneur rouge, et pense-bête de la démarche dans
+   l'en-tête collant (toujours visible). Il clignote ; l'étudiant peut l'arrêter. Rouge = couleur
+   du surligneur des données. */
+.de-consigne--surligneur { border-left: 4px solid var(--surligneur-donnees); }
+.de-pense-bete {
+  flex-basis: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem 0.6rem;
+  padding: 0.4rem 0.65rem; border: 2px solid var(--surligneur-donnees); border-radius: 10px;
+  background: color-mix(in srgb, var(--surligneur-donnees) 7%, var(--bg-card)); font-size: 0.85rem; line-height: 1.35;
+}
+.de-pense-bete-titre { font-weight: 700; color: var(--text); }
+.de-pense-bete-liste { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0; padding: 0; list-style: none; counter-reset: de-pense-bete; }
+.de-pense-bete-liste li { counter-increment: de-pense-bete; padding: 0.12rem 0.55rem; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text); }
+.de-pense-bete-liste li::before { content: counter(de-pense-bete) '. '; font-weight: 700; color: var(--surligneur-donnees); }
+.de-pense-bete-bouton { margin-left: auto; align-self: center; background: none; border: 0; padding: 0.1rem 0.2rem; cursor: pointer; font: inherit; font-size: 0.8rem; }
+.de-pense-bete--clignote { animation: de-pense-bete-clignote 1.6s ease-in-out infinite; }
+@keyframes de-pense-bete-clignote {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; background: color-mix(in srgb, var(--surligneur-donnees) 7%, var(--bg-card)); }
+  50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--surligneur-donnees) 35%, transparent); background: color-mix(in srgb, var(--surligneur-donnees) 20%, var(--bg-card)); }
+}
+@media (prefers-reduced-motion: reduce) { .de-pense-bete--clignote { animation: none; } }
 .de-enonce-protege .de-enonce { -webkit-user-select: none; user-select: none; }
 /* ══ Suivi en direct et anti-triche (2026-12-15) ══ */
 /* Page étudiant : filigrane du nom en fond de l'énoncé (discret, ni sélection ni clic). */

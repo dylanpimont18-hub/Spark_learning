@@ -2788,7 +2788,7 @@ async function suiteEntrainement(test, ctx) {
 // classe éteinte n'affiche plus rien du jeu. La classe de démonstration est TOUJOURS rendue
 // éteinte à la fin (try/finally) : les autres rubriques gardent leur comportement d'origine.
 // Version de cache minimale : la rubrique échoue tant que les pages chargent l'ancien ?v (120).
-const VERSION_CACHE_MIN = 121;
+const VERSION_CACHE_MIN = 122;
 
 // Version ?v des balises locales d'une page (script src, link href) : une seule attendue.
 function versionsCache(chemin) {
