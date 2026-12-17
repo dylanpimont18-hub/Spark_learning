@@ -241,6 +241,17 @@ async function attendreEnregistre(page) {
   await page.waitForFunction(() => { const e = document.getElementById('de-etat'); return e && e.textContent === 'Enregistré'; }, { timeout: ATTENTE });
 }
 
+// L'en-tête de la copie est collant (minuteur, pense-bête : 200 px environ) : un élément défilé
+// sous lui reste « à l'écran » pour Puppeteer, qui clique alors sur l'en-tête. Le champ qui a le
+// focus ramène la page vers lui : on le quitte, puis on centre l'élément avant le clic.
+async function cliquerCentre(page, selecteur) {
+  await page.$eval(selecteur, (el) => {
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    el.scrollIntoView({ block: 'center' });
+  });
+  await page.click(selecteur);
+}
+
 async function remplir(page, bloc, valeur) {
   // Curseur placé en fin de champ, puis frappe au clavier (comme un étudiant).
   await page.$eval('.de-champ[data-bloc="' + bloc + '"]', curseurEnFin);
@@ -521,17 +532,23 @@ async function suiteMvp3(test, ctx) {
     assert.deepStrictEqual(await bilal.page.evaluate(() => window.__collages), [true], 'le collage a été intercepté et annulé');
     assert.strictEqual(await valeurChamp(bilal.page, 'methode'), 'tapé au clavier', 'rien n\'a été inséré');
     assert.ok(/collage est désactivé/.test(await texte(bilal.page, '#de-bandeau')));
-    // Glisser-déposer : même refus.
+    // Glisser-déposer : même refus. Second geste, compté à part : il vient plus de 400 ms après le
+    // collage (en deçà, collage et dépôt passent pour un seul geste, voir _collageBloque).
+    await E.attendre(450);
     await bilal.page.$eval('.de-champ[data-bloc="calcul"]', (t) => {
       const dt = new DataTransfer();
       dt.setData('text/plain', 'TEXTE DÉPOSÉ');
       window.__depot = !t.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
     });
     await E.attendre(500);
-    const c = await attendreCopie(bilal.id, sessionId, (x) => x.collages_bloques === 1, 'collage compté');
-    const ev = (await E.chercher('devoir_evenements', 'copie_id', c._id)).docs.filter((e) => e.type === 'paste_blocked');
+    const c = await attendreCopie(bilal.id, sessionId, (x) => x.collages_bloques === 2, 'collage et dépôt comptés');
+    const evs = (await E.chercher('devoir_evenements', 'copie_id', c._id)).docs;
+    const ev = evs.filter((e) => e.type === 'paste_blocked');
     assert.strictEqual(ev.length, 1);
     assert.strictEqual(ev[0].detail, 'bloc « methode »');
+    const depot = evs.filter((e) => e.type === 'drop_blocked');
+    assert.strictEqual(depot.length, 1);
+    assert.strictEqual(depot[0].detail, 'bloc « calcul »');
     assert.strictEqual(await bilal.page.evaluate(() => window.__depot), true, 'dépôt annulé');
     assert.strictEqual(await valeurChamp(bilal.page, 'calcul'), '');
     assert.strictEqual(c.changements_utilises, 0);
@@ -541,11 +558,11 @@ async function suiteMvp3(test, ctx) {
       const lignes = Array.from(document.querySelectorAll('.ds-table tbody tr'));
       const a = lignes.find((r) => r.cells[0].textContent.trim() === 'Alice M.');
       const b = lignes.find((r) => r.cells[0].textContent.trim() === 'Bilal K.');
-      return a && b && /1 sortie de page/.test(a.cells[5].textContent) && /1 brève/.test(a.cells[5].textContent) && /1 collage bloqué/.test(b.cells[5].textContent);
+      return a && b && /1 sortie de page/.test(a.cells[5].textContent) && /1 brève/.test(a.cells[5].textContent) && /2 collages bloqués/.test(b.cells[5].textContent);
     }, { timeout: ATTENTE });
     await ctx.prof.evaluate(() => { document.querySelector('.ds-journal').open = true; });
     const journal = await texte(ctx.prof, '.ds-journal');
-    assert.ok(/onglet masqué|fenêtre inactive/.test(journal) && /incident n° 1 : exercice remplacé/.test(journal) && /collage bloqué/.test(journal), journal.slice(0, 400));
+    assert.ok(/onglet masqué|fenêtre inactive/.test(journal) && /incident n° 1 : exercice remplacé/.test(journal) && /collage bloqué/.test(journal) && /glisser-déposer bloqué/.test(journal), journal.slice(0, 400));
     await capture(ctx.prof, 'mvp3-tableau-de-bord');
   });
   await test('l\'enseignant annule l\'incident : l\'étudiant retrouve son exercice et ses réponses', async () => {
@@ -1235,7 +1252,7 @@ async function suiteEquation(test, ctx) {
   await test('réponse unique : le surligneur marque l\'énoncé, sans toucher à la réponse, et tient au rechargement', async () => {
     // Choix des données (2026-12-16) : annoncé à l'étudiant, puisque le barème le note.
     assert.ok(/Le choix des données surlignées compte dans la note/.test(await texte(alice.page, '.de-enonce-donnees')), 'phrase sur le surlignage noté');
-    await alice.page.click('.de-surligneur');
+    await cliquerCentre(alice.page, '.de-surligneur');
     await alice.page.waitForFunction(() => document.body.classList.contains('de-surligneur-actif'), { timeout: ATTENTE });
     const mots = await alice.page.$$('.de-enonce-texte .de-mot');
     assert.ok(mots.length > 5, 'énoncé découpé en mots : ' + mots.length);
@@ -1245,7 +1262,7 @@ async function suiteEquation(test, ctx) {
     // Un mot surligné recliqué est effacé.
     await mots[3].click();
     assert.strictEqual(await alice.page.$$eval('.de-enonce-texte .de-surligne', (l) => l.length), 1);
-    await alice.page.click('.de-surligneur');
+    await cliquerCentre(alice.page, '.de-surligneur');
     // Surlignage rouge (variable --surligneur-donnees), jamais l'ancien jaune.
     // Couleur lue par un canevas (color-mix peut donner « color(srgb …) » plutôt que « rgb(…) »).
     const fond = await alice.page.$eval('.de-enonce-texte .de-surligne', (m) => {
@@ -1286,7 +1303,7 @@ async function suiteEquation(test, ctx) {
     });
     assert.strictEqual((await valeurChamp(alice.page, 'reponse')).length, 5990, 'bloc unique : 6 000 caractères au plus, comme le serveur');
     await alice.page.keyboard.type('yyyyyyyyyyyyyyyyyyyy');
-    await alice.page.click('math-field[data-bloc-eq="reponse"]');
+    await cliquerCentre(alice.page, 'math-field[data-bloc-eq="reponse"]');
     await attendreFocusEquation(alice.page, 'reponse');
     await alice.page.keyboard.press('End');
     await alice.page.keyboard.type('cdefghijklmnop');
@@ -1362,6 +1379,9 @@ async function suiteEquation(test, ctx) {
     }, alice.nom);
     await prof.waitForSelector('.dc-exercice', { timeout: ATTENTE });
     assert.ok(await prof.$('.dc-bloc-texte .dv-eq-inline .katex'), 'équation rendue par KaTeX dans la phrase');
+    // Feuille de style KaTeX (chargée à la demande) appliquée : sans elle, la copie LaTeX cachée de
+    // chaque formule (.katex-mathml) fait encore partie du texte affiché.
+    await prof.waitForFunction(() => Array.from(document.querySelectorAll('.dc-bloc-texte .katex-mathml')).every((m) => getComputedStyle(m).position === 'absolute'), { timeout: ATTENTE });
     const t = await prof.$$eval('.dc-bloc-texte', (l) => l.map((x) => x.innerText).join(' | '));
     assert.ok(!/\\frac|\\mathrm|\$\\/.test(t), 'aucun LaTeX brut : ' + t);
     assert.ok(/donc environ 1,2 W/.test(t), t);
@@ -3547,7 +3567,8 @@ async function lancer() {
     const seule = seules.length > 0;
     const veut = (nom) => !seules.length || seules.indexOf(nom) !== -1;
     if (veut('reveil')) await suiteReveil(test, ctx);
-    if (!seule) {
+    // DEVOIR_E2E_SEULE=mvp : les seuls passage complet (MVP-2) et anti-triche (MVP-3).
+    if (!seule || veut('mvp')) {
       await suiteMvp2(test, ctx);
       await suiteMvp3(test, ctx);
     }
