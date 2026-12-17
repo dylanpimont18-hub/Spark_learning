@@ -350,11 +350,24 @@ function passagesDe(d: Demande): string[] {
 
 // Onglet « Questions de cours » (2026-12-12) : consigne de partie, dans le message et non dans le
 // prompt système (que l'enseignant peut remplacer) : elle s'applique quelles que soient ses consignes.
+// Correction « en physicien » (demande de Dylan, 2026-12-17) : on vérifie que l'étudiant a compris
+// le sens physique de la notion, pas qu'il récite une définition formelle. Exemple de Dylan : « U,
+// c'est le coefficient de transmission ; plus il est grand, plus l'énergie passe vers l'extérieur »
+// est ce qui est attendu ; « c'est l'inverse de la résistance » ne l'est pas.
 export const CONSIGNE_COURS = 'Partie « Questions de cours » : trois questions de cours, une par bloc (q1, q2, q3). ' +
-  'L\'étudiant doit expliquer chaque phénomène avec ses propres mots. Un élément attendu exprimé correctement, même simplement, ' +
-  'avec un vocabulaire approximatif ou sans formule, vaut ses points. Une formule ou un mot-clé seul, sans explication, ne suffit pas ' +
-  'pour un élément qui demande d\'expliquer un phénomène. Les règles sur la formule littérale, l\'application numérique et les unités ' +
-  'ne s\'appliquent pas à cette partie : il n\'y a aucun calcul. Les étapes de la démarche (« etapes ») restent vides.';
+  'Cette partie ne vérifie pas une récitation : elle vérifie que l\'étudiant a compris le sens physique de la notion, ' +
+  'comme le jugerait un physicien qui l\'écoute expliquer. Juge chaque élément attendu sur le sens, pas sur les mots : ' +
+  'l\'étudiant a compris l\'élément s\'il exprime la même idée physique, avec ses propres mots, un vocabulaire approximatif, ' +
+  'un exemple concret ou une image juste ; la phrase « attendu » du barème n\'est qu\'une formulation possible. ' +
+  'Ce qui compte : ce que la grandeur ou le phénomène représente physiquement, son mécanisme ou sa cause, ' +
+  'le sens de variation (plus ceci est grand, plus cela…) et la conséquence concrète dans un bâtiment ou une installation. ' +
+  'Une formule, une unité, une valeur numérique ou une définition mathématique (par exemple « U est l\'inverse de la résistance ») ' +
+  'ne sont jamais exigées : citées en plus d\'une explication, elles ne rapportent rien et n\'enlèvent rien ; ' +
+  'données seules, à la place de l\'explication du phénomène, elles ne valent pas les points de l\'élément. ' +
+  'Une idée physiquement fausse (sens de variation inversé, cause erronée, confusion entre deux grandeurs) ne vaut pas les points ' +
+  'de l\'élément qu\'elle contredit ; une maladresse d\'expression qui ne change pas le sens n\'enlève rien. ' +
+  'Les règles sur la formule littérale, l\'application numérique et les unités ne s\'appliquent pas à cette partie : ' +
+  'il n\'y a aucun calcul. Les étapes de la démarche (« etapes ») restent vides.';
 
 export function construireMessage(d: Demande): string {
   if (estTd(d)) return construireMessageTd(d);
