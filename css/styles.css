@@ -4804,6 +4804,14 @@ main { flex: 1; }
 .dv-carte-titre { font-weight: 700; }
 .dv-carte-meta { font-size: 0.8rem; color: var(--text-muted); margin-top: 0.15rem; }
 .dv-carte-actions { display: flex; gap: var(--space-sm); flex-wrap: wrap; }
+/* Suppression de plusieurs séances (2026-12-17) : case par carte, barre au-dessus de la liste. */
+.dv-sel-case { display: flex; align-items: center; padding: 0.25rem; cursor: pointer; flex: 0 0 auto; }
+.dv-sel-case--vide { width: calc(1.1rem + 0.5rem); cursor: default; }
+.dv-sel-case input, .dv-sel-tout input { width: 1.1rem; height: 1.1rem; cursor: pointer; accent-color: var(--fed); }
+.dv-sel-barre { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; margin: 0 0 var(--space-sm); padding: 0.5rem 1rem; }
+.dv-sel-tout { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; cursor: pointer; }
+.dv-sel-supprimer:disabled { opacity: 0.5; cursor: not-allowed; }
+.dv-sel-aide { margin: 0; font-size: 0.8rem; }
 .dv-badge {
   font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
   color: var(--text-muted); border: 1px solid var(--border); border-radius: 6px; padding: 0 0.35rem; margin-left: 0.3rem;

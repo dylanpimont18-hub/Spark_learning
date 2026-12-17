@@ -109,6 +109,7 @@ var DevoirSessions = {
     if (!S._sessions.length) {
       return html + '<p class="dv-vide">Aucune session. Une session associe une classe, une sélection d\'exercices et une durée ; à son ouverture, elle reçoit un code à donner aux étudiants.</p>';
     }
+    html += DevoirAdmin._htmlBarreSelection('eval', S._sessions, 'DevoirSessions._supprimerSelection');
     html += '<div class="dv-liste">';
     S._sessions.forEach(function (s) {
       var actions = '';
@@ -123,7 +124,8 @@ var DevoirSessions = {
       }
       actions += '<button class="dv-btn-secondaire" onclick="DevoirSessions._dupliquer(\'' + e(s.id) + '\')" title="Nouveau devoir avec les mêmes exercices et les mêmes règles">Dupliquer</button>';
       html +=
-        '<div class="dv-carte' + (s.statut === 'archivee' ? ' dv-carte--inactive' : '') + '">' +
+        '<div class="dv-carte' + (s.statut === 'archivee' ? ' dv-carte--inactive' : '') + '" data-session="' + e(s.id) + '">' +
+          DevoirAdmin._htmlCaseSelection('eval', s) +
           '<div class="dv-carte-info">' +
             '<div class="dv-carte-titre">' + e(s.titre) + ' <span class="dv-etat dv-etat--' + (s.statut === 'ouverte' ? 'ok' : 'info') + '">' + e(S.LIBELLES_STATUT[s.statut] || s.statut) + '</span>' +
               (s.statut === 'ouverte' && s.code ? ' <span class="dv-code-mini">' + e(s.code) + '</span>' : '') + '</div>' +
@@ -157,6 +159,16 @@ var DevoirSessions = {
       'Toutes ses copies, corrections et notes seront effacées, et disparaîtront du Suivi.')) return;
     var r = await DevoirSessions._action('deleteSession', { session_id: id }, 'Devoir supprimé.');
     if (r) DevoirSessions._retourListe();
+  },
+
+  // Plusieurs devoirs cochés dans la liste (2026-12-17) : une seule confirmation « supprimer N devoirs ».
+  _supprimerSelection: async function () {
+    var choisies = DevoirAdmin._selectionnees('eval', DevoirSessions._sessions);
+    var faites = await DevoirAdmin._supprimerSessions('eval', choisies, {
+      singulier: 'devoir', pluriel: 'devoirs',
+      detail: 'Toutes leurs copies, corrections et notes seront effacées, et disparaîtront du Suivi.'
+    });
+    if (faites !== null) DevoirSessions._retourListe();
   },
 
   _archiver: async function (id) {

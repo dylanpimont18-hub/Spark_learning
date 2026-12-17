@@ -580,7 +580,8 @@ var DevoirAdmin = {
   // taper « supprimer », suivi du nom quand l'élément est une personne ou une classe
   // (« supprimer Xavier X. »). Majuscules et espaces en trop ne comptent pas.
   _saisieConforme: function (saisie, attendu) {
-    var n = function (x) { return String(x == null ? '' : x).trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr'); };
+    // Accents indifférents (2026-12-17) : « supprimer 2 entrainements » vaut « supprimer 2 entraînements ».
+    var n = function (x) { return String(x == null ? '' : x).trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr').normalize('NFD').replace(/[̀-ͯ]/g, ''); };
     return saisie !== null && saisie !== undefined && n(saisie) === n(attendu);
   },
   // question : ce qui sera effacé ; nom : facultatif. Vrai si la saisie correspond ; sinon, message
@@ -594,6 +595,126 @@ var DevoirAdmin = {
       return false;
     }
     return true;
+  },
+
+  // ── Suppression de plusieurs séances à la fois (2026-12-17) ────────────────────
+  // Listes Évaluations, séances de TD, entraînements : une case par séance supprimable (jamais une
+  // séance ouverte, que deleteSession refuse), « Tout sélectionner », « Supprimer la sélection (N) ».
+  // groupe : 'eval', 'td' ou 'ent' ; la sélection survit aux reconstructions de la liste.
+  _selection: {},
+
+  _selectionDe: function (groupe) {
+    var D = DevoirAdmin;
+    if (!D._selection[groupe]) D._selection[groupe] = {};
+    return D._selection[groupe];
+  },
+
+  // Séance supprimable : tout statut sauf « ouverte ».
+  _supprimable: function (s) { return !!s && s.statut !== 'ouverte'; },
+
+  // Ne garde que les séances encore présentes et supprimables (liste relue, séance rouverte…).
+  _nettoyerSelection: function (groupe, sessions) {
+    var D = DevoirAdmin;
+    var sel = D._selectionDe(groupe);
+    var valides = {};
+    (sessions || []).forEach(function (s) { if (D._supprimable(s)) valides[s.id] = true; });
+    Object.keys(sel).forEach(function (id) { if (!valides[id]) delete sel[id]; });
+    return sel;
+  },
+
+  _htmlCaseSelection: function (groupe, s) {
+    var D = DevoirAdmin;
+    var e = D._esc;
+    // Séance ouverte : place gardée, pour que les titres de la liste restent alignés.
+    if (!D._supprimable(s)) return '<span class="dv-sel-case dv-sel-case--vide" aria-hidden="true"></span>';
+    var coche = !!D._selectionDe(groupe)[s.id];
+    return '<label class="dv-sel-case" title="Sélectionner pour supprimer">' +
+      '<input type="checkbox" data-groupe="' + e(groupe) + '" data-id="' + e(s.id) + '"' + (coche ? ' checked' : '') +
+      ' onchange="DevoirAdmin._basculerSelection(\'' + e(groupe) + '\', \'' + e(s.id) + '\', this.checked)"' +
+      ' aria-label="Sélectionner « ' + e(s.titre || '') + ' »" /></label>';
+  },
+
+  // Barre au-dessus de la liste ; rien s'il n'y a aucune séance supprimable. fonction : nom global
+  // de la fonction de suppression du module (ex. 'DevoirSessions._supprimerSelection').
+  _htmlBarreSelection: function (groupe, sessions, fonction) {
+    var D = DevoirAdmin;
+    var e = D._esc;
+    var supprimables = (sessions || []).filter(D._supprimable);
+    if (!supprimables.length) return '';
+    var sel = D._nettoyerSelection(groupe, sessions);
+    var n = Object.keys(sel).length;
+    return '<div class="dv-sel-barre" data-groupe="' + e(groupe) + '">' +
+      '<label class="dv-sel-tout"><input type="checkbox" id="dv-sel-tout-' + e(groupe) + '"' +
+        (n && n === supprimables.length ? ' checked' : '') +
+        ' onchange="DevoirAdmin._toutSelectionner(\'' + e(groupe) + '\', this.checked)" /> Tout sélectionner</label>' +
+      '<button type="button" class="ap-reject-btn dv-sel-supprimer" id="dv-sel-supprimer-' + e(groupe) + '"' + (n ? '' : ' disabled') +
+        ' onclick="' + e(fonction) + '()">Supprimer la sélection (' + n + ')</button>' +
+      '<span class="dv-aide dv-sel-aide">Une séance ouverte ne se supprime pas : fermez-la d\'abord.</span>' +
+    '</div>';
+  },
+
+  _basculerSelection: function (groupe, id, coche) {
+    var sel = DevoirAdmin._selectionDe(groupe);
+    if (coche) sel[id] = true; else delete sel[id];
+    DevoirAdmin._majBarreSelection(groupe);
+  },
+
+  _toutSelectionner: function (groupe, coche) {
+    var D = DevoirAdmin;
+    var sel = D._selectionDe(groupe);
+    Array.prototype.forEach.call(document.querySelectorAll('.dv-sel-case input[data-groupe="' + groupe + '"]'), function (c) {
+      c.checked = coche;
+      var id = c.getAttribute('data-id');
+      if (coche) sel[id] = true; else delete sel[id];
+    });
+    D._majBarreSelection(groupe);
+  },
+
+  // Compteur du bouton et case « Tout sélectionner », sans reconstruire la liste.
+  _majBarreSelection: function (groupe) {
+    var cases = document.querySelectorAll('.dv-sel-case input[data-groupe="' + groupe + '"]');
+    var n = Array.prototype.filter.call(cases, function (c) { return c.checked; }).length;
+    var bouton = document.getElementById('dv-sel-supprimer-' + groupe);
+    if (bouton) { bouton.textContent = 'Supprimer la sélection (' + n + ')'; bouton.disabled = !n; }
+    var tout = document.getElementById('dv-sel-tout-' + groupe);
+    if (tout) tout.checked = n > 0 && n === cases.length;
+  },
+
+  // Séances choisies du groupe, dans l'ordre de la liste.
+  _selectionnees: function (groupe, sessions) {
+    var sel = DevoirAdmin._nettoyerSelection(groupe, sessions);
+    return (sessions || []).filter(function (s) { return sel[s.id]; });
+  },
+
+  // Confirmation unique en tapant « supprimer N <pluriel> » (règle des suppressions, 2026-12-10),
+  // puis deleteSession une à une. Renvoie null si rien n'a été tenté (aucune séance, confirmation
+  // refusée), sinon le nombre de séances supprimées (la liste est alors à relire).
+  // libelle : { singulier, pluriel, detail, feminin } (detail : ce qui est effacé avec chaque séance).
+  _supprimerSessions: async function (groupe, choisies, libelle) {
+    var D = DevoirAdmin;
+    if (!choisies.length) return null;
+    var n = choisies.length;
+    var mot = n > 1 ? libelle.pluriel : libelle.singulier;
+    var liste = choisies.slice(0, 15).map(function (s) { return '• ' + (s.titre || '') + (s.classe_nom ? ' (' + s.classe_nom + ')' : ''); }).join('\n') +
+      (n > 15 ? '\n… et ' + (n - 15) + ' autre(s)' : '');
+    if (!D._confirmerSuppression('Supprimer définitivement ' + n + ' ' + mot + ' ?\n\n' + liste + '\n\n' + libelle.detail, n + ' ' + mot)) return null;
+    var bouton = document.getElementById('dv-sel-supprimer-' + groupe);
+    if (bouton) { bouton.disabled = true; bouton.textContent = 'Suppression en cours…'; }
+    var faites = 0;
+    var echecs = [];
+    for (var i = 0; i < choisies.length; i++) {
+      try {
+        await DevoirFirebase.appeler('deleteSession', { session_id: choisies[i].id });
+        faites++;
+        delete D._selectionDe(groupe)[choisies[i].id];
+      } catch (err) {
+        console.error('[DevoirAdmin] deleteSession ' + choisies[i].id + ' :', err);
+        echecs.push((choisies[i].titre || choisies[i].id) + ' : ' + (err.message || 'refusé'));
+      }
+    }
+    if (faites) D._toast(faites + ' ' + (faites > 1 ? libelle.pluriel : libelle.singulier) + ' supprimé' + (libelle.feminin ? 'e' : '') + (faites > 1 ? 's' : '') + '.', 'success');
+    if (echecs.length) D._toast('Non supprimé' + (echecs.length > 1 ? 's' : '') + ' : ' + echecs.join(' ; '), 'error');
+    return faites;
   },
 
   _supprimerExercice: async function (id) {

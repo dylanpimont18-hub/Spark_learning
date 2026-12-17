@@ -2836,7 +2836,7 @@ async function suiteEntrainement(test, ctx) {
 // classe éteinte n'affiche plus rien du jeu. La classe de démonstration est TOUJOURS rendue
 // éteinte à la fin (try/finally) : les autres rubriques gardent leur comportement d'origine.
 // Version de cache minimale : la rubrique échoue tant que les pages chargent l'ancien ?v (120).
-const VERSION_CACHE_MIN = 123;
+const VERSION_CACHE_MIN = 124;
 
 // Version ?v des balises locales d'une page (script src, link href) : une seule attendue.
 function versionsCache(chemin) {
@@ -3333,6 +3333,98 @@ async function suiteDirect(test, ctx) {
   });
 }
 
+// ── Suppression de plusieurs séances à la fois (2026-12-17) ──────────────────────
+// Évaluations, séances de TD, entraînements : cases, « Tout sélectionner », une seule confirmation
+// « supprimer N … » (accents indifférents) ; une séance ouverte n'a pas de case.
+async function suiteSelection(test, ctx) {
+  console.log('Sélection — supprimer plusieurs devoirs, séances de TD et entraînements');
+  const prof = ctx.prof || await ouvrirPanneauDevoirs(ctx.navigateur);
+  ctx.prof = prof;
+  const base = { classe_id: ctx.classe.id, classe_nom: ctx.classe.nom, etudiants: [], exercice_ids: [], exercices_par_etudiant: 1, duree_minutes: 60, regles: { sorties: 'libres', collage: 'permis', copie_enonce: 'bloquee' } };
+  const seances = [
+    { id: 'sel-eval-1', type: 'evaluation', statut: 'terminee', titre: 'Sélection — devoir A' },
+    { id: 'sel-eval-2', type: 'evaluation', statut: 'archivee', titre: 'Sélection — devoir B' },
+    { id: 'sel-eval-3', type: 'evaluation', statut: 'ouverte', titre: 'Sélection — devoir ouvert', code: 'SELOUV' },
+    { id: 'sel-td-1', type: 'td', statut: 'terminee', titre: 'Sélection — TD A', td: { id: 'td-x', version: '1' } },
+    { id: 'sel-td-2', type: 'td', statut: 'terminee', titre: 'Sélection — TD B', td: { id: 'td-x', version: '1' } },
+    { id: 'sel-ent-1', type: 'entrainement', statut: 'terminee', titre: 'Sélection — entraînement A' },
+    { id: 'sel-ent-2', type: 'entrainement', statut: 'terminee', titre: 'Sélection — entraînement B' }
+  ];
+  for (let i = 0; i < seances.length; i++) {
+    const s = seances[i];
+    await E.ecrire('devoir_sessions/' + s.id, Object.assign({}, base, s, { created_at: new Date(Date.now() + i * 1000), updated_at: new Date() }));
+  }
+  // Une copie rendue du devoir A : effacée avec lui.
+  await E.ecrire('devoir_copies/sel-eval-1_etu', { session_id: 'sel-eval-1', etudiant_id: ctx.classe.etudiants[0].id, nom: ctx.classe.etudiants[0].nom, statut: 'rendue', attributions: [], reponses: {} });
+  const existe = async (id) => (await E.lire('devoir_sessions/' + id)).ok;
+  const bouton = (g) => texte(prof, '#dv-sel-supprimer-' + g);
+
+  await test('sélection : évaluations — cases sur les devoirs fermés seulement, compteur, mauvaise confirmation refusée', async () => {
+    await cliquerTexte(prof, '.dv-subtab', 'TD');
+    await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
+    await prof.waitForSelector('.dv-carte[data-session="sel-eval-1"] .dv-sel-case input', { timeout: ATTENTE });
+    assert.strictEqual(await prof.$('.dv-carte[data-session="sel-eval-3"] .dv-sel-case input'), null, 'pas de case sur un devoir ouvert');
+    assert.strictEqual(await bouton('eval'), 'Supprimer la sélection (0)');
+    assert.ok(await prof.$eval('#dv-sel-supprimer-eval', (b) => b.disabled), 'bouton grisé sans sélection');
+    await prof.click('.dv-carte[data-session="sel-eval-1"] .dv-sel-case input');
+    await prof.click('.dv-carte[data-session="sel-eval-2"] .dv-sel-case input');
+    assert.strictEqual(await bouton('eval'), 'Supprimer la sélection (2)');
+    await capture(prof, 'selection-evaluations');
+    await prof.evaluate(() => { window.prompt = () => 'supprimer'; });
+    await prof.click('#dv-sel-supprimer-eval');
+    await attendreToast(prof, /^Vous n'avez pas tapé « supprimer 2 devoirs » : rien n'a été supprimé\.$/, 'confirmation incomplète');
+    assert.ok(await existe('sel-eval-1') && await existe('sel-eval-2'), 'rien de supprimé');
+  });
+
+  await test('sélection : évaluations — « supprimer 2 devoirs » efface les deux devoirs et leurs copies, pas le devoir ouvert', async () => {
+    await prof.evaluate(() => { window.__question = ''; window.prompt = (q) => { window.__question = q; return 'Supprimer  2 devoirs '; }; });
+    await prof.click('#dv-sel-supprimer-eval');
+    await attendreToast(prof, /^2 devoirs supprimés\.$/, 'suppression groupée');
+    const q = await prof.evaluate(() => window.__question);
+    assert.ok(/^Supprimer définitivement 2 devoirs \?/.test(q) && /Sélection — devoir A/.test(q) && /Sélection — devoir B/.test(q), q);
+    await prof.waitForFunction(() => !document.querySelector('.dv-carte[data-session="sel-eval-1"]'), { timeout: ATTENTE });
+    assert.strictEqual(await existe('sel-eval-1'), false);
+    assert.strictEqual(await existe('sel-eval-2'), false);
+    assert.strictEqual(await existe('sel-eval-3'), true, 'devoir ouvert intact');
+    assert.deepStrictEqual((await E.chercher('devoir_copies', 'session_id', 'sel-eval-1')).docs, [], 'copie effacée');
+  });
+
+  await test('sélection : séances de TD — « Tout sélectionner », confirmation sans accents', async () => {
+    await cliquerTexte(prof, '.dv-subtab', 'TD');
+    await prof.waitForSelector('#dv-sel-tout-td', { timeout: ATTENTE });
+    await prof.click('#dv-sel-tout-td');
+    const cochees = await prof.$$eval('.dv-sel-case input[data-groupe="td"]', (l) => l.filter((c) => c.checked).length);
+    assert.ok(cochees >= 2, cochees + ' séance(s) cochée(s)');
+    // Seules les séances de ce test sont gardées dans la sélection.
+    await prof.$$eval('.dv-sel-case input[data-groupe="td"]', (l) => l.forEach((c) => {
+      if (!/^sel-td-/.test(c.getAttribute('data-id'))) { c.checked = false; c.dispatchEvent(new Event('change')); }
+    }));
+    assert.strictEqual(await bouton('td'), 'Supprimer la sélection (2)');
+    await capture(prof, 'selection-td');
+    await prof.evaluate(() => { window.prompt = () => 'supprimer 2 seances'; });
+    await prof.click('#dv-sel-supprimer-td');
+    await attendreToast(prof, /^2 séances supprimées\.$/, 'séances supprimées');
+    await prof.waitForFunction(() => !document.querySelector('.dv-carte[data-session="sel-td-1"]'), { timeout: ATTENTE });
+    assert.strictEqual(await existe('sel-td-1'), false);
+    assert.strictEqual(await existe('sel-td-2'), false);
+  });
+
+  await test('sélection : entraînements — une seule case cochée, « supprimer 1 entraînement »', async () => {
+    await prof.waitForSelector('.dv-carte[data-session="sel-ent-1"] .dv-sel-case input', { timeout: ATTENTE });
+    await prof.click('.dv-carte[data-session="sel-ent-1"] .dv-sel-case input');
+    assert.strictEqual(await bouton('ent'), 'Supprimer la sélection (1)');
+    await prof.evaluate(() => { window.prompt = () => 'supprimer 1 entrainement'; });
+    await prof.click('#dv-sel-supprimer-ent');
+    await attendreToast(prof, /^1 entraînement supprimé\.$/, 'entraînement supprimé');
+    await prof.waitForFunction(() => !document.querySelector('.dv-carte[data-session="sel-ent-1"]'), { timeout: ATTENTE });
+    assert.strictEqual(await existe('sel-ent-1'), false);
+    assert.strictEqual(await existe('sel-ent-2'), true, 'l\'autre entraînement reste');
+  });
+  // Ménage : les séances restantes du test ne gênent pas les autres rubriques.
+  await E.supprimer('devoir_sessions/sel-eval-3');
+  await E.supprimer('devoir_sessions/sel-ent-2');
+}
+
 async function lancer() {
   const cadre = E.cadre();
   const etat = cadre.etat;
@@ -3387,6 +3479,8 @@ async function lancer() {
     // DEVOIR_E2E_SEULE=direct : le seul suivi en direct et anti-triche du 2026-12-15 (« Voir »,
     // saisie en rafale, plein écran, voile).
     if (veut('direct')) await suiteDirect(test, ctx);
+    // DEVOIR_E2E_SEULE=selection : la seule suppression de plusieurs séances à la fois (2026-12-17).
+    if (veut('selection')) await suiteSelection(test, ctx);
   } finally {
     await navigateur.close();
     serveurIa.close();

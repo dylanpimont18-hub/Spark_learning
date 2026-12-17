@@ -550,7 +550,8 @@ Onglet « Devoirs » du panneau admin (`AdminPanel._loadTab('devoirs')`). Charge
 - `_ouvrirClasse(id)` / `_ajouterEtudiants()` / `_enregistrerClasse()` — liste de noms (un par ligne), actif (« Mode Dys » retiré le 2026-12-15) ; doublons refusés ; champ « Code des TD » (`[A-Z0-9]{2,12}`, en majuscules, unique parmi les classes relues à l'enregistrement)
 - `_etudiantEnregistre(classeId, etudiantId)` — l'étudiant figure-t-il dans la classe enregistrée : oui → bouton « Supprimer ses données » (`.dv-supprimer-etudiant`), non (nom tout juste ajouté) → « Retirer »
 - `_saisieConforme(saisie, attendu)` — compare sans casse ni espaces en trop
-- `_confirmerSuppression(question, nom?)` — exige de taper « supprimer [nom] » ; utilisé par TOUTES les suppressions définitives (exercice, classe, étudiant, devoir, brouillon, séance TD, entraînement, note, réinitialisation du suivi)
+- `_confirmerSuppression(question, nom?)` — exige de taper « supprimer [nom] » ; utilisé par TOUTES les suppressions définitives (exercice, classe, étudiant, devoir, brouillon, séance TD, entraînement, note, réinitialisation du suivi) ; `_saisieConforme` : casse, espaces et accents indifférents (2026-12-17)
+- Suppression de plusieurs séances (2026-12-17) : `_selection` (par groupe `eval` / `td` / `ent`, survit aux reconstructions), `_supprimable(s)` (pas « ouverte »), `_htmlCaseSelection(groupe, s)` (case `.dv-sel-case`, place vide sur une séance ouverte), `_htmlBarreSelection(groupe, sessions, fonction)` (« Tout sélectionner » `#dv-sel-tout-<g>`, « Supprimer la sélection (N) » `#dv-sel-supprimer-<g>`), `_basculerSelection` / `_toutSelectionner` / `_majBarreSelection` (sans reconstruire), `_selectionnees(groupe, sessions)`, `_supprimerSessions(groupe, choisies, libelle)` — une confirmation « supprimer N <pluriel> », `deleteSession` une à une, bilan en toast ; null si rien tenté, sinon nombre supprimé
 - `_supprimerEtudiant(etudiantId)` / `_supprimerClasse(id)` — confirmation « supprimer <nom> », puis `deleteStudent` / `deleteClass` ; l'éditeur garde les autres modifications en cours
 - `_setVue(vue)` — sous-onglets Banque, Classes, Évaluations (`sessions`, DevoirSessions), TD (`td`, DevoirTdAdmin), Suivi, Pré-correction (`consignes`, DevoirConsignes)
 - `_majACorriger()` / `_afficherACorriger()` — bandeau `#dv-a-corriger` sous les sous-onglets : « N copies à pré-corriger · M à valider » (`DevoirStore.listACorriger`), relu à chaque `_renderVue`
@@ -915,6 +916,7 @@ Sous-onglet « Évaluations » : liste, création, tableau de bord en direct (le
 - `_prolonger()` / `_fermer()` / `_liberer(copieId)` — actions de session
 - `_annulerIncident(id)` / `_deverrouiller(copieId)` — anti-triche
 - `_supprimerDevoir(id)` — « Supprimer » sur un devoir fermé ou archivé : confirmation, `deleteSession`
+- `_supprimerSelection()` — devoirs cochés (groupe `eval`) : `DevoirAdmin._supprimerSessions`, puis liste relue
 - `_corriger(id)` — passe la main à `DevoirCorrection`
 - `_candidats()` / `_visibles()` / `_recalculer()` — exercices du chapitre, de la difficulté et de l'origine choisis ; tous retenus d'office
 - `_estRedige(x)` / `_genre` — filtre « type de questions » (calculs, rédigées) dans les réglages avancés
@@ -1003,7 +1005,7 @@ Vue étudiant des rangs (devoir.html, après `devoirRang.js`) ; global `DevoirEl
 
 ## js/devoir/devoirEntrainementAdmin.js
 Entraînement côté enseignant, dans la zone du sous-onglet TD (`DevoirTdAdmin._vue = 'entrainement'`) ; global `DevoirEntrainementAdmin`. Aucune durée affichée.
-- `htmlBloc(seances)` — section « Entraînements » en tête de la liste TD : « Ouvrir un entraînement », cartes (Suivi, Corriger, Supprimer)
+- `htmlBloc(seances)` — section « Entraînements » en tête de la liste TD : « Ouvrir un entraînement », cartes (Suivi, Corriger, Supprimer) ; cases et barre de sélection (groupe `ent`) ; `_supprimerSelection()`
 - `preparer()` / `_htmlCreer()` / `_surChapitre()` / `_ouvrir()` — classe à code des TD, chapitres (nombre d'exercices éligibles), bloc « Règles de l'épreuve » (préfixe `den`, modèle « Entraînement » par défaut), `createSession` + `ouvrir`, puis `manageRankSeason` « ouvrir » si la case de saison est cochée
 - `_chargerEtatRang(classeId)` / `_htmlRang()` / `_surClasse()` / `_surCaseSaison()` — `rankAdmin` « etat » de la classe choisie ; case « Ouvrir la saison du chapitre NN pour cette classe » (cochée) si classe allumée, un seul chapitre, aucune saison ouverte ; saison ouverte : « fermez-la d'abord dans l'onglet Rangs » ; échec ou classe éteinte : rien
 - `surRegles()` / `choisirModele(cle)` / `_poserRegles(regles)` — création : gardées ; suivi : `updateSession('regles')`
@@ -1025,6 +1027,7 @@ Onglet « Rangs » du suivi d'un entraînement (enseignant, index.html, après `
 
 ## js/devoir/devoirTdAdmin.js
 Sous-onglet « TD » : import d'un lot + PDF du corrigé, TD importés, séances, ouverture pour une classe, suivi en direct.
+- `_supprimerSelection()` — séances de TD cochées (groupe `td`, barre au-dessus de « Séances de TD ») : une confirmation « supprimer N séances » (2026-12-17)
 - `render(zone)` / `quitter()` — entrée, arrêt des écoutes (entraînements : `_entrainements`, bloc `DevoirEntrainementAdmin.htmlBloc` en tête de liste ; `_vue === 'entrainement'` : zone tenue par DevoirEntrainementAdmin)
 - `_importer()` — `DevoirStore.saveLotTd`, erreurs du lot affichées, remplacement de version après confirmation ; « TD importé » annoncé seulement après relecture de la liste (la carte montre déjà la nouvelle version)
 - `_preparerOuverture(tdId)` / `_ouvrirPourClasse()` — classe (avec code des TD), durée (180 min par défaut) ; `createSession({type:'td'})` + `updateSession('ouvrir')` ; séance non archivée du même TD pour la classe : brouillon ouvert, TD fermé rouvert (`_rouvrir`)

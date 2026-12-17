@@ -50,6 +50,7 @@ var DevoirEntrainementAdmin = {
           '<button class="ap-save-btn" onclick="DevoirEntrainementAdmin._corriger(\'' + e(s.id) + '\')">Corriger</button>' +
           (s.statut !== 'ouverte' ? '<button class="ap-reject-btn dv-supprimer-devoir" onclick="DevoirEntrainementAdmin._supprimer(\'' + e(s.id) + '\')">Supprimer</button>' : '');
       return '<div class="dv-carte dv-ent-adm-seance' + (s.statut === 'archivee' ? ' dv-carte--inactive' : '') + '" data-session="' + e(s.id) + '">' +
+        DevoirAdmin._htmlCaseSelection('ent', s) +
         '<div class="dv-carte-info">' +
           '<div class="dv-carte-titre">' + e(s.titre) + ' <span class="dv-etat dv-etat--' + (s.statut === 'ouverte' ? 'ok' : 'info') + '">' + e(A.LIBELLES[s.statut] || s.statut) + '</span></div>' +
           '<div class="dv-carte-meta">' + e(s.classe_nom) + ' · ' + (s.exercice_ids || []).length + ' exercice' + ((s.exercice_ids || []).length > 1 ? 's' : '') + ' faciles et moyens · ' + e(DevoirAntitriche.resume(DevoirAntitriche.deCopie(s))) + '</div>' +
@@ -62,7 +63,7 @@ var DevoirEntrainementAdmin = {
       '<p class="dv-aide">Les étudiants enchaînent, à leur rythme et sans limite de temps, les exercices faciles et moyens des chapitres choisis : un à la fois, dans un ordre et avec des valeurs tirés au hasard. ' +
         'Chaque exercice rendu est pré-corrigé et arrive dans votre relecture. Ils entrent avec le code des TD de leur classe.</p>' +
       '<div class="dv-boutons"><button class="ap-save-btn" id="dv-ent-adm-nouveau" onclick="DevoirEntrainementAdmin.preparer()">Ouvrir un entraînement</button></div>' +
-      (cartes ? '<div class="dv-liste">' + cartes + '</div>' : '') +
+      (cartes ? DevoirAdmin._htmlBarreSelection('ent', tries, 'DevoirEntrainementAdmin._supprimerSelection') + '<div class="dv-liste">' + cartes + '</div>' : '') +
     '</section>';
   },
 
@@ -465,6 +466,15 @@ var DevoirEntrainementAdmin = {
     if (!DevoirAdmin._confirmerSuppression('Supprimer définitivement « ' + (s.titre || '') + ' » (' + (s.classe_nom || '') + ') ?\n\n' +
       'Toutes ses copies, corrections et notes seront effacées, et disparaîtront du Suivi.')) return;
     if (await DevoirEntrainementAdmin._action('deleteSession', { session_id: id }, 'Entraînement supprimé.')) DevoirEntrainementAdmin._retourTd();
+  },
+
+  // Plusieurs entraînements cochés (2026-12-17) : une seule confirmation « supprimer N entraînements ».
+  _supprimerSelection: async function () {
+    var faites = await DevoirAdmin._supprimerSessions('ent', DevoirAdmin._selectionnees('ent', DevoirTdAdmin._entrainements || []), {
+      singulier: 'entraînement', pluriel: 'entraînements',
+      detail: 'Toutes leurs copies, corrections et notes seront effacées, et disparaîtront du Suivi.'
+    });
+    if (faites !== null) DevoirEntrainementAdmin._retourTd();
   },
 
   // Relecture : DevoirCorrection, une copie par exercice rendu ; retour vers le sous-onglet TD.
