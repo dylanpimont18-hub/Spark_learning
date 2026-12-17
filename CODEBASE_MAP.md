@@ -510,6 +510,7 @@ Moteur de variantes du module devoir en classe (MVP-1, 2026-11-26). Pur, sans DO
 - formaterNombre — sans `decimales`, écriture scientifique française sous 10⁻⁴ (texte « 1,2 × 10⁻⁷ », KaTeX `1{,}2 \times 10^{-7}`, selon le contexte de `rendreGabarit`)
 - instancier(ex, calc, opts) — refait le tirage des valeurs jusqu'à 10 fois (`opts.essais`) ; `combinaisonsAControler` (pour `valider`) : tous les coins et 20 essais aux bornes de chaque paramètre
 - difficulteDe(ex) / profilDifficultes(exercices, n) / choisirSelonProfil(candidats, profil) — même profil de difficultés pour tous les étudiants d'une épreuve (sans difficulté : niveau 1)
+- Dossiers type examen (2026-12-17) : `CATEGORIE_DOSSIER`, `DOSSIER` (4 questions, 40 + 4 × 90 = 400 pts), `estDossier(ex)`, `validerDossier` (appelé par `valider`), `assemblerDossier(ex, calc, opts)` / `construireDossier` — un seul tirage, une attribution : `enonce` (contexte + questions), `contexte`, `questions`, blocs `q1…q4`, critères `qN_*` avec `bloc`, un « Choix des données » commun ; `libelleAttribution` → « Dossier — titre »
 
 ## scripts/devoir-verifier-lot.js
 Vérifie un lot d'exercices avant import (validation, garde-fou, une variante affichée). Usage : `node scripts/devoir-verifier-lot.js <lot.json>`. Les lots (avec corrigés) vivent dans `Enseignement/BTS FED/production/devoirs-en-ligne/`, **jamais dans ce dépôt public**.
@@ -558,6 +559,7 @@ Onglet « Devoirs » du panneau admin (`AdminPanel._loadTab('devoirs')`). Charge
 - `_toutPreCorriger()` — « Tout pré-corriger (N) » : confirmation, `queuePreCorrection` par paquets de 200 (file du serveur) ; bandeau « K en cours de pré-correction »
 - Styles : section `.dv-*` en fin de `css/styles.css`
 - `normaliserRecherche(s)` / `correspondRecherche(ex, recherche)` (pures) / `_surRecherche` / `_surFiltre` / `_majListeBanque` — champ `#dv-recherche` de la banque (titre, id, étiquettes, chapitre ; sans casse ni accents ; tous les mots requis), combiné aux filtres, seule `#dv-banque-liste` reconstruite, sans relecture Firestore ; tests : `node scripts/test-devoir-admin.js`
+- Dossiers (2026-12-17) : `libelleType` « Dossier d'examen », genre `dossier` dans le filtre de la banque, aperçu de deux variantes complètes dans `_previsualiser`
 
 ## js/flashcards.js
 Flashcards générées automatiquement depuis les données cours.
@@ -617,6 +619,7 @@ Tirage serveur avec le moteur partagé (`functions/vendor/devoirEngine.js`, copi
 - `construireAttributionCours(questions, remplace, rang)` — onglet « Questions de cours » (rang 0, `cours: true`, blocs q1…q3) ; privée : `exercice_id: 'questions-de-cours'`, `questions` (ids tirés), barème par élément avec `bloc`
 - `chargerQuestionsCours(chapitres)` / `tirerQuestionsCours(candidates, dejaFaits, exclues, n)` / `idsTires(privee)` — questions actives et valides des chapitres ; tirage jamais vues d'abord ; ids de banque d'une attribution (historique)
 - `choisirExercices(candidats, dejaFaits, exclus, n, profil?)` / `profilDifficultes` — profil de difficultés commun, puis jamais faits d'abord ; `tirerAttributions` (`ESSAIS_TIRAGE` = 3) : un exercice dont aucune variante ne se calcule est écarté et remplacé ; sinon erreur qui le nomme
+- Dossiers (2026-12-17) : `estDossier`, `construireAttributionDossier(ex, remplace, rang)` (publique `dossier: true`, `contexte`, `questions`), `tirerDossier(dossiers, dejaFaits, exclus, remplace, rang)` (jamais vu d'abord, sinon déjà vu avec d'autres valeurs) ; `tirerAttributions(…, premierRang)`
 
 ## functions/src/session.ts
 MVP-2 : sessions, entrée, brouillon, rendu.
@@ -642,6 +645,7 @@ MVP-2 : sessions, entrée, brouillon, rendu.
 - `figer(tx, ref, copie, statut…)` / `finaliserExpirees(sessionId…)` — fige une copie
 - `demarrerSalleAttente(sessionId, s, debut, relance)` — un `try/catch` par copie (échec journalisé `depart_echec`, la boucle continue) → `{copies_lancees, echecs}` ; `updateSession` « lancer » sur une épreuve déjà lancée relance seulement les copies restées en salle d'attente
 - `submitCopy` — dernière saisie acceptée 90 s après la clôture (`finBrouillonsTardifs`, champ `rendu_par_la_page`), renvoie `brouillons_appliques` ; journal `brouillons_fin` / `brouillons_refuses`
+- Dossiers (2026-12-17) : `createSession` accepte `dossier_ids` → `session.dossiers = { ids, nb: 1 }` (dossier refusé comme exercice court ; `exercices_par_etudiant` 0 permis avec un dossier ; chapitres des questions de cours = exercices ∪ dossiers) ; `demarrerCopie` place le dossier au rang 1 ; `joinSession` renvoie `dossier: 0|1`
 
 ## functions/src/antitriche.ts
 MVP-3 : perte de focus, remplacement, collage, annulation.
@@ -649,6 +653,7 @@ MVP-3 : perte de focus, remplacement, collage, annulation.
 - `traiterRetour(copieId, uid, o)` — mesure l'absence, remplace ou verrouille ; `notees` → événement `effet: 'tolere'` (ou `bref` sous le délai), sans remplacement, verrou ni message ; `libres` → absence en cours soldée sans rien journaliser (règle changée pendant l'absence)
 - `replaceAssignment` / `cancelIncident` / `unlockCopy` — actions de l'enseignant (`replaceAssignment` sans effet sur un TD ; refusé sur une copie de promotion (C29) ; le remplaçant suit le format de réponse de la séance) ; une copie de promotion n'est jamais remplacée par l'anti-triche (dans le quota : l'incident compte, l'exercice reste, pas de verrou ; au-delà : verrouillage comme toute copie)
 - `remplacerDans(...)` — onglet « Questions de cours » remplacé par 3 autres questions (jamais vues d'abord, complétées jusqu'à 3), même rang ; `messageRemplacement(delai, restants, cours)`
+- Dossiers (2026-12-17) : `remplacerDans` remplace un dossier par un autre (`tirerDossier`), message « Le dossier en cours a été remplacé… »
 
 ## functions/src/entrainement.ts
 Entraînement en continu (spec `docs/superpowers/specs/2026-12-08-entrainement-td-design.md`) : séance `type: 'entrainement'`, une copie par exercice (id `<séance>_<étudiant>_<rang>`, `type: 'entrainement'`, `fin` à un an : pas de minuteur), moteur `functions/vendor/devoirEntrainement.js`.
@@ -724,6 +729,7 @@ MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, test
 - `construireContenu(d)` — texte seul, ou texte puis chaque capture (libellé + image base64)
 - `capturePourIa(bloc, consigne, lu)` — texte et image d'une capture ; > `CAPTURE_MAX_OCTETS` (3,7 Mo) ou illisible : pas d'image, `doute` (critère forcé incertain par `controler` via `d.doutes`)
 - `texteEnonce(html)` — énoncé HTML en texte, repères `[bloc id]`, coupe « […] » à 12 000 caractères
+- `CONSIGNE_DOSSIER` (2026-12-17) : ajoutée au message si `Demande.dossier` (critères cherchés dans leur bloc, report d'erreur : une erreur pénalisée une seule fois)
 
 ## functions/src/correction.ts
 MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.correction`.
@@ -856,6 +862,7 @@ Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée 
 - `_battement` / `_alerterTemps(reste)` — réveil de `submitCopy` 2 min avant la fin ; bandeau « Il reste 5 minutes », puis « 1 minute » (pas en entraînement)
 - `_texteCopie` / `_collageASoi(texte)` — recoller un texte copié ou coupé dans une réponse est permis et non signalé (jamais un texte de l'énoncé) ; glisser-déposer toujours bloqué
 - `cleHistorique` passé à l'éditeur : copie|exercice|bloc (Ctrl+Z survit à la reconstruction de l'écran)
+- Dossiers (2026-12-17) : onglet « Dossier d'examen » (`.de-onglet--dossier`, hors numérotation), contexte dans `.de-enonce-texte`, chaque question (`.de-dossier-question`) au-dessus de son cadre ; salle d'attente « 1 dossier d'examen · »
 
 ## js/devoir/devoirSurligneur.js
 Surligneur ROUGE des données de l'énoncé (variable CSS `--surligneur-donnees`) ; global `DevoirSurligneur`, chargé aussi par `index.html` (écran de correction). Depuis le 2026-12-16, les marques d'une évaluation ou d'un entraînement partent au serveur avec le brouillon et le rendu (`{indices, passages}` → `devoir_copies.surlignages.<attId>`) et sont notées par l'IA (critère « Choix des données ») ; localStorage `spark_devoir_surligne_<copieId>_<attId>` gardé pour le rechargement, le serveur le remplit s'il est vide (autre poste). TD : marques locales seulement. Marche sur un énoncé protégé.
@@ -922,6 +929,7 @@ Sous-onglet « Évaluations » : liste, création, tableau de bord en direct (le
 - `_estRedige(x)` / `_genre` — filtre « type de questions » (calculs, rédigées) dans les réglages avancés
 - `_estDS(x)` / `_surPapier(x)` — tag « DS NN » ; exercice à faire avec le diagramme distribué sur papier (exclu sauf case cochée)
 - `_lancer` / `_relancerDepart` / `_apresDepart` / `_htmlEchecsDepart` — bilan du lancement (copies démarrées, départs impossibles), bouton « Relancer le départ » ; journal : `depart_echec`, `brouillons_fin`, `brouillons_refuses` ; règle « énoncé protégé » affichée, plus de case (2026-12-15)
+- Dossiers (2026-12-17) : `_avecDossier`, `_dossiers()`, `_htmlDossier()` (« Dossier d'examen : Aucun / 1 dossier par étudiant », durée indicative) ; `_creer` envoie `dossier_ids`, 0 exercice court permis ; `_exercicesActifs` exclut les dossiers
 
 ## js/devoir/devoirCorrection.js
 Relecture des copies : liste triée (confiance basse en tête), copie par copie, validation. Page enseignant sans mention de l'IA (libellés « pré-correction », « proposition », « proposé » ; ni modèle ni version de prompt affichés), vérifié par le test e2e de relecture.
@@ -969,6 +977,7 @@ Moteur pur de l'entraînement en continu ; global `DevoirEntrainement` + `module
 - `grille(etudiants, copies, prives, listeIds)` — tableau des notes : une ligne par étudiant (`parti` si hors classe), une case par numéro (`note` / `a_relire` / `en_cours` / `ecarte` / `vide`), `faits`, `notees`, `moyenne` ; correction lue dans la partie privée ; copies de promotion (`estPromo`) hors colonnes et hors moyenne : `promo` (nombre), `promo_copies` (ids)
 - `estPromo(copie)` — copie de promotion des rangs (champ `promo`)
 - `noteFr(n)` — note à la française (« 12,5 », vide sans note)
+- `candidats` exclut les dossiers type examen (évaluations seulement, 2026-12-17)
 
 ## js/devoir/devoirEleveEntrainement.js
 Écran étudiant de l'entraînement (dans l'espace TD) ; global `DevoirEleveEntrainement`. La composition est celle de `DevoirEleve` (copie `type: 'entrainement'` : pas de minuteur, « Rendre l'exercice », onglet « Exercice <numéro fixe> »).
