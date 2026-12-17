@@ -9,7 +9,7 @@ import {
 } from './commun';
 import {
   chargerExercices, choisirExercices, construireAttribution, melanger,
-  COURS, construireAttributionCours, tirerQuestionsCours, idsTires
+  COURS, construireAttributionCours, tirerQuestionsCours, idsTires, tirerDossier
 } from './tirage';
 // Règles de l'épreuve portées par chaque copie (moteur pur js/devoir/devoirAntitriche.js) :
 // sorties interdites (remplacement puis verrouillage), notées (journalisées sans sanction) ou
@@ -35,10 +35,12 @@ function secondes(ms: number): string {
 
 // Messages affichés à l'étudiant à son retour : factuels, sans accusation (§5).
 // cours : l'onglet « Questions de cours » était ouvert (trois autres questions le remplacent).
-function messageRemplacement(delaiMs: number, restants: number, cours = false): string {
+function messageRemplacement(delaiMs: number, restants: number, cours = false, dossier = false): string {
   return 'Vous avez quitté la page de l\'épreuve pendant plus de ' + secondes(delaiMs) + '. ' +
     (cours
       ? 'Vos questions de cours ont été remplacées par trois autres ; vos réponses précédentes sont conservées pour votre enseignant. '
+      : dossier
+      ? 'Le dossier en cours a été remplacé par un nouveau dossier ; vos réponses au dossier précédent sont conservées pour votre enseignant. '
       : 'L\'exercice en cours a été remplacé par un nouvel exercice ; vos réponses à l\'exercice précédent sont conservées pour votre enseignant. ') +
     (restants > 0
       ? 'Il reste ' + pluriel(restants, 'remplacement') + ' possible' + (restants > 1 ? 's' : '') + ' avant la mise en attente de votre copie.'
@@ -48,7 +50,7 @@ const MESSAGE_VERROUILLAGE = 'Vous avez quitté la page de l\'épreuve à plusie
   'Vos réponses sont conservées. Levez la main : votre enseignant va venir vous voir.';
 
 // cours : questions de cours de la session (remplacement de l'onglet « Questions de cours »).
-interface Candidats { exercices: Donnees[]; dejaFaits: string[]; unique: boolean; cours: Donnees[]; nbCours: number }
+interface Candidats { exercices: Donnees[]; dejaFaits: string[]; unique: boolean; cours: Donnees[]; nbCours: number; dossiers: Donnees[] }
 
 async function chargerCandidats(copie: Donnees): Promise<Candidats> {
   const session = await db().collection(COL.sessions).doc(copie.session_id).get();
@@ -57,8 +59,10 @@ async function chargerCandidats(copie: Donnees): Promise<Candidats> {
   const exercices = (await chargerExercices(ids)).filter((ex) => ex.actif !== false);
   const sc = session.exists ? (session.data() as Donnees).cours : null;
   const cours = sc && Array.isArray(sc.ids) ? (await chargerExercices(sc.ids)).filter((q) => q.actif !== false) : [];
+  const sd = session.exists ? (session.data() as Donnees).dossiers : null;
+  const dossiers = sd && Array.isArray(sd.ids) ? (await chargerExercices(sd.ids)).filter((x) => x.actif !== false) : [];
   const hist = await db().collection(COL.historique).doc(copie.etudiant_id).get();
-  return { exercices, dejaFaits: hist.exists ? ((hist.data() as Donnees).exercice_ids || []) : [], unique, cours, nbCours: (sc && sc.nb) || COURS.nb };
+  return { exercices, dejaFaits: hist.exists ? ((hist.data() as Donnees).exercice_ids || []) : [], unique, cours, nbCours: (sc && sc.nb) || COURS.nb, dossiers };
 }
 
 // Invalide l'attribution et lui attribue un remplaçant (même rang). Renvoie l'identifiant du
@@ -93,6 +97,18 @@ function remplacerDans(copie: Donnees, prive: Donnees, attributionId: string, mo
     return { remplacementId: nouvelleCours.publique.id, exerciceIds: tirees.map((q) => q.id) };
   }
   const dansCopie = Object.keys(privees).map((k) => privees[k].exercice_id);
+  if (cible.dossier) {
+    // Dossier type examen : un autre dossier (jamais vu d'abord), sinon le même avec d'autres valeurs.
+    const nouveau = tirerDossier(cand.dossiers, cand.dejaFaits, dansCopie, cible.id, cible.rang);
+    if (!nouveau) return { remplacementId: null, exerciceIds: [] };
+    cible.statut = 'invalidee';
+    cible.motif = motif;
+    attributions.push(nouveau.publique);
+    majCopie.attributions = attributions;
+    majCopie.exercice_courant = nouveau.publique.id;
+    majPrive['attributions.' + nouveau.publique.id] = nouveau.privee;
+    return { remplacementId: nouveau.publique.id, exerciceIds: [nouveau.privee.exercice_id] };
+  }
   // Priorité : un exercice jamais attribué à cet étudiant ; à défaut, un exercice de la session
   // absent de cette copie ; en dernier recours, un exercice déjà vu (hors exercices encore
   // actifs), avec de nouvelles valeurs (§5 et §12).
@@ -197,7 +213,7 @@ export async function traiterRetour(copieId: string, uid: string,
         ? remplacerDans(copie, prive, cible.id, 'sortie de la page (' + secondes(duree) + ')', cand, majCopie, majPrive)
         : { remplacementId: null, exerciceIds: [] as string[] };
       if (r.remplacementId) {
-        majCopie.message = { type: 'remplacement', texte: messageRemplacement(regles.delai_perte_focus_ms, regles.quota_remplacements - numero, !!cible.cours), a: Timestamp.now() };
+        majCopie.message = { type: 'remplacement', texte: messageRemplacement(regles.delai_perte_focus_ms, regles.quota_remplacements - numero, !!cible.cours, !!cible.dossier), a: Timestamp.now() };
         tx.set(db().collection(COL.historique).doc(copie.etudiant_id), { exercice_ids: FieldValue.arrayUnion(...r.exerciceIds), updated_at: FieldValue.serverTimestamp() }, { merge: true });
         tx.set(evRef, donneesEvenement(Object.assign(base, { bref: false, incident: true, numero, effet: 'remplacement', remplacement_id: r.remplacementId, annule: false })));
         tx.update(copieRef, majCopie); tx.update(priveRef, majPrive);

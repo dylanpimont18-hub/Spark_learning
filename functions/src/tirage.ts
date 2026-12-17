@@ -75,7 +75,8 @@ export function profilDifficultes(exercices: Donnees[], n: number): number[] {
 // de valeurs (Moteur.instancier) ; un exercice dont aucune variante ne se calcule est ici écarté
 // et remplacé par un autre, ESSAIS_TIRAGE fois au plus, avant de renvoyer l'erreur.
 const ESSAIS_TIRAGE = 3;
-export function tirerAttributions(exercices: Donnees[], dejaFaits: string[], n: number, unique: boolean): Attribution[] {
+// premierRang (2026-12-17) : 2 quand un dossier type examen occupe le rang 1.
+export function tirerAttributions(exercices: Donnees[], dejaFaits: string[], n: number, unique: boolean, premierRang = 1): Attribution[] {
   const profil = profilDifficultes(exercices, n);
   const ecartes: string[] = [];
   let erreur = '';
@@ -86,7 +87,7 @@ export function tirerAttributions(exercices: Donnees[], dejaFaits: string[], n: 
     let ecarte: string | null = null;
     for (let i = 0; i < choisis.length && !ecarte; i++) {
       try {
-        attributions.push(construireAttribution(choisis[i], i + 1, null, unique));
+        attributions.push(construireAttribution(choisis[i], i + premierRang, null, unique));
       } catch (e) {
         ecarte = choisis[i].id;
         erreur = 'exercice « ' + choisis[i].id + ' » : ' + ((e as Error).message || String(e));
@@ -187,6 +188,71 @@ export function construireAttributionCours(questions: Donnees[], remplace: strin
       bareme: a.bareme
     }
   };
+}
+
+// ── Dossiers type examen (2026-12-17) ────────────────────────────────────────
+// Un dossier (contexte + DT + 4 questions liées) réuni en une attribution par
+// Moteur.assemblerDossier. Il compte comme un exercice de 400 points dans la note (4 exercices
+// courts). Spec : docs/superpowers/specs/2026-12-17-dossiers-examen-design.md
+export function estDossier(ex: Donnees): boolean {
+  return Moteur.estDossier(ex);
+}
+
+export function construireAttributionDossier(ex: Donnees, remplace: string | null, rang = 1): Attribution {
+  const id = db().collection(COL.copies).doc().id;
+  const a = Moteur.assemblerDossier(ex, calc(), { rng: alea });
+  return {
+    publique: {
+      id,
+      rang,
+      statut: 'active',
+      dossier: true,
+      titre: a.titre,
+      // enonce : contexte + les quatre questions (relecture, rapport, IA, suivi en direct) ;
+      // contexte et questions : l'écran de l'étudiant place chaque question au-dessus de sa réponse.
+      enonce: a.enonce,
+      contexte: a.contexte,
+      questions: a.questions,
+      blocs: a.blocs.map((b: Donnees) => ({ id: b.id, label: b.label, long: true })),
+      medias: (ex.medias || []).map((m: Donnees) => ({ type: m.type, ref: m.ref, legende: m.legende || '' })),
+      surlignage_note: true,
+      remplace
+    },
+    privee: {
+      exercice_id: ex.id,
+      dossier: true,
+      titre: a.titre,
+      chapitre: ex.chapitre || null,
+      type: 'dossier',
+      valeurs: a.valeurs,
+      donnees: a.donnees,
+      corrige: a.corrige,
+      bareme: a.bareme
+    }
+  };
+}
+
+// Dossier d'une copie : jamais vu d'abord, hors exclus ; à défaut un dossier déjà vu (nouvelles
+// valeurs). Un dossier incalculable est écarté (ESSAIS_TIRAGE fois au plus). null : aucun.
+export function tirerDossier(dossiers: Donnees[], dejaFaits: string[], exclus: string[], remplace: string | null, rang: number): Attribution | null {
+  const echoues: string[] = [];
+  let erreur = '';
+  for (let essai = 0; essai < ESSAIS_TIRAGE; essai++) {
+    // Hors exclus (dossiers déjà dans la copie) ; sinon, en dernier recours, l'un d'eux avec
+    // d'autres valeurs. Jamais un dossier dont le calcul vient d'échouer.
+    const possibles = dossiers.filter((d) => echoues.indexOf(d.id) === -1);
+    const choix = choisirExercices(possibles, dejaFaits, exclus, 1)[0] || melanger(possibles)[0];
+    if (!choix) break;
+    try {
+      return construireAttributionDossier(choix, remplace, rang);
+    } catch (e) {
+      erreur = 'dossier « ' + choix.id + ' » : ' + ((e as Error).message || String(e));
+      console.error('[devoir] tirage impossible, ' + erreur);
+      echoues.push(choix.id);
+    }
+  }
+  if (erreur) throw new HttpsError('failed-precondition', 'Tirage du dossier impossible (' + erreur + '). Prévenez votre enseignant.');
+  return null;
 }
 
 // Identifiants de banque tirés par une attribution : les questions de cours, ou l'exercice.

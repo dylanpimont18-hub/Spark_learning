@@ -212,6 +212,26 @@ async function lancer() {
     const chiffre = IA.construireMessage(demande());
     assert.ok(/"nature": "bloc"/.test(chiffre) && !/"attendu"/.test(chiffre), 'un exercice chiffré n\'a que des critères de bloc');
   });
+  await test('dossier type examen : consigne de report d\'erreur pour un dossier seulement, bloc de chaque critère', () => {
+    const d = {
+      attribution_id: 'attdos', dossier: true,
+      enonce: 'Contexte. Question 1 : calculer Φ. Question 2 : calculer Φ_HL.',
+      valeurs: { PhiT: 220000 }, corrige: { resultat: null, valeur: null },
+      bareme: [
+        { id: 'donnees', label: 'Choix des données', points: 40, nature: 'element', attendu: 'Données utiles.', surlignage: true },
+        { id: 'q1_resultat', label: 'Q1 — Résultat', points: 90, nature: 'element', attendu: '270 000 W', bloc: 'q1' },
+        { id: 'q2_resultat', label: 'Q2 — Résultat', points: 90, nature: 'element', attendu: '355 000 W', bloc: 'q2' }
+      ],
+      blocs: [{ id: 'q1', label: 'Réponse à la question 1' }, { id: 'q2', label: 'Réponse à la question 2' }],
+      reponse: { q1: 'Φ = 260 000 W', q2: 'Φ_HL = 260 000 + 85 000 = 345 000 W' }
+    };
+    const m = IA.construireMessage(d);
+    assert.ok(m.indexOf(IA.CONSIGNE_DOSSIER) !== -1 && /Report d'erreur/.test(IA.CONSIGNE_DOSSIER), 'consigne du dossier');
+    assert.ok(/"bloc": "q2"/.test(m), 'chaque critère dit dans quel bloc le chercher');
+    assert.ok(m.indexOf(IA.CONSIGNE_COURS) === -1, 'pas de consigne cours dans un dossier');
+    assert.ok(IA.construireMessage(demandeRedigee()).indexOf(IA.CONSIGNE_DOSSIER) === -1, 'pas de consigne dossier ailleurs');
+    assert.ok(IA.construireMessage(Object.assign({}, d, { dossier: undefined, cours: true })).indexOf(IA.CONSIGNE_DOSSIER) === -1, 'ni dans les questions de cours');
+  });
   await test('questions de cours : consigne propre à la partie, bloc de chaque élément, démarche vide', () => {
     const d = {
       attribution_id: 'att789', cours: true,

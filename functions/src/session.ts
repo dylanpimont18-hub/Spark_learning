@@ -11,7 +11,8 @@ import {
 } from './commun';
 import {
   chargerExercices, tirerAttributions, validerExercice, normaliserSurlignage,
-  COURS, estQuestionCours, construireAttributionCours, chargerQuestionsCours, tirerQuestionsCours, idsTires
+  COURS, estQuestionCours, construireAttributionCours, chargerQuestionsCours, tirerQuestionsCours, idsTires,
+  estDossier, tirerDossier
 } from './tirage';
 import { traiterRetour } from './antitriche';
 import { refAcces } from './retour';
@@ -167,7 +168,7 @@ function minutesEnTexte(ms: number): string {
 // du tirage (updateSession « lancer » de nouveau) : fin commune, sans le message « vous êtes entré
 // après le lancement » (l'étudiant attendait bien avec les autres).
 export async function demarrerCopie(sessionId: string, session: Donnees, copieId: string,
-  debutMs?: number, exercicesCharges?: Donnees[], coursCharges?: Donnees[], relance = false): Promise<boolean> {
+  debutMs?: number, exercicesCharges?: Donnees[], coursCharges?: Donnees[], relance = false, dossiersCharges?: Donnees[]): Promise<boolean> {
   const copieRef = db().collection(COL.copies).doc(copieId);
   const avant = await copieRef.get();
   if (!avant.exists || (avant.data() as Donnees).statut !== 'en_attente') return false;
@@ -177,7 +178,12 @@ export async function demarrerCopie(sessionId: string, session: Donnees, copieId
   const hist = await histRef.get();
   const dejaFaits: string[] = hist.exists ? ((hist.data() as Donnees).exercice_ids || []) : [];
   // Même profil de difficultés pour toute la classe ; un exercice incalculable est remplacé.
-  const attributions = tirerAttributions(exercices, dejaFaits, session.exercices_par_etudiant, session.format_reponse === 'unique');
+  // Dossier type examen (2026-12-17) : rang 1, les exercices courts suivent (rangs 2…).
+  const idsDossiers: string[] = session.dossiers && Array.isArray(session.dossiers.ids) ? session.dossiers.ids : [];
+  const dossiers = idsDossiers.length ? (dossiersCharges || await chargerExercices(idsDossiers)).filter((x) => x.actif !== false) : [];
+  const dossier = dossiers.length ? tirerDossier(dossiers, dejaFaits, [], null, 1) : null;
+  const attributions = tirerAttributions(exercices, dejaFaits, session.exercices_par_etudiant, session.format_reponse === 'unique', dossier ? 2 : 1);
+  if (dossier) attributions.unshift(dossier);
   // Questions de cours (2026-12-12) : en tête de copie, 3 questions tirées pour cet étudiant.
   const idsCours: string[] = session.cours && Array.isArray(session.cours.ids) ? session.cours.ids : [];
   if (idsCours.length) {
@@ -248,6 +254,7 @@ async function demarrerSalleAttente(sessionId: string, s: Donnees, debut: number
   Promise<{ copies_lancees: number; echecs: Donnees[] }> {
   const exercices = await chargerExercices(s.exercice_ids || []);
   const cours = s.cours && Array.isArray(s.cours.ids) ? await chargerExercices(s.cours.ids) : [];
+  const dossiers = s.dossiers && Array.isArray(s.dossiers.ids) ? await chargerExercices(s.dossiers.ids) : [];
   const attente = await db().collection(COL.copies).where('session_id', '==', sessionId).where('statut', '==', 'en_attente').get();
   let n = 0;
   const echecs: Donnees[] = [];
@@ -255,7 +262,7 @@ async function demarrerSalleAttente(sessionId: string, s: Donnees, debut: number
     const c = doc.data();
     if (c.statut !== 'en_attente' || !c.uid) continue;   // nom libéré : démarrera quand il sera repris
     try {
-      if (await demarrerCopie(sessionId, s, doc.id, debut, exercices, cours, relance)) n++;
+      if (await demarrerCopie(sessionId, s, doc.id, debut, exercices, cours, relance, dossiers)) n++;
     } catch (e) {
       const message = String((e as Error).message || e).slice(0, 300);
       console.error('[devoir] départ impossible, copie ' + doc.id + ' :', e);
@@ -328,7 +335,10 @@ export const createSession = onCall(OPTIONS, async (req) => {
   const classeId = texte(d.classe_id, 'classe_id');
   const ids: string[] = Array.isArray(d.exercice_ids) ? Array.from(new Set(d.exercice_ids.filter((x: any) => typeof x === 'string'))) : [];
   const duree = entier(d.duree_minutes, 'duree_minutes', 1, 480, DEFAUTS.duree_minutes);
-  const n = entier(d.exercices_par_etudiant, 'exercices_par_etudiant', 1, 10, DEFAUTS.exercices_par_etudiant);
+  // Dossiers type examen (2026-12-17) : un tiré par étudiant parmi dossier_ids ; avec un dossier,
+  // la copie peut n'avoir aucun exercice court.
+  const idsDossiers: string[] = Array.isArray(d.dossier_ids) ? Array.from(new Set(d.dossier_ids.filter((x: any) => typeof x === 'string'))) : [];
+  const n = entier(d.exercices_par_etudiant, 'exercices_par_etudiant', idsDossiers.length ? 0 : 1, 10, DEFAUTS.exercices_par_etudiant);
   // Règles de l'épreuve : l'objet « regles » prime ; un appel ancien n'envoie que délai et quota.
   const regles = Antitriche.normaliser(Object.assign({
     quota_remplacements: entier(d.quota_remplacements, 'quota_remplacements', 0, 5, DEFAUTS.quota_remplacements),
@@ -358,11 +368,23 @@ export const createSession = onCall(OPTIONS, async (req) => {
   }
   // Questions de cours (2026-12-12) : tirées à part, jamais choisies comme exercices. La liste des
   // questions des chapitres du devoir est figée ici ; trop peu de questions : pas de partie cours.
+  const dossiersParmiExercices = exercices.filter(estDossier).map((ex) => ex.id);
+  if (dossiersParmiExercices.length) {
+    throw new HttpsError('failed-precondition', 'Un dossier d\'examen ne se choisit pas comme exercice court : cochez-le dans la partie « Dossier d\'examen » (' + dossiersParmiExercices.join(', ') + ').');
+  }
+  const dossiersBanque = await chargerExercices(idsDossiers);
+  const dossiersAbsents = idsDossiers.filter((id) => !dossiersBanque.some((x) => x.id === id && x.actif !== false && estDossier(x)));
+  if (dossiersAbsents.length) throw new HttpsError('failed-precondition', 'Dossiers introuvables, inactifs ou qui ne sont pas des dossiers : ' + dossiersAbsents.join(', '));
+  for (const x of dossiersBanque) {
+    const erreurs = validerExercice(x);
+    if (erreurs.length) throw new HttpsError('failed-precondition', 'Le dossier « ' + x.id + ' » ne passe pas la validation : ' + erreurs[0]);
+  }
+  const dossiers = idsDossiers.length ? { ids: idsDossiers, nb: 1 } : null;
   const coursChoisies = exercices.filter(estQuestionCours).map((ex) => ex.id);
   if (coursChoisies.length) {
     throw new HttpsError('failed-precondition', 'Les questions de cours ne se choisissent pas comme exercices : elles sont tirées à part pour chaque étudiant (' + coursChoisies.join(', ') + ').');
   }
-  const chapitres = Array.from(new Set(exercices.map((ex) => ex.chapitre).filter(Boolean))) as string[];
+  const chapitres = Array.from(new Set(exercices.concat(dossiersBanque).map((ex) => ex.chapitre).filter(Boolean))) as string[];
   const questionsCours = await chargerQuestionsCours(chapitres);
   const cours = questionsCours.length >= COURS.nb
     ? { ids: questionsCours.map((q) => q.id), nb: COURS.nb, points: COURS.points }
@@ -377,6 +399,8 @@ export const createSession = onCall(OPTIONS, async (req) => {
     duree_minutes: duree, exercices_par_etudiant: n, quota_remplacements: quota, delai_perte_focus_ms: delai, regles,
     // Partie « Questions de cours » : liste figée, 3 tirées par étudiant, 4 sur 20 (null : aucune).
     cours,
+    // Dossier type examen : liste figée, un tiré par étudiant (null : aucun).
+    dossiers,
     // Bloc réponse unique (2026-12-04) : les exercices de calcul de cette évaluation se rédigent dans
     // un seul bloc. Une évaluation créée avant ce champ garde ses quatre blocs.
     format_reponse: 'unique',
@@ -652,7 +676,8 @@ export const joinSession = onCall(OPTIONS, async (req) => {
     duree_minutes: session.duree_minutes, exercices_par_etudiant: session.exercices_par_etudiant,
     lancee, regles: Antitriche.deCopie(session),
     // Questions de cours tirées pour chacun (salle d'attente : « 3 questions de cours · 3 exercices »).
-    questions_cours: session.cours && Array.isArray(session.cours.ids) && session.cours.ids.length ? (session.cours.nb || COURS.nb) : 0
+    questions_cours: session.cours && Array.isArray(session.cours.ids) && session.cours.ids.length ? (session.cours.nb || COURS.nb) : 0,
+    dossier: session.dossiers && Array.isArray(session.dossiers.ids) && session.dossiers.ids.length ? 1 : 0
   };
   // Épreuve déjà lancée : temps qui reste à un étudiant qui entrerait maintenant (affichage).
   if (lancee) resume.reste_minutes = Math.max(0, Math.floor((finCommune(session) - Date.now()) / 60000));

@@ -1153,6 +1153,92 @@ async function suiteRedige(test, prof, rediges, fausseIa) {
 
 // ── Questions de cours (2026-12-12) : 3 questions tirées par étudiant, 4 points sur 20 ──
 // Démonstration : chapitre 03 = un exercice de calcul (demo-ch03-debit) et 5 questions de cours.
+// ── Dossiers type examen (2026-12-17) ──────────────────────────────────────
+function dossierDemo(id, chapitre) {
+  return {
+    id, titre: 'Dossier ' + id, chapitre, categorie: 'dossier', type: 'mixte', difficulte: 3, duree_estimee: 30, actif: true,
+    parametres: [{ nom: 'PhiT', min: 200000, max: 240000, pas: 1000, unite: 'W', decimales: 0 }, { nom: 'S', min: 4000, max: 5000, pas: 50, unite: 'm²', decimales: 0 }],
+    donnees_calculees: [
+      { nom: 'Phi', expression: 'PhiT + 50000', unite: 'W', decimales: 0 },
+      { nom: 'PhiHL', expression: 'Phi + 85000', unite: 'W', decimales: 0 },
+      { nom: 'ratio', expression: '85000 / S', unite: 'W/m²', decimales: 1 }
+    ],
+    enonce_modele: '<p>Bâtiment de {{S}} m².</p><table><tr><td>Φ_T</td><td>{{PhiT}} W</td></tr></table>',
+    questions: [
+      { type: 'calcul', enonce_modele: 'Calculer Φ.', resultat: 'Phi', unite: 'W', etapes: ['Φ = {{Phi}} W'] },
+      { type: 'calcul', enonce_modele: 'Calculer Φ_HL.', resultat: 'PhiHL', unite: 'W', etapes: ['Φ_HL = {{PhiHL}} W'] },
+      { type: 'calcul', enonce_modele: 'Calculer le ratio.', resultat: 'ratio', unite: 'W/m²', etapes: ['{{ratio}} W/m²'] },
+      { type: 'redige', enonce_modele: 'Conclure.', elements: [{ id: 'e1', label: 'Comparaison', points: 50, attendu: 'ratio {{ratio}}' }, { id: 'e2', label: 'Conclusion', points: 40, attendu: 'conclusion' }], reponse_modele: 'Ratio {{ratio}}.' }
+    ],
+    blocs_reponse: [], corrige: { etapes: [] }, medias: [], origine: { source: 'test', exercice: '1' },
+    created_at: new Date(), updated_at: new Date()
+  };
+}
+
+async function suiteDossiers(test, prof, exercices) {
+  console.log('Dossiers type examen — séance, tirage, remplacement');
+  const chapitre = exercices[0].chapitre;
+  const ids = ['demo-dossier-a', 'demo-dossier-b'];
+  for (const id of ids) assert.ok((await E.ecrire('devoir_exercices/' + id, dossierDemo(id, chapitre))).ok, 'dossier ' + id);
+  const creer = (o) => E.appeler('createSession', Object.assign({ titre: 'Dossier', classe_id: 'classe-demo', exercice_ids: [exercices[0].id], exercices_par_etudiant: 1 }, o), prof.jeton);
+  try {
+    await test('création : la séance fige les dossiers ; 0 exercice court permis avec un dossier seulement', async () => {
+      const c = await creer({ dossier_ids: ids });
+      assert.ok(c.ok, c.message);
+      assert.deepStrictEqual((await E.lire('devoir_sessions/' + c.resultat.session_id)).donnees.dossiers, { ids, nb: 1 });
+      const sans = await creer({});
+      assert.ok(sans.ok, sans.message);
+      assert.strictEqual((await E.lire('devoir_sessions/' + sans.resultat.session_id)).donnees.dossiers, null);
+      const zero = await creer({ dossier_ids: [ids[0]], exercices_par_etudiant: 0, exercice_ids: [] });
+      assert.ok(zero.ok, zero.message);
+      assert.strictEqual((await creer({ exercices_par_etudiant: 0 })).code, 'INVALID_ARGUMENT', '0 exercice sans dossier : refusé');
+      const melange = await creer({ exercice_ids: [exercices[0].id, ids[0]] });
+      assert.ok(melange.code === 'FAILED_PRECONDITION' && /Dossier d'examen/.test(melange.message), melange.message);
+      const inconnu = await creer({ dossier_ids: [exercices[1].id] });
+      assert.ok(inconnu.code === 'FAILED_PRECONDITION' && /ne sont pas des dossiers/.test(inconnu.message), inconnu.message);
+    });
+
+    const s = await ouvrirSession(prof, [exercices[0], exercices[1]], { exercices_par_etudiant: 1, quota_remplacements: 2, delai_perte_focus_ms: DELAI, dossier_ids: ids, unique: true });
+    const alice = await entrer(s.code, 'etu-11');
+    let dos;
+    await test('copie : le dossier au rang 1, l\'exercice court au rang 2, quatre blocs, rien du corrigé', async () => {
+      const c = await copie(alice.copieId);
+      const actives = c.attributions.filter((a) => !a.cours).sort((x, y) => x.rang - y.rang);
+      dos = actives[0];
+      assert.deepStrictEqual([actives.length, dos.dossier, dos.rang, actives[1].rang, !!actives[1].dossier], [2, true, 1, 2, false]);
+      assert.deepStrictEqual(dos.blocs, [1, 2, 3, 4].map((n) => ({ id: 'q' + n, label: 'Réponse à la question ' + n, long: true })));
+      assert.strictEqual(dos.questions.length, 4);
+      assert.strictEqual((dos.enonce.match(/de-dossier-question"/g) || []).length, 4);
+      assert.ok(/<table>/.test(dos.contexte), dos.contexte);
+      const vue = JSON.stringify((await E.lire('devoir_copies/' + alice.copieId, alice.jeton)).donnees);
+      ['attendu', 'reponse_modele', 'corrige', 'bareme', 'points'].forEach((mot) => assert.ok(vue.indexOf('"' + mot) === -1, 'la copie de l\'étudiant expose « ' + mot + ' »'));
+    });
+    await test('partie privée : 400 points, un seul « Choix des données », historique avec l\'identifiant du dossier', async () => {
+      const pa = (await prive(alice.copieId)).attributions[dos.id];
+      assert.deepStrictEqual([pa.dossier, pa.type, pa.chapitre], [true, 'dossier', chapitre]);
+      assert.ok(ids.indexOf(pa.exercice_id) !== -1);
+      assert.strictEqual(pa.bareme.reduce((t, c) => t + c.points, 0), 400);
+      assert.strictEqual(pa.bareme.filter((c) => c.surlignage).length, 1);
+      const h = (await E.lire('devoir_historique/etu-11')).donnees.exercice_ids;
+      assert.ok(h.indexOf(pa.exercice_id) !== -1, h.join(', '));
+    });
+    await test('remplacement par l\'enseignant : un autre dossier, au même rang', async () => {
+      const avant = (await prive(alice.copieId)).attributions[dos.id].exercice_id;
+      const r = await E.appeler('replaceAssignment', { copie_id: alice.copieId, attribution_id: dos.id }, prof.jeton);
+      assert.ok(r.ok, r.message);
+      const c = await copie(alice.copieId);
+      const nouveau = c.attributions.find((a) => a.dossier && a.statut === 'active');
+      assert.ok(nouveau && nouveau.id !== dos.id && nouveau.rang === 1);
+      const apres = (await prive(alice.copieId)).attributions[nouveau.id].exercice_id;
+      assert.ok(apres !== avant && ids.indexOf(apres) !== -1, avant + ' → ' + apres);
+      assert.strictEqual(c.attributions.find((a) => a.id === dos.id).statut, 'invalidee');
+    });
+    await E.appeler('updateSession', { session_id: s.sessionId, action: 'fermer' }, prof.jeton);
+  } finally {
+    for (const id of ids) await E.supprimer('devoir_exercices/' + id);
+  }
+}
+
 async function suiteQuestionsCours(test, prof, exercices, cours, fausseIa) {
   console.log('Questions de cours — liste figée, tirage par étudiant, 4 points sur 20');
   const debit = cours.filter((x) => x.categorie !== 'cours');
@@ -4472,6 +4558,8 @@ async function lancer() {
   const fausseIa = require('./lib/devoir-fausse-ia.js');
   const serveur = fausseIa.demarrer();
   try {
+    // DEVOIR_FONCTIONS_SEULE=dossier : la seule suite des dossiers type examen (mise au point).
+    if (process.env.DEVOIR_FONCTIONS_SEULE === 'dossier') { await suiteDossiers(test, prof, exercices); return etat; }
     await suiteMvp2(test, prof, exercices, classe);
     await suiteMvp3(test, prof, exercices);
     await suiteRegles(test, prof, exercices);
@@ -4480,6 +4568,7 @@ async function lancer() {
     await suiteRedige(test, prof, rediges, fausseIa);
     await suiteReponseUnique(test, prof, exercices, rediges, fausseIa);
     await suiteQuestionsCours(test, prof, exercices, cours, fausseIa);
+    await suiteDossiers(test, prof, exercices);
     await suiteTd(test, prof, exercices, td);
     await suiteTdCorrection(test, prof, fausseIa);
     await suiteTdPublication(test, prof, exercices);

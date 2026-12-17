@@ -482,6 +482,7 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
         reponse: reponses
       };
       if (pa.cours) demande.cours = true;
+      if (pa.dossier) demande.dossier = true;
       // Choix des données (2026-12-16) : passages de l'énoncé surlignés par l'étudiant, envoyés avec
       // sa copie (saveDraft, submitCopy). Copie tirée avant ce critère : rien n'est joint.
       if (bareme.some((b) => b.surlignage === true)) demande.surlignage = { passages: passagesSurlignes(copie, a.id) };

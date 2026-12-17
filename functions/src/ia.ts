@@ -178,6 +178,8 @@ export interface Demande {
   reponse: Record<string, string>;
   // Onglet « Questions de cours » d'une évaluation (2026-12-12) : consigne de partie ajoutée au message.
   cours?: boolean;
+  // Dossier type examen (2026-12-17) : quatre questions liées, une par bloc ; CONSIGNE_DOSSIER.
+  dossier?: boolean;
   // Partie de TD : natures champ / long / capture / justification ; valeurs = valeurs amont
   // ({ <bloc>: { reponse_etudiant, attendu } }) ; images = captures déposées, jointes au message.
   mode?: 'td';
@@ -369,6 +371,17 @@ export const CONSIGNE_COURS = 'Partie « Questions de cours » : trois questions
   'Les règles sur la formule littérale, l\'application numérique et les unités ne s\'appliquent pas à cette partie : ' +
   'il n\'y a aucun calcul. Les étapes de la démarche (« etapes ») restent vides.';
 
+// Dossier type examen (2026-12-17) : contexte + documents techniques (DT) + quatre questions liées,
+// une par bloc (q1…q4). Report d'erreur : une erreur n'est pénalisée qu'une fois (demande de Dylan).
+export const CONSIGNE_DOSSIER = 'Partie « Dossier » : un dossier type examen (contexte et documents techniques, DT) suivi de quatre questions liées, ' +
+  'une réponse par bloc (q1 à q4). Chaque critère porte le bloc de sa question : cherche-le dans la réponse à cette question seulement. ' +
+  'Report d\'erreur : quand une question réutilise un résultat d\'une question précédente, juge-la avec la valeur que l\'étudiant a lui-même obtenue. ' +
+  'Une valeur amont fausse, réutilisée avec une méthode juste et un calcul cohérent, ne fait perdre aucun point dans la question suivante : ' +
+  'l\'erreur n\'est pénalisée qu\'une fois, dans la question où elle est commise. Dans ce cas, le critère « Résultat » de la question suivante est accordé ' +
+  'si le résultat découle correctement de la valeur amont de l\'étudiant ; signale-le dans le commentaire du critère (« report d\'erreur accepté »). ' +
+  'Une donnée mal choisie dans le contexte ou dans un DT est une erreur de la question où elle est utilisée. ' +
+  'Le critère « Choix des données » porte sur tout le dossier.';
+
 export function construireMessage(d: Demande): string {
   if (estTd(d)) return construireMessageTd(d);
   const donnees = {
@@ -387,7 +400,7 @@ export function construireMessage(d: Demande): string {
   const passages = passagesDe(d);
   return [
     'Pré-corrige la réponse ci-dessous. Un critère de nature « bloc » porte l\'identifiant du bloc de réponse qu\'il note ; un critère de nature « element » se cherche dans toute la réponse, ou seulement dans le bloc indiqué par son champ « bloc » s\'il en a un.',
-  ].concat(d.cours ? ['', CONSIGNE_COURS] : []).concat(donneesNotees ? ['', CONSIGNE_DONNEES] : []).concat([
+  ].concat(d.cours ? ['', CONSIGNE_COURS] : []).concat(d.dossier ? ['', CONSIGNE_DOSSIER] : []).concat(donneesNotees ? ['', CONSIGNE_DONNEES] : []).concat([
     '',
     '<donnees>',
     JSON.stringify(donnees, null, 2),
