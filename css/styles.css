@@ -4936,6 +4936,8 @@ main { flex: 1; }
 .de-btn--secondaire { background: transparent; color: var(--primary); border: var(--border-width-lg) solid var(--primary); }
 .de-lien { color: var(--text-muted); text-decoration: underline; font-size: 0.85rem; align-self: flex-start; }
 .de-actions { display: flex; gap: var(--space-sm); flex-wrap: wrap; }
+/* « Quitter l'exercice / le TD » (2026-12-17) : trois choix lisibles, l'un sous l'autre. */
+.de-actions--sortie { flex-direction: column; align-items: stretch; }
 .de-noms { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--space-sm); }
 .de-nom { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 0.7rem 0.8rem; font-weight: 600; text-align: left; min-height: 44px; color: var(--text); display: flex; flex-direction: column; }
 .de-nom:hover:not(:disabled) { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, var(--bg)); }

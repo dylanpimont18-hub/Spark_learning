@@ -168,7 +168,10 @@ var DevoirEleveTd = {
         (entrainements.length ? DevoirEleveEntrainement.htmlSection(entrainements, window.DevoirEleveRang ? T._rang : null) : '') +
         '<div class="de-actions"><button class="de-btn de-btn--secondaire" id="dv-td-actualiser">Actualiser</button></div>' +
         '<button class="de-lien" id="dv-td-pas-moi">Ce n\'est pas mon nom</button>' +
+        // Vers une évaluation sans repasser par le nom et le code (2026-12-17).
+        '<button class="de-lien" id="dv-td-liste-accueil">Retour au premier écran (Évaluation ou TD)</button>' +
       '</div></main>';
+    document.getElementById('dv-td-liste-accueil').addEventListener('click', function () { D._ecranAccueil(); });
     document.getElementById('dv-td-actualiser').addEventListener('click', function () { T._chargerListe(); });
     if (entrainements.length) DevoirEleveEntrainement.brancher(D._racine);
     if (entrainements.length && T._rang && window.DevoirEleveRang && T._etudiant) {
@@ -323,6 +326,8 @@ var DevoirEleveTd = {
         '<button type="button" class="de-btn de-btn--secondaire dv-td-mes-corr" id="dv-td-mes-corrections" aria-expanded="false" aria-controls="dv-td-corrections">Mes corrections</button>' +
         (window.DevoirSurligneur ? DevoirSurligneur.htmlBouton() : '') +
         '<button class="de-btn" id="de-rendre">Rendre le TD</button>' +
+        // Quitter sans rendre (2026-12-17) : le TD reste en cours, « Reprendre » le rouvre.
+        '<button type="button" class="de-btn de-btn--secondaire" id="de-quitter">Quitter le TD</button>' +
       '</header>' +
       '<div class="de-bandeau" id="de-bandeau" role="status"></div>' +
       '<div id="dv-td-message"></div>' +
@@ -353,6 +358,7 @@ var DevoirEleveTd = {
       });
     });
     document.getElementById('de-rendre').addEventListener('click', D._demanderRendu);
+    document.getElementById('de-quitter').addEventListener('click', D._demanderSortie);
     document.getElementById('dv-td-mes-corrections').addEventListener('click', T.basculerCorrections);
     // Réveil anticipé de la fonction de « Mes corrections » (premier clic sans démarrage à froid).
     DevoirFirebase.reveiller(['listTdFeedback']);

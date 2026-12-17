@@ -1706,6 +1706,19 @@ async function suiteTd(test, ctx) {
     await carla.page.click('.dv-td-reprendre');
     await carla.page.waitForSelector('.dv-td-enonce [data-bloc="c1"]', { timeout: ATTENTE });
     assert.strictEqual((await copieDe(carla.id, sessionId)).fin.getTime(), finAvant, 'minuteur inchangé');
+    // 2026-12-17 : « Quitter le TD » sans le rendre (poste repris, évaluation qui commence…).
+    await carla.page.click('#de-quitter');
+    await carla.page.waitForSelector('#de-sortie-liste', { timeout: ATTENTE });
+    assert.ok(/minuteur, lui, continue/.test(await texte(carla.page, '#de-modale')), 'le minuteur continue');
+    await carla.page.click('#de-sortie-liste');
+    await carla.page.waitForSelector('.dv-td-reprendre', { timeout: ATTENTE });
+    const apres = await copieDe(carla.id, sessionId);
+    assert.ok(['connecte', 'en_cours'].includes(apres.statut), 'TD non rendu : ' + apres.statut);
+    assert.strictEqual(apres.fin.getTime(), finAvant, 'minuteur inchangé');
+    await carla.page.click('#dv-td-liste-accueil');
+    await carla.page.waitForSelector('#de-entree-evaluation', { timeout: ATTENTE });
+    await carla.page.reload({ waitUntil: 'networkidle2' });
+    await carla.page.waitForSelector('#de-entree-evaluation', { timeout: ATTENTE });
     await carla.contexte.close();
     await alice.contexte.close();
   });
@@ -2640,6 +2653,41 @@ async function suiteEntrainement(test, ctx) {
     assert.ok(/Le choix des données surlignées est commenté dans le retour/.test(await texte(etu.page, '.de-enonce-donnees')), 'entraînement : surlignage commenté, pas noté');
   });
 
+  // 2026-12-17 : un étudiant qui reprenait son poste restait enfermé dans l'exercice en cours (seule
+  // sortie : le rendre), sans pouvoir aller à l'évaluation. « Quitter l'exercice » le laisse en cours.
+  await test('entraînement : « Quitter l\'exercice » mène au premier écran sans rendre, la saisie est gardée', async () => {
+    await remplir(etu.page, 'reponse', ' ; U = 230 V');
+    await etu.page.click('#de-quitter');
+    await etu.page.waitForSelector('#de-sortie-accueil', { timeout: ATTENTE });
+    assert.ok(/reste en cours/.test(await texte(etu.page, '#de-modale')), 'l\'exercice reste en cours');
+    await etu.page.click('#de-sortie-accueil');
+    await etu.page.waitForSelector('#de-entree-evaluation', { timeout: ATTENTE });
+    const copies = await copiesDe();
+    assert.strictEqual(copies.length, 1);
+    assert.strictEqual(copies[0].statut, 'en_cours', 'pas rendu');
+    assert.ok(/U = 230 V/.test(JSON.stringify(copies[0].reponses || {})), 'saisie envoyée avant la sortie');
+    // Plus de reprise automatique : un rechargement laisse le premier écran (vers l'évaluation).
+    await etu.page.reload({ waitUntil: 'networkidle2' });
+    await etu.page.waitForSelector('#de-entree-evaluation', { timeout: ATTENTE });
+  });
+
+  await test('entraînement : « Continuer » rouvre le même exercice ; « Revenir à la liste » y ramène', async () => {
+    await entrerSurPage(etu.page, etudiant);
+    await etu.page.waitForSelector('.dv-ent-lancer', { timeout: ATTENTE });
+    assert.strictEqual(await texte(etu.page, '.dv-ent-lancer'), 'Continuer');
+    assert.ok(await etu.page.$('#dv-td-liste-accueil'), 'retour au premier écran depuis la liste');
+    await etu.page.click('.dv-ent-lancer');
+    await etu.page.waitForSelector('.de-champ[data-bloc="reponse"]', { timeout: ATTENTE });
+    assert.strictEqual((await copiesDe()).length, 1, 'aucun nouvel exercice tiré');
+    assert.ok(/U = 230 V/.test(await etu.page.$eval('.de-champ[data-bloc="reponse"]', (t) => t.textContent)), 'saisie retrouvée');
+    await etu.page.click('#de-quitter');
+    await etu.page.waitForSelector('#de-sortie-liste', { timeout: ATTENTE });
+    await etu.page.click('#de-sortie-liste');
+    await etu.page.waitForSelector('.dv-ent-lancer', { timeout: ATTENTE });
+    await etu.page.click('.dv-ent-lancer');
+    await etu.page.waitForSelector('.de-champ[data-bloc="reponse"]', { timeout: ATTENTE });
+  });
+
   await test('entraînement : rendu, l\'étudiant compare sa réponse au corrigé détaillé de sa variante, sans note', async () => {
     await rendreExercice(etu.page);
     const premier = (await copiesDe())[0];
@@ -2788,7 +2836,7 @@ async function suiteEntrainement(test, ctx) {
 // classe éteinte n'affiche plus rien du jeu. La classe de démonstration est TOUJOURS rendue
 // éteinte à la fin (try/finally) : les autres rubriques gardent leur comportement d'origine.
 // Version de cache minimale : la rubrique échoue tant que les pages chargent l'ancien ?v (120).
-const VERSION_CACHE_MIN = 122;
+const VERSION_CACHE_MIN = 123;
 
 // Version ?v des balises locales d'une page (script src, link href) : une seule attendue.
 function versionsCache(chemin) {

@@ -32,6 +32,9 @@ var DevoirEleve = {
   // Rendu interrompu par une coupure réseau : reprises de plus en plus espacées (2 s, 4 s… 30 s).
   REPRISE_RENDU_MS: 2000,
   REPRISE_RENDU_MAX_MS: 30000,
+  // « Quitter » un exercice d'entraînement ou un TD : la saisie part d'abord, la sortie n'attend pas
+  // plus que ce délai (coupure réseau : la saisie reste gardée sur ce poste).
+  SORTIE_ATTENTE_MS: 8000,
   MESSAGE_SAISIE_PERDUE: 'Une partie de votre saisie n\'a pas pu être envoyée : prévenez votre enseignant. Elle reste gardée sur ce poste.',
   SYMBOLES: ['×', '÷', '²', '³', '√', '·', '≈', '≤', '≥', '→', '°', 'Δ', 'θ', 'λ', 'η', 'ρ', 'Φ', 'π', 'Ω', 'µ'],
 
@@ -57,6 +60,7 @@ var DevoirEleve = {
   _champActif: null,
   _absence: null,        // { debut, source, attribution } tant que la page n'est plus au premier plan
   _dechargement: 0,      // heure du dernier beforeunload (rafraîchissement ou fermeture en cours)
+  _sortieEnCours: false, // « Quitter » un exercice d'entraînement ou un TD : saisie en cours d'envoi
   _dernierCollage: 0,
   _repriseRendu: null,   // minuterie de la reprise du rendu après une coupure (une seule à la fois)
   _repriseAuto: false,
@@ -628,6 +632,8 @@ var DevoirEleve = {
         // Entraînement : aucun minuteur, l'étudiant avance à son rythme.
         (D._estEntrainement(copie) ? '' : '<div class="de-minuteur" id="de-minuteur" role="timer" aria-label="Temps restant"></div>') +
         '<button class="de-btn" id="de-rendre">' + (D._estEntrainement(copie) ? 'Rendre l\'exercice' : 'Rendre ma copie') + '</button>' +
+        // Entraînement (2026-12-17) : on peut quitter l'exercice sans le rendre (il reste en cours).
+        (D._estEntrainement(copie) ? '<button type="button" class="de-btn de-btn--secondaire" id="de-quitter">Quitter l\'exercice</button>' : '') +
         (controle ? D._htmlPenseBete() : '') +
       '</header>' +
       '<div class="de-bandeau" id="de-bandeau" role="status"></div>' +
@@ -681,6 +687,8 @@ var DevoirEleve = {
       b.addEventListener('click', function () { D._insererSymbole(b.getAttribute('data-symbole')); });
     });
     document.getElementById('de-rendre').addEventListener('click', D._demanderRendu);
+    var quitter = document.getElementById('de-quitter');
+    if (quitter) quitter.addEventListener('click', D._demanderSortie);
     if (foyerEq) DevoirEditeurEquation.restaurer(D._racine, foyerEq);
     else if (foyer) {
       var champ = D._racine.querySelector('.de-champ[data-bloc="' + foyer.bloc + '"]');
@@ -1163,9 +1171,12 @@ var DevoirEleve = {
     var envoyeSurligne = JSON.stringify(surlignage);
     var demande = { copie_id: D._copieId, attribution_id: attId, blocs: D._brouillons[attId] || {}, exercice_courant: D._courant };
     if (surlignage) demande.surlignage = surlignage;
+    var copieId = D._copieId;
     D._dernierEnvoi = Date.now();
     D._envois[attId] = DevoirFirebase.appeler('saveDraft', demande).then(function (r) {
       delete D._envois[attId];
+      // Exercice ou TD quitté pendant l'envoi : la page suit une autre copie (ou aucune).
+      if (D._copieId !== copieId) return;
       D._caler(r.maintenant);
       D._horsLigne = false;
       // Rien n'a été tapé pendant l'envoi : l'exercice est à jour sur le serveur. Copie close entre-
@@ -1179,6 +1190,7 @@ var DevoirEleve = {
     }).catch(function (err) {
       delete D._envois[attId];
       delete D._aRenvoyer[attId];
+      if (D._copieId !== copieId) return;
       var code = (err && err.code) || '';
       if (/invalid-argument|permission-denied|not-found/.test(code)) {
         console.error('[DevoirEleve] enregistrement refusé :', err);
@@ -1291,6 +1303,78 @@ var DevoirEleve = {
     document.getElementById('de-confirmer-rendu').addEventListener('click', function () { D._rendre(false); });
     document.getElementById('de-annuler-rendu').addEventListener('click', function () { zone.innerHTML = ''; });
     document.getElementById('de-annuler-rendu').focus();
+  },
+
+  // ── Quitter sans rendre (2026-12-17) ──────────────────────────────────────────
+  // Exercice d'entraînement ou TD : l'étudiant n'est jamais enfermé dans la copie (poste repris,
+  // évaluation qui commence…). La copie reste en cours sur le serveur : « Continuer » (entraînement)
+  // ou « Reprendre » (TD) la rouvre telle quelle. Jamais pendant une évaluation.
+  _sortiePermise: function (copie) {
+    var D = DevoirEleve;
+    return !!copie && (D._estEntrainement(copie) || D._estTd(copie));
+  },
+
+  _demanderSortie: function () {
+    var D = DevoirEleve;
+    var zone = document.getElementById('de-modale');
+    if (!zone || !D._sortiePermise(D._copie) || D._renduEnCours || D._sortieEnCours) return;
+    var td = D._estTd(D._copie);
+    zone.innerHTML =
+      '<div class="de-voile"><div class="de-carte" role="dialog" aria-modal="true" aria-labelledby="de-modale-titre">' +
+        '<h2 class="de-h2" id="de-modale-titre">' + (td ? 'Quitter le TD ?' : 'Quitter l\'exercice ?') + '</h2>' +
+        '<p class="de-info">' + (td
+          ? 'Votre saisie est enregistrée et le TD reste en cours : vous le retrouverez sur ce poste avec « Reprendre ». Le minuteur, lui, continue de tourner.'
+          : 'Votre saisie est enregistrée et l\'exercice reste en cours : vous le retrouverez avec « Continuer ».') + '</p>' +
+        '<div class="de-actions de-actions--sortie">' +
+          '<button class="de-btn" id="de-sortie-liste">' + (td ? 'Revenir à la liste des TD' : 'Revenir à la liste') + '</button>' +
+          '<button class="de-btn de-btn--secondaire" id="de-sortie-accueil">Aller au premier écran (Évaluation ou TD)</button>' +
+          '<button class="de-btn de-btn--secondaire" id="de-sortie-annuler">' + (td ? 'Continuer le TD' : 'Continuer l\'exercice') + '</button>' +
+        '</div>' +
+      '</div></div>';
+    document.getElementById('de-sortie-liste').addEventListener('click', function () { D._quitterComposition('liste'); });
+    document.getElementById('de-sortie-accueil').addEventListener('click', function () { D._quitterComposition('accueil'); });
+    document.getElementById('de-sortie-annuler').addEventListener('click', function () { zone.innerHTML = ''; });
+    document.getElementById('de-sortie-annuler').focus();
+  },
+
+  // vers : 'liste' (liste des TD et entraînements, code et nom gardés) ou 'accueil' (premier écran).
+  // La saisie part d'abord (captures en route comprises, au plus quelques secondes) ; ce qui n'a pas
+  // pu partir reste gardé sur ce poste et revient avec la copie. La copie est oubliée de la page
+  // AVANT de quitter le plein écran : cette sortie voulue n'est jamais comptée comme une absence.
+  _quitterComposition: function (vers) {
+    var D = DevoirEleve;
+    if (!D._sortiePermise(D._copie) || D._renduEnCours || D._sortieEnCours) return;
+    D._sortieEnCours = true;
+    var modale = document.getElementById('de-modale');
+    if (modale) modale.innerHTML = '';
+    Array.prototype.forEach.call(D._racine.querySelectorAll('.de-btn, .de-onglet'), function (x) { x.disabled = true; });
+    D._bandeau('Enregistrement de votre saisie…');
+    var copieId = D._copieId;
+    var td = D._estTd(D._copie);
+    var captures = td && window.DevoirEleveTd && DevoirEleveTd.envoisEnCours()
+      ? DevoirEleveTd.attendreEnvois(DevoirEleveTd.ATTENTE_ENVOI_MS) : Promise.resolve();
+    var limite = new Promise(function (ok) { setTimeout(ok, D.SORTIE_ATTENTE_MS); });
+    captures.then(function () { return Promise.race([D._toutEnvoyer(), limite]); }).catch(function () {}).then(function () {
+      D._sortieEnCours = false;
+      if (D._copieId !== copieId) return;   // la page a déjà changé de copie
+      if (Object.keys(D._sales).length) D._memoire(D.CLE_BROUILLON + copieId, { brouillons: D._brouillons, sales: D._sales });
+      if (typeof DevoirEditeurCapture !== 'undefined') DevoirEditeurCapture.fermer(null);
+      if (window.DevoirEleveRang) DevoirEleveRang.arreter();
+      if (document.body) document.body.classList.remove('dv-td-corrections-ouvert');
+      D._arreter();
+      D._memoire(D.CLE, null);
+      D._memoire(D.CLE_VIE + copieId, null);
+      D._copie = null;
+      D._copieId = null;
+      D._courant = null;
+      D._absence = null;
+      D._brouillons = {};
+      D._sales = {};
+      D._majVoile();
+      D._quitterPleinEcran();
+      if (vers === 'liste' && window.DevoirEleveTd) DevoirEleveTd._chargerListe();
+      else D._ecranAccueil();
+    });
   },
 
   // Rendu : bouton « Rendre », fin du temps, ou copie close (temps, enseignant) avant que la page
@@ -1443,10 +1527,21 @@ var DevoirEleve = {
           : D._esc(texte)) + '</p>' +
         (incomplete ? '<p class="de-info" role="alert">' + D._esc(D.MESSAGE_SAISIE_PERDUE) + '</p>' : '') +
         '<p class="de-nom-final">' + D._esc(copie.nom) + '</p>' +
-        (verrouillee ? '' : '<div class="de-actions"><button class="de-btn de-btn--secondaire" id="de-fin-accueil">Retour au premier écran</button></div>') +
+        (!verrouillee ? '<div class="de-actions"><button class="de-btn de-btn--secondaire" id="de-fin-accueil">Retour au premier écran</button></div>'
+          // Exercice d'entraînement mis en attente : l'étudiant n'y est pas enfermé ; il le
+          // retrouvera avec « Continuer » une fois rouvert par l'enseignant (2026-12-17).
+          : D._sortiePermise(copie)
+            ? '<p class="de-info">Vous pouvez aussi quitter cet exercice : il vous attendra.</p>' +
+              '<div class="de-actions de-actions--sortie"><button class="de-btn de-btn--secondaire" id="de-sortie-liste">Revenir à la liste</button>' +
+              '<button class="de-btn de-btn--secondaire" id="de-sortie-accueil">Aller au premier écran (Évaluation ou TD)</button></div>'
+            : '') +
       '</div></main>';
     var sortie = document.getElementById('de-fin-accueil');
     if (sortie) sortie.addEventListener('click', D._quitterCopie);
+    var versListe = document.getElementById('de-sortie-liste');
+    if (versListe) versListe.addEventListener('click', function () { D._quitterComposition('liste'); });
+    var versAccueil = document.getElementById('de-sortie-accueil');
+    if (versAccueil) versAccueil.addEventListener('click', function () { D._quitterComposition('accueil'); });
   },
 
   // Sortie de l'écran de fin : la copie n'est plus suivie, retour au choix Évaluation / TD.
