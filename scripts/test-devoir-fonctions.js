@@ -3,6 +3,7 @@
 // Lancement : node scripts/devoir-emulateurs.js test fonctions
 const assert = require('assert');
 const E = require('./lib/devoir-emulateur.js');
+const Moteur = require('../js/devoir/devoirEngine.js');
 
 // Par défaut l'épreuve est lancée aussitôt ouverte (les étudiants démarrent en entrant) ;
 // { attente: true } laisse la session en salle d'attente.
@@ -1151,7 +1152,7 @@ async function suiteRedige(test, prof, rediges, fausseIa) {
   await E.appeler('updateSession', { session_id: s.sessionId, action: 'fermer' }, prof.jeton);
 }
 
-// ── Questions de cours (2026-12-12) : 3 questions tirées par étudiant, 4 points sur 20 ──
+// ── Questions de cours (2026-12-12) : 3 questions tirées par étudiant, 3 points sur 20 ──
 // Démonstration : chapitre 03 = un exercice de calcul (demo-ch03-debit) et 5 questions de cours.
 // ── Dossiers type examen (2026-12-17) ──────────────────────────────────────
 function dossierDemo(id, chapitre) {
@@ -1240,7 +1241,7 @@ async function suiteDossiers(test, prof, exercices) {
 }
 
 async function suiteQuestionsCours(test, prof, exercices, cours, fausseIa) {
-  console.log('Questions de cours — liste figée, tirage par étudiant, 4 points sur 20');
+  console.log('Questions de cours — liste figée, tirage par étudiant, 3 points sur 20');
   const debit = cours.filter((x) => x.categorie !== 'cours');
   const ids = cours.filter((x) => x.categorie === 'cours').map((x) => x.id).sort();
   const creer = (exIds) => E.appeler('createSession', { titre: 'Cours', classe_id: 'classe-demo', exercice_ids: exIds, exercices_par_etudiant: 1 }, prof.jeton);
@@ -1250,9 +1251,9 @@ async function suiteQuestionsCours(test, prof, exercices, cours, fausseIa) {
   await test('création : la session fige les questions de cours des chapitres du devoir', async () => {
     const c = await creer(debit.map((x) => x.id));
     assert.ok(c.ok, c.message);
-    assert.deepStrictEqual([c.resultat.cours, c.resultat.avertissement_cours], [{ disponibles: 5, nb: 3, points: 4 }, null]);
+    assert.deepStrictEqual([c.resultat.cours, c.resultat.avertissement_cours], [{ disponibles: 5, nb: 3, points: Moteur.COURS.points }, null]);
     const s = (await E.lire('devoir_sessions/' + c.resultat.session_id)).donnees;
-    assert.deepStrictEqual([s.cours.ids.slice().sort(), s.cours.nb, s.cours.points], [ids, 3, 4]);
+    assert.deepStrictEqual([s.cours.ids.slice().sort(), s.cours.nb, s.cours.points], [ids, 3, Moteur.COURS.points]);
   });
   await test('chapitre sans assez de questions de cours : pas de partie cours, avertissement à part', async () => {
     const c = await creer([exercices[0].id]);

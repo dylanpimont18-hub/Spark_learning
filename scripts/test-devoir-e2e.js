@@ -354,7 +354,9 @@ async function suiteMvp2(test, ctx) {
   await test('l\'énoncé est rendu (formules KaTeX) et ne contient ni corrigé ni barème', async () => {
     const page = ctx.etudiants[0].page;
     assert.ok(await page.$('.de-enonce .katex'), 'formules rendues');
-    const html = await page.content();
+    // L'intro des questions de cours (<p class="de-cours-intro">, produite par assemblerQuestionsCours) annonce
+    // volontairement « 3 points » : on la retire avant de chercher toute trace de barème ailleurs.
+    const html = (await page.content()).replace(/<p class="de-cours-intro"[^>]*>[\s\S]*?<\/p>/g, '');
     assert.ok(!/corrig|barème|bareme|points/i.test(html), 'aucune trace de corrigé ou de barème dans la page');
   });
   await test('un nom pris est grisé pour un autre poste', async () => {
@@ -989,7 +991,7 @@ async function attendreFocusEquation(page, bloc) {
 
 // Réveil anticipé : une fonction inutilisée met ~7 s à démarrer. La page étudiant les réveille
 // toutes en arrière-plan dès son ouverture, pendant que l'étudiant lit le premier écran.
-// ── Questions de cours (2026-12-12) : 3 questions tirées par étudiant, 4 points sur 20 ──
+// ── Questions de cours (2026-12-12) : 3 questions tirées par étudiant, 3 points sur 20 ──
 // Démonstration : chapitre 03 = un exercice de calcul et 5 questions de cours.
 async function suiteCours(test, ctx) {
   console.log('Questions de cours dans le navigateur (création, onglet en tête de copie, banque)');
