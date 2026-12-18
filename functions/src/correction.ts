@@ -162,9 +162,10 @@ function finaleDepuis(proposition: Donnees | null, bareme: Critere[]): Donnees {
     criteres,
     note: criteres.reduce((s, c) => s + c.points_obtenus, 0),
     note_max: bareme.reduce((s, b) => s + b.points, 0),
-    commentaire_pour_etudiant: proposition ? proposition.commentaire_pour_etudiant : '',
-    axes_progression: proposition ? proposition.axes_progression : [],
-    erreurs: proposition ? proposition.erreurs : []
+    // Évaluations au barème papier (2026-12-19) : l'IA n'écrit plus ces champs (vides par défaut).
+    commentaire_pour_etudiant: (proposition && proposition.commentaire_pour_etudiant) || '',
+    axes_progression: (proposition && proposition.axes_progression) || [],
+    erreurs: (proposition && proposition.erreurs) || []
   };
 }
 
@@ -433,9 +434,11 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
     if (!pa) { bilan.ignorees++; return; }
     const td = pa.type === 'td';
     // Question de cours : chaque élément porte le bloc (q1, q2, q3) où l'IA doit le chercher.
+    // Barème papier (2026-12-18) : l'échelle de choix de chaque critère suit jusqu'à l'IA (ia.ts).
+    const echelle = (b: Donnees) => b.echelle === 'oui_non' || b.echelle === 'paliers' ? { echelle: b.echelle } : {};
     const bareme: Critere[] = (pa.bareme || []).map((b: Donnees) => td ? critereTd(b) : b.nature === 'element'
-      ? Object.assign({ id: b.id, label: b.label, points: b.points, nature: 'element', attendu: b.attendu || '' }, b.bloc ? { bloc: b.bloc } : {}, b.surlignage === true ? { surlignage: true } : {})
-      : { id: b.id, label: b.label, points: b.points });
+      ? Object.assign({ id: b.id, label: b.label, points: b.points, nature: 'element', attendu: b.attendu || '' }, b.bloc ? { bloc: b.bloc } : {}, b.surlignage === true ? { surlignage: true } : {}, echelle(b))
+      : Object.assign({ id: b.id, label: b.label, points: b.points }, echelle(b)));
     const base: Donnees = {
       session_id: copie.session_id, copie_id: copieId, etudiant_id: copie.etudiant_id, attribution_id: a.id,
       exercice_id: pa.exercice_id, rang: a.rang, statut_attribution: a.statut, updated_at: FieldValue.serverTimestamp(),
