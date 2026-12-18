@@ -1030,7 +1030,7 @@ async function suiteCours(test, ctx) {
       [['Questions de cours', true], ['Exercice 1', false]]);
     assert.deepStrictEqual(await etu.page.$$eval('.de-champ', (l) => Array.from(new Set(l.map((t) => t.getAttribute('data-bloc'))))), ['q1', 'q2', 'q3']);
     assert.strictEqual(await etu.page.$$eval('.de-cours-question', (l) => l.length), 3);
-    assert.ok(/propres mots/.test(await texte(etu.page, '.de-cours-intro')) && /4 sur 20/.test(await texte(etu.page, '.de-cours-intro')));
+    assert.ok(/propres mots/.test(await texte(etu.page, '.de-cours-intro')) && /3 points/.test(await texte(etu.page, '.de-cours-intro')));
     const html = await etu.page.content();
     assert.ok(!/corrig|barème|bareme|points|attendu|sans déplacement de matière|restituer lentement/i.test(html), 'ni corrigé, ni barème, ni élément attendu dans la page');
     await capture(etu.page, 'cours-onglet-etudiant');

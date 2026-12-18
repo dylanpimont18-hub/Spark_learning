@@ -1282,7 +1282,7 @@ async function suiteQuestionsCours(test, prof, exercices, cours, fausseIa) {
     assert.deepStrictEqual([tri[1].rang, tri[1].cours], [1, undefined]);
     assert.deepStrictEqual(a0.blocs, [1, 2, 3].map((n) => ({ id: 'q' + n, label: 'Réponse à la question ' + n, long: true })));
     assert.strictEqual((a0.enonce.match(/de-cours-question"/g) || []).length, 3);
-    assert.ok(/4 sur 20/.test(a0.enonce) && /propres mots/.test(a0.enonce), a0.enonce);
+    assert.ok(/3 points/.test(a0.enonce) && /propres mots/.test(a0.enonce), a0.enonce);
     const vue = JSON.stringify((await E.lire('devoir_copies/' + alice.copieId, alice.jeton)).donnees);
     ['attendu', 'elements', 'reponse_modele', 'corrige', 'bareme', 'questions', 'points'].forEach((mot) => assert.ok(vue.indexOf('"' + mot) === -1, 'la copie de l\'étudiant expose « ' + mot + ' »'));
     assert.ok(vue.indexOf('sans déplacement de matière') === -1 && vue.indexOf('restituer lentement') === -1, 'aucun élément attendu dans la copie');

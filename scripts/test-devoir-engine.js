@@ -491,7 +491,7 @@ test('questions de cours : trois questions réunies, un bloc chacune, critères 
   assert.strictEqual(a.type, 'redige');
   assert.deepStrictEqual(a.blocs.map((b) => [b.id, b.label, b.long]), [['q1', 'Réponse à la question 1', true], ['q2', 'Réponse à la question 2', true], ['q3', 'Réponse à la question 3', true]]);
   assert.ok(/Question 1<\/span>Expliquer : <strong>Conductivité/.test(a.enonce) && /Question 3<\/span>Expliquer : <strong>Rayonnement/.test(a.enonce), a.enonce);
-  assert.ok(/avec vos propres mots/.test(a.enonce) && /4 sur 20/.test(a.enonce) && !/points/.test(a.enonce), 'consigne lisible, sans le mot « points »');
+  assert.ok(/avec vos propres mots/.test(a.enonce) && /3 points/.test(a.enonce), 'consigne lisible : 3 points');
   assert.strictEqual(a.bareme.length, 9);
   assert.deepStrictEqual(a.bareme[0], { id: 'q1_definition', label: 'Q1 — Définition', points: 50, nature: 'element', attendu: qs[0].corrige.elements[0].attendu, bloc: 'q1' });
   assert.deepStrictEqual(a.bareme.slice(3, 6).map((c) => [c.id, c.bloc]), [['q2_definition', 'q2'], ['q2_symbole_unite', 'q2'], ['q2_isolant', 'q2']]);
@@ -500,13 +500,13 @@ test('questions de cours : trois questions réunies, un bloc chacune, critères 
   assert.deepStrictEqual(a.questions, [{ id: 'q-cond', titre: 'Conductivité', chapitre: '02' }, { id: 'q-conv', titre: 'Convection', chapitre: '05' }, { id: 'q-ray', titre: 'Rayonnement', chapitre: '02' }]);
   assert.strictEqual(a.corrige.resultat, null);
 });
-test('note pondérée : cours sur 4, exercices sur 16 ; sans partie cours, la note d\'avant', () => {
-  // Cours 150/300 (moitié de 4 = 2), exercices 150/200 (3/4 de 16 = 12) : 14.
-  assert.strictEqual(E.noteSur20Ponderee([{ points: 150, max: 300, cours: true }, { points: 80, max: 100 }, { points: 70, max: 100 }]), 14);
+test('note pondérée : cours sur 3, exercices sur 17 ; sans partie cours, la note d\'avant', () => {
+  // Cours 150/300 (moitié de 3 = 1,5), exercices 150/200 (3/4 de 17 = 12,75) : 14,25 → 14,5.
+  assert.strictEqual(E.noteSur20Ponderee([{ points: 150, max: 300, cours: true }, { points: 80, max: 100 }, { points: 70, max: 100 }]), 14.5);
   assert.strictEqual(E.noteSur20Ponderee([{ points: 80, max: 100 }, { points: 70, max: 100 }]), 15, 'sans cours : 20 × 150 / 200');
   assert.strictEqual(E.noteSur20Ponderee([{ points: 300, max: 300, cours: true }]), 20, 'cours seul (exercices non comptés) : sur 20');
   assert.strictEqual(E.noteSur20Ponderee([]), 0);
-  // 4 × 100/300 + 16 × 33/100 = 1,333 + 5,28 = 6,613 → 6,5 au demi-point.
+  // 3 × 100/300 + 17 × 33/100 = 1 + 5,61 = 6,61 → 6,5 au demi-point.
   assert.strictEqual(E.noteSur20Ponderee([{ points: 100, max: 300, cours: true }, { points: 33, max: 100 }]), 6.5);
   assert.strictEqual(E.noteSur20Ponderee([{ points: 100, max: 300, cours: true }, { points: 33, max: 100 }], 0.25), 6.5);
 });
@@ -683,6 +683,83 @@ test('dossier : une attribution, quatre blocs, 400 points, critères rattachés,
 test('dossier : libellé d\'attribution', () => {
   assert.strictEqual(E.libelleAttribution({ dossier: true, titre: 'Musée' }), 'Dossier — Musée');
   assert.strictEqual(E.libelleAttribution({ rang: 2 }), 'Exercice 2');
+});
+
+// ── Barème papier (2026-12-18) : points ronds, choix Oui/Partielle/Non ou paliers ──
+const critDemarche = (pref) => [
+  { id: pref + 'methode', label: 'Formule', points: 35, nature: 'element', attendu: 'a', bloc: pref ? pref.slice(0, -1) : undefined },
+  { id: pref + 'calcul', label: 'Calcul', points: 15, nature: 'element', attendu: 'b', bloc: pref ? pref.slice(0, -1) : undefined },
+  { id: pref + 'resultat', label: 'Résultat', points: 15, nature: 'element', attendu: 'c', bloc: pref ? pref.slice(0, -1) : undefined },
+  { id: pref + 'unite', label: 'Unités', points: 25, nature: 'element', attendu: 'd', bloc: pref ? pref.slice(0, -1) : undefined }
+];
+const critDonnees = () => ({ id: 'donnees', label: 'Choix des données', points: 10, nature: 'element', surlignage: true, attendu: 'x' });
+test('barème papier : calcul unique 2/1/1/1 en oui/non, sans « donnees »', () => {
+  const r = E.baremePapier([critDonnees()].concat(critDemarche('')), {});
+  assert.deepStrictEqual(r.bareme.map((c) => [c.id, c.points, c.echelle]), [['methode', 2, 'oui_non'], ['calcul', 1, 'oui_non'], ['resultat', 1, 'oui_non'], ['unite', 1, 'oui_non']]);
+  assert.strictEqual(r.plafond, null);
+  assert.strictEqual(r.bareme[0].nature, 'element');
+  assert.strictEqual(r.bareme[0].attendu, 'a');
+});
+test('barème papier : dossier — « donnees » gardé à 1 point, plafond 6, 4 calculs = 21', () => {
+  let b = [critDonnees()];
+  [1, 2, 3, 4].forEach((n) => { b = b.concat(critDemarche('q' + n + '_')); });
+  const r = E.baremePapier(b, { dossier: true });
+  assert.strictEqual(r.plafond, 6);
+  const d = r.bareme.find((c) => c.id === 'donnees');
+  assert.ok(d && d.points === 1 && d.echelle === 'oui_non' && d.surlignage === true);
+  assert.strictEqual(r.bareme.find((c) => c.id === 'q3_methode').points, 2);
+  assert.strictEqual(r.bareme.reduce((s, c) => s + c.points, 0), 21);
+});
+test('barème papier : questions de cours — un critère par question, paliers', () => {
+  const b = [];
+  [1, 2, 3].forEach((n) => ['definition', 'symbole', 'isolant'].forEach((k) => b.push({ id: 'q' + n + '_' + k, label: 'Q' + n + ' — ' + k, points: 33, nature: 'element', attendu: 'att ' + n + k, bloc: 'q' + n })));
+  const r = E.baremePapier(b, { cours: true });
+  assert.deepStrictEqual(r.bareme.map((c) => [c.id, c.label, c.points, c.echelle, c.bloc]), [['q1', 'Question 1', 1, 'paliers', 'q1'], ['q2', 'Question 2', 1, 'paliers', 'q2'], ['q3', 'Question 3', 1, 'paliers', 'q3']]);
+  assert.ok(r.bareme[0].attendu.indexOf('• att 1definition') === 0 && r.bareme[0].attendu.split('\n').length === 3, r.bareme[0].attendu);
+  assert.strictEqual(r.plafond, null);
+});
+test('barème papier : rédigé à deux éléments = 2 critères d\'1 point en paliers', () => {
+  const r = E.baremePapier([{ id: 'e1', label: 'A', points: 50, nature: 'element', attendu: 'a' }, { id: 'e2', label: 'B', points: 50, nature: 'element', attendu: 'b' }], {});
+  assert.deepStrictEqual(r.bareme.map((c) => [c.points, c.echelle]), [[1, 'paliers'], [1, 'paliers']]);
+});
+test('barème papier : mixte = démarche 2/1/1/1 + éléments à 1 point', () => {
+  const r = E.baremePapier(critDemarche('').concat([{ id: 'e1', label: 'A', points: 10, nature: 'element', attendu: 'a' }, { id: 'e2', label: 'B', points: 10, nature: 'element', attendu: 'b' }]), {});
+  assert.deepStrictEqual(r.bareme.map((c) => [c.points, c.echelle]), [[2, 'oui_non'], [1, 'oui_non'], [1, 'oui_non'], [1, 'oui_non'], [1, 'paliers'], [1, 'paliers']]);
+});
+test('barème papier : barème propre ramené sur 5 au demi-point (0,5 minimum)', () => {
+  assert.deepStrictEqual(E.baremePapier([{ id: 'lecture', label: 'L', points: 60 }, { id: 'interpretation', label: 'I', points: 40 }], {}).bareme.map((c) => c.points), [3, 2]);
+  const r = E.baremePapier([{ id: 'a', label: 'A', points: 90 }, { id: 'b', label: 'B', points: 10 }], {});
+  assert.deepStrictEqual(r.bareme.map((c) => [c.points, c.echelle]), [[4.5, 'oui_non'], [0.5, 'oui_non']]);
+});
+test('barème papier : idempotent', () => {
+  [[critDonnees()].concat(critDemarche('')), [{ id: 'a', label: 'A', points: 90 }, { id: 'b', label: 'B', points: 10 }]].forEach((b) => {
+    [{}, { dossier: true }].forEach((o) => {
+      const r = E.baremePapier(b, o);
+      assert.ok(E.estBaremePapier(r.bareme));
+      assert.deepStrictEqual(E.baremePapier(r.bareme, o), r);
+    });
+  });
+  assert.strictEqual(E.estBaremePapier([{ id: 'a', points: 1 }]), false);
+});
+test('barème papier : points d\'un choix', () => {
+  assert.strictEqual(E.pointsDuChoix('partiel', { points: 2, echelle: 'oui_non' }), 1);
+  assert.strictEqual(E.pointsDuChoix('trois_quarts', { points: 1, echelle: 'paliers' }), 0.75);
+  assert.strictEqual(E.pointsDuChoix('valide', { points: 0.5, echelle: 'oui_non' }), 0.5);
+  assert.throws(() => E.pointsDuChoix('tout', { points: 2, echelle: 'oui_non' }), /choix/i);
+});
+test('barème papier : note sur 20 avec plafond du dossier', () => {
+  assert.strictEqual(E.noteSur20Papier([{ points: 4, max: 5 }, { points: 5, max: 5 }, { points: 15.75, max: 21, plafond: 6 }, { points: 2.25, max: 3 }]), 16.5);
+  assert.strictEqual(E.noteSur20Papier([]), 0);
+});
+test('barème papier : choix depuis une fraction', () => {
+  assert.strictEqual(E.choixDepuisFraction(0.62, 'paliers'), 'moitie');
+  assert.strictEqual(E.choixDepuisFraction(0.63, 'paliers'), 'trois_quarts');
+  assert.strictEqual(E.choixDepuisFraction(0.625, 'paliers'), 'trois_quarts');
+  assert.strictEqual(E.choixDepuisFraction(0, 'oui_non', true), 'absent');
+  assert.strictEqual(E.choixDepuisFraction(0, 'oui_non'), 'invalide');
+  assert.strictEqual(E.choixDepuisFraction(0.4, 'oui_non'), 'partiel');
+  assert.strictEqual(E.choixDepuisFraction(1, 'oui_non'), 'valide');
+  assert.strictEqual(E.COURS.points, 3);
 });
 
 console.log('\n' + passes + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ÉCHOUENT' : ''));
