@@ -46,7 +46,20 @@ var DevoirOutils = (function () {
     return String(Math.round(Number(n) * 100) / 100).replace('.', ',');
   }
 
-  return { ms: ms, estActive: estActive, esc: esc, duree: duree, fr: fr };
+  // Coût de l'IA en euros (2026-12-18, demande de Dylan). Le serveur compte en dollars US (prix de
+  // l'API) ; la conversion se fait ici, à un taux fixe relevé à la main : un seul endroit à changer.
+  // 18/12/2026 : EUR/USD autour de 1,07 (cours de marché, pas de taux BCE trouvé) → 0,93 € pour 1 $.
+  var TAUX_EUR_PAR_USD = 0.93;
+  var TAUX_RELEVE_LE = '18/12/2026';
+
+  // 2.447706 $ → « 2,28 € » ; « moins de 0,01 € » ; 0 → « 0,00 € ».
+  function euros(usd) {
+    var v = typeof usd === 'number' && isFinite(usd) ? usd * TAUX_EUR_PAR_USD : 0;
+    if (v > 0 && v < 0.005) return 'moins de 0,01 €';
+    return v.toFixed(2).replace('.', ',') + ' €';
+  }
+
+  return { ms: ms, estActive: estActive, esc: esc, duree: duree, fr: fr, euros: euros, TAUX_EUR_PAR_USD: TAUX_EUR_PAR_USD, TAUX_RELEVE_LE: TAUX_RELEVE_LE };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = DevoirOutils;

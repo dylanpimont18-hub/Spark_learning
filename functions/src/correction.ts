@@ -13,7 +13,7 @@ import { majRangCopie } from './rang';
 import { consignesEnVigueur } from './consignes';
 import {
   Demande, Critere, ImageCapture, MODELE_PAR_DEFAUT, preCorriger, appelerModele, reponseVide, correctionReponseVide,
-  capturePourIa, texteEnonce, AppelIa, cumulerAppels
+  capturePourIa, texteEnonce, AppelIa, cumulerAppels, VERSION_PROMPT, VERSION_PROMPT_TD
 } from './ia';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -109,6 +109,25 @@ async function noterAppelSession(sessionId: string, appel: AppelIa): Promise<voi
 const APPELS_GARDES = 20;
 // Champ cout_ia d'une fiche : les appels de ce passage ajoutés à ceux des passages précédents
 // (pré-correction relancée), 20 derniers détaillés, total sur tous.
+// Propositions précédentes d'une fiche (2026-12-18) : avant qu'une nouvelle pré-correction ne
+// remplace la proposition de l'IA (relance avec d'autres consignes), l'ancienne est gardée pour
+// comparer. Les 3 dernières, la plus récente d'abord.
+export const PROPOSITIONS_GARDEES = 3;
+export function archiverProposition(dejaLa: Donnees | null | undefined): Donnees[] {
+  const avant: Donnees[] = (dejaLa && Array.isArray(dejaLa.ia_precedentes)) ? dejaLa.ia_precedentes : [];
+  if (!dejaLa || (!dejaLa.ia && !dejaLa.erreur_ia)) return avant.slice(0, PROPOSITIONS_GARDEES);
+  const ia = dejaLa.ia || null;
+  return [{
+    ia, erreur_ia: dejaLa.erreur_ia || null,
+    note: ia && typeof ia.note_proposee === 'number' ? ia.note_proposee : null,
+    note_max: ia && typeof ia.note_max === 'number' ? ia.note_max : null,
+    version_prompt: ia ? (ia.version_prompt || null) : null,
+    version_code: ia ? (ia.version_code || null) : null,
+    cree_a: ia ? (ia.cree_a || null) : null,
+    archivee_a: Timestamp.now()
+  } as Donnees].concat(avant).slice(0, PROPOSITIONS_GARDEES);
+}
+
 function coutIaFiche(avant: Donnees | null | undefined, nouveaux: AppelIa[]): Donnees | null {
   const anciens: Donnees[] = (avant && Array.isArray(avant.appels)) ? avant.appels : [];
   if (!nouveaux.length && !anciens.length) return null;
@@ -445,6 +464,10 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
     // juger : un passage avec l'IA la reprend.
     const toutAuto = (f: Donnees) => ((f.finale || {}).criteres || []).every((k: Donnees) => k.source === 'auto');
     if (dejaLa && (dejaLa.ia || (dejaLa.source === 'auto' && toutAuto(dejaLa))) && !forcer) { bilan.ignorees++; return; }
+    // Relance forcée : une proposition déjà faite avec les consignes en vigueur (texte et code) n'est
+    // pas refaite (une reprise de la file après une panne ne paie pas deux fois la même fiche).
+    if (forcer && dejaLa && dejaLa.ia && dejaLa.ia.version_prompt === (td ? consignes.td.version : consignes.evaluation.version) &&
+      dejaLa.ia.version_code === (td ? VERSION_PROMPT_TD : VERSION_PROMPT)) { bilan.ignorees++; return; }
     if (sansIa) {
       if (!dejaLa) {
         // TD : la comparaison automatique est gratuite, elle s'applique aussi sans IA ; le reste
@@ -518,7 +541,11 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
     if (proposition) {
       await ref.set(Object.assign({}, base, {
         statut: 'brouillon', compte_dans_note: true, source: 'ia', erreur_ia: null, prioritaire: proposition.prioritaire,
-        ia: Object.assign({}, proposition, { modele, version_prompt: td ? consignes.td.version : consignes.evaluation.version, essais, cree_a: Timestamp.now() }),
+        ia: Object.assign({}, proposition, {
+          modele, version_prompt: td ? consignes.td.version : consignes.evaluation.version,
+          version_code: td ? VERSION_PROMPT_TD : VERSION_PROMPT, essais, cree_a: Timestamp.now()
+        }),
+        ia_precedentes: archiverProposition(dejaLa),
         finale: finale(proposition), modifications: [], created_at: FieldValue.serverTimestamp(),
         cout_ia: coutIaFiche(dejaLa && dejaLa.cout_ia, appels)
       }));
@@ -528,6 +555,7 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
       // automatiquement), pour une correction manuelle (§6). Les appels facturés y sont gardés.
       await ref.set(Object.assign({}, base, {
         statut: 'erreur_ia', compte_dans_note: true, source: 'enseignant', ia: null, erreur_ia: erreur, prioritaire: true,
+        ia_precedentes: archiverProposition(dejaLa),
         finale: finale(null), modifications: [], created_at: FieldValue.serverTimestamp(),
         cout_ia: coutIaFiche(dejaLa && dejaLa.cout_ia, appels)
       }));
@@ -542,9 +570,13 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
   // Le statut de la copie n'est touché que si des fiches ont été écrites : relancer sur une copie
   // déjà validée ne lui retire pas sa validation.
   if (bilan.corrigees + bilan.erreurs + bilan.preparees > 0 || !prive.correction) {
-    await db().collection(COL.prive).doc(copieId).set({
-      correction: { statut: 'pre_corrigee', note_finale: null, pre_corrigee_a: FieldValue.serverTimestamp() }, updated_at: FieldValue.serverTimestamp()
-    }, { merge: true });
+    const corr: Donnees = { statut: 'pre_corrigee', note_finale: null, pre_corrigee_a: FieldValue.serverTimestamp() };
+    // Relance forcée (2026-12-18) : la note estimée d'avant reste lisible à côté de la nouvelle.
+    if (forcer && !sansIa && prive.correction && typeof prive.correction.note_estimee === 'number') {
+      corr.note_estimee_precedente = prive.correction.note_estimee;
+      corr.relancee_a = FieldValue.serverTimestamp();
+    }
+    await db().collection(COL.prive).doc(copieId).set({ correction: corr, updated_at: FieldValue.serverTimestamp() }, { merge: true });
   }
   if (!sansIa) await ecrireNoteEstimee(copieId);
   if (!sansIa) await db().collection(COL.prive).doc(copieId).set({ pre_correction: { etat: 'faite', depuis: null, maj_a: FieldValue.serverTimestamp() } }, { merge: true });

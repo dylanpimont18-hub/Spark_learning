@@ -229,10 +229,10 @@ test('CSV : BOM, point-virgule, noms échappés', () => {
 
 console.log('Suivi — coût de l\'IA par devoir (2026-12-15)');
 test('texte du coût : format français, pluriel, moins d\'un centime, appels sans prix', () => {
-  assert.strictEqual(S.texteCoutIa({ appels: 45, cout_usd: 1.234 }), 'IA : 1,23 $ · 45 appels');
-  assert.strictEqual(S.texteCoutIa({ appels: 1, cout_usd: 0.012 }), 'IA : 0,01 $ · 1 appel');
-  assert.strictEqual(S.texteCoutIa({ appels: 2, cout_usd: 0.003 }), 'IA : moins de 0,01 $ · 2 appels');
-  assert.strictEqual(S.texteCoutIa({ appels: 3, cout_usd: 0.5, appels_sans_prix: 1 }), 'IA : 0,50 $ · 3 appels (dont 1 sans prix connu)');
+  assert.strictEqual(S.texteCoutIa({ appels: 45, cout_usd: 1.234 }), 'IA : ≈ 1,15 € · 45 appels');
+  assert.strictEqual(S.texteCoutIa({ appels: 1, cout_usd: 0.012 }), 'IA : ≈ 0,01 € · 1 appel');
+  assert.strictEqual(S.texteCoutIa({ appels: 2, cout_usd: 0.003 }), 'IA : ≈ moins de 0,01 € · 2 appels');
+  assert.strictEqual(S.texteCoutIa({ appels: 3, cout_usd: 0.5, appels_sans_prix: 1 }), 'IA : ≈ 0,47 € · 3 appels (dont 1 sans prix connu)');
   assert.strictEqual(S.texteCoutIa({ appels: 0, cout_usd: 0 }), '');
   assert.strictEqual(S.texteCoutIa(null), '');
 });
@@ -247,7 +247,7 @@ test('coûts de la classe : évaluations, TD et entraînements qui ont appelé l
   const r = S.coutsIaDeLaClasse(ss, 'c1', (t) => t || 0);
   assert.deepStrictEqual(r.lignes.map((x) => [x.session_id, x.type, x.titre]), [['b', 'td', 'TD 3 — Revit'], ['a', 'evaluation', 'Devoir — DJU'], ['c', 'entrainement', 'Entraînement ch. 05']]);
   assert.deepStrictEqual(r.total, { appels: 17, cout_usd: 0.7, appels_sans_prix: 1, jetons_entree: 30000, jetons_sortie: 9000 });
-  assert.strictEqual(S.texteCoutIa(r.total), 'IA : 0,70 $ · 17 appels (dont 1 sans prix connu)');
+  assert.strictEqual(S.texteCoutIa(r.total), 'IA : ≈ 0,65 € · 17 appels (dont 1 sans prix connu)');
   assert.deepStrictEqual(S.coutsIaDeLaClasse(ss, 'c9').lignes, []);
 });
 

@@ -803,7 +803,7 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
     assert.strictEqual(f.length, 3);
     f.forEach((x) => {
       assert.deepStrictEqual([x.statut, x.source, x.compte_dans_note, x.prioritaire], ['brouillon', 'ia', true, false]);
-      assert.deepStrictEqual(Object.keys(x.ia).filter((k) => ['modele', 'version_prompt', 'essais', 'cree_a', 'ecarts', 'prioritaire', 'incertains'].indexOf(k) === -1).sort(),
+      assert.deepStrictEqual(Object.keys(x.ia).filter((k) => ['modele', 'version_prompt', 'version_code', 'essais', 'cree_a', 'ecarts', 'prioritaire', 'incertains'].indexOf(k) === -1).sort(),
         ['alertes', 'attribution_id', 'axes_progression', 'commentaire_pour_etudiant', 'confiance', 'criteres', 'ecarts_corrige', 'erreurs', 'etapes', 'note_max', 'note_pour_enseignant', 'note_proposee'].sort());
       assert.deepStrictEqual([x.ia.note_proposee, x.ia.note_max, x.ia.modele, x.ia.essais], [100, 100, 'claude-sonnet-5-5', 1]);
       assert.ok(/^\d{4}-\d{2}-\d{2}\.\d+$/.test(x.ia.version_prompt), 'version du prompt enregistrée');
@@ -3120,6 +3120,36 @@ async function suiteFile(test, prof, exercices, fausseIa) {
     const r = await E.appeler('saveCorrection', { attribution_id: f[0]._id, criteres: [{ critere_id: 'methode', points_obtenus: 0 }] }, prof.jeton);
     assert.ok(r.ok, r.message);
     assert.strictEqual((await prive(alice.copieId)).correction.note_estimee, 17.5, '260 / 300 → 17,33 arrondi');
+  });
+  await test('file : « Relancer avec les consignes actuelles » (forcer) archive l\'ancienne proposition, une seule fois par version', async () => {
+    const VERSION = require('../functions/lib/ia.js').VERSION_PROMPT;
+    // Fiches de Bilal faites « avec d'anciennes consignes » : version du code effacée.
+    for (const f of await fiches(bilal.copieId)) await E.majChamps('devoir_corrections/' + f._id, { 'ia.version_code': null });
+    const avant = fausseIa.journal.length;
+    const r = await E.appeler('queuePreCorrection', { copie_ids: [bilal.copieId], forcer: true }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual(r.resultat.en_file, 1);
+    assert.ok(await fileVide());
+    const appels = fausseIa.journal.length - avant;
+    assert.ok(appels >= 1, 'les exercices rédigés repassent à l\'IA (une réponse vide ne coûte aucun appel)');
+    const f = await fiches(bilal.copieId);
+    assert.ok(f.every((x) => x.ia && x.ia.version_code === VERSION && Array.isArray(x.ia_precedentes) && x.ia_precedentes.length === 1 && typeof x.ia_precedentes[0].note === 'number'),
+      'ancienne proposition gardée dans la fiche');
+    const pb = await prive(bilal.copieId);
+    assert.strictEqual(pb.correction.note_estimee_precedente, 6.5, 'la note estimée d\'avant reste lisible');
+    assert.strictEqual(pb.correction.statut, 'pre_corrigee');
+    // Même consignes : une nouvelle relance ne repaye rien.
+    const r2 = await E.appeler('queuePreCorrection', { copie_ids: [bilal.copieId], forcer: true }, prof.jeton);
+    assert.ok(r2.ok, r2.message);
+    assert.ok(await fileVide());
+    assert.strictEqual(fausseIa.journal.length, avant + appels, 'fiches déjà faites avec ces consignes : aucun appel');
+    // Fiche modifiée à la main (Alice) : jamais refaite, même en forçant.
+    const fa = (await fiches(alice.copieId)).find((x) => (x.modifications || []).length);
+    const r3 = await E.appeler('queuePreCorrection', { copie_ids: [alice.copieId], forcer: true }, prof.jeton);
+    assert.ok(r3.ok, r3.message);
+    assert.ok(await fileVide());
+    const fa2 = (await fiches(alice.copieId)).find((x) => x._id === fa._id);
+    assert.deepStrictEqual(fa2.finale, fa.finale, 'le travail de l\'enseignant n\'est jamais écrasé');
   });
   await test('file : deux exécutions sur la même copie, une seule travaille', async () => {
     await E.majChamps('devoir_copies_prive/' + bilal.copieId, { pre_correction: { etat: 'en_cours', depuis: new Date() } });

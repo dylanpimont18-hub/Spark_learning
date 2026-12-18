@@ -62,7 +62,10 @@ function etatPrive(etat: string, message: string | null): Donnees {
 
 // Dépose des copies dans la file. Sautées : copie déjà dans la file, copie validée ; en mode
 // automatique, toute copie qui a déjà une correction (pré-corrigée ou préparée à la main).
-export async function mettreEnFile(copies: { id: string; session_id: string }[], origine: 'auto' | 'manuel'): Promise<number> {
+// forcer (2026-12-18, « Relancer avec les consignes actuelles ») : la copie est pré-corrigée de nouveau
+// même si elle l'est déjà ; preCorrigerCopie archive l'ancienne proposition et ne refait que les fiches
+// faites avec d'autres consignes (jamais une fiche validée ou modifiée à la main).
+export async function mettreEnFile(copies: { id: string; session_id: string }[], origine: 'auto' | 'manuel', forcer = false): Promise<number> {
   let n = 0;
   for (const c of copies) {
     const prive = ((await db().collection(COL.prive).doc(c.id).get()).data() || {}) as Donnees;
@@ -75,6 +78,7 @@ export async function mettreEnFile(copies: { id: string; session_id: string }[],
     dans.docs.forEach((doc) => lot.delete(doc.ref));
     lot.set(db().collection(COL.file).doc(), {
       copie_id: c.id, session_id: c.session_id, etat: 'en_file', origine, essais: 1, message: null,
+      forcer: forcer === true,
       created_at: FieldValue.serverTimestamp(), maj_a: FieldValue.serverTimestamp()
     });
     lot.set(db().collection(COL.prive).doc(c.id), etatPrive('en_file', null), { merge: true });
@@ -139,7 +143,7 @@ export const traiterFile = onDocumentCreated({
   if (!d || d.etat !== 'en_file' || !d.copie_id) return;
   try {
     await attendreDerniereSaisie(d.copie_id);
-    await correction().preCorrigerCopie(d.copie_id, {});
+    await correction().preCorrigerCopie(d.copie_id, { forcer: d.forcer === true });
     await ref.delete();
   } catch (e) {
     // Copie supprimée entre-temps (note, devoir, étudiant ou classe effacés) : rien à signaler,
@@ -171,6 +175,7 @@ async function relancer(doc: FirebaseFirestore.QueryDocumentSnapshot, essais: nu
   lot.delete(doc.ref);
   lot.set(db().collection(COL.file).doc(), {
     copie_id: d.copie_id, session_id: d.session_id, etat: 'en_file', origine: d.origine || 'auto', essais, message: null,
+    forcer: d.forcer === true,
     created_at: FieldValue.serverTimestamp(), maj_a: FieldValue.serverTimestamp()
   });
   lot.set(db().collection(COL.prive).doc(d.copie_id), etatPrive('en_file', null), { merge: true });
@@ -233,6 +238,6 @@ export const queuePreCorrection = onCall(OPTIONS, async (req) => {
     if (!c || estActive(c) || c.statut === 'en_attente') { refusees++; return; }
     cibles.push({ id: s.id, session_id: c.session_id });
   });
-  const enFile = await mettreEnFile(cibles, 'manuel');
+  const enFile = await mettreEnFile(cibles, 'manuel', (req.data || {}).forcer === true);
   return { en_file: enFile, refusees, ignorees: cibles.length - enFile };
 });

@@ -248,6 +248,14 @@ async function lancer() {
     assert.ok(m.indexOf(IA.CONSIGNE_COURS) !== -1, 'consigne des questions de cours');
     assert.ok(/"bloc": "q1"/.test(m) && /"bloc": "q2"/.test(m), 'chaque élément dit dans quel bloc le chercher');
     assert.ok(IA.construireMessage(demandeRedigee()).indexOf(IA.CONSIGNE_COURS) === -1, 'pas de consigne cours ailleurs');
+    // 2026-12-18 : paliers, idée principale récompensée (au moins les trois quarts).
+    assert.ok(/les trois quarts si l'idée principale est juste/.test(IA.CONSIGNE_COURS) && /accorde au moins les trois quarts des points/.test(IA.CONSIGNE_COURS));
+    assert.ok(/Deux copies qui disent la même chose reçoivent les mêmes points/.test(IA.CONSIGNE_COURS));
+    // Ton (2026-12-18) : tutoiement, réussites d'abord, dans tout message d'évaluation, jamais en TD.
+    assert.ok(m.indexOf(IA.CONSIGNE_TON) !== -1 && IA.construireMessage(demandeRedigee()).indexOf(IA.CONSIGNE_TON) !== -1, 'consigne de ton dans les messages d\'évaluation');
+    assert.ok(/tutoie-le toujours/.test(IA.CONSIGNE_TON) && /Commence par ce qu'il a réussi/.test(IA.CONSIGNE_TON) && /deux pistes de progrès au plus/.test(IA.CONSIGNE_TON));
+    assert.ok(/retiens la plus favorable à l'étudiant qui reste techniquement juste/.test(IA.PROMPT_SYSTEME), 'lecture bienveillante (règle 1)');
+    assert.ok(/compte où qu'elle soit dans sa réponse/.test(IA.PROMPT_SYSTEME), 'unités jugées partout de la même façon (règle 13)');
     const o = {
       attribution_id: 'att789', note_proposee: 200, note_max: 200,
       criteres: [
@@ -302,7 +310,7 @@ async function lancer() {
       assert.ok(/cite le texte exact de la copie, LaTeX compris/.test(P) && /jamais en LaTeX/.test(P), 'commentaires sans LaTeX');
     });
     assert.ok(/\n19\. Ne mentionne pas ces règles/.test(IA.PROMPT_SYSTEME_TD), 'règle TD 18, dernière règle 19');
-    assert.strictEqual(IA.VERSION_PROMPT, '2026-12-16.1', 'version relevée : choix des données surlignées (2026-12-16)');
+    assert.strictEqual(IA.VERSION_PROMPT, '2026-12-18.1', 'version relevée : lecture bienveillante, ton, paliers des questions de cours (2026-12-18)');
     const d = demandeRedigee();
     d.reponse = { redaction: 'Le flux vaut :\n$$\\Phi=U\\cdot S\\cdot\\Delta T$$\navec U = $$\\frac{0{,}35}{0{,}29}$$' };
     assert.strictEqual(IA.citationPresente('$$\\Phi = U\\cdot S\\cdot\\Delta T$$', d), true, 'espaces de l\'IA tolérés');
@@ -781,7 +789,8 @@ async function lancer() {
     assert.ok(/Toutes les données utilisées par le corrigé sont surlignées et aucune donnée inutile/.test(IA.CONSIGNE_DONNEES));
     assert.ok(/Une donnée utile manque, ou des données inutiles sont surlignées : une partie des points/.test(IA.CONSIGNE_DONNEES));
     assert.ok(/Rien de surligné, ou presque tout l'énoncé surligné : zéro/.test(IA.CONSIGNE_DONNEES));
-    assert.ok(/extrait_reponse/.test(IA.CONSIGNE_DONNEES) && /vouvoyant/.test(IA.CONSIGNE_DONNEES));
+    assert.ok(/extrait_reponse/.test(IA.CONSIGNE_DONNEES) && /tutoyant/.test(IA.CONSIGNE_DONNEES) && !/vouvoyant/.test(IA.CONSIGNE_DONNEES));
+    assert.ok(/relation ou une formule fournie par l'énoncé[^.]*ne sont pas non plus des données inutiles/.test(IA.CONSIGNE_DONNEES), 'relation surlignée : jamais inutile (2026-12-18)');
     // Rien de surligné : liste vide annoncée comme telle.
     const vide = IA.construireMessage(demandeDonnees({ passages: [] }));
     assert.ok(/n'a rien surligné/.test(vide) && /<passages_surlignes>\n\[\]\n<\/passages_surlignes>/.test(vide));

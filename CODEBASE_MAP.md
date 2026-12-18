@@ -7,7 +7,7 @@ SPA Vanilla JS sans bundler. Chargement des scripts via `index.html` (ordre crit
 ## index.html
 Point d'entrée unique. Déclare l'ordre de chargement de tous les scripts.
 - Chargement : `<script defer src="...">` dans l'ordre exact requis (Firebase → authService → views (authView, adminPanel) → data → engines → components → app) ; `defer` sur toutes les balises locales/externes pour ne plus bloquer le parsing HTML — l'ordre relatif d'exécution est préservé par la spec `defer`
-- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirOutils.js` en tête (avant `devoirFirebase.js` et `adminPanel.js`), `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirEntrainement.js`, `devoirRang.js` puis `devoirRangAdmin.js` (onglet « Rangs »), `devoirEntrainementAdmin.js`, `devoirCorrectionTd.js`, `devoirConsignes.js` avant `devoirAdmin.js` ; cache `?v=122`
+- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirOutils.js` en tête (avant `devoirFirebase.js` et `adminPanel.js`), `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirEntrainement.js`, `devoirRang.js` puis `devoirRangAdmin.js` (onglet « Rangs »), `devoirEntrainementAdmin.js`, `devoirCorrectionTd.js`, `devoirConsignes.js` avant `devoirAdmin.js` ; cache `?v=126`
 - `preconnect` posés pour les 4 origines externes utilisées (`fonts.googleapis.com`/`fonts.gstatic.com`, `www.gstatic.com` Firebase, `cdn.jsdelivr.net` KaTeX)
 - Aucun bouton de connexion dans l'interface (retiré le 2026-11-22) : les comptes existants se connectent via l'adresse non listée `/connexion` (vue `connexion` → `AuthView.render(true)`, noindex, absente du sitemap)
 - Barre du haut (2026-11-23) : `#nav-parcours` renommé « Modules pré-bac » (bouton, vers `/subjects`) et `#nav-btsfed` « Génie climatique » (renommé le 2026-12-10, ex-« BTS FED » ; vrai lien `<a href="/bts-fed">`, crawlable, navigation SPA au clic) ; sous 600 px, libellés courts en texte (`.nav-short-text`) : « Pré-bac » / « Génie clim. », tient à 360 px
@@ -729,6 +729,7 @@ MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, test
 - `construireContenu(d)` — texte seul, ou texte puis chaque capture (libellé + image base64)
 - `capturePourIa(bloc, consigne, lu)` — texte et image d'une capture ; > `CAPTURE_MAX_OCTETS` (3,7 Mo) ou illisible : pas d'image, `doute` (critère forcé incertain par `controler` via `d.doutes`)
 - `texteEnonce(html)` — énoncé HTML en texte, repères `[bloc id]`, coupe « […] » à 12 000 caractères
+- 2026-12-18 (`VERSION_PROMPT` 2026-12-18.1, devoir FED2 jugé « pas assez bienveillant ni juste ») : `CONSIGNE_TON` dans tout message d'évaluation (tutoiement, réussites d'abord, deux pistes au plus ; TD inchangés, vouvoiement) ; règle 1 : entre deux lectures, la plus favorable qui reste juste ; règle 13 : une unité écrite par l'étudiant compte où qu'elle soit ; `CONSIGNE_COURS` en paliers (tout, 3/4 si idée principale juste, 1/2, 0) ; `CONSIGNE_DONNEES` au tutoiement, relation/question surlignées jamais inutiles ; `max_tokens` 32 000 (dossier tronqué à 16 000). Barème du calcul (40/20/15/25) inchangé (choix de Dylan)
 - `CONSIGNE_DOSSIER` (2026-12-17) : ajoutée au message si `Demande.dossier` (critères cherchés dans leur bloc, report d'erreur : une erreur pénalisée une seule fois)
 
 ## functions/src/correction.ts
@@ -744,6 +745,7 @@ MVP-4 : fiches `devoir_corrections`, note finale dans `devoir_copies_prive.corre
 - `finaleTd(auto, proposition, bareme)` — fusion auto + IA, ordre du barème
 - `dedoublonnerCopie(copieId, copie)` — une erreur technique répétée, une pénalité ; jamais de remboursement d'une réponse vide ou jugée « absente » ; `fiche.dedoublonnage[]`
 - `reponseTdVide(copieId, nature, valeur)` — réponse vide (capture : aucun fichier déposé)
+- `archiverProposition(dejaLa)` / `PROPOSITIONS_GARDEES` (2026-12-18) — `fiche.ia_precedentes` (3 dernières : `ia`, `note`, `note_max`, `version_prompt`, `version_code`, `archivee_a`) avant qu'une pré-correction ne remplace la proposition ; `ia.version_code` (= `VERSION_PROMPT` / `VERSION_PROMPT_TD`) ; `forcer` : saute une fiche déjà faite avec les mêmes consignes (texte et code), jamais une fiche validée ou modifiée ; `correction.note_estimee_precedente` + `relancee_a` sur la partie privée
 - `saveCorrection` — modification manuelle, proposition IA conservée ; copie déjà publiée : `prive.correction.retour_obsolete = true`
 - `validateCorrection` — note sur 20 au demi-point (`noteDesFiches`) ; TD : `DevoirTd.noteTd` (bonus ajoutés aux points hors maximum, plafond 20)
 - `noterAppelSession(sessionId, appel)` — cumule chaque appel facturé sur `devoir_sessions.ia_cout` {appels, jetons_entree, jetons_sortie, jetons_cache_ecriture, jetons_cache_lecture, cout_usd, appels_sans_prix, maj_a} par `FieldValue.increment` ; `coutIaFiche(avant, appels)` — champ `cout_ia` de la fiche (20 derniers appels, total)
@@ -776,7 +778,7 @@ File d'attente de la pré-correction (2026-12-08) : le serveur pré-corrige sans
 - `onCopieEcrite` — déclencheur Firestore : une copie passe à rendue → `declencherSession` ; copie d'entraînement : seulement elle (`mettreEnFile`)
 - `traiterFile` — déclencheur à la création d'un document de file : `preCorrigerCopie`, puis suppression ; plafond du jour → `en_pause` ; autre panne → `echec` ; copie supprimée entre-temps → le document part, rien n'est réécrit
 - `balayer()` / `balayerDevoirs` — toutes les 5 min : retire les demandes dont la copie n'existe plus ; fige les copies au temps écoulé, relance les pauses (si le plafond le permet) et les documents en plan (3 essais)
-- `queuePreCorrection({copie_ids})` — appelable enseignant (200 copies max) : boutons « Lancer la pré-correction » et « Tout pré-corriger »
+- `queuePreCorrection({copie_ids, forcer?})` — appelable enseignant (200 copies max) : boutons « Lancer la pré-correction » et « Tout pré-corriger » ; `forcer` (2026-12-18, « Relancer avec les consignes actuelles ») gardé dans le document de file (`mettreEnFile(…, forcer)`, `relancer`) et passé à `preCorrigerCopie`
 - `attendreDerniereSaisie(copieId)` — `traiterFile` attend la fin de la fenêtre de dernière saisie (120 s au plus) avant de pré-corriger
 
 ## functions/src/consignes.ts
@@ -787,7 +789,7 @@ Consignes de la pré-correction modifiables par l'enseignant (2026-12-04). Docum
 - `base_version` (version du texte d'origine à l'enregistrement) → `perime` dans `etat` : texte de l'enseignant écrit sur un texte d'origine plus ancien (ou avant le 2026-12-10, sans version retenue)
 
 ## devoir.html
-Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirOutils.js` (en premier), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`, `devoirEleveEntrainement.js`, `devoirRang.js` (moteur des rangs), `devoirEleveRang.js`. Cache `?v=122`. `body.de-page` reçoit `data-palier-vise` (couleur du palier visé, rangs allumés).
+Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirOutils.js` (en premier), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`, `devoirEleveEntrainement.js`, `devoirRang.js` (moteur des rangs), `devoirEleveRang.js`. Cache `?v=126`. `body.de-page` reçoit `data-palier-vise` (couleur du palier visé, rangs allumés).
 
 ## js/devoir/devoirOutils.js
 Petites fonctions d'affichage communes au module devoir (2026-12-15) ; global `DevoirOutils` + `module.exports`. Chargé par `index.html` et `devoir.html` AVANT les autres fichiers `js/devoir/` (et avant `adminPanel.js`). Jamais copié dans `functions/vendor/` : les moteurs purs partagés avec le serveur n'en dépendent pas. Tests Node : `global.DevoirOutils = require('../js/devoir/devoirOutils.js')` avant de charger un fichier qui s'en sert.
@@ -796,6 +798,7 @@ Petites fonctions d'affichage communes au module devoir (2026-12-15) ; global `D
 - `esc(x)` — échappement HTML ; `esc(0)` donne « 0 » (contrairement à `escapeHtml`)
 - `duree(minutes)` — « 1 h 30 », « 45 min » ; valeur non numérique = 0
 - `fr(n)` — deux décimales, virgule (texte simple, pas le `fr()` KaTeX de `js/data/helpers.js`)
+- `euros(usd)` / `TAUX_EUR_PAR_USD` (0,93) / `TAUX_RELEVE_LE` (18/12/2026) — coût de l'IA en euros, taux fixe relevé à la main (seul endroit à changer)
 - Copies remplacées par une délégation : `_ms`, `_estActive`/`_active`, `_esc`, `_duree`, `_fr` de devoirEleve, devoirSessions, devoirStore, devoirTdAdmin, devoirEntrainementAdmin, devoirSuivi, devoirRapport, devoirAdmin, devoirEquation, devoirEditeurEquation, devoirCorrection, devoirEleveTd ; `AdminPanel._timeAgo`. `_fr` de devoirTdAdmin/devoirEleveTd : valeur absente → « 0 » ; `_fr` de devoirSuivi (1 décimale fixe) et `_duree` de devoirSessions (millisecondes, « 1 h 02:03 ») restent à part
 
 ## js/devoir/devoirEquation.js
@@ -934,6 +937,7 @@ Sous-onglet « Évaluations » : liste, création, tableau de bord en direct (le
 ## js/devoir/devoirCorrection.js
 Relecture des copies : liste triée (confiance basse en tête), copie par copie, validation. Page enseignant sans mention de l'IA (libellés « pré-correction », « proposition », « proposé » ; ni modèle ni version de prompt affichés), vérifié par le test e2e de relecture.
 - `ouvrir(zone, session, {retour, libelle})` — écoute copies et fiches ; lien de retour vers Évaluations (défaut) ou TD
+- `_aRelancer()` / `_relancerConsignes()` (2026-12-18) — bouton « Relancer avec les consignes actuelles (N) » (évaluations, entraînement ; pas en TD) : copies pré-corrigées non validées → `queuePreCorrection` avec `forcer: true`, confirmation avec coût estimé ; colonne note estimée « (avant : x) » (`correction.note_estimee_precedente`) ; fiche : « Proposition précédente : x / y » (`fiche.ia_precedentes`) ; en-tête « Coût de la pré-correction pour ce devoir : ≈ x € » (`session.ia_cout`, `DevoirOutils.euros`)
 - `surlignageDe` / `_marquerSurlignages` / `_htmlPassages` — énoncé avec les mots surlignés par l'étudiant (rouge, mêmes indices), liste des passages (« non notées » si copie tirée avant le critère) ; badge « Données surlignées » sur la fiche du critère `donnees`
 - `_htmlExercice(...)` — copie de TD : délègue à `DevoirCorrectionTd.htmlCarte` ; partie cours : titre « Questions de cours » et badge « compte pour 4 points sur 20 »
 - `_sansDoute()` / `_validerSansDoute()` — TD : « Valider les copies sans point à voir » (aucune fiche prioritaire, en erreur IA ou avec une réponse à voir), après confirmation, `validateCorrection` une à une
@@ -1072,7 +1076,7 @@ Sous-onglet « Suivi », enseignant seul : corrections validées, suppression d'
 - Export Pronote (pures) : `devoirsDeLaClasse(donnees, sessions, classeId)` — devoirs/TD de la classe avec au moins une note validée ; `notesDuDevoir(donnees, etudiants, sessionId)` — une ligne par étudiant (ordre de la classe), note `null` si aucune ; `notePronote(n)` — `12,5`, vide sans note ; `textePronote(lignes)` — colonne à coller ; `csvPronote(lignes, titre)` — CSV `;` + BOM
 - `_htmlPronote(n)` / `_copierPronote(id)` / `_csvPronote(id)` — bloc « Exporter vers Pronote » sous le tableau : presse-papiers (repli `execCommand`), téléchargement CSV
 - Tests : `node scripts/test-devoir-suivi.js`
-- `texteCoutIa(c)` / `coutsIaDeLaClasse(sessions, classeId)` / `_htmlCoutIa()` — bloc « Coût de l'IA » sous l'export Pronote : « IA : 1,23 $ · 45 appels » par devoir, TD ou entraînement, total de la classe (estimation ; la facture d'Anthropic fait foi)
+- `texteCoutIa(c)` / `coutsIaDeLaClasse(sessions, classeId)` / `_htmlCoutIa()` — bloc « Coût de l'IA » sous l'export Pronote : « IA : ≈ 1,15 € · 45 appels » (dollars convertis par `DevoirOutils.euros`, 2026-12-18) par devoir, TD ou entraînement, total de la classe (estimation ; la facture d'Anthropic fait foi)
 
 ## scripts/devoir-emulateurs.js
 Lanceur des émulateurs (auth, firestore, functions, storage, hosting) : essai local ou tests. Trouve Java dans `%USERPROFILE%\tools\jdk`, compile `functions/`, écrit `.secret.local` et `.env.local`.

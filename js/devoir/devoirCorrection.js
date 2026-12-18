@@ -239,6 +239,8 @@ var DevoirCorrection = {
     var correction = (C._prives[c.id] || {}).correction || null;
     var pc = (C._prives[c.id] || {}).pre_correction || {};
     var estimee = correction && typeof correction.note_estimee === 'number' ? correction.note_estimee : null;
+    // Relance avec d'autres consignes (2026-12-18) : note estimée d'avant, pour comparer.
+    var avant = correction && typeof correction.note_estimee_precedente === 'number' ? correction.note_estimee_precedente : null;
     var signalements = [];
     var erreurs = fiches.filter(function (f) { return f.statut === 'erreur_ia'; }).length;
     if (erreurs) signalements.push(erreurs + ' erreur' + (erreurs > 1 ? 's' : '') + ' de pré-correction');
@@ -268,7 +270,7 @@ var DevoirCorrection = {
     }
     return {
       code: 'a_relire', libelle: erreurs ? 'erreur de pré-correction — à corriger à la main' : 'pré-corrigée, à relire', classe: erreurs ? 'ko' : 'avert',
-      prioritaire: fiches.some(function (f) { return f.prioritaire && f.statut !== 'validee'; }), signalements: signalements, note: null, estimee: estimee
+      prioritaire: fiches.some(function (f) { return f.prioritaire && f.statut !== 'validee'; }), signalements: signalements, note: null, estimee: estimee, avant: avant
     };
   },
 
@@ -362,6 +364,8 @@ var DevoirCorrection = {
     var validees = copies.filter(function (c) { return C._etat(c).code === 'validee'; });
     var sansDoute = C._estTd() ? C._sansDoute() : [];
     var validables = C._groupeTd() ? C._validables() : [];
+    var aRelancer = C._aRelancer();
+    var coutIa = C._session.ia_cout && C._session.ia_cout.appels > 0 ? C._session.ia_cout : null;
     var enFile = copies.filter(function (c) { return C._etat(c).code === 'en_file'; }).length;
     // Séance d'évaluation à pré-correction automatique : rien à lancer, le serveur s'en charge.
     var auto = !C._estTd() && C._session.pre_correction_auto === true;
@@ -377,7 +381,8 @@ var DevoirCorrection = {
         '<td data-label="Copie">' + (c.type === 'entrainement' ? (c.promo ? '<span class="dv-etat dv-etat--info">' + e(C.libelleExercice(c, null)) + '</span> ' : '') + '<strong>' + e(((c.attributions || [])[0] || {}).titre || '') + '</strong> · ' : '') + e(C.LIBELLES_COPIE[c.statut] || c.statut) + (c.changements_utilises ? ' <span class="dv-carte-meta">· ' + c.changements_utilises + ' sortie(s) de page</span>' : '') + '</td>' +
         '<td data-label="Correction"><span class="dv-etat dv-etat--' + etat.classe + '">' + e(etat.libelle) + '</span></td>' +
         // Note estimée : ce que donnerait la validation en l'état. Jamais une note finale.
-        '<td class="dc-note-estimee" data-label="Note estimée">' + (etat.estimee == null ? '—' : '≈ ' + e(C._fr(etat.estimee)) + ' / 20') + '</td>' +
+        '<td class="dc-note-estimee" data-label="Note estimée">' + (etat.estimee == null ? '—' : '≈ ' + e(C._fr(etat.estimee)) + ' / 20') +
+          (etat.avant != null && etat.estimee != null ? ' <span class="dv-carte-meta" title="Note estimée avant la dernière relance de la pré-correction">(avant : ' + e(C._fr(etat.avant)) + ')</span>' : '') + '</td>' +
         '<td class="dc-note" data-label="Note finale">' + (etat.note === null ? '—' : e(C._fr(etat.note)) + ' / 20') + '</td>' +
         '<td class="dv-carte-actions">' + (etat.code === 'en_cours' ? '' : '<button class="ap-save-btn" onclick="DevoirCorrection._relire(\'' + e(c.id) + '\')">Relire</button>') + '</td>' +
       '</tr>';
@@ -397,6 +402,9 @@ var DevoirCorrection = {
         '<h3 class="dv-h3">Correction — ' + e(C._session.titre) + '</h3>' +
         '<p class="dv-aide">' + copies.length + ' copie(s) · ' + validees.length + ' validée(s). La pré-correction est une proposition : vous relisez, modifiez et validez chaque copie. Les étudiants ne voient ni note ni correction.' +
           (C._session.type === 'entrainement' ? ' Chaque exercice rendu part seul à la pré-correction.' : auto ? ' Pour ce devoir, elle part seule dès que toute la classe a rendu.' : '') + '</p>' +
+        // Coût de l'IA de ce devoir (2026-12-18), relances comprises : estimation en euros.
+        (coutIa ? '<p class="dv-aide" id="dc-cout-ia">Coût de la pré-correction pour ce devoir : <strong>≈ ' + e(DevoirOutils.euros(coutIa.cout_usd)) + '</strong> · ' + coutIa.appels + ' appel' + (coutIa.appels > 1 ? 's' : '') +
+          ' (relances comprises ; estimation, la facture d\'Anthropic fait foi).</p>' : '') +
       '</div></div>' +
       '<div class="dv-boutons">' +
         '<button class="ap-save-btn" id="dc-lancer" onclick="DevoirCorrection._lancer(false)"' + (aFaire.length && !C._enCours ? '' : ' disabled') + '>Lancer la pré-correction (' + aFaire.length + ' copie' + (aFaire.length > 1 ? 's' : '') + ')</button>' +
@@ -405,6 +413,8 @@ var DevoirCorrection = {
           ' title="Copies dont aucune partie n\'a de réponse à voir, d\'erreur de pré-correction ni de doute signalé">Valider les copies sans point à voir (' + sansDoute.length + ')</button>' : '') +
         (C._groupeTd() ? '<button class="dv-btn-secondaire" id="dc-valider-tout" onclick="DevoirCorrection._validerTout()"' + (validables.length && !C._enCours ? '' : ' disabled') +
           ' title="Toutes les copies pré-corrigées et pas encore validées ; les copies en cours, non pré-corrigées ou en erreur de pré-correction ne sont pas touchées">Valider toutes les copies (' + validables.length + ')</button>' : '') +
+        (C._estTd() ? '' : '<button class="dv-btn-secondaire" id="dc-relancer-consignes" onclick="DevoirCorrection._relancerConsignes()"' + (aRelancer.length && !C._enCours && !enFile ? '' : ' disabled') +
+          ' title="Copies pré-corrigées pas encore validées : nouvelle pré-correction avec les consignes actuelles. Les copies ne changent pas ; l\'ancienne proposition reste dans chaque fiche ; les exercices validés ou modifiés à la main ne sont pas refaits.">Relancer avec les consignes actuelles (' + aRelancer.length + ')</button>') +
         '<button class="dv-btn-secondaire" id="dc-rapport" onclick="DevoirCorrection._rapport()"' + (validees.length ? '' : ' disabled') +
           ' title="Notes et commentaires des copies validées, à enregistrer en PDF">Télécharger le rapport (PDF)</button>' +
         '<span class="dv-aide" id="dc-avancement" aria-live="polite">' + e(avancement) + '</span>' +
@@ -418,6 +428,46 @@ var DevoirCorrection = {
         ? '<table class="dv-table ds-table dc-table"><thead><tr><th>Étudiant</th><th>Copie</th><th>Correction</th><th>Note estimée</th><th>Note finale</th><th></th></tr></thead><tbody>' + lignes + '</tbody></table>'
         : '<p class="dv-vide">Aucune copie dans cette session.</p>') +
     '</div>';
+  },
+
+  // Copies qu'une relance avec les consignes actuelles reprendrait : pré-corrigées, pas validées.
+  _aRelancer: function () {
+    var C = DevoirCorrection;
+    return C._ordre().filter(function (c) { return C._etat(c).code === 'a_relire'; });
+  },
+
+  // « Relancer avec les consignes actuelles » (2026-12-18) : les copies repartent dans la file du
+  // serveur avec forcer. Côté serveur (preCorrigerCopie) : copie jamais modifiée, proposition
+  // précédente archivée dans la fiche (ia_precedentes), fiches validées ou modifiées à la main sautées,
+  // fiches déjà faites avec ces consignes sautées ; la note estimée d'avant reste affichée.
+  _relancerConsignes: async function () {
+    var C = DevoirCorrection;
+    var cibles = C._aRelancer();
+    if (!cibles.length || C._enCours) return;
+    var c = C._session.ia_cout;
+    var faites = C._copies.filter(function (x) { return C._etat(x).code === 'a_relire' || C._etat(x).code === 'validee'; }).length;
+    var estimation = c && c.appels > 0 && faites ? ' Coût estimé : environ ' + DevoirOutils.euros(c.cout_usd * cibles.length / faites) + '.' : '';
+    if (!confirm('Relancer la pré-correction de ' + cibles.length + ' copie(s) avec les consignes actuelles ?\n\n' +
+      'Les copies des étudiants ne changent pas. L\'ancienne proposition reste dans chaque fiche, et l\'ancienne note estimée reste affichée à côté de la nouvelle. ' +
+      'Les exercices déjà validés ou modifiés à la main ne sont pas refaits.' + estimation + '\n\nVous pouvez fermer cette page.')) return;
+    C._enCours = true;
+    C._avancement = 'Envoi de ' + cibles.length + ' copie(s)…';
+    C._majAvancement();
+    try {
+      var n = 0;
+      for (var i = 0; i < cibles.length; i += 200) {
+        var r = await DevoirFirebase.appeler('queuePreCorrection', { copie_ids: cibles.slice(i, i + 200).map(function (x) { return x.id; }), forcer: true });
+        n += r.en_file || 0;
+      }
+      C._avancement = '';
+      C._toast('Pré-correction relancée pour ' + n + ' copie(s). Vous pouvez fermer cette page.', 'success');
+    } catch (err) {
+      console.error('[DevoirCorrection] relance :', err);
+      C._avancement = 'Relance non lancée : ' + (err.message || 'échec') + '.';
+      C._toast(C._avancement, 'error');
+    }
+    C._enCours = false;
+    C._afficher();
   },
 
   // Rapport du devoir (DevoirRapport) : copies validées seulement, page imprimable en PDF.
@@ -652,6 +702,13 @@ var DevoirCorrection = {
       });
     } else {
       entete = '<div class="dc-prop-meta">Correction à la main (sans proposition).</div>';
+    }
+    // Propositions précédentes (relance avec d'autres consignes, 2026-12-18) : pour comparer.
+    var precedentes = (fiche.ia_precedentes || []).filter(function (x) { return x && (x.note != null || x.erreur_ia); });
+    if (precedentes.length && fiche.statut !== 'non_notee') {
+      entete += '<div class="dc-prop-meta dc-prop-precedente">Proposition précédente : ' + precedentes.map(function (x) {
+        return x.note != null ? '<strong>' + e(C._fr(x.note)) + ' / ' + e(C._fr(x.note_max)) + '</strong>' : 'erreur de pré-correction';
+      }).join(' · ') + ' <span class="dv-carte-meta">(avant la relance, autres consignes)</span></div>';
     }
     // Fiche sans « finale » (document incomplet) : signalée, sans rien à saisir ni à enregistrer,
     // plutôt qu'un écran de relecture qui ne s'affiche plus.

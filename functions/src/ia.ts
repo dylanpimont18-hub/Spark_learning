@@ -17,7 +17,13 @@ function sdk(): typeof AnthropicSdk {
 // 2026-12-16.1 : critère « donnees » (choix des données), jugé sur les passages de l'énoncé surlignés
 // par l'étudiant (règle 18 ; consigne complète CONSIGNE_DONNEES dans le message, hors des consignes
 // que l'enseignant peut remplacer).
-export const VERSION_PROMPT = '2026-12-16.1';
+// 2026-12-18.1 (demande de Dylan après le devoir FED2 du 18/12, jugé « pas assez bienveillant ni juste ») :
+// lecture bienveillante (règle 1 : entre deux lectures, la plus favorable qui reste juste), unités jugées
+// de la même façon partout (règle 13 : une unité écrite par l'étudiant compte où qu'elle soit dans sa
+// réponse), consigne de ton CONSIGNE_TON dans le message (tutoiement, réussites d'abord, deux pistes au
+// plus), questions de cours en paliers avec l'idée principale récompensée (CONSIGNE_COURS), surlignage :
+// la relation ou la question surlignées ne sont jamais des données inutiles (CONSIGNE_DONNEES).
+export const VERSION_PROMPT = '2026-12-18.1';
 
 // Mode équation : l'étudiant écrit ses formules dans un éditeur visuel. Depuis le 2026-12-04,
 // chaque équation est écrite au fil du texte entre deux « $ » ; les copies plus anciennes ont des
@@ -36,7 +42,7 @@ export const PROMPT_SYSTEME = [
   'Entrées fournies : énoncé instancié, valeurs de la variante, corrigé de référence, barème par critère, réponse de l\'étudiant en blocs. Un critère de nature « bloc » note un bloc de calcul (méthode, calcul, résultat, unité). Un critère de nature « element » note un élément de réponse attendu dans une rédaction : son champ « attendu » dit ce que la copie doit exprimer. Dans les copies récentes, tout le calcul est rédigé dans un seul bloc « reponse », texte et équations mêlés : les critères « methode », « calcul », « resultat » et « unite » y sont de nature « element » et se cherchent tous dans ce bloc. Le critère « donnees » (choix des données), quand le barème en a un, se juge sur les passages de l\'énoncé surlignés par l\'étudiant, fournis à part.',
   '',
   'Règles :',
-  '1. Juge uniquement le raisonnement et le fond technique. Ignore totalement l\'orthographe, la grammaire, la syntaxe et les formulations maladroites ; reformule mentalement ce que l\'étudiant a voulu dire.',
+  '1. Juge uniquement le raisonnement et le fond technique. Ignore totalement l\'orthographe, la grammaire, la syntaxe et les formulations maladroites ; reformule mentalement ce que l\'étudiant a voulu dire. Lis la copie avec bienveillance : si deux lectures sont possibles, retiens la plus favorable à l\'étudiant qui reste techniquement juste, et marque le critère « incertain ».',
   '2. Applique le barème critère par critère. N\'invente aucun critère et ne dépasse jamais les points maximum.',
   '3. Accepte un résultat faux s\'il découle correctement d\'une erreur antérieure (erreur reportée) : ne pénalise cette erreur qu\'une fois.',
   '4. Une unité absente ou fausse est pénalisée uniquement selon le barème ; tolère les arrondis raisonnables et les écritures équivalentes.',
@@ -48,7 +54,7 @@ export const PROMPT_SYSTEME = [
   '10. Pour chaque critère, remplis « extrait_reponse » avec le passage de la copie qui justifie ta décision, recopié mot pour mot (200 caractères au plus), sans le corriger ni le reformuler. Chaîne vide si rien dans la copie ne s\'y rapporte. Tu n\'accordes aucun point à un élément attendu sans citer le passage qui le porte.',
   '11. Mets « incertain » à true sur un critère dès que tu n\'es pas sûr de ta décision : formulation ambiguë, argument techniquement recevable mais absent du corrigé, valeur ou affirmation que tu ne peux pas vérifier avec les données fournies, doute sur ce que l\'étudiant a voulu dire. Explique alors le doute en une phrase dans « note_pour_enseignant ». Ne tranche pas un doute technique en inventant une règle, une norme ou une valeur : signale-le.',
   '12. Critère « methode » (formule littérale) : tous les points si la formule est écrite en lettres, avec les symboles des grandeurs, avant toute valeur numérique. Ce critère ne juge pas les unités : une unité absente ou fausse se juge seulement dans « unite ». Formule présente seulement sous forme numérique, les valeurs posées directement : la moitié des points au plus. Ni formule ni explication : zéro sur ce critère, même si le résultat est juste.',
-  '13. Critère « unite » (unités) : les unités comptent beaucoup, et c\'est le seul critère qui les juge. Tous les points si l\'unité de chaque grandeur utilisée est indiquée (dans la formule, une légende ou l\'application numérique) et si l\'unité du résultat est écrite et juste. L\'une des deux seulement : la moitié des points. Ni l\'une ni l\'autre : zéro. Une même erreur ne coûte qu\'une fois : une unité oubliée ou fausse ne fait perdre que ce critère, jamais aussi « methode », « calcul » ou « resultat » ; une erreur de calcul ne fait pas perdre « unite » si les unités sont justes. Une conversion fausse (valeur mal convertie dans l\'application numérique) est une erreur de calcul : elle se pénalise dans « calcul » seulement. Une conversion fausse, une unité incohérente ou oubliée se relève dans « erreurs », avec une étiquette réutilisable (conversion d\'unités, unité manquante, unité incohérente).',
+  '13. Critère « unite » (unités) : les unités comptent beaucoup, et c\'est le seul critère qui les juge. Tous les points si l\'unité de chaque grandeur utilisée est indiquée (dans la formule, une légende ou l\'application numérique) et si l\'unité du résultat est écrite et juste. Une unité écrite par l\'étudiant à côté d\'une valeur ou d\'un symbole compte où qu\'elle soit dans sa réponse (formule, légende, application numérique ou phrase) ; une unité qui ne figure que dans l\'énoncé ne compte pas. Juge les unités de la même façon d\'une question à l\'autre. L\'une des deux seulement : la moitié des points. Ni l\'une ni l\'autre : zéro. Une même erreur ne coûte qu\'une fois : une unité oubliée ou fausse ne fait perdre que ce critère, jamais aussi « methode », « calcul » ou « resultat » ; une erreur de calcul ne fait pas perdre « unite » si les unités sont justes. Une conversion fausse (valeur mal convertie dans l\'application numérique) est une erreur de calcul : elle se pénalise dans « calcul » seulement. Une conversion fausse, une unité incohérente ou oubliée se relève dans « erreurs », avec une étiquette réutilisable (conversion d\'unités, unité manquante, unité incohérente).',
   '14. Démarche du technicien. Remplis « etapes » avec, dans cet ordre, les étapes que l\'énoncé appelle parmi : « Analyser » (données utiles relevées, hypothèses posées), « Choisir la méthode » (formule littérale, document ou règle utilisés, et pourquoi), « Calculer » (application numérique), « Contrôler » (unité, ordre de grandeur, cohérence du résultat), « Conclure » (décision, réponse à la question posée). Pour chacune : statut « validee », « erreur » ou « absente », et un commentaire d\'une phrase qui dit ce que la copie montre. Omets une étape que l\'énoncé n\'appelle pas, par exemple « Conclure » pour un calcul sans décision à prendre. Ces étapes décrivent la démarche pour l\'enseignant : elles ne changent pas les points, qui restent ceux des critères du barème.',
   '15. Erreurs relevées sans points en plus. Un résultat juste donné sans démarche ne reçoit que les points de « resultat » et, dans « unite », ceux de l\'unité du résultat : relève-le dans « erreurs » sous l\'étiquette « résultat non justifié ». Un résultat manifestement aberrant (ordre de grandeur impossible sur un chantier) que l\'étudiant ne commente pas se relève sous l\'étiquette « ordre de grandeur non contrôlé » ; ce relevé informe l\'enseignant et ne retire aucun point au-delà du barème.',
   '16. ' + REGLE_EQUATIONS,
@@ -338,9 +344,10 @@ export const CONSIGNE_DONNEES = 'Critère « Choix des données » (marqué « s
   'tous les points (statut « valide »). Une donnée utile manque, ou des données inutiles sont surlignées : une partie des points (statut « partiel »), ' +
   'd\'autant moins que les oublis ou les ajouts sont nombreux. Rien de surligné, ou presque tout l\'énoncé surligné : zéro. ' +
   'Les mots qui accompagnent une donnée (le nom de la grandeur, son symbole, son unité) ne sont pas des données inutiles. ' +
+  'Une relation ou une formule fournie par l\'énoncé, l\'intitulé de la question ou la grandeur à calculer, s\'ils sont surlignés, ne sont pas non plus des données inutiles : ils ne retirent rien. ' +
   'Dans « extrait_reponse », recopie mot pour mot les passages surlignés sur lesquels tu t\'appuies, séparés par « … » ; chaîne vide si rien n\'est surligné. ' +
   'Dans « justification », dis quelles données utiles manquent et quelles données inutiles sont surlignées ; pour ce critère seulement, ' +
-  'écris-la pour l\'étudiant, en le vouvoyant, sur un ton encourageant et jamais punitif, sans LaTeX et sans parler de points ni de note : elle peut lui être montrée. ' +
+  'écris-la pour l\'étudiant, en le tutoyant, sur un ton encourageant et jamais punitif, sans LaTeX et sans parler de points ni de note : elle peut lui être montrée. ' +
   'Ce critère ne juge ni la formule, ni le calcul, ni les unités de la réponse, qui ont leurs propres critères.';
 
 function estCritereDonnees(c: Critere): boolean { return c.surlignage === true; }
@@ -368,6 +375,12 @@ export const CONSIGNE_COURS = 'Partie « Questions de cours » : trois questions
   'données seules, à la place de l\'explication du phénomène, elles ne valent pas les points de l\'élément. ' +
   'Une idée physiquement fausse (sens de variation inversé, cause erronée, confusion entre deux grandeurs) ne vaut pas les points ' +
   'de l\'élément qu\'elle contredit ; une maladresse d\'expression qui ne change pas le sens n\'enlève rien. ' +
+  'Chaque élément attendu se note par paliers de ses points maximum, et seulement ceux-ci : tous les points si l\'idée est juste et complète ; ' +
+  'les trois quarts si l\'idée principale est juste mais qu\'une précision ou une nuance de la phrase « attendu » manque (un sens de variation, ' +
+  'une gamme de fréquences, un exemple, une conséquence) ; la moitié si l\'idée n\'est qu\'esquissée, vague ou juste à moitié ; zéro si elle est absente ' +
+  'ou physiquement fausse. Dès que l\'idée principale de l\'élément est juste, accorde au moins les trois quarts des points : une nuance non dite ' +
+  'ne fait jamais tomber l\'élément plus bas. N\'exige pas une précision que la question posée ne demande pas. Deux copies qui disent la même chose ' +
+  'reçoivent les mêmes points. ' +
   'Les règles sur la formule littérale, l\'application numérique et les unités ne s\'appliquent pas à cette partie : ' +
   'il n\'y a aucun calcul. Les étapes de la démarche (« etapes ») restent vides.';
 
@@ -381,6 +394,19 @@ export const CONSIGNE_DOSSIER = 'Partie « Dossier » : un dossier type examen (
   'si le résultat découle correctement de la valeur amont de l\'étudiant ; signale-le dans le commentaire du critère (« report d\'erreur accepté »). ' +
   'Une donnée mal choisie dans le contexte ou dans un DT est une erreur de la question où elle est utilisée. ' +
   'Le critère « Choix des données » porte sur tout le dossier.';
+
+// Ton des textes lus par l'étudiant (2026-12-18, choix de Dylan : tutoiement). Dans le message, comme
+// CONSIGNE_COURS : elle s'applique aussi quand l'enseignant a remplacé les consignes d'origine. Les TD
+// gardent leur vouvoiement (règle 17 de PROMPT_SYSTEME_TD), décidé le 2026-11-29.
+export const CONSIGNE_TON = 'Ton des textes lus par l\'étudiant (« commentaire_pour_etudiant », « action_concrete » des axes de progression, ' +
+  'et la justification du critère « Choix des données ») : tutoie-le toujours (« tu », « ton », « ta », jamais « vous »). ' +
+  'Commence par ce qu\'il a réussi, en le citant précisément (une idée juste, une méthode, un résultat), même dans une copie faible : ' +
+  'il y a presque toujours quelque chose à reconnaître. Donne ensuite deux pistes de progrès au plus, les plus utiles, ' +
+  'formulées comme un conseil ou une question qui le fait réfléchir (« Que devient le niveau si… ? », « Pense à… »), jamais comme une liste de manques. ' +
+  'N\'écris jamais « faux », « erreur », « il manque », « tu n\'as pas » ni « non traité » ; pas de reproche, pas d\'ironie. ' +
+  'Une question laissée vide se signale en une phrase neutre et encourageante (« La question 4 reste à faire : en repartant de ton niveau de puissance, tu peux l\'aborder »). ' +
+  'Quatre phrases au plus, sans LaTeX, sans parler de points ni de note. ' +
+  'Les justifications des autres critères, les erreurs, les écarts avec le corrigé et la note pour l\'enseignant restent factuels : ils sont pour l\'enseignant.';
 
 export function construireMessage(d: Demande): string {
   if (estTd(d)) return construireMessageTd(d);
@@ -400,7 +426,7 @@ export function construireMessage(d: Demande): string {
   const passages = passagesDe(d);
   return [
     'Pré-corrige la réponse ci-dessous. Un critère de nature « bloc » porte l\'identifiant du bloc de réponse qu\'il note ; un critère de nature « element » se cherche dans toute la réponse, ou seulement dans le bloc indiqué par son champ « bloc » s\'il en a un.',
-  ].concat(d.cours ? ['', CONSIGNE_COURS] : []).concat(d.dossier ? ['', CONSIGNE_DOSSIER] : []).concat(donneesNotees ? ['', CONSIGNE_DONNEES] : []).concat([
+  ].concat(d.cours ? ['', CONSIGNE_COURS] : []).concat(d.dossier ? ['', CONSIGNE_DOSSIER] : []).concat(donneesNotees ? ['', CONSIGNE_DONNEES] : []).concat(['', CONSIGNE_TON]).concat([
     '',
     '<donnees>',
     JSON.stringify(donnees, null, 2),
@@ -834,7 +860,9 @@ export async function appelerModele(r: Reglages, d: Demande, noter?: (appel: App
   const client = new Anthropic({ apiKey: r.cle, baseURL: r.baseURL, maxRetries: 2, timeout: 120000 });
   const reponse = await client.messages.create({
     model: r.modele,
-    max_tokens: 16000,
+    // 32 000 : un dossier type examen (17 critères) demandait jusqu'à 14 000 jetons ; à 16 000, une copie
+    // du 18/12 a été tronquée (« erreur IA », dossier à 0 dans la note estimée).
+    max_tokens: 32000,
     system: blocsSysteme(estTd(d) ? ((r.systeme && r.systeme.td) || PROMPT_SYSTEME_TD) : ((r.systeme && r.systeme.evaluation) || PROMPT_SYSTEME)),
     messages: [{ role: 'user', content: construireContenu(d) }],
     output_config: { format: { type: 'json_schema', schema: estTd(d) ? SCHEMA_SORTIE_TD : SCHEMA_SORTIE } }

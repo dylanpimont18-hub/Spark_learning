@@ -246,12 +246,11 @@ var DevoirSuivi = {
   // jetons_cache_ecriture, jetons_cache_lecture, cout_usd, appels_sans_prix }. Le coût est une
   // estimation (jetons × table de prix du serveur) : la facture d'Anthropic fait foi.
 
-  // « IA : 1,23 $ · 45 appels » ; vide si aucun appel.
+  // « IA : ≈ 1,15 € · 45 appels » (dollars convertis par DevoirOutils.euros) ; vide si aucun appel.
   texteCoutIa: function (c) {
     if (!c || !(c.appels > 0)) return '';
     var cout = typeof c.cout_usd === 'number' && isFinite(c.cout_usd) ? c.cout_usd : 0;
-    var montant = cout > 0 && cout < 0.005 ? 'moins de 0,01' : cout.toFixed(2).replace('.', ',');
-    var t = 'IA : ' + montant + ' $ · ' + c.appels + ' appel' + (c.appels > 1 ? 's' : '');
+    var t = 'IA : ≈ ' + DevoirOutils.euros(cout) + ' · ' + c.appels + ' appel' + (c.appels > 1 ? 's' : '');
     if (c.appels_sans_prix > 0) t += ' (dont ' + c.appels_sans_prix + ' sans prix connu)';
     return t;
   },
@@ -296,7 +295,7 @@ var DevoirSuivi = {
     return '<section class="su-bloc" id="su-cout-ia"><h4 class="dv-h4">Coût de l\'IA</h4>' +
       '<table class="dv-table"><thead><tr><th>Date</th><th>Devoir</th><th>Type</th><th>Pré-correction</th></tr></thead><tbody>' + lignes + '</tbody>' +
       '<tfoot><tr><td></td><td><strong>Total de la classe</strong></td><td></td><td class="su-cout-ia"><strong>' + e(S.texteCoutIa(r.total)) + '</strong></td></tr></tfoot></table>' +
-      '<p class="dv-aide">Estimation en dollars US d\'après les jetons comptés par l\'API à chaque appel (nouveaux essais et pré-corrections relancées compris) et la table de prix du serveur. ' +
+      '<p class="dv-aide">Estimation en euros (dollars US convertis à ' + e(String(DevoirOutils.TAUX_EUR_PAR_USD).replace('.', ',')) + ' € pour 1 $, taux relevé le ' + e(DevoirOutils.TAUX_RELEVE_LE) + ') d\'après les jetons comptés par l\'API à chaque appel (nouveaux essais et pré-corrections relancées compris) et la table de prix du serveur. ' +
       'La facture d\'Anthropic fait foi. Les pré-corrections faites avant le 15/12/2026 ne sont pas comptées.</p></section>';
   },
 
