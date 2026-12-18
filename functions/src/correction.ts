@@ -18,7 +18,7 @@ import {
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const DevoirTd: any = require('../vendor/devoirTd.js');
-// Note pondérée des questions de cours (4 sur 20) : moteur partagé avec le navigateur.
+// Note pondérée des questions de cours (3 sur 20) : moteur partagé avec le navigateur.
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const Moteur: any = require('../vendor/devoirEngine.js');
 
@@ -441,7 +441,7 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
       exercice_id: pa.exercice_id, rang: a.rang, statut_attribution: a.statut, updated_at: FieldValue.serverTimestamp(),
       // Pour le suivi par chapitre (panneau admin) : repris de l'exercice au moment du tirage.
       chapitre: pa.chapitre || null, titre: pa.titre || a.titre || '', type: pa.type || 'chiffre',
-      // Onglet « Questions de cours » : compte pour 4 sur 20 dans la note (Moteur.noteSur20Ponderee).
+      // Onglet « Questions de cours » : compte pour 3 sur 20 dans la note (Moteur.noteSur20Ponderee).
       cours: !!pa.cours
     };
     // TD : partie du sujet et partie bonus (ses points s'ajoutent sans compter dans le maximum).
@@ -664,7 +664,7 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
 });
 
 // Note d'une copie d'évaluation d'après ses fiches comptées : l'onglet « Questions de cours »
-// pèse 4 sur 20, les exercices 16 ; sans lui, points / maximum ramenés sur 20 au demi-point
+// pèse 3 sur 20, les exercices 17 ; sans lui, points / maximum ramenés sur 20 au demi-point
 // (Moteur.noteSur20Ponderee).
 export function noteDesFiches(fiches: Donnees[]): number {
   return Moteur.noteSur20Ponderee(fiches.filter((f) => f.compte_dans_note && f.finale)
@@ -703,7 +703,7 @@ export const validateCorrection = onCall({ region: REGION, maxInstances: 10 }, a
       if (f.compte_dans_note) { points += f.finale.note; max += f.finale.note_max; }
       tx.update(doc.ref, { statut: 'validee', validee_a: FieldValue.serverTimestamp(), validee_par: uid, updated_at: FieldValue.serverTimestamp() });
     });
-    // Questions de cours : 4 sur 20, exercices : 16 (sans partie cours, 20 × points / max comme avant).
+    // Questions de cours : 3 sur 20, exercices : 17 (sans partie cours, 20 × points / max comme avant).
     let note = noteDesFiches(fiches.docs.map((doc) => doc.data()));
     // TD : les fiches « bonus » ajoutent leurs points sans compter dans le maximum ; note plafonnée à 20.
     if (copie.type === 'td') {

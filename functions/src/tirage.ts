@@ -148,7 +148,7 @@ export function construireAttribution(exBanque: Donnees, rang: number, remplace:
 // ── Questions de cours (2026-12-12) ──────────────────────────────────────────
 // Chaque évaluation commence par un onglet « Questions de cours » : 3 questions tirées pour
 // l'étudiant dans la liste figée de la session (session.cours.ids), réunies en une attribution
-// (rang 0, cours: true) par Moteur.assemblerQuestionsCours. La note les compte pour 4 sur 20
+// (rang 0, cours: true) par Moteur.assemblerQuestionsCours. La note les compte pour 3 sur 20
 // (Moteur.noteSur20Ponderee). Spec : docs/superpowers/specs/2026-12-12-questions-de-cours-design.md
 export const COURS: { nb: number; points: number; titre: string; exercice_id: string } = Moteur.COURS;
 

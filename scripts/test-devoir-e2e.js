@@ -1007,7 +1007,7 @@ async function suiteCours(test, ctx) {
     await prof.select('#ds-chapitre', '03');
     await prof.waitForFunction(() => /3 questions de cours/.test((document.getElementById('ds-cours') || {}).textContent || ''), { timeout: ATTENTE });
     const t = await texte(prof, '#ds-cours');
-    assert.ok(/parmi 5/.test(t) && /4 points sur 20/.test(t) && /pour 16/.test(t), t);
+    assert.ok(/parmi 5/.test(t) && /3 points sur 20/.test(t) && /pour 17/.test(t), t);
     await capture(prof, 'cours-creation');
     await cliquerTexte(prof, '#dv-sessions button', 'Annuler');
     await prof.waitForSelector('#dv-sessions .dv-toolbar', { timeout: ATTENTE });

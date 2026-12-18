@@ -397,7 +397,7 @@ export const createSession = onCall(OPTIONS, async (req) => {
     exercices: exercices.map((ex) => ({ id: ex.id, titre: ex.titre, chapitre: ex.chapitre || null })),
     code: null, statut: 'brouillon', lancee_a: null,
     duree_minutes: duree, exercices_par_etudiant: n, quota_remplacements: quota, delai_perte_focus_ms: delai, regles,
-    // Partie « Questions de cours » : liste figée, 3 tirées par étudiant, 4 sur 20 (null : aucune).
+    // Partie « Questions de cours » : liste figée, 3 tirées par étudiant, 3 sur 20 (null : aucune).
     cours,
     // Dossier type examen : liste figée, un tiré par étudiant (null : aucun).
     dossiers,

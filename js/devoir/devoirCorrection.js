@@ -659,7 +659,7 @@ var DevoirCorrection = {
       '</div>';
     return '<article class="dc-exercice' + (marque ? ' dc-exercice--ecarte' : '') + '" data-att="' + e(a.id) + '">' +
       // Entraînement : numéro fixe de l'exercice dans la liste (celui du tableau des notes).
-      // Questions de cours (2026-12-12) : onglet en tête, compté pour 4 sur 20 dans la note.
+      // Questions de cours (2026-12-12) : onglet en tête, compté pour 3 sur 20 dans la note.
       '<div class="dc-exercice-titre">' + (a.cours
         ? e(a.titre) + ' <span class="dv-etat dv-etat--ok">compte pour ' + e(DevoirEngine.COURS.points) + ' points sur 20</span>'
         : e(C.libelleExercice(copie, a)) + ' — ' + e(a.titre)) +
