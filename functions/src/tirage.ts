@@ -113,6 +113,9 @@ export function construireAttribution(exBanque: Donnees, rang: number, remplace:
   const id = db().collection(COL.copies).doc().id;
   const ex = unique ? Moteur.versReponseUnique(exBanque) : exBanque;
   const v = Moteur.instancier(ex, calc(), { rng: alea });
+  // Barème papier (2026-12-18) : figé à la copie, points ronds (calcul 5, élément 1) ; le choix des
+  // données ne compte que dans un dossier, donc plus pour un exercice ordinaire.
+  const p = Moteur.baremePapier(v.bareme, {});
   const publique: Donnees = {
     id,
     rang,
@@ -126,7 +129,7 @@ export function construireAttribution(exBanque: Donnees, rang: number, remplace:
   };
   // Choix des données noté (2026-12-16) : la page de l'étudiant le prévient dans l'énoncé. Le
   // barème lui-même reste dans la partie privée.
-  if (Moteur.aCritereDonnees(v.bareme)) publique.surlignage_note = true;
+  if (Moteur.aCritereDonnees(p.bareme)) publique.surlignage_note = true;
   return {
     publique,
     privee: {
@@ -140,7 +143,9 @@ export function construireAttribution(exBanque: Donnees, rang: number, remplace:
       // Critères notés : blocs de calcul et, pour une question rédigée ou mixte, éléments attendus
       // (nature « element », avec le texte attendu de cette variante ; « surlignage » : choix des
       // données, jugé sur les passages surlignés dans l'énoncé).
-      bareme: v.bareme
+      bareme: p.bareme,
+      bareme_papier: true,
+      plafond: p.plafond
     }
   };
 }
@@ -159,6 +164,7 @@ export function estQuestionCours(ex: Donnees): boolean {
 export function construireAttributionCours(questions: Donnees[], remplace: string | null, rang = 0): Attribution {
   const id = db().collection(COL.copies).doc().id;
   const a = Moteur.assemblerQuestionsCours(questions, calc(), { rng: alea });
+  const p = Moteur.baremePapier(a.bareme, { cours: true });
   const chapitres = Array.from(new Set(questions.map((q) => q.chapitre).filter(Boolean)));
   return {
     publique: {
@@ -185,7 +191,9 @@ export function construireAttributionCours(questions: Donnees[], remplace: strin
       valeurs: {},
       donnees: {},
       corrige: a.corrige,
-      bareme: a.bareme
+      bareme: p.bareme,
+      bareme_papier: true,
+      plafond: p.plafond
     }
   };
 }
@@ -201,6 +209,7 @@ export function estDossier(ex: Donnees): boolean {
 export function construireAttributionDossier(ex: Donnees, remplace: string | null, rang = 1): Attribution {
   const id = db().collection(COL.copies).doc().id;
   const a = Moteur.assemblerDossier(ex, calc(), { rng: alea });
+  const p = Moteur.baremePapier(a.bareme, { dossier: true });
   return {
     publique: {
       id,
@@ -215,7 +224,7 @@ export function construireAttributionDossier(ex: Donnees, remplace: string | nul
       questions: a.questions,
       blocs: a.blocs.map((b: Donnees) => ({ id: b.id, label: b.label, long: true })),
       medias: (ex.medias || []).map((m: Donnees) => ({ type: m.type, ref: m.ref, legende: m.legende || '' })),
-      surlignage_note: true,
+      surlignage_note: Moteur.aCritereDonnees(p.bareme),
       remplace
     },
     privee: {
@@ -227,7 +236,9 @@ export function construireAttributionDossier(ex: Donnees, remplace: string | nul
       valeurs: a.valeurs,
       donnees: a.donnees,
       corrige: a.corrige,
-      bareme: a.bareme
+      bareme: p.bareme,
+      bareme_papier: true,
+      plafond: p.plafond
     }
   };
 }

@@ -619,6 +619,7 @@ Tirage serveur avec le moteur partagé (`functions/vendor/devoirEngine.js`, copi
 - `construireAttributionCours(questions, remplace, rang)` — onglet « Questions de cours » (rang 0, `cours: true`, blocs q1…q3) ; privée : `exercice_id: 'questions-de-cours'`, `questions` (ids tirés), barème par élément avec `bloc`
 - `chargerQuestionsCours(chapitres)` / `tirerQuestionsCours(candidates, dejaFaits, exclues, n)` / `idsTires(privee)` — questions actives et valides des chapitres ; tirage jamais vues d'abord ; ids de banque d'une attribution (historique)
 - `choisirExercices(candidats, dejaFaits, exclus, n, profil?)` / `profilDifficultes` — profil de difficultés commun, puis jamais faits d'abord ; `tirerAttributions` (`ESSAIS_TIRAGE` = 3) : un exercice dont aucune variante ne se calcule est écarté et remplacé ; sinon erreur qui le nomme
+- Barème papier (2026-12-18) : les trois constructeurs (`construireAttribution`, `…Cours`, `…Dossier`) figent `Moteur.baremePapier(...)` dans la partie privée (`bareme`, `bareme_papier: true`, `plafond` : 6 pour un dossier, sinon `null`) ; `surlignage_note` seulement s'il reste un critère « Choix des données » (dossier). Les TD ne passent pas par là
 - Dossiers (2026-12-17) : `estDossier`, `construireAttributionDossier(ex, remplace, rang)` (publique `dossier: true`, `contexte`, `questions`), `tirerDossier(dossiers, dejaFaits, exclus, remplace, rang)` (jamais vu d'abord, sinon déjà vu avec d'autres valeurs) ; `tirerAttributions(…, premierRang)`
 
 ## functions/src/session.ts
