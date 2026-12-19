@@ -77,7 +77,7 @@ async function lancer() {
     assert.ok(/\n9\. « a_voulu_dire » : [^\n]*une seule ligne[^\n]*150 caractères au plus[^\n]*« rien »[^\n]*« justification » : une seule phrase/.test(P), 'règle 9 : il a voulu dire, justification d\'une phrase');
     assert.ok(/\n10\. Mets « incertain » à true[^\n]*dans la « justification » de ce critère/.test(P), 'règle 10 : doute expliqué dans la justification');
     assert.ok(/\n11\. Critère « methode » \(formule littérale\) : [^\n]*formule est écrite en lettres[^\n]*ne juge pas les unités/.test(P), 'règle 11');
-    assert.ok(/\n12\. Critère « unite » \(unités\) : [^\n]*l'unité de chaque grandeur utilisée est indiquée[^\n]*compte où qu'elle soit dans sa réponse[^\n]*Juge les unités de la même façon[^\n]*Une même erreur ne coûte qu'une fois/.test(P), 'règle 12');
+    assert.ok(/\n12\. Critère « unite » \(unités\) : [^\n]*l'unité de chaque grandeur utilisée est indiquée[^\n]*compte où qu'elle soit dans sa réponse[^\n]*Juge les unités de la même façon[^\n]*Unités écrites mais fausses : « invalide » ; aucune unité écrite : « absent »[^\n]*Une même erreur ne coûte qu'une fois/.test(P), 'règle 12');
     assert.ok(/\n13\. [^\n]*sans démarche[^\n]*« resultat »/.test(P), 'règle 13 : résultat sans démarche');
     assert.ok(/\n14\. Une équation saisie par l'étudiant/.test(P), 'règle 14 : équations');
     assert.ok(/\n15\. Critère « donnees » \(choix des données\)/.test(P), 'règle 15 : données');
@@ -196,12 +196,15 @@ async function lancer() {
   await test('un bloc de code Markdown autour du JSON est toléré', () => {
     assert.strictEqual(IA.validerSortie('```json\n' + sortie() + '\n```', demande()).ok, true);
   });
-  await test('« il a voulu dire » borné à 300 caractères ; les anciens champs envoyés en trop sont ignorés', () => {
+  await test('« il a voulu dire » borné à 300 caractères, « justification » à 600 ; les anciens champs envoyés en trop sont ignorés', () => {
     const d = demande();
-    const v = IA.validerSortie(sortie((o) => { o.criteres[0].a_voulu_dire = 'x'.repeat(900); o.commentaire_pour_etudiant = 'ancien'; o.note_proposee = 99; }), d);
+    const v = IA.validerSortie(sortie((o) => { o.criteres[0].a_voulu_dire = 'x'.repeat(900); o.criteres[0].justification = '  ' + 'j'.repeat(2000) + '  '; o.criteres[1].justification = '  Formule juste.  '; o.commentaire_pour_etudiant = 'ancien'; o.note_proposee = 99; }), d);
     assert.strictEqual(v.ok, true, v.erreurs.join(' ; '));
     const c = IA.controler(v.correction, d);
+    assert.deepStrictEqual([IA.A_VOULU_DIRE_MAX, IA.JUSTIFICATION_MAX], [300, 600]);
     assert.strictEqual(c.criteres[0].a_voulu_dire.length, 300);
+    assert.strictEqual(c.criteres[0].justification, 'j'.repeat(600));
+    assert.strictEqual(c.criteres[1].justification, 'Formule juste.');
     assert.deepStrictEqual([c.commentaire_pour_etudiant, c.note_proposee], [undefined, 4]);
   });
   await test('confiance basse ou alerte : copie mise en tête de la relecture', () => {

@@ -16,7 +16,9 @@ node_modules/
 /contact/
 /confidentialite/
 /bts-fed/
-/scripts/fixtures/
+/scripts/fixtures/*
+# Fixtures des tests du module devoir : versionnées (sinon ignorées en silence).
+!/scripts/fixtures/devoir-*
 
 # Sortie du skill /graphify (graphe de connaissances local, regenerable).
 graphify-out/

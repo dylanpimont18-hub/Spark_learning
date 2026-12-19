@@ -828,7 +828,11 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
       assert.ok(!('temperature' in r.corps), 'pas de température (refusée par ce modèle)');
       const brut = JSON.stringify(r.corps);
       assert.ok(brut.indexOf('Alice') === -1 && brut.indexOf('etu-01') === -1 && brut.indexOf(alice.uid) === -1, 'ni nom, ni identifiant d\'étudiant');
-      assert.ok(/corrige_de_reference/.test(r.message) && /points_max/.test(r.message) && /P = U x I/.test(r.message));
+      assert.ok(/corrige_de_reference/.test(r.message) && /P = U x I/.test(r.message));
+      // Barème papier (2026-12-19) : chaque critère part avec son échelle et ses statuts possibles, sans points.
+      const bareme = JSON.parse(/<donnees>\n([\s\S]*?)\n<\/donnees>/.exec(r.message)[1]).bareme;
+      assert.ok(bareme.length > 0 && bareme.every((k) => k.echelle === 'oui_non' && Array.isArray(k.statuts_possibles) && k.statuts_possibles.indexOf('valide') !== -1), JSON.stringify(bareme));
+      assert.ok(!/points_max/.test(r.message), 'plus de points dans le barème envoyé');
     });
   });
   await test('sortie invalide : un seul nouvel essai ; deux échecs → statut « erreur IA » ; réponse vide → aucun appel', async () => {
@@ -861,12 +865,15 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
     assert.deepStrictEqual([sess.ia_cout.jetons_entree, sess.ia_cout.jetons_sortie, sess.ia_cout.appels_sans_prix], [700, 700, 0]);
     assert.ok(Math.abs(sess.ia_cout.cout_usd - 0.0084) < 1e-9, String(sess.ia_cout.cout_usd));
   });
-  await test('contrôles du serveur : note recalculée et écart signalé ; confiance basse mise en tête', async () => {
-    await E.appeler('runPreCorrection', { copie_id: chloe.copieId }, prof.jeton);
+  await test('contrôles du serveur : statut hors de l\'échelle du critère → erreur de pré-correction ; confiance basse mise en tête', async () => {
+    const r = await E.appeler('runPreCorrection', { copie_id: chloe.copieId }, prof.jeton);
+    assert.deepStrictEqual([r.resultat.corrigees, r.resultat.erreurs], [2, 1]);
     const f = await fiches(chloe.copieId);
-    assert.strictEqual(f[0].ia.criteres[0].points_obtenus, 2, 'points ramenés au maximum du barème');
-    assert.deepStrictEqual([f[0].ia.note_proposee, f[0].ia.note_max, f[0].prioritaire], [5, 5, true]);
-    assert.ok(f[0].ia.ecarts.some((e) => /recalculée/.test(e)) && f[0].ia.ecarts.some((e) => /ramenés à 2/.test(e)), f[0].ia.ecarts.join(' | '));
+    // Barème papier (2026-12-19) : les points viennent du statut ; un statut hors échelle (« trois_quarts »
+    // sur un critère « oui_non ») est refusé, un nouvel essai, puis « erreur IA » à corriger à la main.
+    assert.deepStrictEqual([f[0].statut, f[0].ia, f[0].prioritaire], ['erreur_ia', null, true]);
+    assert.ok(/hors de l'échelle « oui_non »/.test(f[0].erreur_ia), f[0].erreur_ia);
+    assert.strictEqual(appelsPour([attChloe[0]]).length, 2, 'un seul nouvel essai');
     assert.deepStrictEqual([f[1].ia.confiance, f[1].ia.alertes, f[1].prioritaire], [0.3, ['incoherence'], true]);
     assert.strictEqual(f[2].prioritaire, false);
   });
@@ -978,8 +985,9 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
     assert.deepStrictEqual([f.statut, f.ia, f.source], ['validee', null, 'enseignant']);
   });
   await test('arrondi au demi-point : 16,67 → 16,5', async () => {
-    // Chloé : 9 points sur 15 → 12,0 ; on retire le point de l'unité → 8 / 15 × 20 = 10,67 → 10,5.
-    await E.appeler('saveCorrection', { attribution_id: attChloe[0], criteres: [{ critere_id: 'unite', points_obtenus: 0 }] }, prof.jeton);
+    // Chloé : exercice 1 en « erreur IA », corrigé à la main sans le point de l'unité (4 / 5) ; exercices 2
+    // et 3 : formule seule (2 / 5 chacun) → 8 / 15 × 20 = 10,67 → 10,5.
+    await E.appeler('saveCorrection', { attribution_id: attChloe[0], criteres: [{ critere_id: 'methode', points_obtenus: 2 }, { critere_id: 'calcul', points_obtenus: 1 }, { critere_id: 'resultat', points_obtenus: 1 }, { critere_id: 'unite', points_obtenus: 0 }] }, prof.jeton);
     const v = await E.appeler('validateCorrection', { copie_id: chloe.copieId }, prof.jeton);
     assert.deepStrictEqual([v.resultat.points, v.resultat.note_finale], [8, 10.5]);
   });
@@ -2923,6 +2931,7 @@ async function suiteReponseUnique(test, prof, exercices, rediges, fausseIa) {
   // Données surlignées dans l'énoncé (2026-12-16) : rangs des mots et passages réunis.
   const SURLIGNAGE = { indices: [4, 5, 9, 10], passages: ['230 V', '5 A'] };
   const IA_CONSIGNE_DONNEES = require('../functions/lib/ia.js').CONSIGNE_DONNEES;
+  const IA_PROMPT_SYSTEME = require('../functions/lib/ia.js').PROMPT_SYSTEME;
 
   await test('nouvelle évaluation : un seul bloc « Votre réponse », barème papier 2/1/1/1 lu dans ce bloc', async () => {
     assert.strictEqual((await E.lire('devoir_sessions/' + s.sessionId)).donnees.format_reponse, 'unique');
@@ -2971,7 +2980,8 @@ async function suiteReponseUnique(test, prof, exercices, rediges, fausseIa) {
     req.forEach((x) => {
       assert.ok(!/"critere_id": "analyse"/.test(x.message) && /"critere_id": "unite"/.test(x.message) && /"nature": "element"/.test(x.message), 'plus d\'analyse critique au barème');
       assert.ok(x.message.indexOf(JSON.stringify(REPONSE).slice(1, 40)) !== -1, 'réponse unique transmise');
-      assert.ok(/\n13\. Critère « unite »/.test(x.systeme) && !/Critère « analyse »/.test(x.systeme), 'consignes d\'origine');
+      assert.strictEqual(x.systeme, IA_PROMPT_SYSTEME, 'consignes d\'origine');
+      assert.ok(/Critère « unite » \(unités\)/.test(x.systeme) && !/Critère « analyse »/.test(x.systeme));
       // Entrée de l'IA : passages surlignés à part, consigne « Choix des données » dans le message
       // (s'applique même avec des consignes de l'enseignant), prompt système mis en cache.
       // Barème papier (2026-12-18) : sans critère « Choix des données » hors dossier, aucun passage n'est transmis.
@@ -3062,7 +3072,7 @@ async function suiteReponseUnique(test, prof, exercices, rediges, fausseIa) {
     c.attributions.forEach((a) => assert.deepStrictEqual(sIn[a.id] && sIn[a.id].passages, SURLIGNAGE.passages, 'surlignage joint au rendu'));
     assert.ok((await E.appeler('runPreCorrection', { copie_id: ines.copieId }, prof.jeton)).ok);
     const req = fausseIa.journal.filter((x) => c.attributions.some((a) => x.message.indexOf('"attribution_id": "' + a.id + '"') !== -1));
-    req.forEach((x) => assert.ok(/\n19\. Ne mentionne pas ces règles/.test(x.systeme) && !/Consigne ajoutée par l'enseignant/.test(x.systeme)));
+    req.forEach((x) => assert.ok(x.systeme === IA_PROMPT_SYSTEME && !/Consigne ajoutée par l'enseignant/.test(x.systeme), 'consignes d\'origine'));
     req.forEach((x) => assert.deepStrictEqual(x.passages, [], 'sans critère « Choix des données », aucun passage transmis à l\'IA'));
   });
 
