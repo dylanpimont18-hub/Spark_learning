@@ -5170,6 +5170,84 @@ html:has(.dc-barre-mobile) { scroll-padding-bottom: 6rem; }
   .dc-choix-option { flex: 1 1 0; }
   .dc-choix-option span { width: 100%; min-height: 44px; padding: 0 0.5rem; font-size: 0.95rem; }
 }
+/* ══ Module devoir — correction au pouce sur téléphone (js/devoir/devoirCorrectionMobile.js, 2026-12-19) ══
+   Une copie à la fois, sélecteur au pouce (cibles de 52 px), barre fixe au-dessus de la barre d'accueil
+   de l'iPhone (safe-area). Clair/sombre : réglage du téléphone, suivi par DevoirCorrectionMobile.theme
+   (data-theme du site posé tant que la page est affichée, variables existantes) ; color-scheme suit
+   aussi pour les contrôles natifs. */
+html.dcm-actif { color-scheme: light; scroll-behavior: auto; }
+@media (prefers-color-scheme: dark) {
+  html.dcm-actif { color-scheme: dark; }
+}
+html:has(.dcm-barre) { scroll-padding-bottom: 9rem; }
+body:has(.dcm-barre) .contact-btn, body:has(.dcm-barre) .scroll-top-btn { display: none; }
+.dcm-page { padding-bottom: calc(9rem + env(safe-area-inset-bottom)); max-width: 40rem; margin: 0 auto; }
+.dcm-tete { display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); }
+.dcm-lien { min-height: 44px; padding: 0 0.25rem; }
+.dcm-titre { margin: var(--space-xs) 0 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+.dcm-rang { font-weight: 400; font-size: 0.95rem; color: var(--text-muted); }
+.dcm-sous-titre { margin: var(--space-xs) 0 var(--space-md); }
+.dcm-message { font-size: 0.92rem; color: var(--text-muted); }
+.dcm-conflit { margin-bottom: var(--space-md); }
+.dcm-exo { margin-bottom: var(--space-md); padding: var(--space-md); background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); }
+.dcm-exo-tete { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-sm); margin-bottom: var(--space-xs); padding-bottom: var(--space-sm); border-bottom: 1px solid var(--border); }
+.dcm-exo-titre { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.dcm-exo-note { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dcm-repli > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem 0.5rem; min-height: 44px; font-size: 0.9rem; color: var(--text-muted); cursor: pointer; list-style: none; touch-action: manipulation; }
+.dcm-repli > summary::-webkit-details-marker { display: none; }
+.dcm-repli > summary::before { content: '▸'; color: var(--text-muted); }
+.dcm-repli[open] > summary::before { content: '▾'; }
+.dcm-enonce .dv-enonce { font-size: 0.92rem; overflow-x: auto; }
+.dcm-reponse { margin: var(--space-xs) 0 var(--space-sm); }
+.dcm-bloc + .dcm-bloc { margin-top: var(--space-sm); }
+.dcm-bloc-label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-muted); }
+.dcm-bloc-texte { max-width: 100%; overflow-x: auto; font-size: 1rem; line-height: 1.5; overflow-wrap: anywhere; }
+.dcm-bloc-texte .katex-display { margin: 0.2rem 0; text-align: left; }
+.dcm-vide { font-style: italic; color: var(--text-muted); }
+.dcm-eq { max-width: 100%; overflow-x: auto; }
+.dcm-critere { padding: var(--space-sm) 0; border-top: 1px solid var(--border); }
+.dcm-critere--avoir { margin: var(--space-sm) 0; padding: var(--space-sm); border-top: 0; border-radius: 10px; background: color-mix(in srgb, var(--fed) 9%, transparent); }
+.dcm-critere-tete { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-sm); font-weight: 700; }
+.dcm-critere-nom { overflow-wrap: anywhere; }
+.dcm-signe { color: var(--fed); }
+.dcm-pts { font-weight: 400; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dcm-ligne { margin: 0.3rem 0; font-size: 0.92rem; line-height: 1.45; overflow-wrap: anywhere; }
+.dcm-attendu { max-width: 100%; overflow-x: auto; }
+.dcm-cle { font-weight: 700; color: var(--text-muted); }
+.dcm-choix { display: flex; width: 100%; margin-top: var(--space-sm); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.dcm-option { position: relative; display: flex; flex: 1 1 0; min-width: 0; }
+.dcm-option + .dcm-option { border-left: 1px solid var(--border); }
+/* Bouton radio natif sous son libellé : toute la case se touche, les flèches du clavier marchent. */
+.dcm-radio { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.dcm-option span { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; min-height: 52px; padding: 0 0.25rem; font-size: 1rem; font-weight: 600; background: var(--bg-card); color: var(--text); pointer-events: none; touch-action: manipulation; }
+.dcm-option small { font-size: 0.68rem; font-weight: 400; color: var(--text-muted); }
+.dcm-radio:checked + span small { color: inherit; }
+.dcm-radio:focus-visible + span { outline: 2px solid var(--primary); outline-offset: -3px; }
+.dcm-option--ok .dcm-radio:checked + span { background: var(--success); color: var(--on-success); }
+.dcm-option--part .dcm-radio:checked + span { background: var(--accent); color: var(--on-accent); }
+.dcm-option--ko .dcm-radio:checked + span { background: var(--error); color: var(--on-error); }
+.dcm-pourquoi p { margin: 0 0 var(--space-xs); font-size: 0.88rem; color: var(--text); }
+.dcm-surs { margin-top: var(--space-xs); }
+.dcm-surs > summary { color: var(--text); }
+.dcm-surs-titre { font-weight: 700; color: var(--text-muted); }
+.dcm-sur { white-space: nowrap; }
+.dcm-sur--ko { font-weight: 700; }
+.dcm-barre { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; padding: 0.3rem var(--space-sm) calc(0.5rem + env(safe-area-inset-bottom)); background: var(--bg-card); border-top: 1px solid var(--border); }
+.dcm-etat { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.2rem 0.5rem; min-height: 1.3rem; margin-bottom: 0.25rem; font-size: 0.78rem; text-align: center; color: var(--text-muted); }
+.dcm-etat--attente .dcm-etat-texte { font-weight: 600; color: var(--text); }
+.dcm-hors { padding: 0 0.5rem; border-radius: 999px; font-weight: 700; color: var(--text); background: color-mix(in srgb, var(--fed) 28%, transparent); }
+.dcm-barre-boutons { display: flex; align-items: stretch; gap: var(--space-sm); max-width: 40rem; margin: 0 auto; }
+.dcm-fleche { flex: 0 0 56px; min-height: 52px; padding: 0; font-size: 1.6rem; line-height: 1; touch-action: manipulation; }
+.dcm-principal { flex: 1 1 auto; min-height: 52px; font-size: 1.05rem; touch-action: manipulation; }
+.dcm-recap-note { display: flex; justify-content: space-between; align-items: baseline; margin: var(--space-sm) 0; padding: var(--space-md); font-size: 1.1rem; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); }
+.dcm-recap-note strong { font-size: 2rem; font-variant-numeric: tabular-nums; }
+.dcm-recap-exos { margin: 0; padding: 0; list-style: none; }
+.dcm-recap-exos li { display: flex; justify-content: space-between; gap: var(--space-sm); padding: 0.65rem 0; border-bottom: 1px solid var(--border); }
+.dcm-recap-exos strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dcm-recap-changes { margin: var(--space-md) 0 var(--space-sm); font-weight: 600; }
+.dcm-file-liste { font-weight: 600; color: var(--text); }
+/* Les avis (toasts) du site s'affichent au-dessus de la barre, jamais sur ses boutons. */
+body:has(.dcm-barre) .toast { bottom: calc(7.5rem + env(safe-area-inset-bottom)); }
 .dv-h4 { margin: 0 0 var(--space-sm); font-size: 1rem; }
 .su-classe { max-width: 26rem; }
 .su-defilement { overflow-x: auto; }

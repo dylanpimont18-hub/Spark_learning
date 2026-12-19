@@ -2597,7 +2597,7 @@ async function suiteAuto(test, ctx) {
     assert.deepStrictEqual(entetes, ['Étudiant', 'Copie', 'Correction', 'Note estimée', 'Note finale', '']);
     const lignes = await prof.$$eval('.dc-table tbody tr', (l) => l.map((r) => Array.from(r.cells).map((c) => c.textContent.trim())));
     const alice = lignes.find((r) => r[0] === ctx.classe.etudiants[0].nom);
-    assert.strictEqual(alice[3], '≈ 2,5 / 20', '40 points sur 300 → 2,67, arrondi au demi-point');
+    assert.strictEqual(alice[3], '≈ 2,5 / 20', 'barème papier : formule seule, 2 points sur 15 → 2,67, arrondi au demi-point');
     assert.strictEqual(alice[4], '—', 'pas de note finale avant validation');
     assert.ok(await prof.$eval('#dc-lancer', (b) => b.disabled), 'plus rien à lancer');
     const html = await prof.$eval('#dv-sessions', (el) => el.textContent);
@@ -2614,21 +2614,25 @@ async function suiteAuto(test, ctx) {
     assert.strictEqual(await prof.$eval('.dc-table tbody tr', (el) => getComputedStyle(el).display), 'grid');
     await capture(prof, 'auto-telephone-liste');
   });
-  await test('téléphone : boutons − / +, corrigé replié, validation depuis la barre fixe', async () => {
+  // Écran étroit à la souris (fenêtre réduite, pas un téléphone) : la page ordinateur, au sélecteur.
+  // La page au pouce d'un vrai téléphone (écran tactile) est testée par suiteMobile.
+  await test('écran étroit à la souris (402 px) : page ordinateur au sélecteur, corrigé replié, validation depuis la barre fixe', async () => {
     const aliceId = (await E.chercher('devoir_copies', 'session_id', sessionId)).docs.find((c) => c.etudiant_id === ctx.classe.etudiants[0].id)._id;
+    assert.strictEqual(await prof.evaluate(() => DevoirCorrectionMobile.estTelephone()), false, 'pointeur fin : pas la page téléphone');
     await cliquerEnDirect(prof, '.dc-table tr[data-copie="' + aliceId + '"] button');
     await prof.waitForSelector('.dc-barre-mobile .dc-barre-valider', { timeout: ATTENTE });
+    assert.strictEqual(await prof.$$eval('.dcm-page', (l) => l.length), 0);
     await capture(prof, 'auto-telephone-copie-brut');
     assert.strictEqual(await debordement(), '', 'la copie déborde en largeur');
     assert.strictEqual(await prof.$eval('.dc-barre-mobile', (el) => getComputedStyle(el).position), 'fixed');
-    assert.ok(await prof.$$eval('.dc-corrige', (l) => l.every((d) => !d.open)), 'corrigé replié sur téléphone');
-    assert.strictEqual(await prof.$eval('.dc-points', (i) => i.getAttribute('inputmode')), 'decimal');
-    assert.ok(await prof.$eval('.dc-points', (i) => parseFloat(getComputedStyle(i).fontSize) >= 16), 'champ à 16 px : pas de zoom Safari');
+    assert.ok(await prof.$$eval('.dc-corrige', (l) => l.every((d) => !d.open)), 'corrigé replié sur écran étroit');
+    assert.strictEqual(await prof.$$eval('.dc-copie .dc-pas, .dc-copie .dc-points', (l) => l.length), 0, 'plus de − / + ni de points à saisir');
+    assert.ok(await prof.$$eval('.dc-choix-option span', (l) => l.length > 0 && l.every((x) => x.getBoundingClientRect().height >= 44)), 'choix de 44 px au moins');
     const carte = await prof.$eval('.dc-exercice', (el) => el.getAttribute('data-att'));
     const total = async () => texte(prof, '#dc-total-' + carte);
     const avant = parseFloat((await total()).replace(',', '.'));
-    await prof.$eval('.dc-exercice .dc-pas[aria-label="Retirer un demi-point"]', (b) => b.click());
-    assert.strictEqual(parseFloat((await total()).replace(',', '.')), avant - 0.5);
+    await cliquerCentre(prof, '.dc-exercice[data-att="' + carte + '"] .dc-critere[data-critere="methode"] .dc-choix-option--ko');
+    assert.strictEqual(parseFloat((await total()).replace(',', '.')), avant - 2, 'formule passée à Non : 2 points de moins');
     await capture(prof, 'auto-telephone-copie');
     await prof.$eval('.dc-barre-valider', (b) => b.click());
     await attendreTexte(prof, '.dc-barre-etat', /^Validée : /, 'copie validée depuis la barre');
@@ -2643,6 +2647,259 @@ async function suiteAuto(test, ctx) {
   });
 }
 
+
+// ── Correction au pouce sur téléphone (2026-12-19) ───────────────────────────
+// iPhone (390 × 844, tactile) : la page téléphone s'ouvre à la place de la relecture ordinateur ;
+// chaque toucher est gardé sur le téléphone et part dès que le réseau le permet (coupure simulée).
+const TELEPHONE = { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
+
+// DEVOIR_CAPTURES_TELEPHONE=<dossier> : captures clair, sombre et récap de la page téléphone.
+async function captureTelephone(page, nom) {
+  if (!process.env.DEVOIR_CAPTURES_TELEPHONE) return;
+  await page.screenshot({ path: require('path').join(process.env.DEVOIR_CAPTURES_TELEPHONE, nom + '.png') });
+}
+
+// Chaîne vide si la page tient dans la largeur ; sinon les éléments qui dépassent.
+function debordementPage(page) {
+  return page.evaluate(() => {
+    if (document.documentElement.scrollWidth <= window.innerWidth + 1) return '';
+    const rogne = (el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { if (getComputedStyle(p).overflowX !== 'visible') return true; } return false; };
+    return Array.from(document.querySelectorAll('body *')).filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1 && el.offsetParent !== null && !rogne(el))
+      .slice(0, 12).map((el) => el.tagName.toLowerCase() + '.' + String(el.className).split(' ').join('.') + '(' + Math.round(el.getBoundingClientRect().right) + ')').join(' ');
+  });
+}
+
+// Panneau enseignant (session déjà ouverte dans ce navigateur) → correction d'un devoir.
+async function ouvrirCorrection(page, titre) {
+  await page.waitForFunction(() => typeof AuthGuard !== 'undefined' && AuthGuard.isAdmin(), { timeout: ATTENTE });
+  await page.evaluate(() => { const b = document.getElementById('consent-banner'); if (b) b.remove(); });
+  await page.waitForSelector('[data-tab="devoirs"]', { timeout: ATTENTE });
+  await page.evaluate(() => document.querySelector('[data-tab="devoirs"]').click());
+  await cliquerTexte(page, '.dv-subtab', 'Évaluations');
+  await page.waitForFunction((t) => Array.from(document.querySelectorAll('#dv-sessions .dv-carte')).some((c) => c.querySelector('.dv-carte-titre').textContent.indexOf(t) === 0), { timeout: ATTENTE }, titre);
+  await page.evaluate((t) => {
+    const carte = Array.from(document.querySelectorAll('#dv-sessions .dv-carte')).find((c) => c.querySelector('.dv-carte-titre').textContent.indexOf(t) === 0);
+    Array.from(carte.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Corriger').click();
+  }, titre);
+  await page.waitForSelector('.dc-table', { timeout: ATTENTE });
+}
+
+// Toucher du doigt : l'élément est d'abord amené au milieu de l'écran (hors de la barre fixe).
+async function toucher(page, selecteur) {
+  await page.waitForSelector(selecteur, { timeout: ATTENTE });
+  await page.$eval(selecteur, (el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await page.tap(selecteur);
+}
+
+// Repli (« Sûrs », « Pourquoi ») ouvert d'un toucher sur son titre.
+async function deplier(page, selecteur) {
+  await toucher(page, selecteur + ' > summary');
+  await page.waitForFunction((sel) => document.querySelector(sel).open, { timeout: ATTENTE }, selecteur);
+}
+
+async function suiteMobile(test, ctx) {
+  console.log('Correction au pouce sur téléphone — hors connexion comprise');
+  if (!ctx.prof) ctx.prof = await ouvrirPanneauDevoirs(ctx.navigateur);
+  const prof = ctx.prof;
+  const titre = 'Devoir téléphone';
+  let tel, sessionId, alice, bilal, exAlice, exBilal;
+  const choixEnBase = async (ficheId, critere) => (await E.lire('devoir_corrections/' + ficheId)).donnees.finale.criteres.find((c) => c.critere_id === critere).choix;
+  const etat = () => tel.$eval('#dcm-etat', (el) => el.textContent.trim());
+  const sansMentionIa = async () => {
+    const corps = await tel.$eval('body', (b) => b.innerText);
+    const mention = /.{0,60}(\bIA\b|Anthropic|claude).{0,60}/.exec(corps);
+    assert.ok(!mention, 'mention de l\'IA sur la page téléphone : ' + (mention && mention[0]));
+  };
+
+  await test('téléphone : deux copies pré-corrigées (une équation à plusieurs « = », un critère incertain)', async () => {
+    await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
+    const code = await creerEtOuvrirSession(prof, titre, true, { auto: true, classe: ctx.classe.nom });
+    sessionId = (await E.lister('devoir_sessions')).docs.find((s) => s.titre === titre)._id;
+    const a = await entrer(ctx.navigateur, code, ctx.classe.etudiants[0]);
+    const b = await entrer(ctx.navigateur, code, ctx.classe.etudiants[1]);
+    await composer(a.page, { methode: 'P = U x I', unite: 'W' });
+    await rendre(a.page);
+    await composer(b.page, { methode: 'Formule seule' });
+    await rendre(b.page);
+    await a.contexte.close();
+    await b.contexte.close();
+    for (let i = 0; i < 100 && (await E.chercher('devoir_corrections', 'session_id', sessionId)).docs.length < 6; i++) await E.attendre(300);
+    assert.strictEqual((await E.chercher('devoir_corrections', 'session_id', sessionId)).docs.length, 6);
+    alice = await copieDe(ctx.classe.etudiants[0].id, sessionId);
+    bilal = await copieDe(ctx.classe.etudiants[1].id, sessionId);
+    exAlice = Object.keys(alice.reponses).find((k) => (alice.reponses[k].blocs || {}).methode);
+    exBilal = Object.keys(bilal.reponses).find((k) => (bilal.reponses[k].blocs || {}).methode);
+    // Équation de l'éditeur (ligne « $$…$$ ») à trois « = » : coupée à la ligne sur le téléphone.
+    const reponses = JSON.parse(JSON.stringify(alice.reponses));
+    reponses[exAlice].blocs.methode = '$$\\Phi=U\\cdot S\\cdot\\Delta T=0{,}35\\times 42\\times 26=382$$';
+    assert.ok((await E.majChamps('devoir_copies/' + alice._id, { reponses })).ok);
+    // Unités proposées « Oui » mais incertaines : un critère à voir, ouvert.
+    const fiche = (await E.lire('devoir_corrections/' + exAlice)).donnees;
+    assert.strictEqual(fiche.bareme_papier, true);
+    const ia = fiche.ia;
+    ia.criteres.find((c) => c.critere_id === 'unite').incertain = true;
+    delete ia.cree_a;
+    assert.ok((await E.majChamps('devoir_corrections/' + exAlice, { 'ia.criteres': ia.criteres })).ok);
+  });
+
+  await test('téléphone (390 × 844, tactile) : la page au pouce s\'ouvre ; à voir ouvert, sûrs repliés, équation coupée, sans débordement', async () => {
+    tel = await ctx.navigateur.newPage();
+    await tel.setViewport(TELEPHONE);
+    tel.on('dialog', (d) => d.accept());
+    tel.on('pageerror', (e) => console.error('    [erreur page téléphone] ' + e.message));
+    await tel.goto(E.URL_SITE + '/admin', { waitUntil: 'networkidle2' });
+    await ouvrirCorrection(tel, titre);
+    assert.strictEqual(await tel.evaluate(() => DevoirCorrectionMobile.estTelephone()), true, 'écran étroit tactile reconnu');
+    await cliquerEnDirect(tel, '.dc-table tr[data-copie="' + alice._id + '"] button');
+    await tel.waitForSelector('.dcm-page[data-copie="' + alice._id + '"]', { timeout: ATTENTE });
+    const exo = '.dcm-exo[data-att="' + exAlice + '"]';
+    assert.ok(/copie 1\/2/.test(await texte(tel, '.dcm-titre')), await texte(tel, '.dcm-titre'));
+    assert.strictEqual(await tel.$$eval('.dcm-exo', (l) => l.length), 3, 'exercices en défilement continu');
+    // Critère à voir : ouvert, « Il a voulu dire », « Attendu », sélecteur pré-réglé.
+    const unite = exo + ' .dcm-critere--avoir[data-critere="unite"]';
+    assert.ok(await tel.$(unite), 'unités : à voir');
+    assert.ok(/Il a voulu dire : W/.test(await texte(tel, unite)) && /Attendu :/.test(await texte(tel, unite)));
+    assert.strictEqual(await tel.$eval(unite + ' .dcm-radio:checked', (i) => i.value), 'valide');
+    assert.deepStrictEqual(await tel.$$eval(unite + ' .dcm-option', (l) => l.map((x) => x.firstChild.nextSibling.childNodes[0].textContent)), ['Oui', 'Partielle', 'Non']);
+    // Sûrs : repliés sur une ligne.
+    assert.strictEqual(await tel.$eval(exo + ' .dcm-surs', (d) => d.open), false);
+    assert.ok(/Sûrs \(3\)\s*✓ Formule\s*✗ A\.N\.\s*✗ Résultat/.test(await texte(tel, exo + ' .dcm-surs > summary')), await texte(tel, exo + ' .dcm-surs > summary'));
+    assert.strictEqual(await texte(tel, '#dcm-note-' + exAlice), '3 / 5');
+    // Réponse de l'élève en haut, équation coupée aux « = » (KaTeX, environnement aligné).
+    assert.ok(await tel.$(exo + ' .dcm-reponse .dcm-eq .katex .mtable'), 'équation coupée en lignes');
+    assert.strictEqual(await debordementPage(tel), '', 'la page téléphone déborde en largeur');
+    // Barre fixe sous le pouce, au-dessus de la barre d'accueil ; cibles d'au moins 44 px.
+    assert.strictEqual(await tel.$eval('.dcm-barre', (el) => getComputedStyle(el).position), 'fixed');
+    const safe = await tel.evaluate(() => Array.from(document.styleSheets).some((s) => { try { return Array.from(s.cssRules).some((r) => r.selectorText === '.dcm-barre' && /safe-area-inset-bottom/.test(r.cssText)); } catch (e) { return false; } }));
+    assert.ok(safe, 'barre fixe : env(safe-area-inset-bottom)');
+    const petites = await tel.$$eval('.dcm-option, .dcm-barre button, .dcm-repli > summary', (l) => l.filter((x) => x.getBoundingClientRect().height < 44 && x.offsetParent !== null).length);
+    assert.strictEqual(petites, 0, 'cibles tactiles de 44 px au moins');
+    await sansMentionIa();
+    // Capture : le critère à voir à l'écran, en clair puis en sombre (réglage du téléphone).
+    await tel.$eval(exo, (el) => window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - 12, behavior: 'instant' }));
+    await captureTelephone(tel, 'telephone-clair');
+    const avant = await tel.evaluate(() => localStorage.getItem('sparkTheme'));
+    await tel.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
+    await tel.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'dark', { timeout: ATTENTE });
+    await E.attendre(600);   // fin de la transition des couleurs du site
+    await captureTelephone(tel, 'telephone-sombre');
+    await tel.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
+    await tel.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'light', { timeout: ATTENTE });
+    assert.strictEqual(await tel.evaluate(() => localStorage.getItem('sparkTheme')), avant, 'réglage du site inchangé');
+  });
+
+  await test('téléphone : un critère passé à Non est enregistré puis envoyé', async () => {
+    await toucher(tel, '.dcm-exo[data-att="' + exAlice + '"] .dcm-critere[data-critere="unite"] .dcm-option--ko');
+    assert.strictEqual(await texte(tel, '#dcm-note-' + exAlice), '2 / 5', 'total recalculé au toucher');
+    await attendreTexte(tel, '#dcm-etat', /^Envoyé$/, 'choix envoyé');
+    assert.strictEqual(await choixEnBase(exAlice, 'unite'), 'invalide');
+  });
+
+  await test('hors connexion : un second changement reste « Enregistré sur le téléphone »', async () => {
+    await tel.setOfflineMode(true);
+    await tel.waitForFunction(() => navigator.onLine === false, { timeout: ATTENTE });
+    await deplier(tel, '.dcm-exo[data-att="' + exAlice + '"] .dcm-surs');
+    await toucher(tel, '.dcm-exo[data-att="' + exAlice + '"] .dcm-critere[data-critere="methode"] .dcm-option--part');
+    await attendreTexte(tel, '#dcm-etat', /Enregistré sur le téléphone/, 'choix gardé sur le téléphone');
+    assert.ok(/Hors connexion/.test(await etat()), await etat());
+    assert.strictEqual(await texte(tel, '#dcm-note-' + exAlice), '1 / 5');
+    const file = await tel.evaluate((id) => DevoirCorrectionMobile.FileLocale.enAttente(id), alice._id);
+    assert.deepStrictEqual(file.map((x) => [x.critereId, x.choix]), [['methode', 'partiel']]);
+    assert.strictEqual(await choixEnBase(exAlice, 'methode'), 'valide', 'rien n\'est parti');
+    assert.strictEqual(await tel.$$eval('.toast', (l) => l.filter((t) => /Lecture interrompue/.test(t.textContent)).length).catch(() => 0), 0, 'pas d\'alerte en boucle hors connexion');
+  });
+
+  let bloquees = 0;
+  const bloquer = (req) => {
+    if (/\/saveCorrection$/.test(req.url())) { bloquees++; req.abort('internetdisconnected'); } else req.continue();
+  };
+  await test('rechargement (réseau revenu, envoi encore impossible) : le choix est toujours là, en attente', async () => {
+    // Envoi bloqué avant le retour du réseau : l'événement « online » tente l'envoi aussitôt.
+    await tel.setRequestInterception(true);
+    tel.on('request', bloquer);
+    await tel.setOfflineMode(false);
+    await tel.reload({ waitUntil: 'networkidle2' });
+    await ouvrirCorrection(tel, titre);
+    await cliquerEnDirect(tel, '.dc-table tr[data-copie="' + alice._id + '"] button');
+    await tel.waitForSelector('.dcm-page[data-copie="' + alice._id + '"]', { timeout: ATTENTE });
+    await tel.waitForFunction(() => /Enregistré sur le téléphone/.test(document.getElementById('dcm-etat').textContent), { timeout: ATTENTE });
+    assert.strictEqual(await tel.$eval('.dcm-exo[data-att="' + exAlice + '"] .dcm-radio[data-critere="methode"]:checked', (i) => i.value), 'partiel', 'choix du téléphone affiché');
+    assert.strictEqual(await tel.$eval('.dcm-exo[data-att="' + exAlice + '"] .dcm-radio[data-critere="unite"]:checked', (i) => i.value), 'invalide', 'choix déjà envoyé, relu du serveur');
+    assert.strictEqual(await texte(tel, '#dcm-note-' + exAlice), '1 / 5');
+    for (let i = 0; i < 40 && !bloquees; i++) await E.attendre(250);
+    assert.ok(bloquees > 0, 'un envoi a été tenté');
+    assert.strictEqual(await choixEnBase(exAlice, 'methode'), 'valide');
+  });
+
+  await test('envoi débloqué : « Envoyé », la fiche en base a les deux changements, sans faux conflit', async () => {
+    tel.off('request', bloquer);
+    await tel.setRequestInterception(false);
+    await tel.waitForFunction(() => /^Envoyé$/.test(document.getElementById('dcm-etat').textContent.trim()), { timeout: 45000 });
+    assert.strictEqual(await choixEnBase(exAlice, 'methode'), 'partiel');
+    assert.strictEqual(await choixEnBase(exAlice, 'unite'), 'invalide');
+    const f = (await E.lire('devoir_corrections/' + exAlice)).donnees;
+    assert.deepStrictEqual([f.finale.note, f.modifications.length], [1, 2]);
+    assert.ok(f.modifications.every((m) => !m.conflit), 'pas de conflit : vue_le enchaîné');
+    assert.deepStrictEqual(await tel.evaluate(() => DevoirCorrectionMobile.FileLocale.copies()), []);
+  });
+
+  await test('récap : note sur 20, notes des exercices, critères changés ; « Valider et copie suivante »', async () => {
+    await toucher(tel, '#dcm-recap');
+    await tel.waitForSelector('#dcm-recap-ecran', { timeout: ATTENTE });
+    // 1 point sur 15 (deux exercices laissés vides) → 1,33 → 1,5 / 20.
+    assert.strictEqual(await texte(tel, '#dcm-note20'), '1,5 / 20');
+    assert.deepStrictEqual(await tel.$$eval('.dcm-recap-exos strong', (l) => l.map((x) => x.textContent)), ['1 / 5', '0 / 5', '0 / 5']);
+    assert.ok(/^2 critères changés/.test(await texte(tel, '#dcm-changes')), await texte(tel, '#dcm-changes'));
+    assert.strictEqual(await texte(tel, '#dcm-valider'), 'Valider et copie suivante');
+    assert.strictEqual(await debordementPage(tel), '');
+    await sansMentionIa();
+    await captureTelephone(tel, 'telephone-recap');
+    await toucher(tel, '#dcm-valider');
+    await tel.waitForSelector('.dcm-page[data-copie="' + bilal._id + '"]', { timeout: ATTENTE });
+    for (let i = 0; i < 60; i++) {
+      const p = (await E.lire('devoir_copies_prive/' + alice._id)).donnees;
+      if (p.correction && p.correction.statut === 'validee') break;
+      await E.attendre(250);
+    }
+    const p = (await E.lire('devoir_copies_prive/' + alice._id)).donnees;
+    assert.deepStrictEqual([p.correction.statut, p.correction.note_finale], ['validee', 1.5]);
+  });
+
+  await test('hors connexion : la validation demandée part après les choix, au retour du réseau', async () => {
+    await tel.setOfflineMode(true);
+    await tel.waitForFunction(() => navigator.onLine === false, { timeout: ATTENTE });
+    const exo = '.dcm-exo[data-att="' + exBilal + '"]';
+    await deplier(tel, exo + ' .dcm-surs');
+    await toucher(tel, exo + ' .dcm-critere[data-critere="methode"] .dcm-option--ko');
+    await attendreTexte(tel, '#dcm-etat', /Enregistré sur le téléphone/, 'choix gardé sur le téléphone');
+    await toucher(tel, '#dcm-recap');
+    await tel.waitForSelector('#dcm-recap-ecran', { timeout: ATTENTE });
+    assert.strictEqual(await texte(tel, '#dcm-note20'), '0 / 20');
+    await toucher(tel, '#dcm-valider');
+    // Plus d'autre copie à corriger : retour à la liste, la validation attend le réseau.
+    await tel.waitForSelector('.dc-table', { timeout: ATTENTE });
+    assert.strictEqual(await tel.evaluate((id) => DevoirCorrectionMobile.FileLocale.validationDemandee(id), bilal._id), true);
+    assert.ok(/Enregistré sur le téléphone/.test(await texte(tel, '#dc-file-locale')), 'liste : envoi en attente signalé');
+    await E.attendre(500);
+    assert.notStrictEqual(((await E.lire('devoir_copies_prive/' + bilal._id)).donnees.correction || {}).statut, 'validee', 'rien n\'est parti hors connexion');
+    await tel.setOfflineMode(false);
+    for (let i = 0; i < 120; i++) {
+      const p = (await E.lire('devoir_copies_prive/' + bilal._id)).donnees;
+      if (p.correction && p.correction.statut === 'validee' && !(await tel.evaluate(() => DevoirCorrectionMobile.FileLocale.copies().length))) break;
+      await E.attendre(250);
+    }
+    const p = (await E.lire('devoir_copies_prive/' + bilal._id)).donnees;
+    assert.strictEqual(p.correction.statut, 'validee', 'validée au retour du réseau');
+    assert.strictEqual(p.correction.note_finale, 0);
+    assert.strictEqual(await choixEnBase(exBilal, 'methode'), 'invalide', 'le choix est parti avant la validation (sinon il l\'aurait annulée)');
+    const fiches = (await E.chercher('devoir_corrections', 'copie_id', bilal._id)).docs;
+    assert.ok(fiches.every((f) => f.statut === 'validee'));
+    assert.deepStrictEqual(await tel.evaluate(() => DevoirCorrectionMobile.FileLocale.copies()), []);
+  });
+
+  await tel.close();
+  await E.appeler('updateSession', { session_id: sessionId, action: 'fermer' }, ctx.profCompte.jeton);
+}
 
 // ── Entraînement en continu (espace TD) ───────────────────────────────────────
 async function rendreExercice(page) {
@@ -3615,6 +3872,8 @@ async function lancer() {
       await suiteTdEnseignant(test, ctx);
     }
     if (veut('auto')) await suiteAuto(test, ctx);
+    // DEVOIR_E2E_SEULE=mobile : la seule page de correction au pouce sur téléphone (2026-12-19).
+    if (veut('mobile')) await suiteMobile(test, ctx);
     if (veut('entrainement')) await suiteEntrainement(test, ctx);
     if (veut('rang')) await suiteRang(test, ctx);
     if (veut('donnees')) await suiteDonnees(test, ctx);

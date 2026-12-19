@@ -54,7 +54,12 @@ var DevoirCorrection = {
     C._validation = false;
     C._deplies = {};
     C._poserClavier();
-    var erreur = function (err) { console.error('[DevoirCorrection] écoute :', err); C._toast('Lecture interrompue : ' + (err.message || err.code), 'error'); };
+    // Hors connexion, l'écoute s'arrête simplement de suivre (rien à signaler en boucle).
+    var erreur = function (err) {
+      console.error('[DevoirCorrection] écoute :', err);
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      C._toast('Lecture interrompue : ' + (err.message || err.code), 'error');
+    };
     C._ecoutes.push(DevoirStore.ecouterCopies(session.id, function (copies) { C._copies = copies; C._rafraichir(); }, erreur));
     C._ecoutes.push(DevoirStore.ecouterCorrections(session.id, function (fiches) { C._fiches = fiches; C._rafraichir(); }, erreur));
     // Parties privées en direct : la liste suit la pré-correction faite par le serveur.
@@ -64,11 +69,14 @@ var DevoirCorrection = {
       C._rafraichir();
     }, erreur));
     C._afficher();
+    // Téléphone (2026-12-19) : choix gardés sur le téléphone envoyés dès l'ouverture, et au retour du réseau.
+    if (typeof DevoirCorrectionMobile !== 'undefined') DevoirCorrectionMobile.demarrer();
   },
 
   quitter: function () {
     DevoirCorrection._ecoutes.forEach(function (stop) { stop(); });
     DevoirCorrection._ecoutes = [];
+    if (typeof DevoirCorrectionMobile !== 'undefined') DevoirCorrectionMobile.theme(false);
   },
 
   _chargerPrives: async function () {
@@ -92,7 +100,17 @@ var DevoirCorrection = {
   _afficher: function () {
     var C = DevoirCorrection;
     if (!C._zone) return;
+    // Téléphone : une copie d'évaluation ou d'entraînement s'ouvre dans la page au pouce
+    // (DevoirCorrectionMobile), position de lecture gardée quand l'écoute reconstruit l'écran.
+    if (C._telephone()) {
+      var ancre = DevoirCorrectionMobile.ancre(C._zone);
+      C._zone.innerHTML = DevoirCorrectionMobile.html();
+      DevoirCorrectionMobile.apresRendu(C._zone, ancre);
+      return;
+    }
+    if (typeof DevoirCorrectionMobile !== 'undefined') DevoirCorrectionMobile.theme(false);
     C._zone.innerHTML = C._copieId ? C._htmlCopie() : C._htmlListe();
+    if (!C._copieId && typeof DevoirCorrectionMobile !== 'undefined') { DevoirCorrectionMobile.quitterCopie(); DevoirCorrectionMobile._majEtat(); }
     DevoirAdmin._katex();
     if (C._copieId && !C._estTd()) C._marquerSurlignages(C._zone);
     if (C._estTd() && C._copieId) DevoirCorrectionTd.apresRendu(C._zone);
@@ -106,6 +124,21 @@ var DevoirCorrection = {
 
   // Téléphone : même seuil que la feuille de styles (cartes, barre fixe, corrigé replié).
   _mobile: function () { return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 700px)').matches; },
+
+  // Copie affichée dans la page téléphone (écran étroit tactile, pas de « Version ordinateur ») :
+  // évaluations et entraînement, jamais un TD (DevoirCorrectionTd garde sa relecture).
+  _telephone: function () {
+    var C = DevoirCorrection;
+    if (!C._copieId || C._estTd() || typeof DevoirCorrectionMobile === 'undefined' || !DevoirCorrectionMobile.estTelephone()) return false;
+    var copie = C._copies.find(function (c) { return c.id === C._copieId; });
+    return !copie || copie.type !== 'td';
+  },
+
+  // Lien de bascule vers la page téléphone (téléphone passé en « Version ordinateur »).
+  _htmlVersionTelephone: function () {
+    if (DevoirCorrection._estTd() || typeof DevoirCorrectionMobile === 'undefined' || !DevoirCorrectionMobile.materielTelephone() || DevoirCorrectionMobile.estTelephone()) return '';
+    return '<button type="button" class="dv-btn-lien" id="dc-version-telephone" onclick="DevoirCorrectionMobile._versionTelephone()">Version téléphone</button>';
+  },
 
   _estTd: function () { return !!(DevoirCorrection._session && DevoirCorrection._session.type === 'td'); },
 
@@ -420,6 +453,9 @@ var DevoirCorrection = {
         // Coût de l'IA de ce devoir (2026-12-18), relances comprises : estimation en euros.
         (coutIa ? '<p class="dv-aide" id="dc-cout-ia">Coût de la pré-correction pour ce devoir : <strong>≈ ' + e(DevoirOutils.euros(coutIa.cout_usd)) + '</strong> · ' + coutIa.appels + ' appel' + (coutIa.appels > 1 ? 's' : '') +
           ' (relances comprises ; estimation, la facture d\'Anthropic fait foi).</p>' : '') +
+        // Choix faits sur le téléphone pas encore envoyés (DevoirCorrectionMobile, tenu à jour).
+        (typeof DevoirCorrectionMobile !== 'undefined' ? DevoirCorrectionMobile.htmlFileListe() : '') +
+        C._htmlVersionTelephone() +
       '</div></div>' +
       '<div class="dv-boutons">' +
         '<button class="ap-save-btn" id="dc-lancer" onclick="DevoirCorrection._lancer(false)"' + (aFaire.length && !C._enCours ? '' : ' disabled') + '>Lancer la pré-correction (' + aFaire.length + ' copie' + (aFaire.length > 1 ? 's' : '') + ')</button>' +
@@ -579,7 +615,8 @@ var DevoirCorrection = {
       try { var p = await DevoirStore.lirePrive(copieId); if (p) C._prives[copieId] = p; } catch (err) { console.error(err); }
     }
     C._afficher();
-    window.scrollTo(0, 0);
+    if (C._telephone()) DevoirCorrectionMobile.allerEnHaut();
+    else window.scrollTo(0, 0);
   },
 
   _htmlCopie: function () {
@@ -630,6 +667,7 @@ var DevoirCorrection = {
     return '<div class="ds-direct dc-copie">' +
       '<div class="dc-nav">' +
         '<button class="dv-btn-lien ds-retour" onclick="DevoirCorrection._relire(null)">← Liste des copies</button>' +
+        C._htmlVersionTelephone() +
         '<span class="dc-nav-fleches">' +
           '<button class="dv-btn-secondaire" id="dc-precedente"' + (precedente ? ' onclick="DevoirCorrection._relire(\'' + e(precedente.id) + '\')"' : ' disabled') + ' title="Alt+←" aria-keyshortcuts="Alt+ArrowLeft">← Précédente</button>' +
           '<span class="dv-aide">' + (rang + 1) + ' / ' + ordre.length + '</span>' +
