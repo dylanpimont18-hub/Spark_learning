@@ -955,6 +955,23 @@ test('plan : fiche restée à l\'ancien barème d\'une attribution déjà conver
   assert.deepStrictEqual(Object.keys(p.attributions), []);
   assert.deepStrictEqual(resume(p.fiches[0].finale).map((x) => x[1]), ['valide', 'valide', 'valide', 'invalide']);
 });
+test('conversion : critère sans libellé → l\'identifiant sert de libellé (jamais undefined)', () => {
+  const ancien = [{ id: 'lecture', points: 60 }, { id: 'interpretation', label: 'I', points: 40 }];
+  const f = E.convertirFinalePapier(ancienneFinale(ancien), [], ancien, E.baremePapier(ancien, {}));
+  assert.deepStrictEqual(f.criteres.map((c) => c.label), ['lecture', 'I']);
+});
+test('plan : barèmes papier inhabituels signalés (barème propre, ancien critère « analyse »), rien pour les barèmes connus', () => {
+  const { copie, prive } = copieAncienne();
+  assert.deepStrictEqual(Conv.planifierCopie(copie, prive, [], E).inhabituels, [], 'cours, calcul et dossier : connus');
+  const ancien = [{ id: 'methode', label: 'Formule', points: 40 }, { id: 'calcul', label: 'AN', points: 20 }, { id: 'resultat', label: 'R', points: 15 }, { id: 'unite', label: 'U', points: 15 }, { id: 'analyse', label: 'Analyse critique', points: 10 }];
+  const pp = { attributions: { a1: { type: 'chiffre', exercice_id: 'ex-analyse', titre: 'Avec analyse', bareme: ancien } } };
+  const p = Conv.planifierCopie(Object.assign({}, copie, { attributions: [{ id: 'a1' }] }), pp, [], E);
+  const attendu = E.baremePapier(ancien, {}).bareme.find((c) => c.id === 'analyse');
+  assert.deepStrictEqual(p.inhabituels, [{ attribution_id: 'a1', exercice_id: 'ex-analyse', titre: 'Avec analyse',
+    criteres: [{ id: 'analyse', label: 'Analyse critique', points: attendu.points, echelle: 'oui_non', points_avant: 10 }], total_papier: 5 + attendu.points }]);
+  const donneesHorsDossier = { attributions: { a1: { type: 'chiffre', bareme: [{ id: 'lecture', label: 'L', points: 60 }, { id: 'b', label: 'B', points: 40 }] } } };
+  assert.deepStrictEqual(Conv.planifierCopie(copie, donneesHorsDossier, [], E).inhabituels.map((x) => x.criteres.map((c) => [c.id, c.points])), [[['lecture', 3], ['b', 2]]]);
+});
 test('plan : anomalies → la copie n\'est pas convertie (fiche sans attribution, critère sans origine)', () => {
   const { copie, prive } = copieAncienne();
   const orpheline = ficheAncienne('zz', prive.attributions.a1);

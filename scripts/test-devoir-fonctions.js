@@ -1627,6 +1627,8 @@ async function suiteConversionPapier(test, prof, cours) {
       assert.deepStrictEqual([rapport.appliquer, rapport.totaux.converties, rapport.totaux.non_converties, rapport.totaux.seances_td], [true, 6, 0, 1]);
       assert.deepStrictEqual(rapport.copies.map((c) => c.etat), new Array(6).fill('CONVERTIE'));
       assert.ok(rapport.copies.some((c) => c.nom === 'Eva E.') && !rapport.copies.some((c) => c.nom === 'Théo T.'));
+      assert.deepStrictEqual(rapport.baremes_inhabituels, [], 'barèmes connus seulement (démarche, éléments, cours, données de dossier)');
+      assert.ok(/Barèmes papier inhabituels .* : 0/.test(r.sortie), r.sortie);
       // La sauvegarde garde les documents d'avant : ancien barème en points, ancienne finale.
       const pa = sauvegarde.documents['devoir_copies_prive/' + eleves.A.copieId].attributions[parts.A.calcul.id];
       assert.deepStrictEqual(pa.bareme.map((b) => b.points), [10, 35, 15, 15, 25]);
@@ -1728,6 +1730,21 @@ async function suiteConversionPapier(test, prof, cours) {
       assert.deepStrictEqual([fe.finale.note, fe.finale.note_max], [4, 5]);
       assert.deepStrictEqual([(await prive(ENT + '_2')).correction.note_estimee, (await prive(ENT + '_2')).correction.note_estimee_avant_papier], [16, 20]);
       assert.strictEqual(rapport.totaux.entrainement_notes, 1);
+    });
+
+    await test('conversion : une pré-correction relancée de force garde finale_avant_papier et conversion_papier', async () => {
+      // Copie C (non validée, comme BRG4JM) : questions de cours proposées par l'IA d'origine, calcul en erreur.
+      const r = await E.appeler('runPreCorrection', { copie_id: eleves.C.copieId, forcer: true }, prof.jeton);
+      assert.ok(r.ok, r.message);
+      assert.ok(r.resultat.corrigees >= 2, JSON.stringify(r.resultat));
+      const fco = (await E.lire('devoir_corrections/' + parts.C.cours.id)).donnees;
+      assert.deepStrictEqual(fco.finale_avant_papier, fichesEcrites.C.cours.finale, 'ancienne correction gardée');
+      assert.deepStrictEqual([fco.conversion_papier.version, fco.conversion_papier.sans_choix, fco.bareme_papier], [1, false, true]);
+      assert.deepStrictEqual(fco.ia_precedentes[0].ia, fichesEcrites.C.cours.ia, 'proposition d\'origine archivée');
+      assert.ok(fco.finale.criteres.every((k) => typeof k.choix === 'string'), 'nouvelle proposition au barème papier');
+      const fc = (await E.lire('devoir_corrections/' + parts.C.calcul.id)).donnees;
+      assert.deepStrictEqual([fc.statut, fc.conversion_papier.sans_choix], ['brouillon', true]);
+      assert.deepStrictEqual(fc.finale_avant_papier, fichesEcrites.C.calcul.finale);
     });
 
     // Toute la base : plus rien à convertir. Une copie d'une autre suite peut être signalée « NON

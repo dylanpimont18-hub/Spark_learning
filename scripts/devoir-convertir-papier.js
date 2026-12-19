@@ -66,6 +66,18 @@ function pointsPapier(fiches) {
 
 function nombreOuNull(x) { return typeof x === 'number' && isFinite(x) ? x : null; }
 
+// Critère papier attendu : démarche d'un calcul (methode, calcul, resultat, unite, préfixés qN_ en
+// dossier) en oui/non, élément rédigé ou question de cours (qN) en paliers, « Choix des données »
+// d'un dossier. Tout autre critère vient d'un barème propre ramené sur 5 (lecture de diagramme,
+// ancien critère « analyse »…) : à vérifier par l'enseignant au rapport.
+const RE_DEMARCHE = /^(?:q\d+_)?(methode|calcul|resultat|unite)$/;
+function critereConnu(c, pa) {
+  if (!c) return false;
+  if (c.surlignage === true) return !!pa.dossier && c.echelle === 'oui_non';
+  if (RE_DEMARCHE.test(String(c.id || ''))) return c.echelle === 'oui_non';
+  return c.nature === 'element' && c.echelle === 'paliers';
+}
+
 // Ce qu'il faut écrire pour une copie : null si rien (copie TD, déjà au barème papier, sans
 // partie privée). Sinon { attributions, fiches, correction, anomalies } ; avec des anomalies, la
 // copie ne doit pas être écrite (elle reste entière à l'ancien barème, listée dans le rapport).
@@ -75,6 +87,7 @@ function planifierCopie(copie, prive, fiches, M) {
   const pas = prive.attributions || {};
   const anomalies = [];
   const attributions = {};   // id → { bareme, bareme_avant, plafond } à écrire
+  const inhabituels = [];    // exercices convertis dont le barème papier sort de l'ensemble connu
   const baremes = {};        // id → { ancien, papier: { bareme, plafond } }
   Object.keys(pas).sort().forEach((id) => {
     const pa = pas[id] || {};
@@ -87,6 +100,17 @@ function planifierCopie(copie, prive, fiches, M) {
     if (!Array.isArray(pa.bareme) || !pa.bareme.length) { anomalies.push('exercice ' + id + ' : aucun barème figé'); return; }
     const papier = M.baremePapier(pa.bareme, opts);
     attributions[id] = { bareme: papier.bareme, bareme_avant: pa.bareme, plafond: papier.plafond };
+    const hors = papier.bareme.filter((c) => !critereConnu(c, pa));
+    if (hors.length) {
+      inhabituels.push({
+        attribution_id: id, exercice_id: pa.exercice_id || null, titre: pa.titre || '',
+        criteres: hors.map((c) => {
+          const avant = pa.bareme.find((x) => x && x.id === c.id);
+          return { id: c.id, label: c.label || c.id, points: c.points, echelle: c.echelle, points_avant: avant ? avant.points : null };
+        }),
+        total_papier: arrondi(papier.bareme.reduce((t, c) => t + (c.points || 0), 0))
+      });
+    }
     baremes[id] = { ancien: pa.bareme, papier };
   });
 
@@ -132,7 +156,7 @@ function planifierCopie(copie, prive, fiches, M) {
     }
     if (!Object.keys(correction).length) correction = null;
   }
-  return { attributions, fiches: aConvertir, correction, anomalies };
+  return { attributions, fiches: aConvertir, correction, anomalies, inhabituels };
 }
 
 // ── Sauvegarde : valeurs Firestore en JSON typé (dates, références…), relisible pour restaurer ──
@@ -228,6 +252,12 @@ function texteRapport(r) {
   });
   if (!r.copies.length) L.push('  (aucune copie à convertir)');
   L.push('');
+  L.push('Barèmes papier inhabituels (critère hors démarche 2/1/1/1, élément, question de cours, données de dossier : barème propre ramené sur 5) : ' + r.baremes_inhabituels.length);
+  r.baremes_inhabituels.forEach((x) => {
+    L.push('  ' + (x.nom || '?') + ' — copie ' + x.copie_id + ' — exercice ' + (x.exercice_id || x.attribution_id) + (x.titre ? ' « ' + x.titre + ' »' : '') + ' (barème papier total ' + fr(x.total_papier) + ') : ' +
+      x.criteres.map((c) => c.label + ' [' + c.id + '] ' + fr(c.points) + ' pt (avant ' + fr(c.points_avant) + ')').join(' ; '));
+  });
+  L.push('');
   const t = r.totaux;
   L.push('Totaux : copies ' + (r.appliquer ? 'converties ' + t.converties : 'à convertir ' + t.a_convertir) +
     ' · barèmes ' + t.baremes + ' · fiches ' + t.fiches + ' (dont ' + t.fiches_vides + ' sans choix) · notes validées recalculées ' + t.notes_validees +
@@ -274,7 +304,7 @@ async function principal() {
   }
   const maintenant = new Date();
   const rapport = {
-    appliquer: o.appliquer, cible, projet, date: maintenant.toISOString(), sauvegarde: null, copies: [],
+    appliquer: o.appliquer, cible, projet, date: maintenant.toISOString(), sauvegarde: null, copies: [], baremes_inhabituels: [],
     totaux: { seances: sessions.length, seances_td: 0, copies_lues: 0, copies_td: 0, copies_sans_objet: 0, a_convertir: 0, converties: 0,
       baremes: 0, fiches: 0, fiches_vides: 0, notes_validees: 0, non_converties: 0, entrainement_notes: 0 }
   };
@@ -306,6 +336,7 @@ async function principal() {
       if (plan.correction && 'note_estimee' in plan.correction) { ligne.note_estimee_avant = plan.correction.note_estimee_avant_papier; ligne.note_estimee_apres = plan.correction.note_estimee; }
       if (plan.correction && 'note_finale' in plan.correction) { ligne.note_finale_avant = plan.correction.note_finale_avant_papier; ligne.note_finale_apres = plan.correction.note_finale; }
       rapport.copies.push(ligne);
+      (plan.inhabituels || []).forEach((x) => rapport.baremes_inhabituels.push(Object.assign({ session_id: s.id, session_titre: session.titre || '', copie_id: cs.id, nom: copie.nom || '' }, x)));
       travaux.push({ ref: cs.ref, priveRef: ps.ref, session: s, copie: cs, prive: ps, fiches: fs_, plan, ligne });
     }
   }

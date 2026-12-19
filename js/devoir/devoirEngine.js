@@ -1380,7 +1380,7 @@ var DevoirEngine = (function () {
       return ids.length ? ids : Object.keys(anciens).filter(function (id) { return id.indexOf(b.bloc + '_') === 0; });
     }
     var criteres = ((papier && papier.bareme) || []).map(function (b) {
-      var critere = { critere_id: b.id, label: b.label, points_obtenus: 0, points_max: b.points };
+      var critere = { critere_id: b.id, label: b.label || b.id, points_obtenus: 0, points_max: b.points };
       if (b.nature) critere.nature = b.nature;
       if (b.surlignage === true) critere.surlignage = true;
       critere.echelle = b.echelle;

@@ -199,6 +199,17 @@ function finaleDepuis(proposition: Donnees | null, bareme: Critere[], td = false
 
 function arrondi(x: number): number { return Math.round(x * 100) / 100; }
 
+// Champs laissés par la conversion au barème papier (2026-12-19), reportés tels quels quand une
+// pré-correction (relance forcée comprise) réécrit la fiche : sans eux, l'ancienne correction
+// disparaîtrait de la fiche.
+const CHAMPS_CONVERSION = ['finale_avant_papier', 'conversion_papier'];
+export function traceConversion(dejaLa: Donnees | null | undefined): Donnees {
+  const t: Donnees = {};
+  if (!dejaLa) return t;
+  CHAMPS_CONVERSION.forEach((k) => { if (dejaLa[k] !== undefined) t[k] = dejaLa[k]; });
+  return t;
+}
+
 // ── TD : comparaison automatique des champs courts, puis l'IA pour le reste ──────────────────
 
 const NATURES_TD = ['champ', 'long', 'capture', 'justification'];
@@ -483,6 +494,9 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
       const papier = Moteur.estBaremePapier(bareme);
       Object.assign(base, { bareme_papier: papier, plafond: papier && typeof pa.plafond === 'number' ? pa.plafond : null });
     }
+    // Fiche convertie au barème papier (scripts/devoir-convertir-papier.js) : l'ancienne correction
+    // (finale_avant_papier) et la trace de conversion restent dans la fiche réécrite (spec §6.6).
+    Object.assign(base, traceConversion(dejaLa));
     if (!estNotable(copie, a)) {
       // Exercice invalidé ou remplacement annulé : fiche créée, non notée par l'IA.
       if (!dejaLa) {
