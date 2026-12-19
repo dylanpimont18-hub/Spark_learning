@@ -203,8 +203,9 @@ var DevoirStore = {
     var enFile = {};
     (prives || []).forEach(function (p) {
       correction[p.id] = p.correction || null;
-      // Copie déjà dans la file d'attente du serveur : plus rien à lancer pour elle.
-      enFile[p.id] = !!p.pre_correction && (p.pre_correction.etat === 'en_file' || p.pre_correction.etat === 'en_cours');
+      // Copie déjà dans la file d'attente du serveur, ou partie dans un lot (pré-correction
+      // économique, 2026-12-19) : plus rien à lancer pour elle.
+      enFile[p.id] = !!p.pre_correction && ['en_file', 'en_cours', 'en_lot'].indexOf(p.pre_correction.etat) !== -1;
     });
     var rendues = (copies || []).filter(function (c) {
       return parSession[c.session_id] && (c.statut === 'rendue' || c.statut === 'rendue_auto');
@@ -225,8 +226,10 @@ var DevoirStore = {
 
   listACorriger: async function () {
     var self = this;
-    var sessions = (await this.listSessions()).filter(function (s) { return s.statut !== 'archivee' && s.statut !== 'brouillon'; });
-    var snap = await this._db().collection('devoir_copies').where('statut', 'in', ['rendue', 'rendue_auto']).get();
+    // Séances et copies rendues lues en même temps (2026-12-19), puis les corrections.
+    var lus = await Promise.all([this.listSessions(), this._db().collection('devoir_copies').where('statut', 'in', ['rendue', 'rendue_auto']).get()]);
+    var sessions = lus[0].filter(function (s) { return s.statut !== 'archivee' && s.statut !== 'brouillon'; });
+    var snap = lus[1];
     var copies = snap.docs.map(this._avecId);
     var avecCopies = sessions.filter(function (s) { return copies.some(function (c) { return c.session_id === s.id; }); });
     var prives = [].concat.apply([], await Promise.all(avecCopies.map(function (s) { return self.listPrives(s.id); })));

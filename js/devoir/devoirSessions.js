@@ -7,6 +7,7 @@ var DevoirSessions = {
   _zone: null,
   _vue: 'liste',           // 'liste' | 'creation' | 'direct' | 'correction' (DevoirCorrection)
   _sessions: [],
+  _sessionsLues: false,    // liste lue au moins une fois : affichée tout de suite au retour
   _session: null,          // session affichée dans le tableau de bord
   _copies: [],
   _evenements: [],
@@ -55,14 +56,27 @@ var DevoirSessions = {
     DevoirSessions._zone = zone;
     if (DevoirSessions._vue === 'direct' && DevoirSessions._session) return DevoirSessions._ouvrirDirect(DevoirSessions._session.id);
     if (DevoirSessions._vue === 'correction') DevoirSessions._vue = 'liste';
-    zone.innerHTML = '<div class="ap-loading">Chargement...</div>';
+    // Liste déjà lue (2026-12-19) : affichée tout de suite, puis relue ; refaite seulement si elle
+    // a changé et si l'écran est toujours cette liste (rien ne bouge sous le doigt sinon).
+    var deja = DevoirSessions._sessionsLues && DevoirSessions._vue === 'liste';
+    if (deja) DevoirSessions._afficher();
+    else zone.innerHTML = '<div class="ap-loading">Chargement...</div>';
+    var avant = deja ? JSON.stringify(DevoirSessions._sessions) : null;
+    var lues;
     try {
       // TD et entraînements ont leur place dans le sous-onglet « TD ».
-      DevoirSessions._sessions = (await DevoirStore.listSessions()).filter(function (s) { return s.type !== 'td' && s.type !== 'entrainement'; });
+      lues = (await DevoirStore.listSessions()).filter(function (s) { return s.type !== 'td' && s.type !== 'entrainement'; });
     } catch (err) {
-      zone.innerHTML = '<p class="dv-vide">Impossible de lire les sessions : ' + DevoirSessions._esc(err.message || err.code) + '</p>';
+      if (deja) { console.error('[DevoirSessions] relecture de la liste :', err); return; }
+      if (DevoirSessions._zone === zone) zone.innerHTML = '<p class="dv-vide">Impossible de lire les sessions : ' + DevoirSessions._esc(err.message || err.code) + '</p>';
       return;
     }
+    // Entre-temps, autre écran (devoir ouvert, création, autre sous-onglet) : il garde la main.
+    if (DevoirSessions._zone !== zone || !document.body.contains(zone)) return;
+    if (deja && DevoirSessions._vue !== 'liste') { DevoirSessions._sessions = lues; return; }
+    DevoirSessions._sessions = lues;
+    DevoirSessions._sessionsLues = true;
+    if (deja && JSON.stringify(lues) === avant) return;
     DevoirSessions._afficher();
   },
 

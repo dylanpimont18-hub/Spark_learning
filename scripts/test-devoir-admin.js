@@ -64,4 +64,55 @@ test('filtres combinés : chapitre, genre et recherche', () => {
   assert.deepStrictEqual(A._exercicesFiltres().map((x) => x.id), ['ch02-tube']);
 });
 
-console.log(passes + ' test(s) réussi(s)' + (process.exitCode ? ', des échecs' : '') + '.');
+// Bandeau « à corriger » (2026-12-19) : lecture lourde gardée 2 minutes, partagée si deux
+// demandes se croisent, relue aussitôt après une action envoyée au serveur ou si on la force.
+async function testsBandeau() {
+  global.document = { getElementById: () => null };
+  let lectures = 0;
+  let resoudre = null;
+  global.DevoirStore = { listACorriger: () => new Promise((r) => { lectures++; resoudre = () => r({ aPreCorriger: [], aValider: ['x'], enCours: [] }); }) };
+  const t = async (nom, fn) => { try { await fn(); passes++; console.log('  ok  ' + nom); } catch (e) { console.error('  ÉCHEC  ' + nom + '\n        ' + e.message); process.exitCode = 1; } };
+  await t('bandeau : deux demandes croisées = une seule lecture', async () => {
+    const p1 = A._majACorriger(); const p2 = A._majACorriger();
+    assert.strictEqual(lectures, 1);
+    resoudre(); await p1; await p2;
+    assert.deepStrictEqual(A._aCorriger.aValider, ['x']);
+  });
+  await t('bandeau : relu au plus toutes les 2 minutes en changeant de sous-onglet', async () => {
+    await A._majACorriger();
+    assert.strictEqual(lectures, 1, 'pas de relecture avant 2 minutes');
+    A._aCorrigerLuA = Date.now() - A.ACORRIGER_FRAIS_MS - 1;
+    const p = A._majACorriger(); resoudre(); await p;
+    assert.strictEqual(lectures, 2, 'relu après 2 minutes');
+  });
+  await t('bandeau : relu aussitôt après une action (invalider) ou si forcé', async () => {
+    A.invaliderACorriger();
+    let p = A._majACorriger(); resoudre(); await p;
+    assert.strictEqual(lectures, 3);
+    p = A._majACorriger(true); resoudre(); await p;
+    assert.strictEqual(lectures, 4);
+  });
+  await t('bandeau : forcé pendant une lecture, relu une fois de plus après elle', async () => {
+    A.invaliderACorriger();
+    const p1 = A._majACorriger();
+    const p2 = A._majACorriger(true);
+    assert.strictEqual(lectures, 5);
+    resoudre(); await p1;
+    await new Promise((r) => setTimeout(r, 0));
+    assert.strictEqual(lectures, 6, 'seconde lecture partie après la première');
+    resoudre(); await p2;
+  });
+  await t('bandeau : une lecture en échec ne bloque pas la suivante', async () => {
+    global.DevoirStore = { listACorriger: () => { lectures++; return Promise.reject(new Error('réseau')); } };
+    const erreur = console.error; console.error = () => {};
+    A.invaliderACorriger();
+    await A._majACorriger(true);
+    console.error = erreur;
+    assert.strictEqual(A._aCorrigerEnVol, null);
+    assert.deepStrictEqual(A._aCorriger.aValider, ['x'], 'derniers chiffres connus gardés');
+  });
+}
+
+testsBandeau().then(() => {
+  console.log(passes + ' test(s) réussi(s)' + (process.exitCode ? ', des échecs' : '') + '.');
+});

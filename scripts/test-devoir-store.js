@@ -40,6 +40,16 @@ test('copies pré-corrigées non validées : à valider ; validées et en cours 
   assert.deepStrictEqual(r.aValider, ['b']);
 });
 
+test('copie partie dans un lot (pré-correction économique) : en cours, pas à pré-corriger', () => {
+  const lot = prives.concat([{ id: 'a', correction: null, pre_correction: { etat: 'en_lot' } }, { id: 'e', correction: null, pre_correction: { etat: 'en_file' } }]);
+  const r = S.trierACorriger(sessions, copies, lot);
+  assert.deepStrictEqual(r.aPreCorriger.map((c) => c.id), []);
+  assert.deepStrictEqual(r.enCours.sort(), ['a', 'e']);
+  // Pré-correction en échec (état « echec ») : de nouveau à pré-corriger.
+  const echec = prives.concat([{ id: 'a', correction: null, pre_correction: { etat: 'echec' } }]);
+  assert.deepStrictEqual(S.trierACorriger(sessions, copies, echec).aPreCorriger.map((c) => c.id), ['e', 'a']);
+});
+
 test('rien à corriger : listes vides', () => {
   const r = S.trierACorriger([], [], []);
   assert.deepStrictEqual([r.aPreCorriger, r.aValider], [[], []]);

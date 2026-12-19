@@ -1,5 +1,8 @@
 var AdminPanel = {
-  _tab: 'modules',
+  // Ouverture sur « Devoirs » (2026-12-19) : l'onglet servi presque toujours ; « Modules » charge
+  // tout le catalogue de cours (~250 fichiers), seulement quand on l'ouvre.
+  _tab: 'devoirs',
+  _jetonOnglet: 0,   // onglet demandé en dernier : un chargement plus ancien n'affiche rien
   _settingsOpen: false,
   _allUsersCache: [],
   _roleFilter: 'all',
@@ -168,25 +171,29 @@ var AdminPanel = {
   _loadTab: async function(tab) {
     var content = document.getElementById('ap-content');
     if (!content) return;
+    // Onglet changé pendant un chargement (catalogue lent sur téléphone) : l'ancien chargement,
+    // une fois fini, n'écrase pas l'onglet affiché depuis.
+    var jeton = ++AdminPanel._jetonOnglet;
+    var aJour = function() { return jeton === AdminPanel._jetonOnglet; };
     content.innerHTML = '<div class="ap-loading">Chargement...</div>';
     try {
       if (tab === 'all') {
         var users = await AuthService.getAllUsers();
-        AdminPanel._renderAll(users);
+        if (aJour()) AdminPanel._renderAll(users);
       } else if (tab === 'modules') {
         if (typeof ensureAllData === 'function') await ensureAllData();
-        AdminPanel._renderModulesTab();
+        if (aJour()) AdminPanel._renderModulesTab();
       } else if (tab === 'logs') {
         var logs = await AuthService.getAdminLogs(50);
         AdminPanel._logsCache = logs;
-        AdminPanel._renderLogs(logs);
+        if (aJour()) AdminPanel._renderLogs(logs);
       } else if (tab === 'devoirs') {
         // Module d'évaluation en classe (js/devoir/) : banque d'exercices et classes
-        await DevoirAdmin.render(content);
+        await DevoirAdmin.render(content, aJour);
       }
     } catch(e) {
       console.error('[AdminPanel] _loadTab error:', e);
-      content.innerHTML = '<div class="ap-error">Erreur : ' + AdminPanel._esc(e.message || e.code || 'inconnue') + '</div>';
+      if (aJour()) content.innerHTML = '<div class="ap-error">Erreur : ' + AdminPanel._esc(e.message || e.code || 'inconnue') + '</div>';
     }
   },
 

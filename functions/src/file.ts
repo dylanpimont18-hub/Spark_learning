@@ -20,7 +20,7 @@ import { onCall } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import {
   db, COL, REGION, OPTIONS, GRACE_MS, DELAI_BROUILLONS_FIN_MS, finBrouillonsTardifs, Donnees, HttpsError, FieldValue,
-  exigerEnseignant, estActive, millis, STATUTS_RENDUS
+  exigerEnseignant, estActive, millis, STATUTS_RENDUS, estReveil, REVEIL
 } from './commun';
 import { finaliserExpirees, finCommune } from './session';
 
@@ -250,6 +250,7 @@ export const balayerDevoirs = onSchedule({ schedule: 'every 5 minutes', region: 
 // Boutons « Lancer la pré-correction » et « Tout pré-corriger » : les copies entrent dans la file
 // et l'enseignant peut fermer la page.
 export const queuePreCorrection = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;   // réveil anticipé du panneau enseignant (devoirAdmin.js)
   await exigerEnseignant(req);
   const ids: string[] = Array.isArray((req.data || {}).copie_ids)
     ? Array.from(new Set(((req.data || {}).copie_ids as unknown[]).filter((x): x is string => typeof x === 'string' && !!x)))

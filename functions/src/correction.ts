@@ -6,7 +6,7 @@ import { onCall } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import {
   db, COL, REGION, Donnees, HttpsError, Timestamp, FieldValue, exigerEnseignant, texte, estActive, stockage, millis,
-  NOTE_SUR, stable
+  NOTE_SUR, stable, estReveil, REVEIL
 } from './commun';
 import { finaliserExpirees } from './session';
 import { majRangCopie } from './rang';
@@ -1020,6 +1020,7 @@ function appliquerPoints(cible: Donnees, x: Donnees): boolean {
 // ailleurs après la lecture du client) → refus failed-precondition, rien n'est écrit : un choix
 // resté en file sur le téléphone ne retire pas une note validée que l'enseignant n'a jamais vue.
 export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async (req) => {
+  if (estReveil(req)) return REVEIL;   // réveil anticipé du panneau enseignant (devoirAdmin.js)
   const uid = await exigerEnseignant(req);
   const d = req.data || {};
   const attributionId = texte(d.attribution_id, 'attribution_id');
@@ -1144,6 +1145,7 @@ export function noteDesFiches(fiches: Donnees[]): number {
 // validation mise en file). Note calculée différente (fiches changées ailleurs depuis) : refus
 // failed-precondition, rien n'est validé. Sans note_attendue : comportement inchangé (ordinateur).
 export const validateCorrection = onCall({ region: REGION, maxInstances: 10 }, async (req) => {
+  if (estReveil(req)) return REVEIL;   // réveil anticipé du panneau enseignant (devoirAdmin.js)
   const uid = await exigerEnseignant(req);
   const copieId = texte((req.data || {}).copie_id, 'copie_id');
   const na = (req.data || {}).note_attendue;

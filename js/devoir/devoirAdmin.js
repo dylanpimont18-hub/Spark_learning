@@ -68,28 +68,106 @@ var DevoirAdmin = {
     return DevoirAdmin._mathPromise;
   },
 
+  // Réveil anticipé (2026-12-19) : fonctions dont l'enseignant se sert depuis le panneau, réveillées
+  // une fois par chargement de page à l'entrée dans « Devoirs » (le serveur répond aussitôt à
+  // { ping: true }, sans rien lire ni écrire : functions/src/commun.ts, estReveil).
+  FONCTIONS_ENSEIGNANT: ['saveCorrection', 'validateCorrection', 'queuePreCorrection', 'createSession', 'updateSession', 'syncSession'],
+  _reveille: false,
+  _banqueLue: false,          // banque et classes lues au moins une fois depuis l'ouverture de la page
+  _lecture: null,             // lecture de la banque et des classes en cours (partagée)
+
   // ── Point d'entrée (appelé par AdminPanel._loadTab('devoirs')) ──
-  render: async function (container) {
-    DevoirAdmin._container = container;
-    DevoirAdmin._edition = null;
+  // estAJour (facultatif) : faux si un autre onglet du panneau a été demandé entre-temps.
+  render: async function (container, estAJour) {
+    var A = DevoirAdmin;
+    A._container = container;
+    A._edition = null;
     // Corrections faites sur le téléphone et pas encore parties (appli fermée par le système) : envoi.
     if (typeof DevoirCorrectionMobile !== 'undefined') DevoirCorrectionMobile.demarrer();
+    if (!A._reveille) { A._reveille = true; DevoirFirebase.reveiller(A.FONCTIONS_ENSEIGNANT); }
+    // mathjs ne sert qu'à l'éditeur et à la file d'import : chargé en arrière-plan, attendu par
+    // _renderVue seulement quand l'écran en a besoin (_besoinCalc).
+    A._ensureCalc().catch(function (err) { console.warn('[DevoirAdmin] mathjs :', err.message); });
+    var lecture = A._lireBanque();
+    if (A._banqueLue) {
+      // Déjà lues : affichage immédiat de ce qu'on a, puis mise à jour discrète.
+      A._renderVue();
+      lecture.then(function () { if (A._container === container && document.body.contains(container)) A._apresRelecture(); }, function () {});
+      return;
+    }
     container.innerHTML = '<div class="ap-loading">Chargement...</div>';
-    var res = await Promise.all([DevoirStore.listExercices(), DevoirStore.listClasses(), DevoirAdmin._ensureCalc()]);
-    DevoirAdmin._exercices = res[0];
-    DevoirAdmin._classes = res[1];
-    DevoirAdmin._renderVue();
+    await lecture;
+    if (estAJour && !estAJour()) return;
+    A._renderVue();
+  },
+
+  // Lecture de la banque et des classes ; un second appel pendant la lecture la partage.
+  _lireBanque: function () {
+    var A = DevoirAdmin;
+    if (A._lecture) return A._lecture;
+    A._lecture = Promise.all([DevoirStore.listExercices(), DevoirStore.listClasses()]).then(function (res) {
+      A._exercices = res[0];
+      A._classes = res[1];
+      A._banqueLue = true;
+      A._lecture = null;
+    }, function (err) { A._lecture = null; throw err; });
+    return A._lecture;
+  },
+
+  // Banque relue en arrière-plan : seuls les compteurs des sous-onglets et la liste de la banque
+  // sont refaits ; rien d'autre ne bouge sous le doigt (éditeur, création d'un devoir, saisie).
+  _apresRelecture: function () {
+    var A = DevoirAdmin;
+    var bq = document.querySelector('.dv-subtab[data-vue="banque"]');
+    if (bq) bq.textContent = 'Banque d\'exercices (' + A._exercices.length + ')';
+    var cl = document.querySelector('.dv-subtab[data-vue="classes"]');
+    if (cl) cl.textContent = 'Classes (' + A._classes.length + ')';
+    if (A._edition) return;
+    if (A._vue === 'banque') A._majListeBanque();
+  },
+
+  // Écran qui appelle mathjs (DevoirEngine.valider…) : éditeur d'exercice, file d'import de la banque.
+  _besoinCalc: function () {
+    var A = DevoirAdmin;
+    if (A._edition && A._edition.type === 'exercice') return true;
+    return A._vue === 'banque' && !A._edition && A._lireFile().length > 0;
   },
 
   // ── Bandeau « à corriger » : copies rendues, toutes séances non archivées (évaluations et TD) ──
-  _aCorriger: null,           // { aPreCorriger: [{id, nom, session_id, titre}], aValider: [id] }
+  // Lecture lourde (toutes les copies rendues et leurs corrections) : gardée en mémoire et relue
+  // au plus toutes les 2 minutes en changeant de sous-onglet (2026-12-19) ; relue aussitôt après
+  // toute action envoyée au serveur (DevoirFirebase.apresAppel) ou si force.
+  ACORRIGER_FRAIS_MS: 120000,
+  _aCorriger: null,           // { aPreCorriger: [{id, nom, session_id, titre}], aValider: [id], enCours: [id] }
+  _aCorrigerLuA: 0,           // horodatage de la dernière lecture (0 : à relire)
+  _aCorrigerEnVol: null,      // lecture en cours (partagée)
   _preCorrection: null,       // texte d'avancement pendant « Tout pré-corriger », null sinon
 
-  _majACorriger: async function () {
-    try { DevoirAdmin._aCorriger = await DevoirStore.listACorriger(); }
-    catch (err) { console.error('[DevoirAdmin] copies à corriger :', err); return; }
-    DevoirAdmin._afficherACorriger();
+  _majACorriger: function (force) {
+    var A = DevoirAdmin;
+    if (A._aCorrigerEnVol) {
+      // Une lecture partie avant l'action qui force ne la voit peut-être pas : on relit après.
+      return force ? A._aCorrigerEnVol.then(function () { return A._majACorriger(true); }) : A._aCorrigerEnVol;
+    }
+    if (!force && A._aCorriger && Date.now() - A._aCorrigerLuA < A.ACORRIGER_FRAIS_MS) {
+      A._afficherACorriger();
+      return Promise.resolve();
+    }
+    A._aCorrigerEnVol = DevoirStore.listACorriger().then(function (r) {
+      A._aCorriger = r;
+      A._aCorrigerLuA = Date.now();
+      A._aCorrigerEnVol = null;
+      A._afficherACorriger();
+    }, function (err) {
+      A._aCorrigerEnVol = null;
+      console.error('[DevoirAdmin] copies à corriger :', err);
+    });
+    return A._aCorrigerEnVol;
   },
+
+  // Toute action envoyée au serveur (correction, validation, pré-correction, séance…) peut changer
+  // les chiffres du bandeau : la prochaine lecture se fera pour de bon.
+  invaliderACorriger: function () { DevoirAdmin._aCorrigerLuA = 0; },
 
   _afficherACorriger: function () {
     var A = DevoirAdmin;
@@ -131,7 +209,7 @@ var DevoirAdmin = {
       A._toast('Pré-correction non lancée : ' + (err.message || err.code) + '.', 'error');
     }
     A._preCorrection = null;
-    await A._majACorriger();
+    await A._majACorriger(true);
   },
 
   _setVue: function (vue) {
@@ -147,15 +225,25 @@ var DevoirAdmin = {
   _renderVue: function () {
     var c = DevoirAdmin._container;
     if (!c) return;
+    // mathjs (chargé en arrière-plan par render) : attendu ici seulement si l'écran s'en sert.
+    if (!DevoirAdmin._calc && DevoirAdmin._besoinCalc()) {
+      c.innerHTML = '<div class="ap-loading">Chargement...</div>';
+      DevoirAdmin._ensureCalc().then(function () { DevoirAdmin._renderVue(); }, function (err) {
+        c.innerHTML = '<p class="dv-vide">Outil de calcul indisponible (réseau ?) : ' + DevoirAdmin._esc(err.message) + '</p>' +
+          '<div class="dv-boutons"><button class="ap-save-btn" onclick="DevoirAdmin._renderVue()">Réessayer</button>' +
+          '<button class="dv-btn-secondaire" onclick="DevoirAdmin._edition = null; DevoirAdmin._setVue(\'sessions\')">Évaluations</button></div>';
+      });
+      return;
+    }
     var v = DevoirAdmin._vue;
     var nav =
       '<div class="dv-subtabs" role="tablist">' +
-        '<button class="dv-subtab' + (v === 'banque' ? ' active' : '') + '" onclick="DevoirAdmin._setVue(\'banque\')">Banque d\'exercices (' + DevoirAdmin._exercices.length + ')</button>' +
-        '<button class="dv-subtab' + (v === 'classes' ? ' active' : '') + '" onclick="DevoirAdmin._setVue(\'classes\')">Classes (' + DevoirAdmin._classes.length + ')</button>' +
-        '<button class="dv-subtab' + (v === 'sessions' ? ' active' : '') + '" onclick="DevoirAdmin._setVue(\'sessions\')">Évaluations</button>' +
-        '<button class="dv-subtab' + (v === 'td' ? ' active' : '') + '" onclick="DevoirAdmin._setVue(\'td\')">TD</button>' +
-        '<button class="dv-subtab' + (v === 'suivi' ? ' active' : '') + '" onclick="DevoirAdmin._setVue(\'suivi\')">Suivi</button>' +
-        '<button class="dv-subtab' + (v === 'consignes' ? ' active' : '') + '" onclick="DevoirAdmin._setVue(\'consignes\')">Pré-correction</button>' +
+        '<button class="dv-subtab' + (v === 'banque' ? ' active' : '') + '" data-vue="banque" onclick="DevoirAdmin._setVue(\'banque\')">Banque d\'exercices (' + DevoirAdmin._exercices.length + ')</button>' +
+        '<button class="dv-subtab' + (v === 'classes' ? ' active' : '') + '" data-vue="classes" onclick="DevoirAdmin._setVue(\'classes\')">Classes (' + DevoirAdmin._classes.length + ')</button>' +
+        '<button class="dv-subtab' + (v === 'sessions' ? ' active' : '') + '" data-vue="sessions" onclick="DevoirAdmin._setVue(\'sessions\')">Évaluations</button>' +
+        '<button class="dv-subtab' + (v === 'td' ? ' active' : '') + '" data-vue="td" onclick="DevoirAdmin._setVue(\'td\')">TD</button>' +
+        '<button class="dv-subtab' + (v === 'suivi' ? ' active' : '') + '" data-vue="suivi" onclick="DevoirAdmin._setVue(\'suivi\')">Suivi</button>' +
+        '<button class="dv-subtab' + (v === 'consignes' ? ' active' : '') + '" data-vue="consignes" onclick="DevoirAdmin._setVue(\'consignes\')">Pré-correction</button>' +
       '</div>';
     var corps;
     if (DevoirAdmin._edition && DevoirAdmin._edition.type === 'exercice') corps = DevoirAdmin._htmlEditeurExercice();
@@ -944,4 +1032,11 @@ var DevoirAdmin = {
   }
 };
 
+// Action envoyée au serveur (DevoirFirebase.appeler, chargé avant ce fichier) : bandeau à relire,
+// et liste des évaluations relue avant d'être réaffichée (pas d'ancien état montré après une
+// suppression, un archivage, une création…).
+if (typeof DevoirFirebase !== 'undefined' && DevoirFirebase.apresAppel) DevoirFirebase.apresAppel(function () {
+  DevoirAdmin.invaliderACorriger();
+  if (typeof DevoirSessions !== 'undefined') DevoirSessions._sessionsLues = false;
+});
 if (typeof module !== 'undefined' && module.exports) module.exports = DevoirAdmin;

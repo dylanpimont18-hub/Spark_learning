@@ -7,7 +7,7 @@ SPA Vanilla JS sans bundler. Chargement des scripts via `index.html` (ordre crit
 ## index.html
 Point d'entrée unique. Déclare l'ordre de chargement de tous les scripts.
 - Chargement : `<script defer src="...">` dans l'ordre exact requis (Firebase → authService → views (authView, adminPanel) → data → engines → components → app) ; `defer` sur toutes les balises locales/externes pour ne plus bloquer le parsing HTML — l'ordre relatif d'exécution est préservé par la spec `defer`
-- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirOutils.js` en tête (avant `devoirFirebase.js` et `adminPanel.js`), `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirEntrainement.js`, `devoirRang.js` puis `devoirRangAdmin.js` (onglet « Rangs »), `devoirEntrainementAdmin.js`, `devoirCorrectionTd.js`, `devoirConsignes.js` avant `devoirAdmin.js` ; `devoirCorrectionMobile.js` juste après `devoirCorrection.js` ; cache `?v=129` (2026-12-19, barre des onglets glissée sans entraîner la page sur iPhone)
+- Firebase : app, auth, firestore compat 10.12.2 (Storage **non** chargé : le panneau enseignant le charge à la demande par `DevoirFirebase.stockage()`) ; module devoir côté admin : `devoirOutils.js` en tête (avant `devoirFirebase.js` et `adminPanel.js`), `devoirAntitriche.js` avant `devoirSessions.js` ; `devoirTd.js`, `devoirTdAdmin.js`, `devoirEntrainement.js`, `devoirRang.js` puis `devoirRangAdmin.js` (onglet « Rangs »), `devoirEntrainementAdmin.js`, `devoirCorrectionTd.js`, `devoirConsignes.js` avant `devoirAdmin.js` ; `devoirCorrectionMobile.js` juste après `devoirCorrection.js` ; cache `?v=130` (2026-12-19, vitesse du panneau enseignant)
 - `preconnect` posés pour les 4 origines externes utilisées (`fonts.googleapis.com`/`fonts.gstatic.com`, `www.gstatic.com` Firebase, `cdn.jsdelivr.net` KaTeX)
 - Aucun bouton de connexion dans l'interface (retiré le 2026-11-22) : les comptes existants se connectent via l'adresse non listée `/connexion` (vue `connexion` → `AuthView.render(true)`, noindex, absente du sitemap)
 - Barre du haut (2026-11-23) : `#nav-parcours` renommé « Modules pré-bac » (bouton, vers `/subjects`) et `#nav-btsfed` « Génie climatique » (renommé le 2026-12-10, ex-« BTS FED » ; vrai lien `<a href="/bts-fed">`, crawlable, navigation SPA au clic) ; sous 600 px, libellés courts en texte (`.nav-short-text`) : « Pré-bac » / « Génie clim. », tient à 360 px
@@ -461,7 +461,8 @@ Page Connexion uniquement (overlay plein `#app`, header/nav restent visibles). E
 Panneau d'administration (espace enseignant retiré le 2026-11-22) : annonce globale, mode maintenance, verrouillage/maintenance des modules, comptes, historique.
 - `AdminPanel.render()` — point d'entrée async, affiche le panneau
 - `AdminPanel._switchTab(tab)` — bascule entre onglets (all/modules/logs/devoirs ; `devoirs` délègue à `DevoirAdmin.render()`, voir `js/devoir/devoirAdmin.js`)
-- `AdminPanel._loadTab(tab)` — charge les données de l'onglet actif via `AuthService` ; onglet `modules` attend `ensureAllData()` avant de rendre (nécessaire car le chemin `role === 'admin'` de `js/app.js` appelle `AdminPanel.render()` directement, sans passer par `navigate()` qui charge normalement toutes les données)
+- `AdminPanel._tab` — onglet ouvert d'abord : `'devoirs'` (2026-12-19 ; avant : « Modules », qui charge tout le catalogue de cours)
+- `AdminPanel._loadTab(tab)` — jeton `_jetonOnglet` : un chargement fini après un changement d'onglet n'affiche rien (le catalogue lent de « Modules » écrasait « Devoirs ») ; passe `aJour` à `DevoirAdmin.render` ; charge les données de l'onglet actif via `AuthService` ; onglet `modules` attend `ensureAllData()` avant de rendre (nécessaire car le chemin `role === 'admin'` de `js/app.js` appelle `AdminPanel.render()` directement, sans passer par `navigate()` qui charge normalement toutes les données)
 - `AdminPanel._renderAll(users)` — rendu tous les comptes avec filtres de rôle (`_roleFilter`) et barre de recherche ; alimente `_allUsersCache`
 - `AdminPanel._applyRoleFilter(users)` / `_setRoleFilter(role)` — filtre client-side par rôle (Tous/Élèves/Admins), combiné avec la recherche texte dans `_filterUsers`
 - `AdminPanel._renderModulesTab()` — onglet "Modules" : verrouillage/maintenance par matière (`setSubjectAccessMode`) ou par module (`setModuleAccessMode`) ; réintègre l'UI qui vivait auparavant dans la page morte `renderAdminPage()` (`js/views/home.js`, supprimée) — sans cet onglet, il n'existait plus aucun moyen dans l'interface de verrouiller un module
@@ -534,8 +535,8 @@ Accès Firestore enseignant du module devoir. Collections `devoir_classes` (`{no
 - `nouvelId(collection)` — identifiant Firestore généré côté client
 - `trierACorriger(sessions, copies, prives)` — pure : copies rendues des séances non archivées → `{aPreCorriger:[{id, nom, session_id, titre}], aValider:[id]}` (sans correction / pré-corrigée non validée), séance la plus récente d'abord ; `module.exports` pour `node scripts/test-devoir-store.js`
 - `ecouterPrives(sessionId, …)` — parties privées en direct (état de la file, note estimée)
-- `trierACorriger` renvoie aussi `enCours` (copies déjà dans la file du serveur)
-- `listACorriger()` — sessions + copies `rendue`/`rendue_auto` + parties privées, puis `trierACorriger`
+- `trierACorriger` renvoie aussi `enCours` (copies déjà dans la file du serveur : `pre_correction.etat` `en_file`, `en_cours` ou `en_lot` — lot économique, 2026-12-19)
+- `listACorriger()` — sessions et copies `rendue`/`rendue_auto` lues en parallèle, puis parties privées, puis `trierACorriger` (lecture lourde : gardée en mémoire par `DevoirAdmin._majACorriger`)
 
 ## js/devoir/devoirAntitriche.js
 Moteur pur des règles anti-triche d'une évaluation (2026-12-04) ; global `DevoirAntitriche` + `module.exports`, copié dans `functions/vendor/` au build. Chargé par `index.html` (panneau) et `devoir.html` (étudiant). Spec : `docs/superpowers/specs/2026-12-04-regles-devoir-design.md`.
@@ -549,8 +550,8 @@ Moteur pur des règles anti-triche d'une évaluation (2026-12-04) ; global `Devo
 - Tests : `node scripts/test-devoir-antitriche.js`
 
 ## js/devoir/devoirAdmin.js
-Onglet « Devoirs » du panneau admin (`AdminPanel._loadTab('devoirs')`). Charge mathjs 15.3.0 par CDN à la première ouverture.
-- `render(container)` — charge banque, classes, mathjs ; lance `DevoirCorrectionMobile.demarrer()` (envoi des corrections restées sur le téléphone)
+Onglet « Devoirs » du panneau admin (`AdminPanel._loadTab('devoirs')`). Charge mathjs 15.3.0 par CDN en arrière-plan (attendu seulement par l'éditeur et la file d'import : `_besoinCalc()`).
+- `render(container, estAJour)` — banque et classes (`_lireBanque`, lecture partagée) : déjà lues → affichage immédiat puis relecture discrète (`_apresRelecture` : compteurs des sous-onglets `data-vue`, liste de la banque) ; mathjs en arrière-plan ; réveil anticipé de `FONCTIONS_ENSEIGNANT` une fois par page ; lance `DevoirCorrectionMobile.demarrer()` (envoi des corrections restées sur le téléphone)
 - `_esc(s)` → `DevoirOutils.esc` (les sous-onglets délèguent à `DevoirAdmin._esc`) ; `_action(nom, donnees, succes, origine)` — appel d'une Cloud Function avec toasts, `r || {}` ou `null` si échec ; utilisée par `_action` de DevoirSessions, DevoirTdAdmin, DevoirEntrainementAdmin et `_appeler` de DevoirSuivi
 - `_ouvrirExercice(id)` / `_previsualiser()` / `_enregistrerExercice()` — éditeur JSON, 3 variantes avec corrigé ; l'id ne change plus après création
 - `_enregistrerTousPrets()` — enregistre d'un coup les exercices de la file sans erreur (garde-fou compris), après confirmation
@@ -564,7 +565,7 @@ Onglet « Devoirs » du panneau admin (`AdminPanel._loadTab('devoirs')`). Charge
 - Suppression de plusieurs séances (2026-12-17) : `_selection` (par groupe `eval` / `td` / `ent`, survit aux reconstructions), `_supprimable(s)` (pas « ouverte »), `_htmlCaseSelection(groupe, s)` (case `.dv-sel-case`, place vide sur une séance ouverte), `_htmlBarreSelection(groupe, sessions, fonction)` (« Tout sélectionner » `#dv-sel-tout-<g>`, « Supprimer la sélection (N) » `#dv-sel-supprimer-<g>`), `_basculerSelection` / `_toutSelectionner` / `_majBarreSelection` (sans reconstruire), `_selectionnees(groupe, sessions)`, `_supprimerSessions(groupe, choisies, libelle)` — une confirmation « supprimer N <pluriel> », `deleteSession` une à une, bilan en toast ; null si rien tenté, sinon nombre supprimé
 - `_supprimerEtudiant(etudiantId)` / `_supprimerClasse(id)` — confirmation « supprimer <nom> », puis `deleteStudent` / `deleteClass` ; l'éditeur garde les autres modifications en cours
 - `_setVue(vue)` — sous-onglets Banque, Classes, Évaluations (`sessions`, DevoirSessions), TD (`td`, DevoirTdAdmin), Suivi, Pré-correction (`consignes`, DevoirConsignes)
-- `_majACorriger()` / `_afficherACorriger()` — bandeau `#dv-a-corriger` sous les sous-onglets : « N copies à pré-corriger · M à valider » (`DevoirStore.listACorriger`), relu à chaque `_renderVue`
+- `_majACorriger()` / `_afficherACorriger()` — bandeau `#dv-a-corriger` sous les sous-onglets : « N copies à pré-corriger · M à valider » (`DevoirStore.listACorriger`), gardé en mémoire : relu au plus toutes les 2 min (`ACORRIGER_FRAIS_MS`) au changement de sous-onglet, aussitôt après toute action serveur (`invaliderACorriger`, branché sur `DevoirFirebase.apresAppel`) ou si `_majACorriger(true)` ; lectures croisées partagées (`_aCorrigerEnVol`) ; tests : `node scripts/test-devoir-admin.js`
 - `_toutPreCorriger()` — « Tout pré-corriger (N) » : confirmation, `queuePreCorrection` par paquets de 200 (file du serveur) ; bandeau « K en cours de pré-correction »
 - Styles : section `.dv-*` en fin de `css/styles.css`
 - Téléphone (≤ 700 px, 2026-12-19) : `.ap-tabs`/`.dv-subtabs` en `touch-action: pan-x` + `overscroll-behavior-x: contain` (glisser la barre n'entraîne pas la page) ; `.ap-container` en `overflow-x: clip` (la page du panneau ne se décale jamais de côté)
@@ -618,7 +619,7 @@ Socle des Cloud Functions (europe-west1) : Firestore admin, constantes, journal.
 - `COL`, `DEFAUTS`, `GRACE_MS`, `estActive(copie)` — noms de collections, valeurs par défaut (`COL.td`/`tdCorriges`/`tdAcces`, `COL.config` = `devoir_config`, `COL.lots` = `devoir_lots` (pré-correction économique), rangs : `COL.rang`/`rangEvenements`/`rangSaisons`/`rangCases` = `devoir_rang*`, serveur seul ; `DEFAUTS.duree_td_minutes` = 180)
 - `OPTIONS` / `OPTIONS_LONGUES` — options des fonctions (région, 10 instances) ; `OPTIONS_LONGUES` (délai 540 s) pour `rankAdmin` et `manageRankSeason` seulement (import, rejeux de classe)
 - `stockage()` — Storage admin chargé à la demande (démarrage à froid plus court ; mathjs et SDK Anthropic aussi différés dans `tirage.ts`/`ia.ts`)
-- `estReveil(req)` / `REVEIL` — `{ ping: true }` : réponse immédiate `{ pong: true }`, en tête des 8 fonctions de l'étudiant (réveil anticipé)
+- `estReveil(req)` / `REVEIL` — `{ ping: true }` : réponse immédiate `{ pong: true }`, en tête des fonctions de l'étudiant et, depuis le 2026-12-19, de `saveCorrection`, `validateCorrection`, `queuePreCorrection`, `createSession`, `updateSession`, `syncSession` (panneau enseignant) : réveil anticipé
 - Petites fonctions communes (2026-12-15, plus de copies locales) : `STATUTS_RENDUS` (`rendue`, `rendue_auto`), `NOTE_SUR` (20), `etudiantsActifs(classe)` (sans `actif: false`), `pluriel(n, mot)`, `stable(v)` (JSON à clés triées), `millis(ts)` (0 si absente) / `millisOuNull(ts)` (null si absente)
 - `DELAI_BROUILLONS_FIN_MS` (90 s ; 15 s sous l'émulateur via `DEVOIR_DELAI_BROUILLONS_FIN_MS` de `.env.local`) / `finBrouillonsTardifs(copie)` — dernière saisie d'une copie close par le temps ou par l'enseignant, acceptée pendant ce délai (la grâce du rendu volontaire `GRACE_MS` ne change pas)
 
@@ -803,7 +804,7 @@ Consignes de la pré-correction modifiables par l'enseignant (2026-12-04). Docum
 - `base_version` (version du texte d'origine à l'enregistrement) → `perime` dans `etat` : texte de l'enseignant écrit sur un texte d'origine plus ancien (ou avant le 2026-12-10, sans version retenue)
 
 ## devoir.html
-Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirOutils.js` (en premier), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`, `devoirEleveEntrainement.js`, `devoirRang.js` (moteur des rangs), `devoirEleveRang.js`. Cache `?v=129`. `body.de-page` reçoit `data-palier-vise` (couleur du palier visé, rangs allumés).
+Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirOutils.js` (en premier), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`, `devoirEleveEntrainement.js`, `devoirRang.js` (moteur des rangs), `devoirEleveRang.js`. Cache `?v=130`. `body.de-page` reçoit `data-palier-vise` (couleur du palier visé, rangs allumés).
 
 ## js/devoir/devoirOutils.js
 Petites fonctions d'affichage communes au module devoir (2026-12-15) ; global `DevoirOutils` + `module.exports`. Chargé par `index.html` et `devoir.html` AVANT les autres fichiers `js/devoir/` (et avant `adminPanel.js`). Jamais copié dans `functions/vendor/` : les moteurs purs partagés avec le serveur n'en dépendent pas. Tests Node : `global.DevoirOutils = require('../js/devoir/devoirOutils.js')` avant de charger un fichier qui s'en sert.
@@ -847,6 +848,7 @@ Mode équation, module pur (sans DOM) ; global `DevoirEquation` + `module.export
 Appel des Cloud Functions et bascule sur les émulateurs (uniquement sur `localhost:5055`).
 - `preparer()` / `brancher(app)` — avant et après `initializeApp` (appelés par `AuthService.init`) ; en émulateur : seau `demo-spark-devoir.appspot.com` et Storage sur le port 9199 (si le SDK Storage est chargé)
 - `stockage()` — promesse de l'instance Storage ; SDK `firebase-storage-compat` injecté une seule fois à la demande (panneau enseignant), émulateur branché après chargement
+- `apresAppel(fn)` / `_prevenir(nom)` — écouteurs prévenus après chaque appel hors réveil, réussi ou non (panneau : bandeau « à corriger » à relire)
 - `appeler(nom, donnees)` — charge le SDK Functions à la demande, appelle
 - `FONCTIONS_ETUDIANT` / `reveiller(noms)` — réveil anticipé (dont `nextTrainingExercise`, `getTrainingCorrection`) : `{ ping: true }` en arrière-plan, erreurs ignorées
 
@@ -924,6 +926,7 @@ Surligneur ROUGE des données de l'énoncé (variable CSS `--surligneur-donnees`
 ## js/devoir/devoirSessions.js
 Sous-onglet « Évaluations » : liste, création, tableau de bord en direct (les séances de TD n'y figurent pas).
 - `render(zone)` / `quitter()` — entrée (sessions `type: 'td'` et `entrainement` écartées), arrêt des écoutes
+- `render(zone)` — liste déjà lue (`_sessionsLues`) : affichée tout de suite, relue, refaite seulement si elle a changé et si l'écran est toujours la liste (2026-12-19)
 - `_questionsCours()` / `_htmlCours()` — questions de cours actives des chapitres choisis ; `#ds-cours` dans le résumé (« + 3 questions de cours … Elles comptent pour 3 points (1 par question), ajoutés aux exercices ; la note est ramenée sur 20. » ou « pas de questions de cours ») ; `_exercicesActifs` les écarte ; carte de session « · 3 questions de cours parmi N »
 - `_surRegles` / `_choisirModele` — préfixe `den` : délégués à `DevoirEntrainementAdmin`
 - Suivi en direct (2026-12-16) : bouton « Voir » par ligne de `_htmlDirect` → `_voir` / `_htmlVoir` / `_majVoir` / `_majDepuisVoir` / `_fermerVoir` / `_retirerVoir` — panneau à droite (exercice en cours, saisie rendue KaTeX, données surlignées, dernier envoi), mis à jour à chaque brouillon sans perdre défilement ni parties dépliées ; `donneesVoir(copie)` pur (`module.exports`, `scripts/test-devoir-direct.js`) ; badge « N saisie(s) en rafale »

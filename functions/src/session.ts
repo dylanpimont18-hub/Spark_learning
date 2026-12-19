@@ -329,6 +329,7 @@ async function creerSessionTd(d: Donnees): Promise<Donnees> {
 const MODES_PRE_CORRECTION = ['rapide', 'economique'];
 
 export const createSession = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;   // réveil anticipé du panneau enseignant (devoirAdmin.js)
   await exigerEnseignant(req);
   const d = req.data || {};
   if (d.type === 'td') return creerSessionTd(d);
@@ -431,6 +432,7 @@ export const createSession = onCall(OPTIONS, async (req) => {
 });
 
 export const updateSession = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;   // réveil anticipé du panneau enseignant (devoirAdmin.js)
   await exigerEnseignant(req);
   const d = req.data || {};
   const sessionId = texte(d.session_id, 'session_id');
@@ -586,6 +588,7 @@ export const updateSession = onCall(OPTIONS, async (req) => {
 
 // Rend les copies expirées (appelée par le tableau de bord quand un minuteur arrive à zéro).
 export const syncSession = onCall(OPTIONS, async (req) => {
+  if (estReveil(req)) return REVEIL;   // réveil anticipé du panneau enseignant (devoirAdmin.js)
   await exigerEnseignant(req);
   const sessionId = texte((req.data || {}).session_id, 'session_id');
   const rendues = await finaliserExpirees(sessionId, false, 'temps écoulé');

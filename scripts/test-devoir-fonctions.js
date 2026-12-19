@@ -511,7 +511,9 @@ async function suiteMvp2(test, prof, exercices, classe) {
   // Réveil anticipé (js/devoir/devoirEleve.js) : la page étudiant appelle ces fonctions avec
   // { ping: true } dès son ouverture, pour que le clic de l'étudiant ne paie pas leur démarrage.
   await test('réveil anticipé : { ping: true } répond aussitôt, sans compte, sans rien écrire ni compter', async () => {
-    const REVEILLEES = ['listOpenClasses', 'joinSession', 'saveDraft', 'submitCopy', 'logEvent', 'joinTdSpace', 'startTdCopy', 'uploadCapture', 'nextTrainingExercise', 'getMyRank', 'startPromotion'];
+    const REVEILLEES = ['listOpenClasses', 'joinSession', 'saveDraft', 'submitCopy', 'logEvent', 'joinTdSpace', 'startTdCopy', 'uploadCapture', 'nextTrainingExercise', 'getMyRank', 'startPromotion',
+      // Panneau enseignant (2026-12-19) : réveillées à l'entrée dans « Devoirs » (DevoirAdmin.FONCTIONS_ENSEIGNANT).
+      'saveCorrection', 'validateCorrection', 'queuePreCorrection', 'createSession', 'updateSession', 'syncSession'];
     for (const nom of REVEILLEES) {
       const r = await E.appeler(nom, { ping: true });
       assert.ok(r.ok, nom + ' : ' + r.message);
@@ -524,6 +526,8 @@ async function suiteMvp2(test, prof, exercices, classe) {
     assert.ok((await E.appeler('joinSession', { code: s5.code }, u.jeton)).ok, 'le poste n\'est pas bloqué');
     // Seul ping === true réveille : toute autre valeur suit le chemin normal.
     assert.strictEqual((await E.appeler('listOpenClasses', { ping: 'oui' })).code, 'UNAUTHENTICATED');
+    // Une fonction enseignant réveillée ne s'ouvre pas pour autant : sans ping, compte enseignant exigé.
+    assert.notStrictEqual((await E.appeler('saveCorrection', { ping: 'oui' }, u.jeton)).ok, true, 'saveCorrection reste réservée à l\'enseignant');
     await E.appeler('updateSession', { session_id: s5.sessionId, action: 'fermer' }, prof.jeton);
   });
 }

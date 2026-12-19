@@ -2733,6 +2733,39 @@ async function suiteMobile(test, ctx) {
     assert.ok(!mention, 'mention de l\'IA sur la page téléphone : ' + (mention && mention[0]));
   };
 
+  // Vitesse du panneau (2026-12-19) : ouvert sur « Devoirs » sans les ~250 fichiers du catalogue de
+  // cours, liste des évaluations affichée de mémoire au retour, un onglet quitté pendant son
+  // chargement n'écrase plus l'onglet affiché.
+  await test('panneau : ouvert sur « Devoirs » sans le catalogue ; « Évaluations » de mémoire ; « Modules » quitté en cours n\'écrase rien', async () => {
+    const p = await ctx.navigateur.newPage();
+    await p.setViewport(TELEPHONE);
+    p.on('dialog', (d) => d.accept());
+    await p.goto(E.URL_SITE + '/admin', { waitUntil: 'networkidle2' });   // session de l'enseignant déjà ouverte (ctx.prof)
+    await p.waitForSelector('.dv-subtabs', { timeout: ATTENTE });
+    assert.strictEqual(await p.$eval('.ap-tab.active', (t) => t.dataset.tab), 'devoirs');
+    const catalogue = () => p.evaluate(() => performance.getEntriesByType('resource')
+      .filter((r) => /\/js\/data\//.test(r.name) && !/\/js\/data\/(helpers|figures-exercices)\.js/.test(r.name)).length);
+    assert.strictEqual(await catalogue(), 0, 'aucun fichier du catalogue chargé');
+    // Évaluations, une première fois (lue), puis TD, puis retour : la liste est là dès le toucher.
+    await cliquerTexte(p, '.dv-subtab', 'Évaluations');
+    await p.waitForSelector('#dv-sessions .dv-toolbar', { timeout: ATTENTE });
+    await cliquerTexte(p, '.dv-subtab', 'TD');
+    await p.waitForSelector('#dv-td-adm', { timeout: ATTENTE });
+    const immediat = await p.evaluate(() => {
+      Array.from(document.querySelectorAll('.dv-subtab')).find((b) => b.textContent.trim().indexOf('Évaluations') === 0).click();
+      return !!document.querySelector('#dv-sessions .dv-toolbar') && !document.querySelector('#dv-sessions .ap-loading');
+    });
+    assert.strictEqual(immediat, true, 'liste des évaluations affichée sans attendre');
+    // « Modules » puis « Devoirs » aussitôt : le catalogue fini ensuite n'écrase pas les devoirs.
+    await p.evaluate(() => { AdminPanel._switchTab('modules'); AdminPanel._switchTab('devoirs'); });
+    await p.waitForFunction(() => (window.MODULES || []).length > 0, { timeout: 60000 });
+    await p.waitForSelector('#ap-content .dv-subtabs', { timeout: ATTENTE });
+    await E.attendre(500);
+    assert.ok(await p.$('#ap-content .dv-subtabs'), 'l\'onglet Devoirs est toujours affiché');
+    assert.strictEqual(await p.$eval('.ap-tab.active', (t) => t.dataset.tab), 'devoirs');
+    await p.close();
+  });
+
   await test('téléphone : deux copies pré-corrigées (une équation à plusieurs « = », un critère incertain)', async () => {
     await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
     const code = await creerEtOuvrirSession(prof, titre, true, { auto: true, classe: ctx.classe.nom });

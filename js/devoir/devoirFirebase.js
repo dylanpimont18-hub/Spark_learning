@@ -105,12 +105,29 @@ var DevoirFirebase = {
   // Appelle une Cloud Function et renvoie son résultat. En cas de refus, l'erreur porte
   // err.code (« functions/not-found »…) et err.message (texte en français écrit par le serveur).
   appeler: function (nom, donnees) {
+    var reveil = !!donnees && donnees.ping === true;
     return DevoirFirebase._chargerSdk().then(function () {
       if (!DevoirFirebase._fonctions) {
         DevoirFirebase._fonctions = DevoirFirebase.app().functions(DevoirFirebase.REGION);
         if (DevoirFirebase.EMULATEUR) DevoirFirebase._fonctions.useEmulator('127.0.0.1', 5001);
       }
       return DevoirFirebase._fonctions.httpsCallable(nom)(donnees || {});
-    }).then(function (r) { return r.data; });
+    }).then(function (r) {
+      if (!reveil) DevoirFirebase._prevenir(nom);
+      return r.data;
+    }, function (err) {
+      if (!reveil) DevoirFirebase._prevenir(nom);   // un refus a pu suivre une écriture partielle
+      throw err;
+    });
+  },
+
+  // Après chaque appel (hors réveil), réussi ou non : les données lues d'avance peuvent avoir changé
+  // (panneau enseignant : bandeau « à corriger », DevoirAdmin.invaliderACorriger).
+  _ecouteurs: [],
+  apresAppel: function (fn) { DevoirFirebase._ecouteurs.push(fn); },
+  _prevenir: function (nom) {
+    DevoirFirebase._ecouteurs.forEach(function (fn) {
+      try { fn(nom); } catch (e) { console.error('[DevoirFirebase] après ' + nom + ' :', e); }
+    });
   }
 };
