@@ -72,6 +72,8 @@ var DevoirAdmin = {
   render: async function (container) {
     DevoirAdmin._container = container;
     DevoirAdmin._edition = null;
+    // Corrections faites sur le téléphone et pas encore parties (appli fermée par le système) : envoi.
+    if (typeof DevoirCorrectionMobile !== 'undefined') DevoirCorrectionMobile.demarrer();
     container.innerHTML = '<div class="ap-loading">Chargement...</div>';
     var res = await Promise.all([DevoirStore.listExercices(), DevoirStore.listClasses(), DevoirAdmin._ensureCalc()]);
     DevoirAdmin._exercices = res[0];
@@ -261,7 +263,7 @@ var DevoirAdmin = {
         '<label class="dv-btn-secondaire dv-fichier">Importer un lot (JSON)<input type="file" accept=".json,application/json" onchange="DevoirAdmin._importerLot(this)" /></label>' +
         '<button class="ap-save-btn" onclick="DevoirAdmin._ouvrirExercice(null)">+ Nouvel exercice</button>' +
         '<button class="dv-btn-secondaire" onclick="DevoirAdmin._ouvrirExercice(null, true)">+ Nouvelle question rédigée</button>' +
-        '<button class="dv-btn-secondaire" id="dv-nouvelle-cours" onclick="DevoirAdmin._ouvrirExercice(null, \'cours\')" title="Tirée en tête de chaque évaluation de son chapitre (3 par étudiant, 4 points sur 20)">+ Nouvelle question de cours</button>' +
+        '<button class="dv-btn-secondaire" id="dv-nouvelle-cours" onclick="DevoirAdmin._ouvrirExercice(null, \'cours\')" title="Tirée en tête de chaque évaluation de son chapitre (3 par étudiant, 1 point chacune, ajoutés aux exercices ; la note est ramenée sur 20)">+ Nouvelle question de cours</button>' +
       '</div>' + DevoirAdmin._htmlFile();
     return html + '<div id="dv-banque-liste">' + DevoirAdmin._htmlCartesExercices() + '</div>';
   },

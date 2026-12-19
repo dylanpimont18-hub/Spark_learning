@@ -8,6 +8,10 @@
 // Cloud Functions deleteGrade et resetClassGrades (functions/src/notes.ts). Aucun appel
 // externe : le regroupement des erreurs se fait sur l'étiquette, telle que l'enseignant l'a validée.
 // `agreger` est une fonction pure (testée sous Node : scripts/test-devoir-suivi.js).
+// Barème papier (2026-12-19) : la part d'un critère reste points obtenus / points du critère, soit
+// la moyenne pondérée des choix (Oui 1, Partielle ½, paliers ¾ ½ 0) ; un dossier compte pour son
+// plafond (6) dans les notes par chapitre. Les fiches papier n'ont ni démarche ni erreurs : ces
+// blocs ne se remplissent plus qu'avec les anciennes copies. Export Pronote retiré le 2026-12-19.
 var DevoirSuivi = {
   SEUIL_RECURRENT: 2,        // une erreur « revient » à partir de 2 devoirs différents
   SEUIL_MANQUANT: 0.5,       // élément attendu non acquis : moins de la moitié de ses points
@@ -107,12 +111,17 @@ var DevoirSuivi = {
       var chapitre = f.chapitre || chapitreExo[f.exercice_id] || '?';
       chapitresVus[chapitre] = true;
       var ch = e.chapitres[chapitre] || (e.chapitres[chapitre] = { points: 0, max: 0, n: 0, sessions: {} });
-      ch.points += f.finale.note || 0;
-      ch.max += f.finale.note_max || 0;
+      // Barème papier : un dossier pèse au plus son plafond (6), comme dans la note du devoir.
+      var pts = f.finale.note || 0;
+      var max = f.finale.note_max || 0;
+      var plafond = f.plafond > 0 ? f.plafond : f.finale.plafond > 0 ? f.finale.plafond : null;
+      if (plafond && max > 0) { pts = pts * plafond / max; max = plafond; }
+      ch.points += pts;
+      ch.max += max;
       ch.n++;
       ch.sessions[f.session_id] = true;
-      e.points += f.finale.note || 0;
-      e.max += f.finale.note_max || 0;
+      e.points += pts;
+      e.max += max;
       (f.finale.criteres || []).forEach(function (c) {
         var element = c.nature === 'element';
         var cle = element ? S.CLE_ELEMENTS : c.critere_id;
@@ -182,62 +191,6 @@ var DevoirSuivi = {
     });
     return Object.keys(parCle).map(function (k) { return parCle[k]; })
       .sort(function (a, b) { return b.etudiants - a.etudiants || b.occurrences - a.occurrences || a.etiquette.localeCompare(b.etiquette, 'fr'); });
-  },
-
-  // ── Export vers Pronote (fonctions pures) ─────────────────────────────────
-  // Pronote reçoit une colonne de notes collée dans la colonne d'un devoir : les notes se
-  // remplissent dans l'ordre des lignes. Chaque étudiant de la liste a donc une ligne, vide s'il
-  // n'a pas de note validée, pour que rien ne se décale.
-
-  // Devoirs (évaluations et TD) de la classe ayant au moins une note validée, du plus ancien au
-  // plus récent : [{ session_id, titre, type, date, n, note_sur }].
-  devoirsDeLaClasse: function (donnees, sessions, classeId, dateDe) {
-    var ms = dateDe || DevoirSuivi._ms;
-    var parSession = {};
-    Object.keys(donnees.etudiants).forEach(function (id) {
-      var d = donnees.etudiants[id];
-      d.devoirs.concat(d.td).forEach(function (x) {
-        var n = parSession[x.session_id] || (parSession[x.session_id] = { etudiants: {}, note_sur: x.note_sur || 20 });
-        n.etudiants[id] = true;
-      });
-    });
-    return (sessions || []).filter(function (s) { return s.classe_id === classeId && parSession[s.id]; }).map(function (s) {
-      return {
-        session_id: s.id, titre: s.type === 'td' ? ((s.td && s.td.titre) || s.titre || 'TD') : (s.titre || 'Devoir'),
-        type: s.type === 'td' ? 'td' : 'evaluation', date: ms(s.lancee_a) || ms(s.ouverte_a) || ms(s.created_at) || 0,
-        n: Object.keys(parSession[s.id].etudiants).length, note_sur: parSession[s.id].note_sur
-      };
-    }).sort(function (a, b) { return a.date - b.date; });
-  },
-
-  // Une ligne par étudiant, dans l'ordre de `etudiants` ([{ id, nom }]) : { nom, note } (null : pas
-  // de note validée pour ce devoir). Deux copies validées du même devoir : la dernière l'emporte.
-  notesDuDevoir: function (donnees, etudiants, sessionId) {
-    return etudiants.map(function (x) {
-      var d = donnees.etudiants[x.id];
-      var note = null;
-      if (d) d.devoirs.concat(d.td).forEach(function (n) { if (n.session_id === sessionId && typeof n.note === 'number') note = n.note; });
-      return { nom: x.nom, note: note };
-    });
-  },
-
-  // Note à la française, sans zéro inutile : 12,5 ; 14 ; 13,25. Vide sans note.
-  notePronote: function (note) {
-    if (typeof note !== 'number' || !isFinite(note)) return '';
-    return String(Math.round(note * 100) / 100).replace('.', ',');
-  },
-
-  // Colonne à coller dans Pronote : une note par ligne, rien d'autre.
-  textePronote: function (lignes) {
-    return lignes.map(function (l) { return DevoirSuivi.notePronote(l.note); }).join('\r\n');
-  },
-
-  // CSV pour Excel (point-virgule, BOM UTF-8) : nom et note, pour vérifier ou importer.
-  csvPronote: function (lignes, titre) {
-    function champ(v) { v = String(v); return /[;"\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
-    return '﻿' + [champ('Nom') + ';' + champ(titre || 'Note')].concat(lignes.map(function (l) {
-      return champ(l.nom) + ';' + DevoirSuivi.notePronote(l.note);
-    })).join('\r\n') + '\r\n';
   },
 
   // ── Coût de l'IA (fonctions pures) ──────────────────────────────────────
@@ -356,9 +309,11 @@ var DevoirSuivi = {
       S._zone.innerHTML = entete + '<p class="dv-vide" id="su-vide">Aucune copie validée pour cette classe. Le suivi se remplit à mesure que vous validez des corrections (onglets Évaluations ou TD → Corriger).</p>' + S._htmlCoutIa();
       return;
     }
+    // Colonne « Erreurs » : seulement si une copie validée en a relevé (les fiches papier n'en ont pas).
+    var avecErreurs = avecDonnees.some(function (x) { return S._aDesErreurs(D.etudiants[x.id]); });
     var lignes = etudiants.map(function (x) {
       var d = D.etudiants[x.id];
-      if (!d) return '<tr class="ds-ligne ds-ligne--absent"><td>' + e(x.nom) + '</td><td colspan="' + (chapitres.length + 3) + '"><span class="dv-carte-meta">aucune copie validée</span></td></tr>';
+      if (!d) return '<tr class="ds-ligne ds-ligne--absent"><td>' + e(x.nom) + '</td><td colspan="' + (chapitres.length + (avecErreurs ? 3 : 2)) + '"><span class="dv-carte-meta">aucune copie validée</span></td></tr>';
       var cases = chapitres.map(function (ch) {
         var c = d.chapitres[ch];
         if (!c) return '<td class="su-case">—</td>';
@@ -371,7 +326,7 @@ var DevoirSuivi = {
         '<td class="su-case su-moyenne">' + (d.moyenne === null ? '—' : '<strong>' + e(S._fr(d.moyenne)) + '</strong> <span class="dv-carte-meta">' + d.devoirs.length + ' devoir' + (d.devoirs.length > 1 ? 's' : '') + '</span>') + '</td>' +
         '<td class="su-case su-moyenne-td">' + (d.moyenneTd === null ? '—' : '<span class="dv-etat dv-etat--' + S._niveau(d.moyenneTd) + '">' + e(S._fr(d.moyenneTd)) + '</span>') + '</td>' +
         cases +
-        '<td>' + (rec ? '<span class="dv-etat dv-etat--avert">' + rec + ' erreur' + (rec > 1 ? 's' : '') + ' qui revien' + (rec > 1 ? 'nent' : 't') + '</span>' : '<span class="dv-carte-meta">—</span>') + '</td>' +
+        (avecErreurs ? '<td>' + (rec ? '<span class="dv-etat dv-etat--avert">' + rec + ' erreur' + (rec > 1 ? 's' : '') + ' qui revien' + (rec > 1 ? 'nent' : 't') + '</span>' : '<span class="dv-carte-meta">—</span>') + '</td>' : '') +
       '</tr>';
     }).join('');
     var titres = chapitres.map(function (ch) {
@@ -380,79 +335,12 @@ var DevoirSuivi = {
     }).join('');
     var frequentes = S.frequentes(D, avecDonnees.map(function (x) { return x.id; })).filter(function (g) { return g.etudiants >= 2; }).slice(0, 8);
     S._zone.innerHTML = entete +
-      '<div class="su-defilement"><table class="dv-table ds-table su-table"><thead><tr><th>Étudiant</th><th>Moyenne des devoirs</th><th>TD (moy.)</th>' + titres + '<th>Erreurs</th></tr></thead><tbody>' + lignes + '</tbody></table></div>' +
-      S._htmlPronote(etudiants.length) +
+      '<div class="su-defilement"><table class="dv-table ds-table su-table"><thead><tr><th>Étudiant</th><th>Moyenne des devoirs</th><th>TD (moy.)</th>' + titres + (avecErreurs ? '<th>Erreurs</th>' : '') + '</tr></thead><tbody>' + lignes + '</tbody></table></div>' +
       S._htmlCoutIa() +
       (frequentes.length ? '<section class="su-bloc" id="su-classe-erreurs"><h4 class="dv-h4">Erreurs partagées par plusieurs étudiants</h4><ul class="dc-liste">' + frequentes.map(function (g) {
         return '<li><strong>' + e(g.etiquette) + '</strong> — ' + g.etudiants + ' étudiants, ' + g.occurrences + ' fois</li>';
       }).join('') + '</ul><p class="dv-aide">Utile pour préparer une correction collective.</p></section>' : '') +
       '<div id="su-detail">' + (S._etudiantId ? S._htmlEtudiant(S._etudiantId) : '<p class="dv-aide">Cliquez sur un nom pour voir le détail : devoirs, chapitres, critères, erreurs qui reviennent.</p>') + '</div>';
-  },
-
-  // Bloc « Exporter vers Pronote » : un devoir par ligne, copie de la colonne ou CSV.
-  _htmlPronote: function (nbEtudiants) {
-    var S = DevoirSuivi;
-    var e = S._esc;
-    var devoirs = S.devoirsDeLaClasse(S._donnees, S._sessions, S._classeId);
-    if (!devoirs.length) return '';
-    var lignes = devoirs.map(function (x) {
-      return '<tr data-session="' + e(x.session_id) + '"><td>' + e(S._date(x.date)) + '</td><td>' + e(x.titre) + '</td>' +
-        '<td>' + (x.type === 'td' ? 'TD' : 'Évaluation') + '</td><td>' + x.n + ' / ' + nbEtudiants + (x.note_sur !== 20 ? ' <span class="dv-carte-meta">(sur ' + e(x.note_sur) + ')</span>' : '') + '</td>' +
-        '<td class="su-pronote-actions"><button class="dv-btn-lien su-pronote-copier" onclick="DevoirSuivi._copierPronote(\'' + e(x.session_id) + '\')">Copier pour Pronote</button> ' +
-        '<button class="dv-btn-lien su-pronote-csv" onclick="DevoirSuivi._csvPronote(\'' + e(x.session_id) + '\')">CSV</button></td></tr>';
-    }).join('');
-    return '<section class="su-bloc" id="su-pronote"><h4 class="dv-h4">Exporter vers Pronote</h4>' +
-      '<table class="dv-table"><thead><tr><th>Date</th><th>Devoir</th><th>Type</th><th>Notes validées</th><th></th></tr></thead><tbody>' + lignes + '</tbody></table>' +
-      '<p class="dv-aide"><strong>Copier pour Pronote</strong> met dans le presse-papiers une note par étudiant, dans l\'ordre alphabétique de cette classe. ' +
-      'Une case reste vide pour un étudiant sans note validée, pour que rien ne se décale. Dans Pronote, créez le devoir, cliquez sur la case du premier étudiant, puis collez (Ctrl+V). ' +
-      'Vérifiez avant de coller que l\'ordre des noms est le même que dans Pronote. Le <strong>CSV</strong> contient les noms et les notes, à ouvrir dans Excel pour contrôler.</p></section>';
-  },
-
-  _devoirPronote: function (sessionId) {
-    var S = DevoirSuivi;
-    var devoir = S.devoirsDeLaClasse(S._donnees, S._sessions, S._classeId).find(function (x) { return x.session_id === sessionId; });
-    return { devoir: devoir || { titre: 'Devoir', date: 0 }, lignes: S.notesDuDevoir(S._donnees, S._etudiantsDeLaClasse(), sessionId) };
-  },
-
-  _copierPronote: async function (sessionId) {
-    var S = DevoirSuivi;
-    var x = S._devoirPronote(sessionId);
-    var texte = S.textePronote(x.lignes);
-    var n = x.lignes.filter(function (l) { return l.note !== null; }).length;
-    var ok = false;
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(texte); ok = true; }
-    } catch (err) { ok = false; }
-    if (!ok) {
-      // Repli (presse-papiers refusé) : sélection d'une zone de texte cachée.
-      var t = document.createElement('textarea');
-      t.value = texte;
-      t.setAttribute('readonly', '');
-      t.style.position = 'fixed';
-      t.style.opacity = '0';
-      document.body.appendChild(t);
-      t.select();
-      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
-      document.body.removeChild(t);
-    }
-    if (ok) DevoirAdmin._toast(x.lignes.length + ' ligne' + (x.lignes.length > 1 ? 's' : '') + ' copiée' + (x.lignes.length > 1 ? 's' : '') + ' (' + n + ' note' + (n > 1 ? 's' : '') + '). Collez-les dans Pronote sur la case du premier étudiant.', 'success');
-    else DevoirAdmin._toast('Copie impossible dans ce navigateur : utilisez le CSV.', 'error');
-  },
-
-  _csvPronote: function (sessionId) {
-    var S = DevoirSuivi;
-    var x = S._devoirPronote(sessionId);
-    var classe = DevoirAdmin._classes.find(function (c) { return c.id === S._classeId; }) || {};
-    var nom = [classe.nom || 'classe', x.devoir.titre, x.devoir.date ? new Date(x.devoir.date).toISOString().slice(0, 10) : '']
-      .filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
-    var blob = new Blob([S.csvPronote(x.lignes, x.devoir.titre)], { type: 'text/csv;charset=utf-8' });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = nom + '.csv';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   },
 
   _ouvrir: function (id) {
@@ -461,6 +349,9 @@ var DevoirSuivi = {
     var z = document.getElementById('su-detail');
     if (z && z.scrollIntoView) z.scrollIntoView({ block: 'nearest' });
   },
+
+  // Erreurs relevées dans les copies validées d'un étudiant (aucune avec les fiches papier).
+  _aDesErreurs: function (d) { return !!d && ((d.recurrentes || []).length + (d.isolees || []).length) > 0; },
 
   _date: function (ms) { return ms ? new Date(ms).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''; },
 
@@ -533,10 +424,11 @@ var DevoirSuivi = {
           '<p class="dv-aide">Part des points obtenus sur chaque critère du barème, tous devoirs validés confondus.</p></div>' +
         (demarche ? '<div class="su-bloc" id="su-demarche"><div class="dc-colonne-titre">Démarche du technicien</div>' + demarche +
           '<p class="dv-aide">Part des exercices où l\'étape a été relevée comme faite, dans les copies que vous avez validées. Une étape n\'est comptée que si l\'énoncé l\'appelait.</p></div>' : '') +
-        '<div class="su-bloc" id="su-recurrentes"><div class="dc-colonne-titre">Erreurs qui reviennent</div>' +
+        // Bloc « Erreurs » : seulement si des erreurs ont été relevées (anciennes copies, pas les fiches papier).
+        (S._aDesErreurs(d) ? '<div class="su-bloc" id="su-recurrentes"><div class="dc-colonne-titre">Erreurs qui reviennent</div>' +
           (d.recurrentes.length ? '<ul class="dc-liste">' + d.recurrentes.map(ligneErreur).join('') + '</ul>'
             : '<p class="dv-vide">Aucune erreur relevée sur deux devoirs différents.</p>') +
-          (d.isolees.length ? '<details class="dv-details"><summary>Erreurs relevées une seule fois (' + d.isolees.length + ')</summary><ul class="dc-liste">' + d.isolees.map(ligneErreur).join('') + '</ul></details>' : '') + '</div>' +
+          (d.isolees.length ? '<details class="dv-details"><summary>Erreurs relevées une seule fois (' + d.isolees.length + ')</summary><ul class="dc-liste">' + d.isolees.map(ligneErreur).join('') + '</ul></details>' : '') + '</div>' : '') +
         (manquants ? '<div class="su-bloc" id="su-manquants"><div class="dc-colonne-titre">Arguments attendus non acquis (questions rédigées)</div><ul class="dc-liste">' + manquants + '</ul></div>' : '') +
       '</div></section>';
   },

@@ -230,7 +230,7 @@ var DevoirSessions = {
     ids.forEach(function (x) { S._selection[x] = true; });
     S._papier = ids.some(function (x) { return S._surPapier(actifs[x]); });
     S._titreAuto = false;
-    S._prefill = { titre: s.titre || '', classe_id: s.classe_id, n: s.exercices_par_etudiant, duree: s.duree_minutes, pre_correction_auto: s.pre_correction_auto !== false };
+    S._prefill = { titre: s.titre || '', classe_id: s.classe_id, n: s.exercices_par_etudiant, duree: s.duree_minutes, pre_correction_auto: s.pre_correction_auto !== false, pre_correction_mode: s.pre_correction_mode === 'economique' ? 'economique' : 'rapide' };
     S._reglesCreation = DevoirAntitriche.deCopie(s);
     S._afficher();
     var perdus = (s.exercice_ids || []).length - ids.length;
@@ -374,7 +374,7 @@ var DevoirSessions = {
     var n = S._questionsCours().length;
     if (n >= C.nb) {
       return '<p class="ds-resume ds-resume--cours" id="ds-cours"><strong>+ ' + C.nb + ' questions de cours</strong> en tête de copie, tirées pour chaque étudiant parmi ' + n +
-        ', à expliquer avec ses mots. Elles comptent pour <strong>' + C.points + ' points sur 20</strong> ; les exercices, pour ' + (20 - C.points) + '.</p>';
+        ', à expliquer avec ses mots. Elles comptent pour <strong>' + C.points + ' points</strong> (1 par question), ajoutés aux exercices ; la note est ramenée sur 20.</p>';
     }
     return '<p class="ds-resume ds-resume--cours" id="ds-cours"><span class="dv-etat dv-etat--info">pas de questions de cours</span> ' +
       (n ? 'Seulement ' + n + ' question' + (n > 1 ? 's' : '') + ' de cours pour ' : 'Aucune question de cours pour ') +
@@ -458,6 +458,12 @@ var DevoirSessions = {
       S._htmlRegles(S._reglesCreation, 'dsr') +
       '<label class="ap-toggle-row"><span>Pré-corriger automatiquement quand tout le monde a rendu <span class="dv-aide">(ou à la fin du temps ; sans garder cette page ouverte)</span></span>' +
         '<input type="checkbox" id="ds-auto"' + (p.pre_correction_auto === false ? '' : ' checked') + ' /></label>' +
+      // Pré-correction économique (2026-12-19) : traitement groupé, moitié prix, prête en général en
+      // moins d'une heure, au pire le lendemain.
+      '<label class="dv-label">Pré-correction<select class="dv-input" id="ds-mode-pc">' +
+        '<option value="rapide"' + (p.pre_correction_mode === 'economique' ? '' : ' selected') + '>Rapide (quelques minutes)</option>' +
+        '<option value="economique"' + (p.pre_correction_mode === 'economique' ? ' selected' : '') + '>Économique (jusqu\'à 24 h, moitié prix)</option>' +
+      '</select><span class="dv-aide">Économique : prête en général en moins d\'une heure, au pire le lendemain.</span></label>' +
       '<details class="ds-avance">' +
         '<summary>Réglages avancés : choisir les exercices un par un</summary>' +
         '<div class="dv-champs">' +
@@ -559,7 +565,8 @@ var DevoirSessions = {
       exercices_par_etudiant: n,
       dossier_ids: dossiers,
       regles: S._lireRegles('dsr', S._reglesCreation),
-      pre_correction_auto: document.getElementById('ds-auto').checked
+      pre_correction_auto: document.getElementById('ds-auto').checked,
+      pre_correction_mode: document.getElementById('ds-mode-pc').value === 'economique' ? 'economique' : 'rapide'
     });
     if (!r) { btn.disabled = false; return; }
     if (r.avertissement) alert(r.avertissement);

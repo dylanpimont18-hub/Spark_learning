@@ -8,7 +8,8 @@
 // - traiterFile : chaque document créé dans la file pré-corrige une copie (une exécution par copie),
 //   une fois arrivée la dernière saisie de sa page (attendreDerniereSaisie).
 // - balayerDevoirs : toutes les 5 minutes, fige les copies au temps écoulé (personne n'a d'écran
-//   ouvert), relance les copies en pause ou restées en plan.
+//   ouvert), relance les copies en pause ou restées en plan, relève les lots de la pré-correction
+//   « économique » (correction.ts, releverLots).
 // - queuePreCorrection : les boutons de l'enseignant déposent des copies dans la même file.
 //
 // Collection serveur seule : aucune règle Firestore ne l'ouvre. L'état lisible par le panneau
@@ -65,12 +66,15 @@ function etatPrive(etat: string, message: string | null): Donnees {
 // forcer (2026-12-18, « Relancer avec les consignes actuelles ») : la copie est pré-corrigée de nouveau
 // même si elle l'est déjà ; preCorrigerCopie archive l'ancienne proposition et ne refait que les fiches
 // faites avec d'autres consignes (jamais une fiche validée ou modifiée à la main).
-export async function mettreEnFile(copies: { id: string; session_id: string }[], origine: 'auto' | 'manuel', forcer = false): Promise<number> {
+// Copie dont un lot est parti (pré-correction économique, « en_lot ») : sautée, le balayage écrira ses
+// fiches ; immediat : elle est pré-corrigée tout de suite quand même.
+export async function mettreEnFile(copies: { id: string; session_id: string }[], origine: 'auto' | 'manuel', forcer = false, immediat = false): Promise<number> {
   let n = 0;
   for (const c of copies) {
     const prive = ((await db().collection(COL.prive).doc(c.id).get()).data() || {}) as Donnees;
     const corr = prive.correction || null;
     if (corr && (origine === 'auto' || corr.statut === 'validee')) continue;
+    if (!immediat && prive.pre_correction && prive.pre_correction.etat === 'en_lot') continue;
     const dans = await db().collection(COL.file).where('copie_id', '==', c.id).get();
     // Automatique : un document en échec ou en pause est repris par le balayage, pas ici.
     if (dans.docs.some((doc) => origine === 'auto' || doc.data().etat === 'en_file')) continue;
@@ -78,7 +82,7 @@ export async function mettreEnFile(copies: { id: string; session_id: string }[],
     dans.docs.forEach((doc) => lot.delete(doc.ref));
     lot.set(db().collection(COL.file).doc(), {
       copie_id: c.id, session_id: c.session_id, etat: 'en_file', origine, essais: 1, message: null,
-      forcer: forcer === true,
+      forcer: forcer === true, immediat: immediat === true,
       created_at: FieldValue.serverTimestamp(), maj_a: FieldValue.serverTimestamp()
     });
     lot.set(db().collection(COL.prive).doc(c.id), etatPrive('en_file', null), { merge: true });
@@ -143,7 +147,7 @@ export const traiterFile = onDocumentCreated({
   if (!d || d.etat !== 'en_file' || !d.copie_id) return;
   try {
     await attendreDerniereSaisie(d.copie_id);
-    await correction().preCorrigerCopie(d.copie_id, { forcer: d.forcer === true });
+    await correction().preCorrigerCopie(d.copie_id, { forcer: d.forcer === true, immediat: d.immediat === true });
     await ref.delete();
   } catch (e) {
     // Copie supprimée entre-temps (note, devoir, étudiant ou classe effacés) : rien à signaler,
@@ -175,15 +179,34 @@ async function relancer(doc: FirebaseFirestore.QueryDocumentSnapshot, essais: nu
   lot.delete(doc.ref);
   lot.set(db().collection(COL.file).doc(), {
     copie_id: d.copie_id, session_id: d.session_id, etat: 'en_file', origine: d.origine || 'auto', essais, message: null,
-    forcer: d.forcer === true,
+    forcer: d.forcer === true, immediat: d.immediat === true,
     created_at: FieldValue.serverTimestamp(), maj_a: FieldValue.serverTimestamp()
   });
   lot.set(db().collection(COL.prive).doc(d.copie_id), etatPrive('en_file', null), { merge: true });
   await lot.commit();
 }
 
+// Copies « en_lot » sans document de lot (écriture interrompue, lot effacé à la main) : remises en
+// file, pour qu'aucune copie ne reste « en lot » sans fin. Une copie passée « en_lot » il y a moins
+// de 10 minutes est laissée (son lot peut être en train d'être relevé).
+async function reprendreOrphelines(): Promise<number> {
+  const snap = await db().collection(COL.prive).where('pre_correction.etat', '==', 'en_lot').get();
+  let n = 0;
+  for (const doc of snap.docs) {
+    const pc = (doc.data() as Donnees).pre_correction || {};
+    if (Date.now() - millis(pc.maj_a) < 10 * 60000) continue;
+    if (pc.lot_id && (await db().collection(COL.lots).doc(pc.lot_id).get()).exists) continue;
+    const c = await db().collection(COL.copies).doc(doc.id).get();
+    if (!c.exists) continue;
+    await doc.ref.set(etatPrive('interrompue', null), { merge: true });
+    n += await mettreEnFile([{ id: doc.id, session_id: (c.data() as Donnees).session_id }], 'manuel', false);
+  }
+  return n;
+}
+
 // Passage régulier : ce qui doit arriver même si personne n'a d'écran ouvert.
-export async function balayer(): Promise<{ sessions: number; relancees: number }> {
+export async function balayer(): Promise<{ sessions: number; relancees: number; lots: number }> {
+  const debut = Date.now();
   let sessions = 0;
   let relancees = 0;
   // 1. Évaluations ouvertes dont le temps est écoulé : copies figées, puis file.
@@ -212,10 +235,15 @@ export async function balayer(): Promise<{ sessions: number; relancees: number }
       } else { await relancer(doc, (d.essais || 1) + 1); relancees++; }
     }
   }
-  return { sessions, relancees };
+  // 3. Pré-correction économique : lots terminés relevés, lots sans fin annulés (correction.ts).
+  // Aucun lot n'est entamé après 6 minutes de balayage : le suivant attend le prochain passage.
+  const lots = await correction().releverLots(Math.max(0, 6 * 60000 - (Date.now() - debut)));
+  relancees += await reprendreOrphelines();
+  return { sessions, relancees, lots: lots.termines };
 }
 
-export const balayerDevoirs = onSchedule({ schedule: 'every 5 minutes', region: REGION, timeoutSeconds: 300, maxInstances: 1 }, async () => {
+// Secret de l'API : le relevé des lots refait en appel immédiat une fiche dont le résultat manque.
+export const balayerDevoirs = onSchedule({ schedule: 'every 5 minutes', region: REGION, secrets: [CLE_IA], timeoutSeconds: 540, memory: '512MiB', maxInstances: 1 }, async () => {
   await balayer();
 });
 
@@ -238,6 +266,6 @@ export const queuePreCorrection = onCall(OPTIONS, async (req) => {
     if (!c || estActive(c) || c.statut === 'en_attente') { refusees++; return; }
     cibles.push({ id: s.id, session_id: c.session_id });
   });
-  const enFile = await mettreEnFile(cibles, 'manuel', (req.data || {}).forcer === true);
+  const enFile = await mettreEnFile(cibles, 'manuel', (req.data || {}).forcer === true, (req.data || {}).immediat === true);
   return { en_file: enFile, refusees, ignorees: cibles.length - enFile };
 });

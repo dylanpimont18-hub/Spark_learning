@@ -933,11 +933,12 @@ var DevoirEngine = (function () {
 
   // ── Questions de cours (décision de Dylan, 2026-12-12) ─────────────────────
   // Chaque évaluation commence par un onglet « Questions de cours » : 3 questions tirées pour
-  // chaque étudiant parmi celles des chapitres du devoir, à expliquer avec ses mots, qui comptent
-  // pour 4 points sur 20 (les exercices pour les 16 autres). Spec :
+  // chaque étudiant parmi celles des chapitres du devoir, à expliquer avec ses mots. Barème papier
+  // (2026-12-19) : 3 points (1 par question), ajoutés aux points des exercices, le total étant
+  // ramené sur 20 (noteSur20Papier). Spec :
   // docs/superpowers/specs/2026-12-12-questions-de-cours-design.md
   var CATEGORIE_COURS = 'cours';
-  var COURS = { nb: 3, points: 4, titre: 'Questions de cours', exercice_id: 'questions-de-cours' };
+  var COURS = { nb: 3, points: 3, titre: 'Questions de cours', exercice_id: 'questions-de-cours' };
   function estQuestionCours(ex) { return !!ex && ex.categorie === CATEGORIE_COURS; }
 
   // Les questions tirées, réunies en une attribution : un bloc par question (q1, q2, q3), un
@@ -948,7 +949,7 @@ var DevoirEngine = (function () {
     var blocs = [];
     var elements = [];
     var modeles = [];
-    var enonce = '<p class="de-cours-intro">Expliquez chaque phénomène <strong>avec vos propres mots</strong>, comme vous le feriez devant un client ou un collègue : une explication juste compte, même simple.<br/>Une formule seule ne suffit pas. Cette partie compte pour <strong>' + COURS.points + ' sur 20</strong> dans la note du devoir.</p>';
+    var enonce = '<p class="de-cours-intro">Expliquez chaque phénomène <strong>avec vos propres mots</strong>, comme vous le feriez devant un client ou un collègue : une explication juste compte, même simple.<br/>Une formule seule ne suffit pas. Cette partie est notée sur <strong>' + COURS.points + ' points</strong>, 1 par question.</p>';
     (questions || []).forEach(function (q, i) {
       var n = i + 1;
       var bloc = 'q' + n;
@@ -1109,8 +1110,9 @@ var DevoirEngine = (function () {
     throw new Error('aucune variante calculable en ' + essais + ' tirage' + (essais > 1 ? 's' : '') + ' (' + (derniere && derniere.message) + ')');
   }
 
-  // Note sur 20 d'une copie d'évaluation. lignes : [{ points, max, cours }] des fiches comptées.
-  // Avec une partie cours et des exercices : 4 × cours + 16 × exercices (chacun ramené à sa part) ;
+  // Note sur 20 d'une copie d'évaluation à l'ANCIEN barème (points sur 100, avant le papier du
+  // 2026-12-19 : copies non converties). lignes : [{ points, max, cours }] des fiches comptées.
+  // Avec une partie cours et des exercices : COURS.points × cours + (20 − COURS.points) × exercices ;
   // sinon 20 × points / max, comme avant le 2026-12-12. Arrondi au pas donné (0,5 par défaut).
   function noteSur20Ponderee(lignes, pas) {
     var c = { p: 0, m: 0 };
@@ -1237,6 +1239,243 @@ var DevoirEngine = (function () {
     });
     return copie;
   }
+  // ── Barème « papier » (2026-12-18) ─────────────────────────────────────────
+  // Points ronds comme sur une copie papier : chaque critère est jugé d'un choix (Oui / Partielle /
+  // Non, ou des paliers pour un élément à expliquer), jamais d'une note sur 100. Spec :
+  // docs/superpowers/specs/2026-12-18-correction-telephone-bareme-papier-design.md
+  var PAPIER = {
+    calcul: { methode: 2, calcul: 1, resultat: 1, unite: 1 },
+    element: 1, question_cours: 1, donnees_dossier: 1, plafond_dossier: 6
+  };
+  var ECHELLES = {
+    oui_non: ['valide', 'partiel', 'invalide', 'absent'],
+    paliers: ['tout', 'trois_quarts', 'moitie', 'zero']
+  };
+  var FRACTION_CHOIX = { valide: 1, partiel: 0.5, invalide: 0, absent: 0, tout: 1, trois_quarts: 0.75, moitie: 0.5, zero: 0 };
+  var CHAMPS_CRITERE = ['id', 'label', 'points', 'echelle', 'nature', 'attendu', 'bloc', 'surlignage'];
+
+  // Vrai si le barème est déjà au format papier (chaque critère porte son échelle de choix).
+  function estBaremePapier(bareme) {
+    return Array.isArray(bareme) && bareme.length > 0 && bareme.every(function (c) { return !!c && !!c.echelle; });
+  }
+
+  // Identifiant d'un critère de la démarche d'un calcul : methode, calcul, resultat, unite,
+  // éventuellement préfixé par la question d'un dossier (q1_methode…).
+  function idDemarche(id) {
+    var m = /^(?:q\d+_)?(methode|calcul|resultat|unite)$/.exec(String(id || ''));
+    return m ? m[1] : null;
+  }
+
+  function criterePapier(c, points, echelle) {
+    var r = {};
+    CHAMPS_CRITERE.forEach(function (k) { if (c[k] !== undefined) r[k] = c[k]; });
+    r.points = points;
+    r.echelle = echelle;
+    return r;
+  }
+
+  // Barème papier d'une attribution (figée ou non) : { bareme, plafond }. Idempotent.
+  // o : { cours, dossier }. plafond : points maximum que le dossier peut peser dans la note (6).
+  function baremePapier(bareme, o) {
+    var opts = o || {};
+    var plafond = opts.dossier ? PAPIER.plafond_dossier : null;
+    var liste = bareme || [];
+    if (estBaremePapier(liste)) return { bareme: liste, plafond: plafond };
+    var propres = liste.filter(function (c) {
+      return c && !idDemarche(c.id) && c.surlignage !== true && !(opts.cours && c.bloc) && c.nature !== 'element';
+    });
+    var total = propres.reduce(function (s, c) { return s + (c.points || 0); }, 0);
+    var sortie = [];
+    var blocsVus = {};
+    liste.forEach(function (c) {
+      if (!c) return;
+      var d = idDemarche(c.id);
+      if (d) { sortie.push(criterePapier(c, PAPIER.calcul[d], 'oui_non')); return; }
+      if (c.surlignage === true) {
+        if (opts.dossier) sortie.push(criterePapier(c, PAPIER.donnees_dossier, 'oui_non'));
+        return;
+      }
+      if (opts.cours && c.bloc) {
+        if (blocsVus[c.bloc]) return;
+        blocsVus[c.bloc] = true;
+        var elements = liste.filter(function (x) { return x && x.bloc === c.bloc; });
+        var n = /\d+/.exec(c.bloc);
+        sortie.push({
+          id: c.bloc,
+          label: 'Question ' + (n ? n[0] : Object.keys(blocsVus).length),
+          points: PAPIER.question_cours,
+          attendu: elements.map(function (x) { return '• ' + (x.attendu || x.label || ''); }).join('\n'),
+          nature: 'element',
+          bloc: c.bloc,
+          echelle: 'paliers'
+        });
+        return;
+      }
+      if (c.nature === 'element') { sortie.push(criterePapier(c, PAPIER.element, 'paliers')); return; }
+      var part = total > 0 ? Math.round(((c.points || 0) * 5 / total) * 2) / 2 : 0.5;
+      sortie.push(criterePapier(c, Math.max(0.5, part), 'oui_non'));
+    });
+    return { bareme: sortie, plafond: plafond };
+  }
+
+  // Membres d'une formule « $…$ » séparés par les « = » hors accolades (pour couper « I = P/U = 1750/230 = 7,6 »).
+  function membresEgalite(latex) {
+    var membres = [];
+    var prof = 0;
+    var debut = 0;
+    for (var i = 0; i < latex.length; i++) {
+      var ch = latex.charAt(i);
+      if (ch === '{') prof++;
+      else if (ch === '}') prof--;
+      else if (ch === '=' && prof === 0) { membres.push(latex.slice(debut, i).trim()); debut = i + 1; }
+    }
+    membres.push(latex.slice(debut).trim());
+    return membres;
+  }
+
+  // Formule littérale et application numérique lues dans une étape du corrigé de la forme
+  // « $G = formule = valeurs = résultat$ unité » ; null si l'étape n'a pas cette forme.
+  function formuleEtValeurs(etape) {
+    var m = /\$([^$]+)\$/.exec(String(etape || ''));
+    if (!m) return null;
+    var membres = membresEgalite(m[1]);
+    if (membres.length < 3 || membres.some(function (x) { return !x; })) return null;
+    // Littéral : des lettres une fois les commandes LaTeX ôtées (« \dfrac{P_u}{P_a} \times 100 ») ;
+    // numérique : des chiffres et plus aucune lettre (« \dfrac{19}{26} \times 100 »).
+    var lettres = function (x) { return /[A-Za-z]/.test(x.replace(/\\[A-Za-z]+/g, '')); };
+    if (!lettres(membres[1])) return null;   // le 2e membre doit être la formule littérale
+    var numeriques = membres.slice(2).filter(function (x) { return !lettres(x) && /\d/.test(x); });
+    // L'application numérique précède le résultat : un seul membre numérique, c'est le résultat.
+    var valeurs = numeriques.length > 1 ? numeriques[0] : '';
+    return {
+      formule: '$' + membres[0] + ' = ' + membres[1] + '$',
+      calcul: valeurs ? '$' + membres[0] + ' = ' + valeurs + '$' : ''
+    };
+  }
+
+  // Texte « Attendu » d'un critère, sous le sélecteur de la relecture (pages ordinateur et
+  // téléphone). Critère de démarche d'un calcul (methode, calcul, resultat, unite ; qN_* d'un
+  // dossier, lu dans le corrigé de la question N) : ce que le corrigé de la variante montre —
+  // formule littérale, application numérique, valeur et unité du résultat, unité — plutôt que la
+  // règle générale du barème ; sinon critere.attendu (élément rédigé, question de cours, données) ;
+  // '' si rien de fiable. Les formules restent entre « $…$ », rendues par KaTeX comme le corrigé.
+  function attenduCritere(critere, corrige) {
+    var c = critere || {};
+    var propre = typeof c.attendu === 'string' ? c.attendu : '';
+    var d = idDemarche(c.critere_id || c.id);
+    var corr = corrige || null;
+    if (!d || !corr) return propre;
+    var q = /^q(\d+)_/.exec(String(c.critere_id || c.id || ''));
+    if (q) corr = (Array.isArray(corr.questions) ? corr.questions : []).find(function (x) { return x && Number(x.numero) === Number(q[1]); }) || null;
+    if (!corr) return propre;
+    var unite = typeof corr.unite === 'string' ? corr.unite.trim() : '';
+    var etapes = Array.isArray(corr.etapes) ? corr.etapes.filter(function (x) { return typeof x === 'string' && x.trim(); }) : [];
+    var texte = '';
+    if (d === 'resultat') texte = corr.valeur_affichee ? String(corr.valeur_affichee) + (unite ? ' ' + unite : '') : '';
+    else if (d === 'unite') texte = unite;
+    else if (etapes.length) {
+      var lu = formuleEtValeurs(etapes[0]);
+      if (d === 'methode') texte = lu ? lu.formule : etapes[0];
+      else texte = lu && lu.calcul ? lu.calcul : (etapes[1] || etapes[0]);
+    }
+    return texte || propre;
+  }
+
+  // Points obtenus pour le choix fait sur un critère (arrondi au centième).
+  function pointsDuChoix(choix, critere) {
+    var echelle = ECHELLES[critere && critere.echelle];
+    if (!echelle || echelle.indexOf(choix) === -1) {
+      throw new Error('Choix « ' + choix + ' » impossible pour l\'échelle « ' + (critere && critere.echelle) + ' ».');
+    }
+    return Math.round(critere.points * FRACTION_CHOIX[choix] * 100) / 100;
+  }
+
+  // Choix le plus proche d'une fraction des points (0 à 1) ; absent : le zéro est « absent » et non « invalide ».
+  function choixDepuisFraction(fraction, echelle, absent) {
+    if (echelle === 'paliers') {
+      var meilleur = 'tout';
+      ['tout', 'trois_quarts', 'moitie', 'zero'].forEach(function (k) {
+        if (Math.abs(fraction - FRACTION_CHOIX[k]) < Math.abs(fraction - FRACTION_CHOIX[meilleur])) meilleur = k;
+      });
+      return meilleur;
+    }
+    if (fraction >= 0.999) return 'valide';
+    if (fraction <= 0.001) return absent ? 'absent' : 'invalide';
+    return 'partiel';
+  }
+
+  // Note sur 20 d'une copie au barème papier. lignes : [{ points, max, plafond }] ; un dossier
+  // (plafond 6) pèse au plus 6 points, ramené au prorata. Arrondi au pas donné (0,5 par défaut).
+  function noteSur20Papier(lignes, pas) {
+    var p = 0;
+    var m = 0;
+    (lignes || []).forEach(function (l) {
+      if (!l) return;
+      var pts = l.points || 0;
+      var max = l.max || 0;
+      if (l.plafond > 0 && max > 0) { pts = pts * l.plafond / max; max = l.plafond; }
+      p += pts;
+      m += max;
+    });
+    if (m <= 0) return 0;
+    var arrondi = pas > 0 ? pas : 0.5;
+    return Math.round((20 * p / m) / arrondi) * arrondi;
+  }
+
+  // Conversion d'une ancienne correction finale (barème en points) au barème papier (2026-12-19,
+  // scripts/devoir-convertir-papier.js). Par critère papier : fraction = points obtenus / maximum
+  // des critères anciens correspondants (même identifiant ; question de cours : tous les critères
+  // de son bloc), puis choix le plus proche (choixDepuisFraction ; « absent » si la proposition
+  // d'origine jugeait tous ces critères absents) et points du choix. Critère sans origine (ou
+  // finale absente) : aucun choix (null), 0 point, comme une fiche sans proposition.
+  // finale : ancienne finale ({ criteres: [{ critere_id, points_obtenus, points_max }] }) ou null ;
+  // iaCriteres : critères de l'ancienne proposition (statut) ; baremeAncien : barème figé d'avant ;
+  // papier : { bareme, plafond } (baremePapier). Même forme que la finale papier de la
+  // pré-correction (functions/src/correction.ts, finaleDepuis), plus le plafond.
+  function convertirFinalePapier(finale, iaCriteres, baremeAncien, papier) {
+    var anciens = {};
+    ((finale && finale.criteres) || []).forEach(function (c) { if (c && c.critere_id) anciens[c.critere_id] = c; });
+    var statuts = {};
+    (iaCriteres || []).forEach(function (c) { if (c && c.critere_id) statuts[c.critere_id] = c.statut; });
+    var bareme = baremeAncien || [];
+    function sources(b) {
+      if (bareme.some(function (x) { return x && x.id === b.id; }) || anciens[b.id]) return [b.id];
+      if (!b.bloc || b.id !== b.bloc) return [];
+      var ids = bareme.filter(function (x) { return x && x.bloc === b.bloc; }).map(function (x) { return x.id; });
+      return ids.length ? ids : Object.keys(anciens).filter(function (id) { return id.indexOf(b.bloc + '_') === 0; });
+    }
+    var criteres = ((papier && papier.bareme) || []).map(function (b) {
+      var critere = { critere_id: b.id, label: b.label || b.id, points_obtenus: 0, points_max: b.points };
+      if (b.nature) critere.nature = b.nature;
+      if (b.surlignage === true) critere.surlignage = true;
+      critere.echelle = b.echelle;
+      critere.choix = null;
+      var ids = sources(b).filter(function (id) { return !!anciens[id]; });
+      var obtenu = 0;
+      var max = 0;
+      ids.forEach(function (id) {
+        var c = anciens[id];
+        var m = typeof c.points_max === 'number' ? c.points_max : 0;
+        max += m;
+        obtenu += Math.min(m, Math.max(0, typeof c.points_obtenus === 'number' ? c.points_obtenus : 0));
+      });
+      if (ids.length && max > 0) {
+        var absent = ids.every(function (id) { return statuts[id] === 'absent'; });
+        critere.choix = choixDepuisFraction(obtenu / max, b.echelle, absent);
+        critere.points_obtenus = pointsDuChoix(critere.choix, b);
+      }
+      if (b.bloc) critere.bloc = b.bloc;
+      return critere;
+    });
+    var arrondi = function (x) { return Math.round(x * 100) / 100; };
+    return {
+      criteres: criteres,
+      note: arrondi(criteres.reduce(function (s, c) { return s + c.points_obtenus; }, 0)),
+      note_max: arrondi(((papier && papier.bareme) || []).reduce(function (s, b) { return s + b.points; }, 0)),
+      plafond: papier && typeof papier.plafond === 'number' ? papier.plafond : null
+    };
+  }
+
   function pourStockage(ex) {
     return _convertirLignes(ex, function (l) { return Array.isArray(l) ? { v: l } : l; });
   }
@@ -1286,6 +1525,16 @@ var DevoirEngine = (function () {
     assemblerDossier: assemblerDossier,
     construireDossier: construireDossier,
     noteSur20Ponderee: noteSur20Ponderee,
+    PAPIER: PAPIER,
+    ECHELLES: ECHELLES,
+    FRACTION_CHOIX: FRACTION_CHOIX,
+    estBaremePapier: estBaremePapier,
+    baremePapier: baremePapier,
+    pointsDuChoix: pointsDuChoix,
+    attenduCritere: attenduCritere,
+    choixDepuisFraction: choixDepuisFraction,
+    noteSur20Papier: noteSur20Papier,
+    convertirFinalePapier: convertirFinalePapier,
     libelleAttribution: libelleAttribution,
     nouvelleQuestionCours: nouvelleQuestionCours,
     TYPES: TYPES,

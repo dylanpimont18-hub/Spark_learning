@@ -167,7 +167,7 @@ test('copie de TD, question de cours, copie absente : pas de surlignage', () => 
   assert.strictEqual(C.surlignageDe(copie, { id: 'a1', cours: true }, paDonnees), null);
   assert.strictEqual(C.surlignageDe(null, { id: 'a1' }, paDonnees), null);
 });
-test('liste des passages : échappée, mention « non notées » pour une copie tirée avant le critère', () => {
+test('liste des passages : échappée, mention « non notées » hors critère (hors dossier au barème papier)', () => {
   global.DevoirAdmin = global.DevoirAdmin || { _esc: DevoirOutils.esc };   // l'écran échappe par DevoirAdmin
   const h = C._htmlPassages({ indices: [1], passages: ['<b>S</b> = 12 m²'], note: true });
   assert.ok(h.indexOf('&lt;b&gt;S&lt;/b&gt; = 12 m²') !== -1 && h.indexOf('<b>') === -1);
@@ -184,6 +184,156 @@ test('libelleExercice : copie de promotion → « Promotion vers <Palier> · ess
   assert.strictEqual(C.libelleExercice({ type: 'entrainement', numero: 7, promo: null }, { rang: 1 }), DevoirEngine.libelleAttribution({ rang: 7 }));
   assert.strictEqual(C.libelleExercice({ type: 'evaluation' }, { rang: 3 }), DevoirEngine.libelleAttribution({ rang: 3 }));
   delete global.DevoirEngine;
+});
+
+// ── Pré-correction économique (2026-12-19) : bannière de la liste ─────────────
+test('texteAvancement : copies immédiates et copies en pré-correction économique distinguées, sans le mot « IA »', () => {
+  assert.strictEqual(C.texteAvancement(2, 0), 'Pré-correction en cours : 2 copies restantes. Vous pouvez fermer cette page, elle continue sans vous.');
+  assert.strictEqual(C.texteAvancement(0, 1), '1 copie en pré-correction économique, résultat sous 24 h au plus. Vous pouvez fermer cette page, elle continue sans vous.');
+  assert.strictEqual(C.texteAvancement(1, 3), 'Pré-correction en cours : 1 copie restante. 3 copies en pré-correction économique, résultat sous 24 h au plus. Vous pouvez fermer cette page, elle continue sans vous.');
+  assert.strictEqual(C.texteAvancement(0, 0), '');
+  assert.ok(!/\bIA\b/.test(C.texteAvancement(4, 5)));
+});
+
+// ── Barème papier (2026-12-19) : relecture ordinateur au sélecteur ─────────────
+console.log('Barème papier : libellés des choix, fiche modifiée, rendu d\'une fiche');
+global.DevoirAdmin = global.DevoirAdmin || { _esc: DevoirOutils.esc };
+global.DevoirEngine = require('../js/devoir/devoirEngine.js');
+global.DevoirCopiePdf = require('../js/devoir/devoirCopiePdf.js');
+
+test('libelleChoix : Oui / Partielle / Non, paliers Tout / ¾ / ½ / 0 ; « absent » se lit Non ; inconnu ou vide → chaîne vide', () => {
+  assert.deepStrictEqual(['valide', 'partiel', 'invalide', 'absent'].map(C.libelleChoix), ['Oui', 'Partielle', 'Non', 'Non']);
+  assert.deepStrictEqual(['tout', 'trois_quarts', 'moitie', 'zero'].map(C.libelleChoix), ['Tout', '¾', '½', '0']);
+  assert.deepStrictEqual([null, undefined, '', 'autre'].map(C.libelleChoix), ['', '', '', '']);
+});
+
+const fichePapier = {
+  id: 'att-p', copie_id: 'copie-p', compte_dans_note: true, bareme_papier: true, statut: 'brouillon',
+  updated_at: 1766140000123,
+  ia: {
+    note_proposee: 5, note_max: 5, confiance: 0.9, alertes: [], ecarts: [], incertains: 1,
+    criteres: [
+      { critere_id: 'methode', statut: 'valide', a_voulu_dire: 'Φ = U × S × ΔT', justification: 'Formule complète.', extrait_reponse: 'Φ = U × S × ΔT', incertain: false },
+      { critere_id: 'unite', statut: 'invalide', a_voulu_dire: '382, sans unité', justification: 'Aucune unité écrite.', extrait_reponse: '', incertain: true }
+    ]
+  },
+  finale: {
+    note: 4, note_max: 5,
+    criteres: [
+      { critere_id: 'methode', label: 'Formule littérale', points_obtenus: 2, points_max: 2, echelle: 'oui_non', choix: 'valide' },
+      { critere_id: 'calcul', label: 'Application numérique', points_obtenus: 1, points_max: 1, echelle: 'oui_non', choix: 'valide' },
+      { critere_id: 'resultat', label: 'Résultat', points_obtenus: 1, points_max: 1, echelle: 'oui_non', choix: 'valide' },
+      { critere_id: 'unite', label: 'Unités', points_obtenus: 0, points_max: 1, echelle: 'oui_non', choix: 'absent' }
+    ]
+  }
+};
+const paPapier = { bareme: [
+  { id: 'methode', label: 'Formule littérale', points: 2, echelle: 'oui_non' },
+  { id: 'calcul', label: 'Application numérique', points: 1, echelle: 'oui_non' },
+  { id: 'resultat', label: 'Résultat', points: 1, echelle: 'oui_non' },
+  { id: 'unite', label: 'Unités', points: 1, echelle: 'oui_non', attendu: 'W/(m²·K), m², K → W' }
+] };
+const luPapier = (choix, extra) => Object.assign({
+  attribution_id: 'att-p',
+  criteres: fichePapier.finale.criteres.map((c) => ({ critere_id: c.critere_id, choix: (choix || {})[c.critere_id] || c.choix })),
+  compte_dans_note: true
+}, extra || {});
+
+test('ficheModifiee (papier) : mêmes choix → non ; un choix changé → oui ; « Non » relu « absent » → non', () => {
+  assert.strictEqual(C.ficheModifiee(fichePapier, luPapier()), false);
+  assert.strictEqual(C.ficheModifiee(fichePapier, luPapier({ methode: 'invalide' })), true);
+  assert.strictEqual(C.ficheModifiee(fichePapier, luPapier({ unite: 'invalide' })), true, 'absent → invalide : le choix change');
+  assert.strictEqual(C.ficheModifiee(fichePapier, luPapier(null, { compte_dans_note: false })), true);
+});
+test('ficheModifiee (papier) : critère sans choix (pas de proposition) laissé vide → non ; choisi → oui', () => {
+  const f = JSON.parse(JSON.stringify(fichePapier));
+  f.finale.criteres[0].choix = null;
+  assert.strictEqual(C.ficheModifiee(f, { criteres: f.finale.criteres.slice(1).map((c) => ({ critere_id: c.critere_id, choix: c.choix })), compte_dans_note: true }), false);
+  assert.strictEqual(C.ficheModifiee(f, { criteres: [{ critere_id: 'methode', choix: 'partiel' }], compte_dans_note: true }), true);
+});
+
+const htmlPapier = (fiche, pa) => C._htmlFiche({ id: 'att-p' }, fiche, pa, 'Φ = U × S × ΔT\n382');
+test('fiche papier : sélecteur radio par critère, pré-réglé sur le choix enregistré (« absent » coché sur Non)', () => {
+  const h = htmlPapier(fichePapier, paPapier);
+  assert.strictEqual((h.match(/class="dc-choix"[^>]*role="radiogroup"/g) || []).length, 4, 'un groupe radio par critère');
+  assert.ok(/name="dc-att-p-methode" value="valide" data-points="2" checked/.test(h), 'Oui coché sur la formule');
+  assert.ok(/name="dc-att-p-unite" value="absent" data-points="0" checked/.test(h), '« absent » : Non coché, valeur gardée');
+  assert.ok(/value="partiel" data-points="1"/.test(h), 'Partielle = moitié de 2 points');
+  ['Oui', 'Partielle', 'Non'].forEach((l) => assert.ok(h.indexOf('>' + l + '</span>') !== -1, l));
+});
+test('fiche papier : points du critère, « Il a voulu dire », « Attendu », pourquoi replié avec le passage cité', () => {
+  const h = htmlPapier(fichePapier, paPapier);
+  assert.ok(/<strong class="dc-critere-obtenus">2<\/strong> \/ 2/.test(h), 'points de la formule');
+  const t = h.replace(/<[^>]*>/g, '');
+  assert.ok(t.indexOf('Il a voulu dire : 382, sans unité') !== -1);
+  assert.ok(t.indexOf('Attendu : W/(m²·K), m², K → W') !== -1);
+  assert.ok(/<details class="dc-pourquoi"><summary>Pourquoi<\/summary>[^]*Formule complète\.[^]*Passage cité/.test(h));
+  assert.ok(/Proposé : Non/.test(h) && /incertain/.test(h), 'proposition et doute lisibles');
+});
+test('fiche papier : total « 4 / 5 », ni −/+, ni champ de points, ni commentaire, axes, démarche, erreurs, écarts, remarque', () => {
+  const f = JSON.parse(JSON.stringify(fichePapier));
+  Object.assign(f.ia, { ecarts_corrige: [{ critere_id: 'unite', dans_la_copie: 'x', attendu: 'y', manque: 'z' }], etapes: [{ libelle: 'Calculer', statut: 'validee' }],
+    erreurs: [{ etiquette: 'unité', gravite: 'mineure', description: 'd' }], note_pour_enseignant: 'Remarque' });
+  f.finale.commentaire_pour_etudiant = 'Ancien commentaire';
+  const h = htmlPapier(f, paPapier);
+  assert.ok(/id="dc-total-att-p">4 \/ 5</.test(h), 'total de l\'exercice');
+  ['dc-pas', 'dc-points', 'dc-commentaire', 'dc-axes', 'dc-demarche', 'dc-ecarts-corrige', 'Erreurs relevées', 'Remarque pour vous', 'Ancien commentaire'].forEach((x) => assert.ok(h.indexOf(x) === -1, x));
+  assert.ok(h.indexOf('dc-compte') !== -1 && h.indexOf('dc-enregistrer') !== -1, 'prise en compte et enregistrement gardés');
+  assert.ok(!/\bIA\b/.test(h.replace(/<[^>]*>/g, ' ')), 'aucune mention « IA »');
+});
+test('fiche papier : dossier plafonné → « 15,5 / 21 → 4,4 / 6 » (comme la copie à rendre)', () => {
+  const f = JSON.parse(JSON.stringify(fichePapier));
+  Object.assign(f.finale, { note: 15.5, note_max: 21 });
+  f.plafond = 6;
+  assert.ok(/id="dc-total-att-p">15,5 \/ 21 → 4,4 \/ 6</.test(htmlPapier(f, paPapier)));
+});
+test('fiche papier : paliers d\'une question de cours, attendu sur plusieurs lignes', () => {
+  const f = { id: 'att-c', copie_id: 'c', compte_dans_note: true, bareme_papier: true, finale: { note: 0.75, note_max: 1, criteres: [
+    { critere_id: 'q1', label: 'Question 1', points_obtenus: 0.75, points_max: 1, echelle: 'paliers', choix: 'trois_quarts', nature: 'element', bloc: 'q1' }] } };
+  const h = C._htmlFiche({ id: 'att-c' }, f, { bareme: [{ id: 'q1', points: 1, echelle: 'paliers', attendu: '• La résistance\n• Le flux' }] }, '');
+  ['Tout', '¾', '½', '0'].forEach((l) => assert.ok(h.indexOf('>' + l + '</span>') !== -1, l));
+  assert.ok(/value="trois_quarts" data-points="0.75" checked/.test(h));
+  assert.ok(h.indexOf('• La résistance<br>• Le flux') !== -1, 'attendu en liste');
+});
+test('fiche convertie (ancienne proposition : ids q1_*, sans « il a voulu dire ») : pas de ligne « Il a voulu dire », pas de plantage', () => {
+  const f = { id: 'att-c', copie_id: 'c', compte_dans_note: true, bareme_papier: true,
+    ia: { note_proposee: 80, note_max: 100, confiance: 0.9, alertes: [], ecarts: [], criteres: [{ critere_id: 'q1_a', statut: 'valide', points_obtenus: 40, justification: 'ancien' }] },
+    finale: { note: 1, note_max: 1, criteres: [{ critere_id: 'q1', label: 'Question 1', points_obtenus: 1, points_max: 1, echelle: 'paliers', choix: 'tout' }] } };
+  const h = C._htmlFiche({ id: 'att-c' }, f, {}, '');
+  assert.ok(h.indexOf('Il a voulu dire') === -1);
+  assert.ok(/value="tout" data-points="1" checked/.test(h));
+  assert.ok(h.indexOf('80 / 100') === -1, 'ancienne note sur 100 non montrée en face du barème papier');
+});
+test('ancienne fiche non convertie : rendu en points inchangé (champ, −/+, commentaire)', () => {
+  const h = C._htmlFiche({ id: 'att-1' }, fiche, {}, '');
+  assert.ok(h.indexOf('dc-points') !== -1 && h.indexOf('dc-pas') !== -1 && h.indexOf('dc-commentaire') !== -1);
+  assert.ok(h.indexOf('role="radiogroup"') === -1);
+});
+test('fiche papier : « Attendu » des critères de calcul lu dans le corrigé de la variante (DevoirEngine.attenduCritere)', () => {
+  const pa = Object.assign({}, paPapier, { corrige: { resultat: 'phi', valeur_affichee: '382', unite: 'W', etapes: ['$\\Phi = U \\cdot S \\cdot \\Delta T = 0{,}35 \\times 42 \\times 26 = 382$ W'] } });
+  const t = htmlPapier(fichePapier, pa).replace(/<[^>]*>/g, '');
+  assert.ok(t.indexOf('Attendu : $\\Phi = U \\cdot S \\cdot \\Delta T$') !== -1, 'formule littérale');
+  assert.ok(t.indexOf('Attendu : $\\Phi = 0{,}35 \\times 42 \\times 26$') !== -1, 'application numérique');
+  assert.ok(t.indexOf('Attendu : 382 W') !== -1, 'résultat');
+  assert.ok(t.indexOf('Attendu : W') !== -1, 'unité');
+});
+test('fiche papier : en-tête « Proposition » d\'un dossier ramené sur 6', () => {
+  const f = JSON.parse(JSON.stringify(fichePapier));
+  Object.assign(f.ia, { note_proposee: 15.5, note_max: 21 });
+  Object.assign(f.finale, { note: 15.5, note_max: 21 });
+  f.plafond = 6;
+  assert.ok(/Proposition : <strong>15,5 \/ 21 → 4,4 \/ 6<\/strong>/.test(htmlPapier(f, paPapier)));
+});
+test('estFichePapier : même règle que le serveur (bareme_papier === true)', () => {
+  assert.strictEqual(C.estFichePapier(fichePapier), true);
+  assert.strictEqual(C.estFichePapier({ finale: { criteres: [{ critere_id: 'x', echelle: 'oui_non' }] } }), false);
+  assert.strictEqual(C.estFichePapier(null), false);
+});
+test('vueLe : date de la fiche vue, ou celle renvoyée par le dernier enregistrement si plus récente', () => {
+  assert.strictEqual(C.vueLe(fichePapier, null), 1766140000123);
+  assert.strictEqual(C.vueLe(fichePapier, 1766140009999), 1766140009999);
+  assert.strictEqual(C.vueLe({ updated_at: { toMillis: () => 5 } }, 3), 5);
+  assert.strictEqual(C.vueLe({}, null), null);
 });
 
 console.log(passes + ' test(s) réussi(s)' + (process.exitCode ? ', des échecs' : '') + '.');

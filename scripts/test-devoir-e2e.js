@@ -354,7 +354,9 @@ async function suiteMvp2(test, ctx) {
   await test('l\'énoncé est rendu (formules KaTeX) et ne contient ni corrigé ni barème', async () => {
     const page = ctx.etudiants[0].page;
     assert.ok(await page.$('.de-enonce .katex'), 'formules rendues');
-    const html = await page.content();
+    // L'intro des questions de cours (<p class="de-cours-intro">, produite par assemblerQuestionsCours) annonce
+    // volontairement « 3 points » : on la retire avant de chercher toute trace de barème ailleurs.
+    const html = (await page.content()).replace(/<p class="de-cours-intro"[^>]*>[\s\S]*?<\/p>/g, '');
     assert.ok(!/corrig|barème|bareme|points/i.test(html), 'aucune trace de corrigé ou de barème dans la page');
   });
   await test('un nom pris est grisé pour un autre poste', async () => {
@@ -642,7 +644,7 @@ async function suiteMvp4(test, ctx) {
     assert.ok(/^≈ /.test(premiere[3]), 'note estimée dans la liste : ' + premiere[3]);
     await capture(prof, 'mvp4-liste-copies');
   });
-  await test('écran de relecture : réponse de l\'étudiant à gauche, proposition de l\'IA modifiable à droite', async () => {
+  await test('écran de relecture : réponse de l\'étudiant à gauche, critères au sélecteur (barème papier) à droite', async () => {
     await cliquerTexte(prof, '.ds-table button', 'Relire');
     await prof.waitForSelector('.dc-exercice', { timeout: ATTENTE });
     copieFarid = (await E.chercher('devoir_copies', 'etudiant_id', farid.id)).docs.find((c) => c.session_id === ctx.sessionId);
@@ -652,40 +654,64 @@ async function suiteMvp4(test, ctx) {
     assert.ok(/IA_CONFIANCE_BASSE Formule de Farid B\./.test(await texte(prof, carte + ' .dc-bloc-texte')));
     assert.ok(/Résultat attendu/.test(await texte(prof, carte + ' .dc-corrige')), 'corrigé visible de l\'enseignant');
     const meta = await texte(prof, carte + ' .dc-prop-meta');
-    assert.ok(/100 \/ 100/.test(meta) && /confiance 30 %/.test(meta) && !/claude|sonnet|prompt/i.test(meta), meta);
+    assert.ok(/Proposition : 5 \/ 5/.test(meta) && /confiance 30 %/.test(meta) && !/claude|sonnet|prompt/i.test(meta), meta);
     const corpsProf = await prof.$eval('body', (b) => b.innerText);
     const mention = /.{0,60}(\bIA\b|Anthropic|claude).{0,60}/.exec(corpsProf);
     assert.ok(!mention, 'mention de l\'IA sur la page enseignant : ' + (mention && mention[0]));
-    assert.strictEqual(await prof.$eval(carte + ' .dc-points[data-critere="methode"]', (i) => i.value), '40');
+    // Barème papier : un groupe de boutons radio par critère (Oui / Partielle / Non), pré-réglé.
+    assert.strictEqual(await prof.$$eval(carte + ' .dc-choix[role="radiogroup"]', (l) => l.length), 4, 'formule, application numérique, résultat, unités');
+    assert.deepStrictEqual(await prof.$$eval(carte + ' .dc-critere[data-critere="unite"] .dc-choix-option', (l) => l.map((x) => x.textContent.trim())), ['Oui', 'Partielle', 'Non']);
+    assert.strictEqual(await prof.$eval(carte + ' .dc-choix-radio[data-critere="unite"]:checked', (i) => i.value), 'valide');
+    assert.strictEqual(await texte(prof, '#dc-total-' + ficheId), '5 / 5');
+    assert.ok(/Il a voulu dire :/.test(await texte(prof, carte + ' .dc-critere[data-critere="methode"]')), '« Il a voulu dire » face au critère');
+    // « Attendu » lu dans le corrigé de la variante, sous chaque critère de calcul.
+    for (const id of ['methode', 'calcul', 'resultat', 'unite']) {
+      assert.ok(await prof.$(carte + ' .dc-critere[data-critere="' + id + '"] .dc-critere-attendu'), 'attendu sous « ' + id + ' »');
+    }
+    assert.ok(/^Attendu : \S/.test(await texte(prof, carte + ' .dc-critere[data-critere="resultat"] .dc-critere-attendu')));
+    assert.ok(await prof.$(carte + ' .dc-critere[data-critere="methode"] .dc-critere-attendu .katex'), 'formule littérale rendue par KaTeX');
+    assert.strictEqual(await prof.$$eval('.dc-copie .dc-pas, .dc-copie .dc-points, .dc-copie .dc-commentaire, .dc-copie .dc-axes, .dc-copie .dc-demarche', (l) => l.length), 0, 'ni −/+, ni points à saisir, ni commentaire, axes ou démarche');
     assert.strictEqual(await prof.$$eval('.dc-exercice', (l) => l.length), 3);
     await capture(prof, 'mvp4-relecture');
   });
-  await test('modification manuelle : la note change, la proposition de l\'IA reste affichée et enregistrée', async () => {
+  await test('modification manuelle : un critère passé de Oui à Non, la note change, la proposition reste affichée et enregistrée', async () => {
     const carte = '.dc-exercice[data-att="' + ficheId + '"]';
-    // L'enseignant sélectionne le contenu du champ, puis tape la nouvelle valeur au clavier.
-    await prof.$eval(carte + ' .dc-points[data-critere="methode"]', (i) => { i.focus(); i.select(); });
-    await prof.keyboard.type('10');
-    assert.strictEqual(await texte(prof, '#dc-total-' + ficheId), '70');
-    await prof.$eval(carte + ' .dc-commentaire', (t) => { t.focus(); t.select(); });
-    await prof.keyboard.type('Formule citée sans justification.');
+    const unite = carte + ' .dc-critere[data-critere="unite"]';
+    await cliquerCentre(prof, unite + ' .dc-choix-option--ko');
+    assert.strictEqual(await prof.$eval(carte + ' .dc-choix-radio[data-critere="unite"]:checked', (i) => i.value), 'invalide');
+    assert.strictEqual(await texte(prof, '#dc-total-' + ficheId), '4 / 5', 'total de l\'exercice recalculé à l\'écran');
+    assert.strictEqual(await texte(prof, unite + ' .dc-critere-obtenus'), '0');
+    // Clavier : flèches dans le groupe radio (Partielle), puis retour sur Non.
+    await prof.focus(carte + ' .dc-choix-radio[data-critere="unite"]:checked');
+    await prof.keyboard.press('ArrowLeft');
+    assert.strictEqual(await prof.$eval(carte + ' .dc-choix-radio[data-critere="unite"]:checked', (i) => i.value), 'partiel');
+    assert.strictEqual(await texte(prof, '#dc-total-' + ficheId), '4,5 / 5');
+    await prof.keyboard.press('ArrowRight');
+    assert.strictEqual(await texte(prof, '#dc-total-' + ficheId), '4 / 5');
+    await capture(prof, 'mvp4-papier-modifie');
     await prof.click(carte + ' .dc-enregistrer');
     await prof.waitForFunction((sel) => /modifiée par vous/.test(document.querySelector(sel + ' .dc-colonne-titre:not(:first-child), ' + sel).textContent), { timeout: ATTENTE }, carte);
     const f = (await E.lire('devoir_corrections/' + ficheId)).donnees;
-    assert.deepStrictEqual([f.finale.note, f.source, f.statut, f.modifications.length], [70, 'enseignant', 'brouillon', 1]);
-    assert.strictEqual(f.finale.commentaire_pour_etudiant, 'Formule citée sans justification.');
-    assert.deepStrictEqual([f.ia.note_proposee, f.ia.criteres.find((c) => c.critere_id === 'methode').points_obtenus, f.ia.confiance], [100, 40, 0.3], 'proposition de l\'IA conservée');
-    assert.ok(/Proposé : 40/.test(await texte(prof, carte + ' .dc-critere-prop')), 'la proposition de l\'IA reste lisible à côté de la note modifiée');
-    assert.strictEqual(await prof.$eval(carte + ' .dc-points[data-critere="methode"]', (i) => i.value), '10');
+    assert.deepStrictEqual([f.finale.note, f.finale.note_max, f.source, f.statut, f.modifications.length], [4, 5, 'enseignant', 'brouillon', 1]);
+    const u = f.finale.criteres.find((c) => c.critere_id === 'unite');
+    assert.deepStrictEqual([u.choix, u.points_obtenus], ['invalide', 0]);
+    assert.strictEqual(f.modifications[0].conflit, undefined, 'pas de conflit : la fiche n\'a pas changé ailleurs');
+    assert.deepStrictEqual([f.ia.note_proposee, f.ia.criteres.find((c) => c.critere_id === 'unite').statut, f.ia.confiance], [5, 'valide', 0.3], 'proposition de l\'IA conservée');
+    assert.ok(/Proposé : Oui/.test(await texte(prof, unite + ' .dc-critere-prop')), 'la proposition reste lisible à côté du choix modifié');
+    assert.strictEqual(await prof.$eval(carte + ' .dc-choix-radio[data-critere="unite"]:checked', (i) => i.value), 'invalide');
+    assert.strictEqual(await texte(prof, '#dc-total-' + ficheId), '4 / 5');
   });
   await test('validation : note finale sur 20, enregistrée côté enseignant', async () => {
     await prof.click('#dc-valider');
     await prof.waitForSelector('#dc-note-finale', { timeout: ATTENTE });
-    // 70 points sur 300 (deux exercices laissés vides) → 4,67 → 4,5 / 20.
-    assert.ok(/4,5 \/ 20/.test(await texte(prof, '#dc-note-finale')), await texte(prof, '#dc-note-finale'));
+    // Barème papier : 4 points sur 15 (deux exercices laissés vides) → 5,33 → 5,5 / 20.
+    assert.ok(/5,5 \/ 20/.test(await texte(prof, '#dc-note-finale')), await texte(prof, '#dc-note-finale'));
     const p = (await E.lire('devoir_copies_prive/' + copieFarid._id)).donnees;
-    assert.deepStrictEqual([p.correction.statut, p.correction.note_finale, p.correction.points, p.correction.points_max], ['validee', 4.5, 70, 300]);
+    assert.deepStrictEqual([p.correction.statut, p.correction.note_finale, p.correction.points, p.correction.points_max], ['validee', 5.5, 4, 15]);
     const f = (await E.chercher('devoir_corrections', 'copie_id', copieFarid._id)).docs;
     assert.ok(f.length === 3 && f.every((x) => x.statut === 'validee'));
+    // Copie validée : « Copie à rendre (PDF) » aussi sur la fiche (pas seulement dans la liste).
+    assert.strictEqual(await texte(prof, '#dc-copie-pdf'), 'Copie à rendre (PDF)');
     await capture(prof, 'mvp4-copie-validee');
   });
   await test('l\'étudiant ne voit rien avant publication : ni note, ni correction, ni corrigé', async () => {
@@ -693,7 +719,7 @@ async function suiteMvp4(test, ctx) {
     await farid.page.reload({ waitUntil: 'networkidle2' });
     await farid.page.waitForSelector('#de-entree-evaluation', { timeout: ATTENTE });
     const html = (await farid.page.content()).replace(/<head[\s\S]*<\/head>/, '');
-    assert.ok(!/4,5|\/ ?20|note|corrig|barème|justification/i.test(html), 'écran de l\'étudiant sans note ni correction');
+    assert.ok(!/5,5|\/ ?20|note|corrig|barème|justification/i.test(html), 'écran de l\'étudiant sans note ni correction');
     // Depuis le navigateur de l'étudiant, avec sa propre identité : tout accès direct est refusé.
     const acces = await farid.page.evaluate(async (copieId, attId) => {
       const db = firebase.app('devoir').firestore();
@@ -724,22 +750,25 @@ async function suiteMvp4(test, ctx) {
     await cliquerTexte(prof, '.dc-nav button', '← Liste des copies');
     await prof.waitForFunction(() => {
       const r = Array.from(document.querySelectorAll('.ds-table tbody tr')).find((x) => x.cells[0].textContent.trim() === 'Farid B.');
-      return r && /validée/.test(r.cells[2].textContent) && /4,5 \/ 20/.test(r.cells[4].textContent);
+      return r && /validée/.test(r.cells[2].textContent) && /5,5 \/ 20/.test(r.cells[4].textContent);
     }, { timeout: ATTENTE });
     const derniere = await prof.$eval('.ds-table tbody tr:last-child', (r) => r.cells[0].textContent.trim());
     assert.strictEqual(derniere, 'Farid B.', 'une copie validée passe en fin de liste');
   });
-  await test('rapport PDF : la page imprimable reprend la copie validée, sans les copies non validées', async () => {
+  await test('copie à rendre (PDF) : seule la copie validée a le bouton ; la page reprend sa note, sans mention de pré-correction', async () => {
+    const boutons = await prof.$$eval('.ds-table tbody tr', (l) => l.filter((r) => r.querySelector('.dc-copie-pdf')).map((r) => r.cells[0].textContent.trim()));
+    assert.deepStrictEqual(boutons, ['Farid B.'], 'bouton sur la seule copie validée');
     const nouvelle = new Promise((ok) => prof.browserContext().once('targetcreated', (t) => ok(t.page())));
-    await prof.click('#dc-rapport:not([disabled])');
-    const rapport = await nouvelle;
-    await rapport.waitForFunction(() => document.title.startsWith('Rapport - ') && document.querySelector('.r-etudiant'), { timeout: ATTENTE });
-    const corps = await rapport.evaluate(() => document.body.innerText);
-    assert.ok(/Synthèse de la classe/.test(corps), 'synthèse');
-    const etudiants = await rapport.$$eval('.r-etudiant .r-h2', (l) => l.map((h) => h.textContent));
-    assert.deepStrictEqual(etudiants, ['Farid B.4,5 / 20'], 'seule la copie validée est détaillée');
-    assert.ok(/10 copie\(s\) non validée\(s\)/.test(corps), corps.slice(0, 400));
-    await rapport.close();
+    await prof.click('.ds-table tbody tr:last-child .dc-copie-pdf');
+    const pdf = await nouvelle;
+    await pdf.waitForFunction(() => document.title.startsWith('Devoir-') && /Farid-B$/.test(document.title) && document.querySelector('.p-ex'), { timeout: ATTENTE });
+    const corps = await pdf.evaluate(() => document.body.innerText);
+    assert.ok(/Farid B\./.test(corps), 'nom');
+    assert.ok(/5,5 \/ 20/.test(corps), 'note sur 20 : ' + corps.slice(0, 400));
+    assert.ok(/Corrigé/.test(corps), 'corrigé');
+    assert.ok(!/pré-correction|\bIA\b/i.test(corps), 'aucune mention de pré-correction');
+    assert.ok(!/\$/.test(corps), 'aucun LaTeX brut');
+    await pdf.close();
   });
 }
 
@@ -870,36 +899,38 @@ async function suiteRedige(test, ctx) {
     const critere = await texte(prof, carte + ' .dc-critere[data-critere="pertes"]');
     assert.ok(/Élément attendu/.test(critere) && /Réduire les pertes thermiques/.test(critere) && /Attendu : L'isolant augmente la résistance thermique/.test(critere), critere);
     assert.ok(/Passage cité : « L'isolant ajoute une résistance/.test(critere), critere);
-    assert.strictEqual(await prof.$eval(carte + ' .dc-points[data-critere="pertes"]', (i) => i.value), '60');
+    // Barème papier : élément à 1 point, paliers Tout / ¾ / ½ / 0, pré-réglé sur la proposition.
+    assert.deepStrictEqual(await prof.$$eval(carte + ' .dc-critere[data-critere="pertes"] .dc-choix-option', (l) => l.map((x) => x.textContent.trim())), ['Tout', '¾', '½', '0']);
+    assert.strictEqual(await prof.$eval(carte + ' .dc-choix-radio[data-critere="pertes"]:checked', (i) => i.value), 'tout');
+    assert.strictEqual(await texte(prof, '#dc-total-' + ficheRedige), '2 / 2');
     assert.ok(/^L'isolant ajoute une résistance/.test(await texte(prof, carte + ' .dc-bloc-texte mark.dc-cite')), 'passage surligné dans la réponse de l\'étudiant');
     assert.ok(/Éléments de réponse attendus/.test(await texte(prof, carte + ' .dc-corrige')) && !/Résultat attendu/.test(await texte(prof, carte + ' .dc-corrige')), 'corrigé sans résultat numérique');
     const mixte = '.dc-exercice[data-att="' + ficheMixte + '"]';
     assert.ok(/Résultat attendu : I = /.test(await texte(prof, mixte + ' .dc-corrige')), 'exercice mixte : résultat du calcul dans le corrigé');
     assert.strictEqual(await prof.$$eval(mixte + ' .dc-critere', (l) => l.length), 5, 'quatre blocs de calcul et un élément rédigé');
     assert.ok(/incertain/.test(await texte(prof, mixte + ' .dc-critere--incertain')), 'doute de l\'IA affiché sur le critère');
-    // Démarche du technicien : les étapes relevées par l'IA, aux libellés imposés.
-    const demarche = await prof.$$eval(mixte + ' .dc-demarche li', (l) => l.map((x) => x.getAttribute('data-etape') + ' : ' + x.querySelector('.dv-etat').textContent.trim()));
-    assert.deepStrictEqual(demarche, ['Choisir la méthode : faite', 'Calculer : faite', 'Contrôler : absente', 'Conclure : faite'], demarche.join(' | '));
+    // Barème papier : plus de démarche du technicien relevée.
+    assert.strictEqual(await prof.$$eval(mixte + ' .dc-demarche', (l) => l.length), 0, 'démarche retirée');
     await capture(prof, 'redige-relecture');
   });
-  await test('l\'enseignant corrige la note d\'un élément et valide : note finale calculée', async () => {
+  await test('l\'enseignant passe un élément à ½ et valide : note finale calculée', async () => {
     const carte = '.dc-exercice[data-att="' + ficheRedige + '"]';
-    await prof.$eval(carte + ' .dc-points[data-critere="epaisseur"]', (i) => { i.focus(); i.select(); });
-    await prof.keyboard.type('20');
-    assert.strictEqual(await texte(prof, '#dc-total-' + ficheRedige), '80');
+    await cliquerCentre(prof, carte + ' .dc-choix-radio[data-critere="epaisseur"][value="moitie"]');
+    assert.strictEqual(await texte(prof, '#dc-total-' + ficheRedige), '1,5 / 2');
     await prof.click('#dc-valider');
     await prof.waitForSelector('#dc-note-finale', { timeout: ATTENTE });
-    // 80 + 100 points sur 200 → 18 / 20.
-    assert.ok(/18 \/ 20/.test(await texte(prof, '#dc-note-finale')), await texte(prof, '#dc-note-finale'));
+    // Barème papier : 1,5 + 6 points sur 8 → 18,75 → 19 / 20.
+    assert.ok(/19 \/ 20/.test(await texte(prof, '#dc-note-finale')), await texte(prof, '#dc-note-finale'));
     const f = (await E.lire('devoir_corrections/' + ficheRedige)).donnees;
-    assert.deepStrictEqual([f.statut, f.finale.note, f.ia.note_proposee, f.chapitre], ['validee', 80, 100, '02']);
+    assert.deepStrictEqual([f.statut, f.finale.note, f.ia.note_proposee, f.chapitre], ['validee', 1.5, 2, '02']);
+    assert.strictEqual(f.finale.criteres.find((c) => c.critere_id === 'epaisseur').choix, 'moitie');
   });
   await test('l\'étudiant ne voit toujours ni note, ni élément attendu, ni citation', async () => {
     // Copie rendue : un rechargement ramène au premier écran (la copie n'est plus gardée sur le poste).
     await alice.page.reload({ waitUntil: 'networkidle2' });
     await alice.page.waitForSelector('#de-entree-evaluation', { timeout: ATTENTE });
     const html = (await alice.page.content()).replace(/<head[\s\S]*<\/head>/, '');
-    assert.ok(!/18|\/ ?20|note|corrig|attendu|cité/i.test(html), 'écran de l\'étudiant sans note ni correction');
+    assert.ok(!/19|\/ ?20|note|corrig|attendu|cité/i.test(html), 'écran de l\'étudiant sans note ni correction');
     const brut = await alice.page.evaluate(async (copieId) => JSON.stringify((await firebase.app('devoir').firestore().collection('devoir_copies').doc(copieId).get()).data()), copieAlice._id);
     assert.ok(!/"attendu|"elements|"criteres|"extrait|"note|"correction/.test(brut));
   });
@@ -908,22 +939,25 @@ async function suiteRedige(test, ctx) {
     await prof.waitForSelector('.su-table', { timeout: ATTENTE });
     const lignes = await prof.$$eval('.su-table tbody tr', (l) => l.map((r) => Array.from(r.cells).map((c) => c.textContent.trim())));
     const entetes = await prof.$$eval('.su-table thead th', (l) => l.map((c) => c.textContent.trim()));
-    assert.deepStrictEqual(entetes, ['Étudiant', 'Moyenne des devoirs', 'TD (moy.)', '01', '02', 'Erreurs']);
+    // Fiches papier : aucune erreur relevée, la colonne « Erreurs » n'est pas affichée (revue du 2026-12-19).
+    assert.deepStrictEqual(entetes, ['Étudiant', 'Moyenne des devoirs', 'TD (moy.)', '01', '02']);
     const a = lignes.find((r) => r[0] === 'Alice M.');
-    assert.ok(/^18,0\s+1 devoir$/.test(a[1]), 'moyenne d\'Alice : ' + a[1]);
-    assert.ok(a[2] === '—' && a[3] === '—' && /^18,0\s+2 ex\.$/.test(a[4]), 'TD et chapitres d\'Alice : ' + a.join(' | '));
+    assert.ok(/^19,0\s+1 devoir$/.test(a[1]), 'moyenne d\'Alice : ' + a[1]);
+    assert.ok(a[2] === '—' && a[3] === '—' && /^18,8\s+2 ex\.$/.test(a[4]), 'TD et chapitres d\'Alice : ' + a.join(' | '));
     const f = lignes.find((r) => r[0] === 'Farid B.');
-    assert.ok(/^4,5\s+1 devoir$/.test(f[1]) && /3 ex\./.test(f[3]) && f[4] === '—', 'Farid (validé au MVP-4, chapitre 01) : ' + f.join(' | '));
+    assert.ok(/^5,5\s+1 devoir$/.test(f[1]) && /3 ex\./.test(f[3]) && f[4] === '—', 'Farid (validé au MVP-4, chapitre 01) : ' + f.join(' | '));
     assert.ok(/aucune copie validée/.test(lignes.find((r) => r[0] === 'Bilal K.')[1]), 'copie pré-corrigée mais non validée : absente du suivi');
     await capture(prof, 'suivi-classe');
     await cliquerTexte(prof, '.su-nom', 'Alice M.');
     await prof.waitForSelector('.su-etudiant[data-etudiant="etu-01"]', { timeout: ATTENTE });
     const detail = await texte(prof, '.su-etudiant');
-    assert.ok(/Devoir rédigé/.test(detail) && /18,0 \/ 20/.test(detail) && /Éléments rédigés/.test(detail) && /Où les points se perdent/.test(detail), detail.slice(0, 400));
-    assert.ok(/Arguments attendus non acquis/.test(detail) || /Aucune erreur relevée sur deux devoirs/.test(detail));
-    assert.strictEqual(await prof.$eval('.su-critere[data-critere="__elements"] .su-critere-taux', (x) => x.textContent.trim()), '86 %', '120 points sur 140 aux éléments rédigés');
-    const etapes = await prof.$$eval('#su-demarche .su-critere', (l) => l.map((x) => x.getAttribute('data-etape') + ' ' + x.querySelector('.su-critere-taux').textContent.trim()));
-    assert.deepStrictEqual(etapes, ['Choisir la méthode 100 %', 'Calculer 100 %', 'Contrôler 0 %', 'Conclure 100 %'], 'démarche dans le suivi : ' + etapes.join(' | '));
+    assert.ok(/Devoir rédigé/.test(detail) && /19,0 \/ 20/.test(detail) && /Éléments rédigés/.test(detail) && /Où les points se perdent/.test(detail), detail.slice(0, 400));
+    assert.strictEqual(await prof.$('#su-recurrentes'), null, 'fiches papier : pas de bloc « Erreurs qui reviennent » vide');
+    // Barème papier : part des points = moyenne des choix. Éléments rédigés : « pertes » Tout (1),
+    // « épaisseur » ½ (0,5), conclusion du mixte Tout (1) → 2,5 / 3 = 83 %. Calcul du mixte : tout juste.
+    const taux = await prof.$$eval('.su-critere[data-critere]', (l) => l.map((x) => x.getAttribute('data-critere') + ' ' + x.querySelector('.su-critere-taux').textContent.trim()));
+    assert.deepStrictEqual(taux, ['methode 100 %', 'calcul 100 %', 'resultat 100 %', 'unite 100 %', '__elements 83 %'], 'critères dans le suivi : ' + taux.join(' | '));
+    assert.strictEqual(await prof.$('#su-demarche'), null, 'fiches papier : plus de démarche du technicien');
     await capture(prof, 'suivi-etudiant');
   });
   await test('suivi : l\'enseignant supprime une note, puis réinitialise le suivi de la classe', async () => {
@@ -989,7 +1023,7 @@ async function attendreFocusEquation(page, bloc) {
 
 // Réveil anticipé : une fonction inutilisée met ~7 s à démarrer. La page étudiant les réveille
 // toutes en arrière-plan dès son ouverture, pendant que l'étudiant lit le premier écran.
-// ── Questions de cours (2026-12-12) : 3 questions tirées par étudiant, 4 points sur 20 ──
+// ── Questions de cours (2026-12-12) : 3 questions tirées par étudiant, 1 point chacune (barème papier) ──
 // Démonstration : chapitre 03 = un exercice de calcul et 5 questions de cours.
 async function suiteCours(test, ctx) {
   console.log('Questions de cours dans le navigateur (création, onglet en tête de copie, banque)');
@@ -1007,7 +1041,7 @@ async function suiteCours(test, ctx) {
     await prof.select('#ds-chapitre', '03');
     await prof.waitForFunction(() => /3 questions de cours/.test((document.getElementById('ds-cours') || {}).textContent || ''), { timeout: ATTENTE });
     const t = await texte(prof, '#ds-cours');
-    assert.ok(/parmi 5/.test(t) && /4 points sur 20/.test(t) && /pour 16/.test(t), t);
+    assert.ok(/parmi 5/.test(t) && /3 points\s+\(1 par question\)/.test(t) && /ramenée sur 20/.test(t) && !/pour 17/.test(t), t);
     await capture(prof, 'cours-creation');
     await cliquerTexte(prof, '#dv-sessions button', 'Annuler');
     await prof.waitForSelector('#dv-sessions .dv-toolbar', { timeout: ATTENTE });
@@ -1030,9 +1064,11 @@ async function suiteCours(test, ctx) {
       [['Questions de cours', true], ['Exercice 1', false]]);
     assert.deepStrictEqual(await etu.page.$$eval('.de-champ', (l) => Array.from(new Set(l.map((t) => t.getAttribute('data-bloc'))))), ['q1', 'q2', 'q3']);
     assert.strictEqual(await etu.page.$$eval('.de-cours-question', (l) => l.length), 3);
-    assert.ok(/propres mots/.test(await texte(etu.page, '.de-cours-intro')) && /4 sur 20/.test(await texte(etu.page, '.de-cours-intro')));
-    const html = await etu.page.content();
-    assert.ok(!/corrig|barème|bareme|points|attendu|sans déplacement de matière|restituer lentement/i.test(html), 'ni corrigé, ni barème, ni élément attendu dans la page');
+    assert.ok(/propres mots/.test(await texte(etu.page, '.de-cours-intro')) && /notée sur 3 points, 1 par question/.test(await texte(etu.page, '.de-cours-intro')));
+    // L'intro annonce « 3 points, 1 par question » (spec) : retirée avant la recherche, comme pour la page de la réponse unique.
+    const html = (await etu.page.content()).replace(/<p class="de-cours-intro"[^>]*>[\s\S]*?<\/p>/g, '');
+    const mot = /corrig|barème|bareme|points|attendu|sans déplacement de matière|restituer lentement/i.exec(html);
+    assert.ok(!mot, 'ni corrigé, ni barème, ni élément attendu dans la page : « ' + (mot && html.slice(Math.max(0, mot.index - 80), mot.index + 40)) + ' »');
     await capture(etu.page, 'cours-onglet-etudiant');
   });
   await test('cours : réponses enregistrées bloc par bloc, exercice puis rendu', async () => {
@@ -1250,8 +1286,9 @@ async function suiteEquation(test, ctx) {
     assert.ok(/ 2×3−1,5\+4\/2\s*\$3\\times\s*2\{,\}5\\times\s*7\$\s*$/.test(await enregistre()), JSON.stringify(await enregistre()));
   });
   await test('réponse unique : le surligneur marque l\'énoncé, sans toucher à la réponse, et tient au rechargement', async () => {
-    // Choix des données (2026-12-16) : annoncé à l'étudiant, puisque le barème le note.
-    assert.ok(/Le choix des données surlignées compte dans la note/.test(await texte(alice.page, '.de-enonce-donnees')), 'phrase sur le surlignage noté');
+    // Barème papier (2026-12-19) : le choix des données n'est noté que dans les dossiers ; hors
+    // dossier, le surligneur reste un outil, sans phrase « compte dans la note » (spec §10.3).
+    assert.strictEqual(await alice.page.$('.de-enonce-donnees'), null, 'pas de phrase sur un surlignage noté hors dossier');
     await cliquerCentre(alice.page, '.de-surligneur');
     await alice.page.waitForFunction(() => document.body.classList.contains('de-surligneur-actif'), { timeout: ATTENTE });
     const mots = await alice.page.$$('.de-enonce-texte .de-mot');
@@ -1389,7 +1426,8 @@ async function suiteEquation(test, ctx) {
     await prof.waitForSelector('.dc-enonce-surligne .de-surligne', { timeout: ATTENTE });
     assert.strictEqual(await prof.$$eval('.dc-enonce-surligne .de-surligne', (l) => l.length), 1, 'mot surligné replacé dans l\'énoncé');
     assert.strictEqual(await prof.$$eval('.dc-passages-liste li', (l) => l.length), 1, 'liste des passages surlignés');
-    assert.strictEqual(await prof.$$eval('.dc-passages .dv-carte-meta', (l) => l.length), 0, 'critère noté (copie tirée avec le nouveau barème)');
+    // Barème papier : hors dossier, données surlignées montrées mais non notées.
+    assert.ok(/non notées : le choix des données ne compte que dans les dossiers/.test(await texte(prof, '.dc-passages .dv-carte-meta')), 'données non notées hors dossier');
     await capture(prof, 'equation-correction');
   });
   await test('pré-correction : l\'enseignant lit et modifie les consignes, sans mention de l\'IA à l\'écran', async () => {
@@ -2566,7 +2604,7 @@ async function suiteAuto(test, ctx) {
     assert.deepStrictEqual(entetes, ['Étudiant', 'Copie', 'Correction', 'Note estimée', 'Note finale', '']);
     const lignes = await prof.$$eval('.dc-table tbody tr', (l) => l.map((r) => Array.from(r.cells).map((c) => c.textContent.trim())));
     const alice = lignes.find((r) => r[0] === ctx.classe.etudiants[0].nom);
-    assert.strictEqual(alice[3], '≈ 2,5 / 20', '40 points sur 300 → 2,67, arrondi au demi-point');
+    assert.strictEqual(alice[3], '≈ 2,5 / 20', 'barème papier : formule seule, 2 points sur 15 → 2,67, arrondi au demi-point');
     assert.strictEqual(alice[4], '—', 'pas de note finale avant validation');
     assert.ok(await prof.$eval('#dc-lancer', (b) => b.disabled), 'plus rien à lancer');
     const html = await prof.$eval('#dv-sessions', (el) => el.textContent);
@@ -2583,21 +2621,25 @@ async function suiteAuto(test, ctx) {
     assert.strictEqual(await prof.$eval('.dc-table tbody tr', (el) => getComputedStyle(el).display), 'grid');
     await capture(prof, 'auto-telephone-liste');
   });
-  await test('téléphone : boutons − / +, corrigé replié, validation depuis la barre fixe', async () => {
+  // Écran étroit à la souris (fenêtre réduite, pas un téléphone) : la page ordinateur, au sélecteur.
+  // La page au pouce d'un vrai téléphone (écran tactile) est testée par suiteMobile.
+  await test('écran étroit à la souris (402 px) : page ordinateur au sélecteur, corrigé replié, validation depuis la barre fixe', async () => {
     const aliceId = (await E.chercher('devoir_copies', 'session_id', sessionId)).docs.find((c) => c.etudiant_id === ctx.classe.etudiants[0].id)._id;
+    assert.strictEqual(await prof.evaluate(() => DevoirCorrectionMobile.estTelephone()), false, 'pointeur fin : pas la page téléphone');
     await cliquerEnDirect(prof, '.dc-table tr[data-copie="' + aliceId + '"] button');
     await prof.waitForSelector('.dc-barre-mobile .dc-barre-valider', { timeout: ATTENTE });
+    assert.strictEqual(await prof.$$eval('.dcm-page', (l) => l.length), 0);
     await capture(prof, 'auto-telephone-copie-brut');
     assert.strictEqual(await debordement(), '', 'la copie déborde en largeur');
     assert.strictEqual(await prof.$eval('.dc-barre-mobile', (el) => getComputedStyle(el).position), 'fixed');
-    assert.ok(await prof.$$eval('.dc-corrige', (l) => l.every((d) => !d.open)), 'corrigé replié sur téléphone');
-    assert.strictEqual(await prof.$eval('.dc-points', (i) => i.getAttribute('inputmode')), 'decimal');
-    assert.ok(await prof.$eval('.dc-points', (i) => parseFloat(getComputedStyle(i).fontSize) >= 16), 'champ à 16 px : pas de zoom Safari');
+    assert.ok(await prof.$$eval('.dc-corrige', (l) => l.every((d) => !d.open)), 'corrigé replié sur écran étroit');
+    assert.strictEqual(await prof.$$eval('.dc-copie .dc-pas, .dc-copie .dc-points', (l) => l.length), 0, 'plus de − / + ni de points à saisir');
+    assert.ok(await prof.$$eval('.dc-choix-option span', (l) => l.length > 0 && l.every((x) => x.getBoundingClientRect().height >= 44)), 'choix de 44 px au moins');
     const carte = await prof.$eval('.dc-exercice', (el) => el.getAttribute('data-att'));
     const total = async () => texte(prof, '#dc-total-' + carte);
     const avant = parseFloat((await total()).replace(',', '.'));
-    await prof.$eval('.dc-exercice .dc-pas[aria-label="Retirer un demi-point"]', (b) => b.click());
-    assert.strictEqual(parseFloat((await total()).replace(',', '.')), avant - 0.5);
+    await cliquerCentre(prof, '.dc-exercice[data-att="' + carte + '"] .dc-critere[data-critere="methode"] .dc-choix-option--ko');
+    assert.strictEqual(parseFloat((await total()).replace(',', '.')), avant - 2, 'formule passée à Non : 2 points de moins');
     await capture(prof, 'auto-telephone-copie');
     await prof.$eval('.dc-barre-valider', (b) => b.click());
     await attendreTexte(prof, '.dc-barre-etat', /^Validée : /, 'copie validée depuis la barre');
@@ -2612,6 +2654,295 @@ async function suiteAuto(test, ctx) {
   });
 }
 
+
+// ── Correction au pouce sur téléphone (2026-12-19) ───────────────────────────
+// iPhone (390 × 844, tactile) : la page téléphone s'ouvre à la place de la relecture ordinateur ;
+// chaque toucher est gardé sur le téléphone et part dès que le réseau le permet (coupure simulée).
+const TELEPHONE = { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
+
+// DEVOIR_CAPTURES_TELEPHONE=<dossier> : captures clair, sombre et récap de la page téléphone.
+async function captureTelephone(page, nom) {
+  if (!process.env.DEVOIR_CAPTURES_TELEPHONE) return;
+  await page.screenshot({ path: require('path').join(process.env.DEVOIR_CAPTURES_TELEPHONE, nom + '.png') });
+}
+
+// Bandeau du site : logo, liens et boutons côte à côte, sans chevauchement (2026-12-19 : à 390 px,
+// connecté, « Spark » recouvrait « Pré-bac »). Chaîne vide si tout tient ; sinon les positions.
+function chevauchementBandeau(page) {
+  return page.evaluate(() => {
+    const visibles = (sel) => Array.from(document.querySelectorAll(sel)).filter((x) => x.getBoundingClientRect().width > 0 && getComputedStyle(x).display !== 'none');
+    const logo = Math.max.apply(null, visibles('#logo-link > *').map((x) => x.getBoundingClientRect().right));
+    const liens = visibles('#site-header .nav-link').map((x) => x.getBoundingClientRect());
+    const actions = document.querySelector('#site-header .header-actions').getBoundingClientRect();
+    if (!liens.length) return '';
+    const ok = liens[0].left >= logo - 0.5 && liens[liens.length - 1].right <= actions.left + 0.5;
+    return ok ? '' : JSON.stringify({ logo, liens: liens.map((b) => [Math.round(b.left), Math.round(b.right)]), actions: Math.round(actions.left) });
+  });
+}
+
+// Chaîne vide si la page tient dans la largeur ; sinon les éléments qui dépassent.
+function debordementPage(page) {
+  return page.evaluate(() => {
+    if (document.documentElement.scrollWidth <= window.innerWidth + 1) return '';
+    const rogne = (el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { if (getComputedStyle(p).overflowX !== 'visible') return true; } return false; };
+    return Array.from(document.querySelectorAll('body *')).filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1 && el.offsetParent !== null && !rogne(el))
+      .slice(0, 12).map((el) => el.tagName.toLowerCase() + '.' + String(el.className).split(' ').join('.') + '(' + Math.round(el.getBoundingClientRect().right) + ')').join(' ');
+  });
+}
+
+// Panneau enseignant (session déjà ouverte dans ce navigateur) → correction d'un devoir.
+async function ouvrirCorrection(page, titre) {
+  await page.waitForFunction(() => typeof AuthGuard !== 'undefined' && AuthGuard.isAdmin(), { timeout: ATTENTE });
+  await page.evaluate(() => { const b = document.getElementById('consent-banner'); if (b) b.remove(); });
+  await page.waitForSelector('[data-tab="devoirs"]', { timeout: ATTENTE });
+  await page.evaluate(() => document.querySelector('[data-tab="devoirs"]').click());
+  await cliquerTexte(page, '.dv-subtab', 'Évaluations');
+  await page.waitForFunction((t) => Array.from(document.querySelectorAll('#dv-sessions .dv-carte')).some((c) => c.querySelector('.dv-carte-titre').textContent.indexOf(t) === 0), { timeout: ATTENTE }, titre);
+  await page.evaluate((t) => {
+    const carte = Array.from(document.querySelectorAll('#dv-sessions .dv-carte')).find((c) => c.querySelector('.dv-carte-titre').textContent.indexOf(t) === 0);
+    Array.from(carte.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Corriger').click();
+  }, titre);
+  await page.waitForSelector('.dc-table', { timeout: ATTENTE });
+}
+
+// Toucher du doigt : l'élément est d'abord amené au milieu de l'écran (hors de la barre fixe).
+async function toucher(page, selecteur) {
+  // Bouton désactivé un instant après un changement d'écran (garde contre le double toucher).
+  await page.waitForSelector(selecteur + ':not([disabled])', { timeout: ATTENTE });
+  await page.$eval(selecteur, (el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await page.tap(selecteur);
+}
+
+// Repli (« Sûrs », « Pourquoi ») ouvert d'un toucher sur son titre.
+async function deplier(page, selecteur) {
+  await toucher(page, selecteur + ' > summary');
+  await page.waitForFunction((sel) => document.querySelector(sel).open, { timeout: ATTENTE }, selecteur);
+}
+
+async function suiteMobile(test, ctx) {
+  console.log('Correction au pouce sur téléphone — hors connexion comprise');
+  if (!ctx.prof) ctx.prof = await ouvrirPanneauDevoirs(ctx.navigateur);
+  const prof = ctx.prof;
+  const titre = 'Devoir téléphone';
+  let tel, sessionId, alice, bilal, exAlice, exBilal;
+  const choixEnBase = async (ficheId, critere) => (await E.lire('devoir_corrections/' + ficheId)).donnees.finale.criteres.find((c) => c.critere_id === critere).choix;
+  const etat = () => tel.$eval('#dcm-etat', (el) => el.textContent.trim());
+  const sansMentionIa = async () => {
+    const corps = await tel.$eval('body', (b) => b.innerText);
+    const mention = /.{0,60}(\bIA\b|Anthropic|claude).{0,60}/.exec(corps);
+    assert.ok(!mention, 'mention de l\'IA sur la page téléphone : ' + (mention && mention[0]));
+  };
+
+  await test('téléphone : deux copies pré-corrigées (une équation à plusieurs « = », un critère incertain)', async () => {
+    await cliquerTexte(prof, '.dv-subtab', 'Évaluations');
+    const code = await creerEtOuvrirSession(prof, titre, true, { auto: true, classe: ctx.classe.nom });
+    sessionId = (await E.lister('devoir_sessions')).docs.find((s) => s.titre === titre)._id;
+    const a = await entrer(ctx.navigateur, code, ctx.classe.etudiants[0]);
+    const b = await entrer(ctx.navigateur, code, ctx.classe.etudiants[1]);
+    await composer(a.page, { methode: 'P = U x I', unite: 'W' });
+    await rendre(a.page);
+    await composer(b.page, { methode: 'Formule seule' });
+    await rendre(b.page);
+    await a.contexte.close();
+    await b.contexte.close();
+    for (let i = 0; i < 100 && (await E.chercher('devoir_corrections', 'session_id', sessionId)).docs.length < 6; i++) await E.attendre(300);
+    assert.strictEqual((await E.chercher('devoir_corrections', 'session_id', sessionId)).docs.length, 6);
+    alice = await copieDe(ctx.classe.etudiants[0].id, sessionId);
+    bilal = await copieDe(ctx.classe.etudiants[1].id, sessionId);
+    exAlice = Object.keys(alice.reponses).find((k) => (alice.reponses[k].blocs || {}).methode);
+    exBilal = Object.keys(bilal.reponses).find((k) => (bilal.reponses[k].blocs || {}).methode);
+    // Équation de l'éditeur (ligne « $$…$$ ») à trois « = » : coupée à la ligne sur le téléphone.
+    const reponses = JSON.parse(JSON.stringify(alice.reponses));
+    reponses[exAlice].blocs.methode = '$$\\Phi=U\\cdot S\\cdot\\Delta T=0{,}35\\times 42\\times 26=382$$';
+    assert.ok((await E.majChamps('devoir_copies/' + alice._id, { reponses })).ok);
+    // Unités proposées « Oui » mais incertaines : un critère à voir, ouvert.
+    const fiche = (await E.lire('devoir_corrections/' + exAlice)).donnees;
+    assert.strictEqual(fiche.bareme_papier, true);
+    const ia = fiche.ia;
+    ia.criteres.find((c) => c.critere_id === 'unite').incertain = true;
+    delete ia.cree_a;
+    assert.ok((await E.majChamps('devoir_corrections/' + exAlice, { 'ia.criteres': ia.criteres })).ok);
+  });
+
+  await test('téléphone (390 × 844, tactile) : la page au pouce s\'ouvre ; à voir ouvert, sûrs repliés, équation coupée, sans débordement', async () => {
+    tel = await ctx.navigateur.newPage();
+    await tel.setViewport(TELEPHONE);
+    tel.on('dialog', (d) => d.accept());
+    tel.on('pageerror', (e) => console.error('    [erreur page téléphone] ' + e.message));
+    await tel.goto(E.URL_SITE + '/admin', { waitUntil: 'networkidle2' });
+    await ouvrirCorrection(tel, titre);
+    assert.strictEqual(await tel.evaluate(() => DevoirCorrectionMobile.estTelephone()), true, 'écran étroit tactile reconnu');
+    await cliquerEnDirect(tel, '.dc-table tr[data-copie="' + alice._id + '"] button');
+    await tel.waitForSelector('.dcm-page[data-copie="' + alice._id + '"]', { timeout: ATTENTE });
+    const exo = '.dcm-exo[data-att="' + exAlice + '"]';
+    assert.ok(/copie 1\/2/.test(await texte(tel, '.dcm-titre')), await texte(tel, '.dcm-titre'));
+    assert.strictEqual(await tel.$$eval('.dcm-exo', (l) => l.length), 3, 'exercices en défilement continu');
+    // Critère à voir : ouvert, « Il a voulu dire », « Attendu », sélecteur pré-réglé.
+    const unite = exo + ' .dcm-critere--avoir[data-critere="unite"]';
+    assert.ok(await tel.$(unite), 'unités : à voir');
+    assert.ok(/Il a voulu dire : W/.test(await texte(tel, unite)) && /Attendu :/.test(await texte(tel, unite)));
+    assert.strictEqual(await tel.$eval(unite + ' .dcm-radio:checked', (i) => i.value), 'valide');
+    assert.deepStrictEqual(await tel.$$eval(unite + ' .dcm-option', (l) => l.map((x) => x.firstChild.nextSibling.childNodes[0].textContent)), ['Oui', 'Partielle', 'Non']);
+    // Sûrs : repliés sur une ligne.
+    assert.strictEqual(await tel.$eval(exo + ' .dcm-surs', (d) => d.open), false);
+    assert.ok(/Sûrs \(3\)\s*✓ Formule\s*✗ A\.N\.\s*✗ Résultat/.test(await texte(tel, exo + ' .dcm-surs > summary')), await texte(tel, exo + ' .dcm-surs > summary'));
+    assert.strictEqual(await texte(tel, '#dcm-note-' + exAlice), '3 / 5');
+    // Réponse de l'élève en haut, équation coupée aux « = » (KaTeX, environnement aligné).
+    assert.ok(await tel.$(exo + ' .dcm-reponse .dcm-eq .katex .mtable'), 'équation coupée en lignes');
+    assert.strictEqual(await debordementPage(tel), '', 'la page téléphone déborde en largeur');
+    assert.strictEqual(await chevauchementBandeau(tel), '', 'bandeau du site : logo, liens et boutons se chevauchent');
+    // Barre fixe sous le pouce, au-dessus de la barre d'accueil ; cibles d'au moins 44 px.
+    assert.strictEqual(await tel.$eval('.dcm-barre', (el) => getComputedStyle(el).position), 'fixed');
+    const safe = await tel.evaluate(() => Array.from(document.styleSheets).some((s) => { try { return Array.from(s.cssRules).some((r) => r.selectorText === '.dcm-barre' && /safe-area-inset-bottom/.test(r.cssText)); } catch (e) { return false; } }));
+    assert.ok(safe, 'barre fixe : env(safe-area-inset-bottom)');
+    const petites = await tel.$$eval('.dcm-option, .dcm-barre button, .dcm-repli > summary', (l) => l.filter((x) => x.getBoundingClientRect().height < 44 && x.offsetParent !== null).length);
+    assert.strictEqual(petites, 0, 'cibles tactiles de 44 px au moins');
+    await sansMentionIa();
+    // Capture : le critère à voir à l'écran, en clair puis en sombre (réglage du téléphone).
+    await tel.$eval(exo, (el) => window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - 12, behavior: 'instant' }));
+    await captureTelephone(tel, 'telephone-clair');
+    const avant = await tel.evaluate(() => localStorage.getItem('sparkTheme'));
+    await tel.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
+    await tel.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'dark', { timeout: ATTENTE });
+    await E.attendre(600);   // fin de la transition des couleurs du site
+    await captureTelephone(tel, 'telephone-sombre');
+    await tel.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
+    await tel.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'light', { timeout: ATTENTE });
+    assert.strictEqual(await tel.evaluate(() => localStorage.getItem('sparkTheme')), avant, 'réglage du site inchangé');
+  });
+
+  await test('téléphone : un critère passé à Non est enregistré puis envoyé', async () => {
+    await toucher(tel, '.dcm-exo[data-att="' + exAlice + '"] .dcm-critere[data-critere="unite"] .dcm-option--ko');
+    assert.strictEqual(await texte(tel, '#dcm-note-' + exAlice), '2 / 5', 'total recalculé au toucher');
+    await attendreTexte(tel, '#dcm-etat', /^Envoyé$/, 'choix envoyé');
+    assert.strictEqual(await choixEnBase(exAlice, 'unite'), 'invalide');
+  });
+
+  await test('hors connexion : un second changement reste « Enregistré sur le téléphone »', async () => {
+    await tel.setOfflineMode(true);
+    await tel.waitForFunction(() => navigator.onLine === false, { timeout: ATTENTE });
+    await deplier(tel, '.dcm-exo[data-att="' + exAlice + '"] .dcm-surs');
+    await toucher(tel, '.dcm-exo[data-att="' + exAlice + '"] .dcm-critere[data-critere="methode"] .dcm-option--part');
+    await attendreTexte(tel, '#dcm-etat', /Enregistré sur le téléphone/, 'choix gardé sur le téléphone');
+    assert.ok(/Hors connexion/.test(await etat()), await etat());
+    assert.strictEqual(await texte(tel, '#dcm-note-' + exAlice), '1 / 5');
+    const file = await tel.evaluate((id) => DevoirCorrectionMobile.FileLocale.enAttente(id), alice._id);
+    assert.deepStrictEqual(file.map((x) => [x.critereId, x.choix]), [['methode', 'partiel']]);
+    assert.strictEqual(await choixEnBase(exAlice, 'methode'), 'valide', 'rien n\'est parti');
+    assert.strictEqual(await tel.$$eval('.toast', (l) => l.filter((t) => /Lecture interrompue/.test(t.textContent)).length).catch(() => 0), 0, 'pas d\'alerte en boucle hors connexion');
+  });
+
+  let bloquees = 0;
+  const bloquer = (req) => {
+    if (/\/saveCorrection$/.test(req.url())) { bloquees++; req.abort('internetdisconnected'); } else req.continue();
+  };
+  await test('rechargement (réseau revenu, envoi encore impossible) : le choix est toujours là, en attente', async () => {
+    // Envoi bloqué avant le retour du réseau : l'événement « online » tente l'envoi aussitôt.
+    await tel.setRequestInterception(true);
+    tel.on('request', bloquer);
+    await tel.setOfflineMode(false);
+    await tel.reload({ waitUntil: 'networkidle2' });
+    await ouvrirCorrection(tel, titre);
+    await cliquerEnDirect(tel, '.dc-table tr[data-copie="' + alice._id + '"] button');
+    await tel.waitForSelector('.dcm-page[data-copie="' + alice._id + '"]', { timeout: ATTENTE });
+    await tel.waitForFunction(() => /Enregistré sur le téléphone/.test(document.getElementById('dcm-etat').textContent), { timeout: ATTENTE });
+    assert.strictEqual(await tel.$eval('.dcm-exo[data-att="' + exAlice + '"] .dcm-radio[data-critere="methode"]:checked', (i) => i.value), 'partiel', 'choix du téléphone affiché');
+    assert.strictEqual(await tel.$eval('.dcm-exo[data-att="' + exAlice + '"] .dcm-radio[data-critere="unite"]:checked', (i) => i.value), 'invalide', 'choix déjà envoyé, relu du serveur');
+    assert.strictEqual(await texte(tel, '#dcm-note-' + exAlice), '1 / 5');
+    for (let i = 0; i < 40 && !bloquees; i++) await E.attendre(250);
+    assert.ok(bloquees > 0, 'un envoi a été tenté');
+    // En ligne, mais le serveur ne répond pas : pas « Hors connexion ».
+    await attendreTexte(tel, '#dcm-etat', /Envoi en échec, nouvel essai/, 'échec d\'envoi signalé');
+    assert.ok(!/Hors connexion/.test(await etat()), await etat());
+    assert.strictEqual(await choixEnBase(exAlice, 'methode'), 'valide');
+  });
+
+  await test('envoi débloqué : « Envoyé », la fiche en base a les deux changements, sans faux conflit', async () => {
+    tel.off('request', bloquer);
+    await tel.setRequestInterception(false);
+    await tel.waitForFunction(() => /^Envoyé$/.test(document.getElementById('dcm-etat').textContent.trim()), { timeout: 45000 });
+    assert.strictEqual(await choixEnBase(exAlice, 'methode'), 'partiel');
+    assert.strictEqual(await choixEnBase(exAlice, 'unite'), 'invalide');
+    const f = (await E.lire('devoir_corrections/' + exAlice)).donnees;
+    assert.deepStrictEqual([f.finale.note, f.modifications.length], [1, 2]);
+    assert.ok(f.modifications.every((m) => !m.conflit), 'pas de conflit : vue_le enchaîné');
+    assert.deepStrictEqual(await tel.evaluate(() => DevoirCorrectionMobile.FileLocale.copies()), []);
+  });
+
+  await test('double toucher sur « Récap » : le second toucher ne valide pas la copie (même emplacement)', async () => {
+    const boite = await (await tel.$('#dcm-recap')).boundingBox();
+    const x = boite.x + boite.width / 2;
+    const y = boite.y + boite.height / 2;
+    await tel.touchscreen.tap(x, y);
+    await tel.touchscreen.tap(x, y);
+    await tel.waitForSelector('#dcm-recap-ecran', { timeout: ATTENTE });
+    await E.attendre(900);
+    assert.strictEqual(await tel.evaluate((id) => DevoirCorrectionMobile.FileLocale.validationDemandee(id), alice._id), false, 'aucune validation demandée');
+    assert.notStrictEqual(((await E.lire('devoir_copies_prive/' + alice._id)).donnees.correction || {}).statut, 'validee');
+    assert.ok(await tel.$('.dcm-page[data-copie="' + alice._id + '"]'), 'toujours sur la copie d\'Alice');
+    assert.strictEqual(await tel.$eval('#dcm-valider', (b) => b.disabled), false, 'bouton de nouveau actif après la garde');
+    await tel.evaluate(() => DevoirCorrectionMobile._recap(false));
+    await tel.waitForSelector('#dcm-recap', { timeout: ATTENTE });
+  });
+
+  await test('récap : note sur 20, notes des exercices, critères changés ; « Valider et copie suivante »', async () => {
+    await toucher(tel, '#dcm-recap');
+    await tel.waitForSelector('#dcm-recap-ecran', { timeout: ATTENTE });
+    // 1 point sur 15 (deux exercices laissés vides) → 1,33 → 1,5 / 20.
+    assert.strictEqual(await texte(tel, '#dcm-note20'), '1,5 / 20');
+    assert.deepStrictEqual(await tel.$$eval('.dcm-recap-exos strong', (l) => l.map((x) => x.textContent)), ['1 / 5', '0 / 5', '0 / 5']);
+    assert.ok(/^2 critères changés/.test(await texte(tel, '#dcm-changes')), await texte(tel, '#dcm-changes'));
+    assert.strictEqual(await texte(tel, '#dcm-valider'), 'Valider et copie suivante');
+    assert.strictEqual(await debordementPage(tel), '');
+    await sansMentionIa();
+    await tel.waitForSelector('#dcm-valider:not([disabled])', { timeout: ATTENTE });
+    await captureTelephone(tel, 'telephone-recap');
+    await toucher(tel, '#dcm-valider');
+    await tel.waitForSelector('.dcm-page[data-copie="' + bilal._id + '"]', { timeout: ATTENTE });
+    for (let i = 0; i < 60; i++) {
+      const p = (await E.lire('devoir_copies_prive/' + alice._id)).donnees;
+      if (p.correction && p.correction.statut === 'validee') break;
+      await E.attendre(250);
+    }
+    const p = (await E.lire('devoir_copies_prive/' + alice._id)).donnees;
+    assert.deepStrictEqual([p.correction.statut, p.correction.note_finale], ['validee', 1.5]);
+  });
+
+  await test('hors connexion : la validation demandée part après les choix, au retour du réseau', async () => {
+    await tel.setOfflineMode(true);
+    await tel.waitForFunction(() => navigator.onLine === false, { timeout: ATTENTE });
+    const exo = '.dcm-exo[data-att="' + exBilal + '"]';
+    await deplier(tel, exo + ' .dcm-surs');
+    await toucher(tel, exo + ' .dcm-critere[data-critere="methode"] .dcm-option--ko');
+    await attendreTexte(tel, '#dcm-etat', /Enregistré sur le téléphone/, 'choix gardé sur le téléphone');
+    await toucher(tel, '#dcm-recap');
+    await tel.waitForSelector('#dcm-recap-ecran', { timeout: ATTENTE });
+    assert.strictEqual(await texte(tel, '#dcm-note20'), '0 / 20');
+    await toucher(tel, '#dcm-valider');
+    // Plus d'autre copie à corriger : retour à la liste, la validation attend le réseau.
+    await tel.waitForSelector('.dc-table', { timeout: ATTENTE });
+    assert.strictEqual(await tel.evaluate((id) => DevoirCorrectionMobile.FileLocale.validationDemandee(id), bilal._id), true);
+    assert.ok(/Enregistré sur le téléphone/.test(await texte(tel, '#dc-file-locale')), 'liste : envoi en attente signalé');
+    await E.attendre(500);
+    assert.notStrictEqual(((await E.lire('devoir_copies_prive/' + bilal._id)).donnees.correction || {}).statut, 'validee', 'rien n\'est parti hors connexion');
+    await tel.setOfflineMode(false);
+    for (let i = 0; i < 120; i++) {
+      const p = (await E.lire('devoir_copies_prive/' + bilal._id)).donnees;
+      if (p.correction && p.correction.statut === 'validee' && !(await tel.evaluate(() => DevoirCorrectionMobile.FileLocale.copies().length))) break;
+      await E.attendre(250);
+    }
+    const p = (await E.lire('devoir_copies_prive/' + bilal._id)).donnees;
+    assert.strictEqual(p.correction.statut, 'validee', 'validée au retour du réseau');
+    assert.strictEqual(p.correction.note_finale, 0);
+    assert.strictEqual(await choixEnBase(exBilal, 'methode'), 'invalide', 'le choix est parti avant la validation (sinon il l\'aurait annulée)');
+    const fiches = (await E.chercher('devoir_corrections', 'copie_id', bilal._id)).docs;
+    assert.ok(fiches.every((f) => f.statut === 'validee'));
+    assert.deepStrictEqual(await tel.evaluate(() => DevoirCorrectionMobile.FileLocale.copies()), []);
+  });
+
+  await tel.close();
+  await E.appeler('updateSession', { session_id: sessionId, action: 'fermer' }, ctx.profCompte.jeton);
+}
 
 // ── Entraînement en continu (espace TD) ───────────────────────────────────────
 async function rendreExercice(page) {
@@ -2675,7 +3006,8 @@ async function suiteEntrainement(test, ctx) {
     const copies = await copiesDe();
     assert.strictEqual(copies.length, 1);
     assert.ok(/P = U x I/.test(await etu.page.$eval('.de-champ[data-bloc="reponse"]', (t) => t.textContent)), 'saisie retrouvée');
-    assert.ok(/Le choix des données surlignées est commenté dans le retour/.test(await texte(etu.page, '.de-enonce-donnees')), 'entraînement : surlignage commenté, pas noté');
+    // Barème papier : plus de critère « données » hors dossier, donc plus de phrase sur le surlignage.
+    assert.strictEqual(await etu.page.$('.de-enonce-donnees'), null, 'entraînement : pas de phrase sur le surlignage');
   });
 
   // 2026-12-17 : un étudiant qui reprenait son poste restait enfermé dans l'exercice en cours (seule
@@ -2723,8 +3055,9 @@ async function suiteEntrainement(test, ctx) {
     assert.ok(await etu.page.$$eval('.de-ent-etapes li', (l) => l.length) >= 1, 'étapes du corrigé');
     assert.ok(await etu.page.$('.de-ent-colonne--corrige .katex'), 'formules du corrigé rendues');
     assert.ok(/Comparez votre démarche/.test(await texte(etu.page, '.de-ent-consigne')));
-    // Choix des données (2026-12-16) : passages surlignés (rien ici) et avis, jamais de points.
-    assert.ok(/Vos données surlignées/.test(await texte(etu.page, '.de-ent-donnees')) && /rien surligné/.test(await texte(etu.page, '.de-ent-donnees')), 'encadré « Vos données surlignées »');
+    // Barème papier (2026-12-19) : « Choix des données » noté dans les dossiers seulement, donc plus
+    // d'encadré « Vos données surlignées » après un exercice d'entraînement (spec §10.3).
+    assert.strictEqual(await etu.page.$('.de-ent-donnees'), null, 'plus d\'encadré « Choix des données »');
     const page = await texte(etu.page, '.de-ent-page');
     assert.ok(!/\/\s*20|\bpoints?\b|\bnote\b|barème/i.test(page.replace(/votre enseignant notera/i, '')), 'ni note, ni points, ni barème : ' + page.slice(0, 200));
     await capture(etu.page, 'entrainement-corrige');
@@ -3431,13 +3764,15 @@ async function suiteDossier(test, ctx) {
       assert.ok(!/barème|bareme|attendu|relance surdimensionnée/i.test(html), 'ni barème ni élément attendu dans la page');
       await capture(alice.page, 'dossier-etudiant');
     });
-    await test('dossier : réponses enregistrées question par question, rendu, 400 points au barème privé', async () => {
+    await test('dossier : réponses enregistrées question par question, rendu, barème papier privé (18 points plafonnés à 6)', async () => {
       await composer(alice.page, { q1: 'Phi = PhiT + 50000 W', q4: 'Le ratio dépasse 16 W/m² : la relance est surdimensionnée.' });
       const c = await copieDe(alice.id, sessionId);
       const dos = c.attributions.find((a) => a.dossier);
       assert.ok(/PhiT/.test(c.reponses[dos.id].blocs.q1) && /surdimensionnée/.test(c.reponses[dos.id].blocs.q4));
       const pa = (await E.lire('devoir_copies_prive/' + c._id)).donnees.attributions[dos.id];
-      assert.strictEqual(pa.bareme.reduce((t, x) => t + x.points, 0), 400);
+      // Barème papier : 3 calculs × 5 + 2 éléments × 1 + choix des données 1 = 18, plafonné à 6 dans la note.
+      assert.strictEqual(pa.bareme.reduce((t, x) => t + x.points, 0), 18);
+      assert.ok(pa.bareme.every((x) => x.echelle) && pa.plafond === 6, JSON.stringify({ plafond: pa.plafond }));
       await rendre(alice.page);
     });
   } finally {
@@ -3567,16 +3902,16 @@ async function lancer() {
     const seule = seules.length > 0;
     const veut = (nom) => !seules.length || seules.indexOf(nom) !== -1;
     if (veut('reveil')) await suiteReveil(test, ctx);
-    // DEVOIR_E2E_SEULE=mvp : les seuls passage complet (MVP-2) et anti-triche (MVP-3).
+    // DEVOIR_E2E_SEULE=mvp : les seuls passage complet (MVP-2), anti-triche (MVP-3) et relecture
+    // des copies au barème papier (MVP-4, copie à rendre comprise).
     if (!seule || veut('mvp')) {
       await suiteMvp2(test, ctx);
       await suiteMvp3(test, ctx);
     }
     if (veut('regles')) await suiteRegles(test, ctx);
-    if (!seule) {
-      await suiteMvp4(test, ctx);
-      await suiteRedige(test, ctx);
-    }
+    if (!seule || veut('mvp')) await suiteMvp4(test, ctx);
+    // DEVOIR_E2E_SEULE=mvp,redige : questions rédigées et suivi en plus (après MVP-4, dont elles dépendent).
+    if (!seule || veut('redige')) await suiteRedige(test, ctx);
     if (veut('equation')) await suiteEquation(test, ctx);
     if (veut('cours')) await suiteCours(test, ctx);
     if (veut('td')) {
@@ -3584,6 +3919,8 @@ async function lancer() {
       await suiteTdEnseignant(test, ctx);
     }
     if (veut('auto')) await suiteAuto(test, ctx);
+    // DEVOIR_E2E_SEULE=mobile : la seule page de correction au pouce sur téléphone (2026-12-19).
+    if (veut('mobile')) await suiteMobile(test, ctx);
     if (veut('entrainement')) await suiteEntrainement(test, ctx);
     if (veut('rang')) await suiteRang(test, ctx);
     if (veut('donnees')) await suiteDonnees(test, ctx);
