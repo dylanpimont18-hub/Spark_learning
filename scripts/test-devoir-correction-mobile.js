@@ -386,6 +386,147 @@ testAsync('hors connexion : un nouvel essai est planifié même si l\'événemen
   } finally { M._enLigne = enLigne; arreterRelance(); }
 });
 
+// ── Contraste des choix sélectionnés (page ordinateur et téléphone), lu dans css/styles.css ──
+test('choix sélectionnés Oui / Partielle / Non : texte ≥ 4,5:1 sur leur fond, en clair et en sombre', () => {
+  const CSS = require('fs').readFileSync(require('path').join(__dirname, '..', 'css', 'styles.css'), 'utf8');
+  const variablesDe = (sel) => {
+    const vars = {};
+    const re = new RegExp(sel.source + '\\s*\\{([^}]*)\\}', 'g');
+    let m;
+    while ((m = re.exec(CSS))) m[1].replace(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi, (_, k, v) => { vars[k] = v.trim(); });
+    return vars;
+  };
+  const luminance = (hex) => {
+    let h = hex.replace('#', '');
+    if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+    if (!/^[0-9a-f]{6}$/i.test(h)) throw new Error('couleur non hexadécimale : ' + hex);
+    return [0, 2, 4].map((i) => parseInt(h.substr(i, 2), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)))
+      .reduce((t, c, i) => t + c * [0.2126, 0.7152, 0.0722][i], 0);
+  };
+  const contraste = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const resoudre = (v, x) => { let r = x; for (let i = 0; i < 5 && /^var\(/.test(r); i++) r = v[/var\((--[a-z0-9-]+)\)/.exec(r)[1]]; return r; };
+  const clair = variablesDe(/:root/);
+  const sombre = Object.assign({}, clair, variablesDe(/\[data-theme="dark"\]/));
+  // Règles réellement appliquées aux choix cochés : fond et texte de chaque option.
+  [['dc-choix-option', 'dc-choix-radio'], ['dcm-option', 'dcm-radio']].forEach(([option, radio]) => {
+    ['ok', 'part', 'ko'].forEach((k) => {
+      const re = new RegExp('\\.' + option + '--' + k + ' \\.' + radio + ':checked \\+ span \\{ background: (var\\(--[a-z0-9-]+\\)); color: (var\\(--[a-z0-9-]+\\)); \\}');
+      const m = re.exec(CSS);
+      assert.ok(m, 'règle absente : .' + option + '--' + k);
+      [['clair', clair], ['sombre', sombre]].forEach(([nom, v]) => {
+        const c = contraste(resoudre(v, m[1]), resoudre(v, m[2]));
+        assert.ok(c >= 4.5, nom + ' : .' + option + '--' + k + ' ' + m[1] + ' / ' + m[2] + ' = ' + c.toFixed(2));
+      });
+    });
+  });
+});
+
+// ── Note vue au récap, envoyée avec la validation (note_attendue) ──
+test('FileLocale : la validation demandée garde la note sur 20 du récap ; oubliée avec elle', () => {
+  M.FileLocale.utiliser(fauxStockage());
+  M.FileLocale.demanderValidation('c1', 13.5);
+  assert.strictEqual(M.FileLocale.validationDemandee('c1'), true);
+  assert.strictEqual(M.FileLocale.noteValidation('c1'), 13.5);
+  M.FileLocale.oublierValidation('c1');
+  assert.strictEqual(M.FileLocale.noteValidation('c1'), null);
+  M.FileLocale.demanderValidation('c2');
+  assert.strictEqual(M.FileLocale.noteValidation('c2'), null, 'sans note : rien d\'inventé');
+});
+
+testAsync('validation en file : la note du récap part en note_attendue (absente si non gardée)', async () => {
+  preparerEnvoi();
+  M.FileLocale.noter('c1', 'f1', 'unite', 'invalide', 1000);
+  M.FileLocale.demanderValidation('c1', 12.5);
+  M.FileLocale.demanderValidation('c2');
+  repondre = (nom) => (nom === 'saveCorrection' ? { maj_le: 2000 } : { note_finale: 12.5, note_sur: 20 });
+  await M._envoyerCopie('c1');
+  await M._envoyerCopie('c2');
+  assert.deepStrictEqual(appels.filter((a) => a[0] === 'validateCorrection').map((a) => a[1]), [
+    { copie_id: 'c1', note_attendue: 12.5 },
+    { copie_id: 'c2' }
+  ]);
+});
+
+testAsync('choix refusé (copie validée ailleurs entre-temps, failed-precondition) : choix abandonné, validation annulée, un avis', async () => {
+  preparerEnvoi();
+  M.FileLocale.noter('c1', 'f1', 'unite', 'invalide', 1000);
+  M.FileLocale.demanderValidation('c1', 15);
+  repondre = (nom) => {
+    if (nom === 'saveCorrection') { const e = new Error('Copie validée entre-temps sur un autre appareil : rouvrez-la.'); e.code = 'functions/failed-precondition'; throw e; }
+    return {};
+  };
+  const journal = console.error;
+  console.error = () => {};
+  try { assert.strictEqual(await M._envoyerCopie('c1'), 'ok'); } finally { console.error = journal; }
+  assert.deepStrictEqual(appels.map((a) => a[0]), ['saveCorrection'], 'aucune validation envoyée');
+  assert.deepStrictEqual(M.FileLocale.copies(), [], 'rien ne reste en file');
+  assert.strictEqual(toasts.length, 1);
+  assert.ok(/validée entre-temps/.test(toasts[0][0]) && /Validation annulée/.test(toasts[0][0]), toasts[0][0]);
+  assert.ok(!/\.\./.test(toasts[0][0]), 'un seul point final : ' + toasts[0][0]);
+});
+
+testAsync('validation refusée (note différente de celle du récap) : oubliée, un avis, rien ne reste en file', async () => {
+  preparerEnvoi();
+  delete M._valideesIci.c1;
+  M.FileLocale.demanderValidation('c1', 15);
+  repondre = (nom) => {
+    if (nom === 'validateCorrection') { const e = new Error('La note a changé depuis le récap. Revoyez le récap.'); e.code = 'functions/failed-precondition'; throw e; }
+    return {};
+  };
+  const journal = console.error;
+  console.error = () => {};
+  try { assert.strictEqual(await M._envoyerCopie('c1'), 'ok'); } finally { console.error = journal; }
+  assert.deepStrictEqual(M.FileLocale.copies(), []);
+  assert.strictEqual(M._valideesIci.c1, undefined, 'jamais comptée comme validée ici');
+  assert.strictEqual(toasts.length, 1);
+  assert.ok(/non validée/.test(toasts[0][0]) && /récap/.test(toasts[0][0]), toasts[0][0]);
+  assert.ok(!/\.\./.test(toasts[0][0]), 'un seul point final : ' + toasts[0][0]);
+});
+
+testAsync('« Valider et copie suivante » : la validation mise en file garde la note sur 20 affichée par le récap', async () => {
+  preparerEnvoi();
+  const attributions = [{ id: 'a1', rang: 1, titre: 'A' }, { id: 'a2', rang: 2, titre: 'B' }];
+  DevoirCorrection._copies = [{ id: 'c1', nom: 'Alice M.', attributions }];
+  DevoirCorrection._copieId = 'c1';
+  DevoirCorrection._fichesDe = () => [fichePapier('a1', 4, 5, [], []), fichePapier('a2', 3, 5, [], [])];
+  DevoirCorrection._etat = () => ({ code: 'a_relire' });
+  DevoirCorrection._relire = () => {};
+  DevoirCorrection.estFichePapier = (f) => f.bareme_papier === true;
+  M._copieVue = 'c1';
+  M._ecran = 'recap';
+  M._gardeJusqua = 0;
+  const [envoyer, prochaine] = [M.envoyerTout, M._prochaine];
+  M.envoyerTout = () => Promise.resolve();
+  M._prochaine = () => null;
+  try { M._validerEtSuivante(); } finally { M.envoyerTout = envoyer; M._prochaine = prochaine; }
+  assert.strictEqual(M.FileLocale.validationDemandee('c1'), true);
+  // 7 points sur 10 → 14 / 20.
+  assert.strictEqual(M.FileLocale.noteValidation('c1'), 14);
+  M._ecran = 'copie'; M._copieVue = null; M._gardeJusqua = 0;
+});
+
+testAsync('récap : « Copie à rendre (PDF) » seulement pour une copie validée sans rien en attente', async () => {
+  preparerEnvoi();
+  const copie = { id: 'c1', nom: 'Alice M.', type: 'evaluation', attributions: [{ id: 'a1', rang: 1, titre: 'A' }] };
+  let etat = { code: 'validee', note: 16 };
+  Object.assign(DevoirCorrection, {
+    _copies: [copie], _etat: () => etat, _fichesDe: () => [fichePapier('a1', 4, 5, [], [])],
+    estFichePapier: (f) => f.bareme_papier === true, totalPapier: (n, m) => n + ' / ' + m,
+    _aCopiePdf: (c) => etat.code === 'validee' && c.type !== 'td',
+    _htmlBoutonCopiePdf: (c, id) => '<button id="' + id + '">Copie à rendre (PDF)</button>'
+  });
+  assert.ok(M._htmlRecap(copie).includes('id="dcm-copie-pdf"'), 'copie validée');
+  M.FileLocale.noter('c1', 'a1', 'k0', 'valide', 1000);
+  assert.ok(!M._htmlRecap(copie).includes('dcm-copie-pdf'), 'choix en attente : copie à revalider');
+  M.FileLocale.utiliser(fauxStockage());
+  M.FileLocale.demanderValidation('c1', 16);
+  assert.ok(!M._htmlRecap(copie).includes('dcm-copie-pdf'), 'validation en attente du réseau');
+  M.FileLocale.utiliser(fauxStockage());
+  etat = { code: 'a_relire' };
+  assert.ok(!M._htmlRecap(copie).includes('dcm-copie-pdf'), 'copie à valider');
+});
+
 (async () => {
   for (const [nom, fn] of asynchrones) {
     try { await fn(); passes++; console.log('  ok  ' + nom); }

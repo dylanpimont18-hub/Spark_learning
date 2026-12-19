@@ -176,6 +176,22 @@ test('copie non convertie (ancien barème, sans échelle ni choix) : points seul
   ['✓', '½', '✗', '¾'].forEach((s) => assert.ok(!t.includes(s), 'pas de symbole ' + s + ' (légende comprise)'));
 });
 
+test('questions de cours tirées avant le barème papier : l\'ancienne intro « 4 sur 20 » n\'est pas imprimée, données intactes', () => {
+  const d = jeu();
+  const cours = d.copie.attributions.find((a) => a.cours);
+  const ancienne = '<p class="de-cours-intro">Expliquez chaque phénomène <strong>avec vos propres mots</strong>.<br/>Cette partie compte pour <strong>4 sur 20</strong>, 1 point par question.</p>';
+  cours.enonce = ancienne + cours.enonce;
+  const avant = cours.enonce;
+  const t = texte(P.construire(d));
+  assert.ok(!t.includes('4 sur 20') && !t.includes('vos propres mots'), 'intro retirée');
+  assert.ok(t.includes('Qu\'est-ce qu\'un pont thermique ?'), 'questions gardées');
+  assert.strictEqual(cours.enonce, avant, 'énoncé de la copie non modifié');
+  // Exercice qui n'est pas une partie de cours : rien n'est retiré.
+  const exo = d.copie.attributions.find((a) => a.id === 'a2');
+  exo.enonce = '<p class="de-cours-intro">Texte gardé</p>' + exo.enonce;
+  assert.ok(texte(P.construire(d)).includes('Texte gardé'));
+});
+
 test('fiches absentes ou partielles : pas d\'exception', () => {
   const d = jeu();
   d.fiches = [];

@@ -3724,10 +3724,11 @@ main { flex: 1; }
 }
 
 /* Téléphone (≤ 480px, iPhone 390 à 440) : connecté, le bandeau porte 3 boutons à droite et
-   jusqu'à 3 liens ; « Spark » chevauchait « Pré-bac ». Le logo seul reste (le lien garde son
-   aria-label), liens et espacements resserrés. */
+   jusqu'à 3 liens ; « Spark » chevauchait « Pré-bac ». Connecté seulement (classe posée par
+   _setupCommonListeners, js/app.js), le logo seul reste (le lien garde son aria-label) ; le
+   visiteur garde le nom du site. Liens et espacements resserrés pour tous. */
 @media (max-width: 480px) {
-  .logo-text          { display: none; }
+  .header--connecte .logo-text { display: none; }
   .header-inner       { gap: var(--space-xs); }
   .nav                { gap: 0; }
   .nav-link           { padding: 6px; }
@@ -5156,6 +5157,17 @@ html:has(.dc-barre-mobile) { scroll-padding-bottom: 6rem; }
 .dc-incertain { font-style: normal; }
 
 /* ══ Module devoir — relecture au barème papier : un choix par critère (2026-12-19) ══ */
+/* Choix coché Oui / Non : --success et --error portent un texte blanc à 2,1 et 2,8:1 en clair ;
+   teintes plus soutenues ici, ≥ 4,5:1 en clair et en sombre (node scripts/test-devoir-correction-mobile.js).
+   Partielle garde --accent / --on-accent (11,5:1 et 8,7:1). */
+:root {
+  --choix-oui: #1E7E46;   --choix-oui-texte: #FFFFFF;
+  --choix-non: #C0392B;   --choix-non-texte: #FFFFFF;
+}
+[data-theme="dark"] {
+  --choix-oui: #2ECC71;   --choix-oui-texte: #121212;
+  --choix-non: #D65A5A;   --choix-non-texte: #121212;
+}
 .dc-critere--papier { align-items: start; row-gap: 0.3rem; padding: 0.55rem 0; }
 .dc-critere--papier.dc-critere--incertain { padding-left: 0.4rem; padding-right: 0.4rem; }
 .dc-critere-obtenus { font-variant-numeric: tabular-nums; }
@@ -5169,9 +5181,9 @@ html:has(.dc-barre-mobile) { scroll-padding-bottom: 6rem; }
 .dc-choix-option span { display: inline-flex; align-items: center; justify-content: center; min-width: 3.2rem; padding: 0.3rem 0.85rem; font-size: 0.88rem; font-weight: 600; background: var(--bg-card); color: var(--text); pointer-events: none; }
 .dc-choix-option:hover span { background: color-mix(in srgb, var(--primary) 8%, var(--bg-card)); }
 .dc-choix-radio:focus-visible + span { outline: 2px solid var(--primary); outline-offset: -3px; }
-.dc-choix-option--ok .dc-choix-radio:checked + span { background: var(--success); color: var(--on-success); }
+.dc-choix-option--ok .dc-choix-radio:checked + span { background: var(--choix-oui); color: var(--choix-oui-texte); }
 .dc-choix-option--part .dc-choix-radio:checked + span { background: var(--accent); color: var(--on-accent); }
-.dc-choix-option--ko .dc-choix-radio:checked + span { background: var(--error); color: var(--on-error); }
+.dc-choix-option--ko .dc-choix-radio:checked + span { background: var(--choix-non); color: var(--choix-non-texte); }
 .dc-pourquoi { grid-column: 1 / -1; font-size: 0.82rem; color: var(--text-muted); }
 .dc-pourquoi summary { cursor: pointer; width: fit-content; }
 .dc-pourquoi-texte { margin: 0.2rem 0; color: var(--text); }
@@ -5233,9 +5245,9 @@ body:has(.dcm-barre) .contact-btn, body:has(.dcm-barre) .scroll-top-btn { displa
 .dcm-option small { font-size: 0.68rem; font-weight: 400; color: var(--text-muted); }
 .dcm-radio:checked + span small { color: inherit; }
 .dcm-radio:focus-visible + span { outline: 2px solid var(--primary); outline-offset: -3px; }
-.dcm-option--ok .dcm-radio:checked + span { background: var(--success); color: var(--on-success); }
+.dcm-option--ok .dcm-radio:checked + span { background: var(--choix-oui); color: var(--choix-oui-texte); }
 .dcm-option--part .dcm-radio:checked + span { background: var(--accent); color: var(--on-accent); }
-.dcm-option--ko .dcm-radio:checked + span { background: var(--error); color: var(--on-error); }
+.dcm-option--ko .dcm-radio:checked + span { background: var(--choix-non); color: var(--choix-non-texte); }
 .dcm-pourquoi p { margin: 0 0 var(--space-xs); font-size: 0.88rem; color: var(--text); }
 .dcm-surs { margin-top: var(--space-xs); }
 .dcm-surs > summary { color: var(--text); }
@@ -5257,6 +5269,8 @@ body:has(.dcm-barre) .contact-btn, body:has(.dcm-barre) .scroll-top-btn { displa
 .dcm-recap-exos li { display: flex; justify-content: space-between; gap: var(--space-sm); padding: 0.65rem 0; border-bottom: 1px solid var(--border); }
 .dcm-recap-exos strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dcm-recap-changes { margin: var(--space-md) 0 var(--space-sm); font-weight: 600; }
+.dcm-recap-pdf { margin: var(--space-md) 0; }
+.dcm-recap-pdf .dc-copie-pdf { width: 100%; min-height: 44px; }
 .dcm-file-liste { font-weight: 600; color: var(--text); }
 /* Les avis (toasts) du site s'affichent au-dessus de la barre, jamais sur ses boutons. */
 body:has(.dcm-barre) .toast { bottom: calc(7.5rem + env(safe-area-inset-bottom)); }

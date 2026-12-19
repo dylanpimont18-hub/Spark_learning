@@ -939,7 +939,8 @@ async function suiteRedige(test, ctx) {
     await prof.waitForSelector('.su-table', { timeout: ATTENTE });
     const lignes = await prof.$$eval('.su-table tbody tr', (l) => l.map((r) => Array.from(r.cells).map((c) => c.textContent.trim())));
     const entetes = await prof.$$eval('.su-table thead th', (l) => l.map((c) => c.textContent.trim()));
-    assert.deepStrictEqual(entetes, ['Étudiant', 'Moyenne des devoirs', 'TD (moy.)', '01', '02', 'Erreurs']);
+    // Fiches papier : aucune erreur relevée, la colonne « Erreurs » n'est pas affichée (revue du 2026-12-19).
+    assert.deepStrictEqual(entetes, ['Étudiant', 'Moyenne des devoirs', 'TD (moy.)', '01', '02']);
     const a = lignes.find((r) => r[0] === 'Alice M.');
     assert.ok(/^19,0\s+1 devoir$/.test(a[1]), 'moyenne d\'Alice : ' + a[1]);
     assert.ok(a[2] === '—' && a[3] === '—' && /^18,8\s+2 ex\.$/.test(a[4]), 'TD et chapitres d\'Alice : ' + a.join(' | '));
@@ -951,7 +952,7 @@ async function suiteRedige(test, ctx) {
     await prof.waitForSelector('.su-etudiant[data-etudiant="etu-01"]', { timeout: ATTENTE });
     const detail = await texte(prof, '.su-etudiant');
     assert.ok(/Devoir rédigé/.test(detail) && /19,0 \/ 20/.test(detail) && /Éléments rédigés/.test(detail) && /Où les points se perdent/.test(detail), detail.slice(0, 400));
-    assert.ok(/Arguments attendus non acquis/.test(detail) || /Aucune erreur relevée sur deux devoirs/.test(detail));
+    assert.strictEqual(await prof.$('#su-recurrentes'), null, 'fiches papier : pas de bloc « Erreurs qui reviennent » vide');
     // Barème papier : part des points = moyenne des choix. Éléments rédigés : « pertes » Tout (1),
     // « épaisseur » ½ (0,5), conclusion du mixte Tout (1) → 2,5 / 3 = 83 %. Calcul du mixte : tout juste.
     const taux = await prof.$$eval('.su-critere[data-critere]', (l) => l.map((x) => x.getAttribute('data-critere') + ' ' + x.querySelector('.su-critere-taux').textContent.trim()));

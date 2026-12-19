@@ -1010,6 +1010,40 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
     assert.ok((await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'unite', choix: 'invalide' }] }, prof.jeton)).ok);
     assert.strictEqual((await E.appeler('validateCorrection', { copie_id: alice.copieId }, prof.jeton)).resultat.note_finale, 18.5);
   });
+  // Revue de la branche (2026-12-19) : un choix en file sur le téléphone, vu avant une validation faite
+  // ailleurs, ne retire plus la note validée ; une validation en file ne valide pas une note jamais vue.
+  await test('choix en retard (vue_le d\'avant) sur une copie validée : refusé, rien n\'est écrit', async () => {
+    const avant = (await fiches(alice.copieId))[0];
+    const vueLe = new Date(avant.updated_at).getTime() - 1000;
+    const r = await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'unite', choix: 'valide' }], vue_le: vueLe }, prof.jeton);
+    assert.strictEqual(r.code, 'FAILED_PRECONDITION', JSON.stringify(r));
+    assert.ok(/validée/.test(r.message), r.message);
+    const apres = (await fiches(alice.copieId))[0];
+    assert.deepStrictEqual([apres.statut, apres.finale.note, apres.modifications.length], ['validee', avant.finale.note, avant.modifications.length]);
+    const p = await prive(alice.copieId);
+    assert.deepStrictEqual([p.correction.statut, p.correction.note_finale], ['validee', 18.5], 'la note validée reste');
+    // Même choix que celui enregistré : rien à écrire, pas de refus.
+    const same = await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'unite', choix: 'invalide' }], vue_le: vueLe }, prof.jeton);
+    assert.ok(same.ok, same.message);
+    assert.deepStrictEqual([same.resultat.inchangee, same.resultat.statut], [true, 'validee']);
+    // Vue à jour : la modification passe, la copie est à revalider.
+    const ok = await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'unite', choix: 'valide' }], vue_le: new Date(apres.updated_at).getTime() }, prof.jeton);
+    assert.ok(ok.ok, ok.message);
+    assert.deepStrictEqual([ok.resultat.conflit, (await prive(alice.copieId)).correction.statut], [false, 'pre_corrigee']);
+  });
+  await test('validation avec note_attendue : refusée si la note a changé depuis le récap, acceptée sinon', async () => {
+    // Fiches à 15 / 15 → 20 ; le téléphone avait vu 18,5.
+    const r = await E.appeler('validateCorrection', { copie_id: alice.copieId, note_attendue: 18.5 }, prof.jeton);
+    assert.strictEqual(r.code, 'FAILED_PRECONDITION', JSON.stringify(r));
+    assert.ok(/18,5/.test(r.message) && /20/.test(r.message), r.message);
+    assert.strictEqual((await fiches(alice.copieId))[0].statut, 'brouillon', 'la fiche modifiée n\'est pas validée');
+    assert.deepStrictEqual([(await prive(alice.copieId)).correction.statut, (await prive(alice.copieId)).correction.note_finale], ['pre_corrigee', null]);
+    assert.strictEqual((await E.appeler('validateCorrection', { copie_id: alice.copieId, note_attendue: 'vingt' }, prof.jeton)).code, 'INVALID_ARGUMENT');
+    assert.ok((await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'unite', choix: 'invalide' }] }, prof.jeton)).ok);
+    const v = await E.appeler('validateCorrection', { copie_id: alice.copieId, note_attendue: 18.5 }, prof.jeton);
+    assert.ok(v.ok, v.message);
+    assert.strictEqual(v.resultat.note_finale, 18.5);
+  });
   await test('après validation, l\'étudiant ne voit toujours rien (pas de publication dans le MVP)', async () => {
     const vue = (await E.lire('devoir_copies/' + alice.copieId, alice.jeton)).donnees;
     assert.strictEqual(vue.statut, 'rendue');

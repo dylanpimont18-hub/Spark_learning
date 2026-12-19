@@ -1014,6 +1014,9 @@ function appliquerPoints(cible: Donnees, x: Donnees): boolean {
 // (la plus récente gagne) et la réponse porte conflit: true, pour que la page le signale.
 // maj_le : millisecondes de updated_at après l'appel (valeur actuelle si rien n'a changé), à
 // renvoyer en vue_le à l'enregistrement suivant de la même fiche.
+// Exception (revue du 2026-12-19) : fiche modifiée depuis ET copie validée (une validation faite
+// ailleurs après la lecture du client) → refus failed-precondition, rien n'est écrit : un choix
+// resté en file sur le téléphone ne retire pas une note validée que l'enseignant n'a jamais vue.
 export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async (req) => {
   const uid = await exigerEnseignant(req);
   const d = req.data || {};
@@ -1065,6 +1068,16 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
     if (stable(finale) === stable(c.finale) && compte === c.compte_dans_note) {
       inchangee = true;
       return { note: c.finale.note, note_max: c.finale.note_max, statut: c.statut, inchangee: true, conflit, maj_le: Math.floor(millis(c.updated_at)) };
+    }
+    if (conflit) {
+      let validee = c.statut === 'validee';
+      if (!validee) {
+        const pv = await tx.get(db().collection(COL.prive).doc(c.copie_id));
+        validee = pv.exists && ((pv.data() as Donnees).correction || {}).statut === 'validee';
+      }
+      if (validee) {
+        throw new HttpsError('failed-precondition', 'Copie validée entre-temps sur un autre appareil : ce choix n\'est pas enregistré, la note validée reste. Rouvrez la copie pour la modifier.');
+      }
     }
     // État précédent de chaque critère ; fiche papier : son choix aussi (null : pas encore choisi).
     const avantCritere = (k: Donnees): Donnees => papier
@@ -1125,9 +1138,17 @@ export function noteDesFiches(fiches: Donnees[]): number {
 // Lecture et écritures dans une même transaction (2026-12-15) : une saveCorrection arrivée entre la
 // lecture des fiches et l'écriture de la note ne peut plus être écrasée par une validation calculée
 // sur l'ancienne fiche ; Firestore rejoue alors la validation sur les fiches à jour.
+// note_attendue (facultatif, 2026-12-19) : note sur 20 que l'enseignant a vue au récap (téléphone,
+// validation mise en file). Note calculée différente (fiches changées ailleurs depuis) : refus
+// failed-precondition, rien n'est validé. Sans note_attendue : comportement inchangé (ordinateur).
 export const validateCorrection = onCall({ region: REGION, maxInstances: 10 }, async (req) => {
   const uid = await exigerEnseignant(req);
   const copieId = texte((req.data || {}).copie_id, 'copie_id');
+  const na = (req.data || {}).note_attendue;
+  if (na !== undefined && na !== null && (typeof na !== 'number' || !isFinite(na))) {
+    throw new HttpsError('invalid-argument', 'note_attendue : nombre attendu.');
+  }
+  const noteAttendue: number | null = typeof na === 'number' ? na : null;
   const copieRef = db().collection(COL.copies).doc(copieId);
   const cs = await copieRef.get();
   if (!cs.exists) throw new HttpsError('not-found', 'Copie introuvable.');
@@ -1165,6 +1186,11 @@ export const validateCorrection = onCall({ region: REGION, maxInstances: 10 }, a
     if (copie.type === 'td') {
       const r = DevoirTd.noteTd(fiches.docs.map((doc) => doc.data()));
       note = r.note; points = r.points; max = r.points_max;
+    }
+    if (noteAttendue !== null && Math.abs(note - noteAttendue) > 0.001) {
+      const fr = (n: number) => String(n).replace('.', ',');
+      throw new HttpsError('failed-precondition', 'La note a changé depuis le récap (' + fr(noteAttendue) + ' / 20 vue, ' + fr(note) +
+        ' / 20 maintenant) : copie non validée. Revoyez le récap.');
     }
     tx.set(db().collection(COL.prive).doc(copieId), {
       correction: { statut: 'validee', note_finale: note, note_sur: NOTE_SUR, points, points_max: max, validee_a: FieldValue.serverTimestamp(), validee_par: uid },

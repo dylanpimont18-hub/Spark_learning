@@ -239,6 +239,40 @@ test('fiches papier : ni démarche ni erreurs relevées', () => {
   assert.deepStrictEqual([Object.keys(DP2.demarche).length, DP2.recurrentes.length, DP2.isolees.length], [0, 0, 0]);
 });
 
+// Revue de la branche (2026-12-19) : bloc et colonne « Erreurs » masqués quand rien n'est relevé
+// (fiches papier), au lieu d'un bloc toujours vide ; gardés dès qu'une ancienne copie en a.
+test('écran : bloc « Erreurs qui reviennent » et colonne « Erreurs » masqués sans aucune erreur relevée', () => {
+  global.DevoirEngine = { chapitreDe: () => null };
+  const zone = { innerHTML: '' };
+  global.document = { body: { contains: () => true } };
+  const sauve = [S._zone, S._donnees, S._etudiantsDeLaClasse, S._htmlCoutIa, S._classeId, S._etudiantId];
+  DevoirAdmin._classes = [{ id: 'c1', nom: 'FED1', annee_scolaire: '2026-2027' }];
+  try {
+    S._zone = zone;
+    S._classeId = 'c1';
+    S._htmlCoutIa = () => '';
+    // Classe au barème papier seulement : rien relevé.
+    S._donnees = { etudiants: { gael: Object.assign({}, DP2, { devoirs: [], td: [], entrainement: [], moyenne: null, moyenneTd: null }) }, chapitres: ['05', '06', '07'] };
+    S._etudiantsDeLaClasse = () => [{ id: 'gael', nom: 'Gaël' }, { id: 'hugo', nom: 'Hugo' }];
+    S._etudiantId = 'gael';
+    S._afficher();
+    assert.ok(!/<th>Erreurs<\/th>/.test(zone.innerHTML), 'pas de colonne Erreurs');
+    assert.ok(!/id="su-recurrentes"/.test(zone.innerHTML), 'pas de bloc Erreurs qui reviennent');
+    // Ligne sans copie validée : elle couvre toujours toute la largeur du tableau (étudiant, 2 moyennes, 3 chapitres).
+    assert.ok(/colspan="5"/.test(zone.innerHTML), 'colspan ajusté');
+    // Classe avec d'anciennes copies où des erreurs ont été relevées : colonne et bloc présents.
+    S._donnees = D;
+    S._etudiantsDeLaClasse = () => [{ id: 'alice', nom: 'Alice' }, { id: 'bilal', nom: 'Bilal' }, { id: 'hugo', nom: 'Hugo' }];
+    S._etudiantId = 'alice';
+    S._afficher();
+    assert.ok(/<th>Erreurs<\/th>/.test(zone.innerHTML) && /id="su-recurrentes"/.test(zone.innerHTML));
+    assert.ok(new RegExp('colspan="' + (D.chapitres.length + 3) + '"').test(zone.innerHTML), 'colspan avec la colonne Erreurs');
+  } finally {
+    [S._zone, S._donnees, S._etudiantsDeLaClasse, S._htmlCoutIa, S._classeId, S._etudiantId] = sauve;
+    delete global.document;
+  }
+});
+
 console.log('Suivi — coût de l\'IA par devoir (2026-12-15)');
 test('texte du coût : format français, pluriel, moins d\'un centime, appels sans prix', () => {
   assert.strictEqual(S.texteCoutIa({ appels: 45, cout_usd: 1.234 }), 'IA : ≈ 1,15 € · 45 appels');

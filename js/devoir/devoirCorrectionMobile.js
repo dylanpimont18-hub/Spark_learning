@@ -160,7 +160,8 @@ var DevoirCorrectionMobile = (function () {
 
   // ── File locale (stockage du téléphone) ──────────────────────────────────────
   // Une entrée par copie, clé « spark_devoir_corr_<copie> » : { choix: [{ ficheId, critereId, choix,
-  // vueLe, a }], valider, dernier }. a : horodatage strictement croissant (un choix touché pendant son
+  // vueLe, a }], valider, note, dernier }. note : note sur 20 du récap au moment de « Valider »
+  // (envoyée en note_attendue : le serveur refuse la validation si la note a changé depuis). a : horodatage strictement croissant (un choix touché pendant son
   // envoi n'est pas retiré à la réponse). Stockage illisible ou plein : gardé en mémoire (persistant()
   // le dit), jamais perdu pendant la vie de la page.
   var FileLocale = {
@@ -184,7 +185,11 @@ var DevoirCorrectionMobile = (function () {
       var d = null;
       try { d = brut ? JSON.parse(brut) : null; } catch (e) { d = null; }
       if (!d || typeof d !== 'object') d = {};
-      return { choix: Array.isArray(d.choix) ? d.choix : [], valider: d.valider === true, dernier: typeof d.dernier === 'number' ? d.dernier : 0 };
+      return {
+        choix: Array.isArray(d.choix) ? d.choix : [], valider: d.valider === true,
+        note: d.valider === true && typeof d.note === 'number' && isFinite(d.note) ? d.note : null,
+        dernier: typeof d.dernier === 'number' ? d.dernier : 0
+      };
     },
     _ecrire: function (copieId, d) {
       var cle = FileLocale.PREFIXE + copieId;
@@ -242,15 +247,20 @@ var DevoirCorrectionMobile = (function () {
       });
       if (change) FileLocale._ecrire(copieId, d);
     },
-    demanderValidation: function (copieId) {
+    // note20 (facultatif) : note sur 20 affichée par le récap quand l'enseignant a touché « Valider ».
+    demanderValidation: function (copieId, note20) {
       var d = FileLocale._lire(copieId);
       d.valider = true;
+      d.note = typeof note20 === 'number' && isFinite(note20) ? note20 : null;
       FileLocale._ecrire(copieId, d);
     },
     validationDemandee: function (copieId) { return FileLocale._lire(copieId).valider; },
+    // Note sur 20 vue au récap pour la validation en file (null : pas de validation, ou pas de note gardée).
+    noteValidation: function (copieId) { return FileLocale._lire(copieId).note; },
     oublierValidation: function (copieId) {
       var d = FileLocale._lire(copieId);
       d.valider = false;
+      d.note = null;
       FileLocale._ecrire(copieId, d);
     },
     // Copies qui ont des choix ou une validation en attente (tous devoirs confondus).
@@ -342,6 +352,9 @@ var DevoirCorrectionMobile = (function () {
       M.envoyerTout();
     },
 
+    // Raison d'un refus du serveur, sans point final (l'avis ajoute le sien).
+    raison: function (err) { return String((err && err.message) || 'refusé par le serveur').replace(/\.+\s*$/, ''); },
+
     _enLigne: function () { return typeof navigator === 'undefined' || navigator.onLine !== false; },
 
     // ── Envoi de la file ──
@@ -409,7 +422,7 @@ var DevoirCorrectionMobile = (function () {
           // La copie n'est plus celle du récap : sa validation demandée ne part pas.
           var annulee = FileLocale.validationDemandee(copieId);
           if (annulee) FileLocale.oublierValidation(copieId);
-          DevoirAdmin._toast('Choix non enregistré (copie de ' + M._nom(copieId) + ') : ' + (err.message || 'refusé par le serveur') + '.' +
+          DevoirAdmin._toast('Choix non enregistré (copie de ' + M._nom(copieId) + ') : ' + M.raison(err) + '.' +
             (annulee ? ' Validation annulée : revoyez la copie.' : ''), 'error');
           // Copie à l'écran : le choix refusé disparaît, le bouton ne promet plus de validation. Sur le
           // récap, tout est recalculé (note, critères changés) et « Valider » attend de nouveau.
@@ -438,7 +451,11 @@ var DevoirCorrectionMobile = (function () {
       }
       if (!FileLocale.validationDemandee(copieId) || FileLocale.enAttente(copieId).length) return 'ok';
       try {
-        var v = await DevoirFirebase.appeler('validateCorrection', { copie_id: copieId });
+        // Note vue au récap : le serveur refuse si les fiches ont changé ailleurs depuis (note différente).
+        var demande = { copie_id: copieId };
+        var noteVue = FileLocale.noteValidation(copieId);
+        if (noteVue !== null) demande.note_attendue = noteVue;
+        var v = await DevoirFirebase.appeler('validateCorrection', demande);
         FileLocale.oublierValidation(copieId);
         M._valideesIci[copieId] = true;
         M._envoye = true;
@@ -447,7 +464,7 @@ var DevoirCorrectionMobile = (function () {
         if (M.erreurReseau(err, M._enLigne())) return 'reseau';
         console.error('[DevoirCorrectionMobile] validateCorrection :', err);
         FileLocale.oublierValidation(copieId);
-        DevoirAdmin._toast('Copie de ' + M._nom(copieId) + ' non validée : ' + (err.message || 'refusé par le serveur') + '.', 'error');
+        DevoirAdmin._toast('Copie de ' + M._nom(copieId) + ' non validée : ' + M.raison(err) + '.', 'error');
       }
       // Liste ou récap : l'état de la validation change à l'écran.
       if (C._zone && !C._copieId) C._afficher();
@@ -753,6 +770,9 @@ var DevoirCorrectionMobile = (function () {
         : demandee ? '<p class="dcm-message">Validation demandée : elle partira avec vos choix dès que le réseau le permettra.</p>'
         : etat.code === 'validee' && !enAttente ? '<p class="dcm-message">Copie validée : ' + e(DevoirOutils.fr(etat.note)) + ' / 20.</p>'
         : etat.code === 'validee' ? '<p class="dcm-message">Copie validée, puis modifiée : validez-la de nouveau.</p>' : '';
+      // Copie à rendre (DevoirCopiePdf), comme dans la liste : copie validée, rien en attente.
+      var pdf = etat.code === 'validee' && !enAttente && !demandee && !bloque && C._aCopiePdf(copie)
+        ? '<div class="dcm-recap-pdf">' + C._htmlBoutonCopiePdf(copie, 'dcm-copie-pdf') + '</div>' : '';
       return '<section class="dcm-recap" id="dcm-recap-ecran">' +
         '<button type="button" class="dv-btn-lien dcm-lien" onclick="DevoirCorrectionMobile._recap(false)">← Revenir à la copie</button>' +
         '<div class="dcm-recap-note"><span>Note</span><strong id="dcm-note20">' + e(DevoirOutils.fr(r.note20)) + ' / 20</strong></div>' +
@@ -763,7 +783,7 @@ var DevoirCorrectionMobile = (function () {
         '<p class="dcm-recap-changes" id="dcm-changes">' + (r.changes
           ? r.changes + ' critère' + (r.changes > 1 ? 's' : '') + ' changé' + (r.changes > 1 ? 's' : '') + ' par rapport à la pré-correction.'
           : 'Aucun critère changé par rapport à la pré-correction.') + '</p>' +
-        avis +
+        avis + pdf +
       '</section>';
     },
 
@@ -876,7 +896,8 @@ var DevoirCorrectionMobile = (function () {
       var bouton = typeof document !== 'undefined' && document.getElementById('dcm-valider');
       if (bouton) bouton.disabled = true;
       M.marquerChangement();
-      FileLocale.demanderValidation(copie.id);
+      // La note affichée par le récap part avec la validation (note_attendue).
+      FileLocale.demanderValidation(copie.id, recap(M._fichesVues(copie), M._attributions(copie)).note20);
       var suivante = M._prochaine(copie.id);
       M.envoyerTout();
       if (suivante) C._relire(suivante.id);

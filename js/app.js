@@ -895,6 +895,8 @@ function _setupCommonListeners() {
   if (teacherNav) teacherNav.style.display = (!isGuest && AuthGuard.isAdmin()) ? '' : 'none';
   var signOutBtn = document.getElementById('nav-signout');
   if (signOutBtn) signOutBtn.style.display = isGuest ? 'none' : 'inline-flex';
+  // Bandeau connecté (boutons et liens en plus) : sur téléphone, le nom du site s'efface (css/styles.css).
+  document.getElementById('site-header')?.classList.toggle('header--connecte', !isGuest);
 
   if (_setupCommonListeners._done) return;
   _setupCommonListeners._done = true;

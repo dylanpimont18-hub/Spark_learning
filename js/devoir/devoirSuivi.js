@@ -309,9 +309,11 @@ var DevoirSuivi = {
       S._zone.innerHTML = entete + '<p class="dv-vide" id="su-vide">Aucune copie validée pour cette classe. Le suivi se remplit à mesure que vous validez des corrections (onglets Évaluations ou TD → Corriger).</p>' + S._htmlCoutIa();
       return;
     }
+    // Colonne « Erreurs » : seulement si une copie validée en a relevé (les fiches papier n'en ont pas).
+    var avecErreurs = avecDonnees.some(function (x) { return S._aDesErreurs(D.etudiants[x.id]); });
     var lignes = etudiants.map(function (x) {
       var d = D.etudiants[x.id];
-      if (!d) return '<tr class="ds-ligne ds-ligne--absent"><td>' + e(x.nom) + '</td><td colspan="' + (chapitres.length + 3) + '"><span class="dv-carte-meta">aucune copie validée</span></td></tr>';
+      if (!d) return '<tr class="ds-ligne ds-ligne--absent"><td>' + e(x.nom) + '</td><td colspan="' + (chapitres.length + (avecErreurs ? 3 : 2)) + '"><span class="dv-carte-meta">aucune copie validée</span></td></tr>';
       var cases = chapitres.map(function (ch) {
         var c = d.chapitres[ch];
         if (!c) return '<td class="su-case">—</td>';
@@ -324,7 +326,7 @@ var DevoirSuivi = {
         '<td class="su-case su-moyenne">' + (d.moyenne === null ? '—' : '<strong>' + e(S._fr(d.moyenne)) + '</strong> <span class="dv-carte-meta">' + d.devoirs.length + ' devoir' + (d.devoirs.length > 1 ? 's' : '') + '</span>') + '</td>' +
         '<td class="su-case su-moyenne-td">' + (d.moyenneTd === null ? '—' : '<span class="dv-etat dv-etat--' + S._niveau(d.moyenneTd) + '">' + e(S._fr(d.moyenneTd)) + '</span>') + '</td>' +
         cases +
-        '<td>' + (rec ? '<span class="dv-etat dv-etat--avert">' + rec + ' erreur' + (rec > 1 ? 's' : '') + ' qui revien' + (rec > 1 ? 'nent' : 't') + '</span>' : '<span class="dv-carte-meta">—</span>') + '</td>' +
+        (avecErreurs ? '<td>' + (rec ? '<span class="dv-etat dv-etat--avert">' + rec + ' erreur' + (rec > 1 ? 's' : '') + ' qui revien' + (rec > 1 ? 'nent' : 't') + '</span>' : '<span class="dv-carte-meta">—</span>') + '</td>' : '') +
       '</tr>';
     }).join('');
     var titres = chapitres.map(function (ch) {
@@ -333,7 +335,7 @@ var DevoirSuivi = {
     }).join('');
     var frequentes = S.frequentes(D, avecDonnees.map(function (x) { return x.id; })).filter(function (g) { return g.etudiants >= 2; }).slice(0, 8);
     S._zone.innerHTML = entete +
-      '<div class="su-defilement"><table class="dv-table ds-table su-table"><thead><tr><th>Étudiant</th><th>Moyenne des devoirs</th><th>TD (moy.)</th>' + titres + '<th>Erreurs</th></tr></thead><tbody>' + lignes + '</tbody></table></div>' +
+      '<div class="su-defilement"><table class="dv-table ds-table su-table"><thead><tr><th>Étudiant</th><th>Moyenne des devoirs</th><th>TD (moy.)</th>' + titres + (avecErreurs ? '<th>Erreurs</th>' : '') + '</tr></thead><tbody>' + lignes + '</tbody></table></div>' +
       S._htmlCoutIa() +
       (frequentes.length ? '<section class="su-bloc" id="su-classe-erreurs"><h4 class="dv-h4">Erreurs partagées par plusieurs étudiants</h4><ul class="dc-liste">' + frequentes.map(function (g) {
         return '<li><strong>' + e(g.etiquette) + '</strong> — ' + g.etudiants + ' étudiants, ' + g.occurrences + ' fois</li>';
@@ -347,6 +349,9 @@ var DevoirSuivi = {
     var z = document.getElementById('su-detail');
     if (z && z.scrollIntoView) z.scrollIntoView({ block: 'nearest' });
   },
+
+  // Erreurs relevées dans les copies validées d'un étudiant (aucune avec les fiches papier).
+  _aDesErreurs: function (d) { return !!d && ((d.recurrentes || []).length + (d.isolees || []).length) > 0; },
 
   _date: function (ms) { return ms ? new Date(ms).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''; },
 
@@ -419,10 +424,11 @@ var DevoirSuivi = {
           '<p class="dv-aide">Part des points obtenus sur chaque critère du barème, tous devoirs validés confondus.</p></div>' +
         (demarche ? '<div class="su-bloc" id="su-demarche"><div class="dc-colonne-titre">Démarche du technicien</div>' + demarche +
           '<p class="dv-aide">Part des exercices où l\'étape a été relevée comme faite, dans les copies que vous avez validées. Une étape n\'est comptée que si l\'énoncé l\'appelait.</p></div>' : '') +
-        '<div class="su-bloc" id="su-recurrentes"><div class="dc-colonne-titre">Erreurs qui reviennent</div>' +
+        // Bloc « Erreurs » : seulement si des erreurs ont été relevées (anciennes copies, pas les fiches papier).
+        (S._aDesErreurs(d) ? '<div class="su-bloc" id="su-recurrentes"><div class="dc-colonne-titre">Erreurs qui reviennent</div>' +
           (d.recurrentes.length ? '<ul class="dc-liste">' + d.recurrentes.map(ligneErreur).join('') + '</ul>'
             : '<p class="dv-vide">Aucune erreur relevée sur deux devoirs différents.</p>') +
-          (d.isolees.length ? '<details class="dv-details"><summary>Erreurs relevées une seule fois (' + d.isolees.length + ')</summary><ul class="dc-liste">' + d.isolees.map(ligneErreur).join('') + '</ul></details>' : '') + '</div>' +
+          (d.isolees.length ? '<details class="dv-details"><summary>Erreurs relevées une seule fois (' + d.isolees.length + ')</summary><ul class="dc-liste">' + d.isolees.map(ligneErreur).join('') + '</ul></details>' : '') + '</div>' : '') +
         (manquants ? '<div class="su-bloc" id="su-manquants"><div class="dc-colonne-titre">Arguments attendus non acquis (questions rédigées)</div><ul class="dc-liste">' + manquants + '</ul></div>' : '') +
       '</div></section>';
   },

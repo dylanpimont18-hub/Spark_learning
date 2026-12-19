@@ -198,6 +198,14 @@ var DevoirCopiePdf = (function () {
     return parts.length ? '<div class="p-corrige"><div class="p-corrige-titre">Corrigé</div>' + parts.join('') + '</div>' : '';
   }
 
+  // Énoncé imprimé. Questions de cours : l'intro figée dans la copie au tirage (« compte pour 4 sur
+  // 20 » avant le barème papier) n'est pas imprimée, le barème 3 × 1 point est déjà visible. Les
+  // données de la copie ne sont jamais modifiées.
+  function enonceImprime(a) {
+    var t = String((a && a.enonce) || '');
+    return a && a.cours ? t.replace(/<p class="de-cours-intro">[\s\S]*?<\/p>/g, '') : t;
+  }
+
   function htmlExercice(copie, x) {
     var a = x.a;
     var f = x.fiche;
@@ -228,7 +236,7 @@ var DevoirCopiePdf = (function () {
         }).join('') +
         htmlCriteres(criteres.filter(function (k) { return !k.bloc || !a.questions.some(function (q) { return q.id === k.bloc; }); }), bareme, false);
     } else {
-      corps = '<div class="p-enonce">' + formules(a.enonce) + '</div>' + htmlMedias(a) +
+      corps = '<div class="p-enonce">' + formules(enonceImprime(a)) + '</div>' + htmlMedias(a) +
         (a.blocs || []).map(function (b) { return htmlBloc(b, reponses[b.id]); }).join('') +
         htmlCriteres(criteres, bareme, false) +
         htmlCorrige(corrige, corrige && corrige.elements);
