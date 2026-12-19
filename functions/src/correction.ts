@@ -89,23 +89,46 @@ async function reserverAppel(entrainement: boolean, n = 1): Promise<void> {
 // champ ia_cout, par incréments atomiques : plusieurs copies pré-corrigées en parallèle n'écrasent
 // rien. Affiché à l'enseignant dans le Suivi (js/devoir/devoirSuivi.js). Une écriture impossible
 // (séance supprimée entre-temps) est journalisée sans interrompre la pré-correction.
-async function noterAppelSession(sessionId: string, appel: AppelIa): Promise<void> {
-  if (!sessionId) return;
+function incrementsCout(appel: AppelIa): Donnees {
   const j = appel.jetons;
   const inc = FieldValue.increment;
+  return {
+    'ia_cout.appels': inc(1),
+    'ia_cout.jetons_entree': inc(j.entree),
+    'ia_cout.jetons_sortie': inc(j.sortie),
+    'ia_cout.jetons_cache_ecriture': inc(j.cache_ecriture_5m + j.cache_ecriture_1h),
+    'ia_cout.jetons_cache_lecture': inc(j.cache_lecture),
+    'ia_cout.cout_usd': inc(appel.cout_usd === null ? 0 : appel.cout_usd),
+    'ia_cout.appels_sans_prix': inc(appel.cout_usd === null ? 1 : 0),
+    'ia_cout.maj_a': FieldValue.serverTimestamp()
+  };
+}
+
+async function noterAppelSession(sessionId: string, appel: AppelIa): Promise<void> {
+  if (!sessionId) return;
   try {
-    await db().collection(COL.sessions).doc(sessionId).update({
-      'ia_cout.appels': inc(1),
-      'ia_cout.jetons_entree': inc(j.entree),
-      'ia_cout.jetons_sortie': inc(j.sortie),
-      'ia_cout.jetons_cache_ecriture': inc(j.cache_ecriture_5m + j.cache_ecriture_1h),
-      'ia_cout.jetons_cache_lecture': inc(j.cache_lecture),
-      'ia_cout.cout_usd': inc(appel.cout_usd === null ? 0 : appel.cout_usd),
-      'ia_cout.appels_sans_prix': inc(appel.cout_usd === null ? 1 : 0),
-      'ia_cout.maj_a': FieldValue.serverTimestamp()
-    });
+    await db().collection(COL.sessions).doc(sessionId).update(incrementsCout(appel));
   } catch (e) {
     console.warn('Coût IA non cumulé sur la séance ' + sessionId + ' : ' + (e as Error).message);
+  }
+}
+
+// Appel d'un lot (pré-correction économique) porté au coût de la séance une seule fois, même si le
+// relevé est repris (plafond du jour, panne avant la suppression du lot) : le document du lot tient la
+// liste « comptes » des requêtes (custom_id) déjà portées, mise à jour dans la même transaction.
+async function noterAppelLot(lotRef: FirebaseFirestore.DocumentReference, cle: string, sessionId: string, appel: AppelIa): Promise<void> {
+  if (!sessionId) return;
+  try {
+    await db().runTransaction(async (tx) => {
+      const l = await tx.get(lotRef);
+      if (!l.exists) return;
+      const comptes: string[] = Array.isArray((l.data() as Donnees).comptes) ? (l.data() as Donnees).comptes : [];
+      if (comptes.indexOf(cle) !== -1) return;
+      tx.update(lotRef, { comptes: FieldValue.arrayUnion(cle) });
+      tx.update(db().collection(COL.sessions).doc(sessionId), incrementsCout(appel));
+    });
+  } catch (e) {
+    console.warn('Coût IA du lot non cumulé sur la séance ' + sessionId + ' : ' + (e as Error).message);
   }
 }
 
@@ -867,7 +890,7 @@ export async function releverLot(lotId: string): Promise<boolean> {
       try { await annulerLot(reglagesLot, lot.batch_id); } catch (e) { console.warn('[devoir] annulation du lot ' + lot.batch_id + ' : ' + messageErreurApi(e)); }
       resultats = [];
     }
-    await ecrireResultats(ctx, lot, resultats);
+    await ecrireResultats(ctx, ref, lot, resultats);
     await ref.delete();
     return true;
   } catch (e) {
@@ -893,25 +916,21 @@ export async function releverLot(lotId: string): Promise<boolean> {
 }
 
 // Écrit les fiches d'un lot terminé (ou abandonné : resultats vide → tout en immédiat).
-async function ecrireResultats(ctx: Contexte, lot: Donnees, resultats: ResultatLot[]): Promise<void> {
+async function ecrireResultats(ctx: Contexte, lotRef: FirebaseFirestore.DocumentReference, lot: Donnees, resultats: ResultatLot[]): Promise<void> {
   const parId: Record<string, ResultatLot> = {};
   resultats.forEach((r) => { parId[r.custom_id] = r; });
   const bilan: Bilan = { corrigees: 0, erreurs: 0, vides: 0, ignorees: 0, preparees: 0 };
   const ids: string[] = Array.isArray(lot.attributions) ? lot.attributions : [];
   let quota: unknown = null;
   await enParallele(ids.map((attId, i) => async () => {
-    const r = parId[idRequete(attId, i)] || null;
+    const cle = idRequete(attId, i);
+    const r = parId[cle] || null;
     const a = (ctx.copie.attributions || []).find((x: Donnees) => x.id === attId);
-    // Résultat sauté (exercice disparu, fiche validée, modifiée à la main ou déjà pré-corrigée
-    // entre-temps) : l'appel du lot a été payé, il est compté sur la séance quand même, une seule fois
-    // (un relevé repris après le plafond du jour retrouve l'appel dans la fiche qu'il a écrite).
-    const sauter = async (compte: Compte) => {
-      bilan[compte]++;
-      const deja = ((ctx.existantes[attId] || {}).cout_ia || {}).appels || [];
-      if (r && r.appel && !deja.some((x: Donnees) => x.message_id && x.message_id === r.appel!.message_id)) {
-        await noterAppelSession(ctx.copie.session_id, r.appel);
-      }
-    };
+    // Appel payé du lot : porté au coût de la séance une seule fois (liste « comptes » du lot).
+    const compter = async () => { if (r && r.appel) await noterAppelLot(lotRef, cle, ctx.copie.session_id, r.appel); };
+    // Résultat sauté (exercice disparu, fiche validée, modifiée à la main, déjà pré-corrigée entre-temps
+    // ou écrite par un relevé interrompu) : l'appel du lot a été payé, il est compté quand même.
+    const sauter = async (compte: Compte) => { bilan[compte]++; await compter(); };
     if (!a) { await sauter('ignorees'); return; }
     // Même préparation qu'au départ : une fiche validée, modifiée à la main ou déjà pré-corrigée
     // entre-temps (pré-correction « tout de suite ») n'est pas réécrite.
@@ -927,7 +946,7 @@ async function ecrireResultats(ctx: Contexte, lot: Donnees, resultats: ResultatL
           proposition: controler(v.correction, f.demande), erreur: null, essais: 1, modele: lot.modele || ctx.reglages.modele,
           appels: facture, versionPrompt: lot.version_prompt || undefined
         })]++;
-        if (r.appel) await noterAppelSession(ctx.copie.session_id, r.appel);
+        await compter();
         return;
       }
     }
@@ -940,9 +959,8 @@ async function ecrireResultats(ctx: Contexte, lot: Donnees, resultats: ResultatL
       quota = e;
       return;
     }
-    // Appel du lot payé mais inutilisable : compté sur la séance une fois la fiche écrite (un relevé
-    // repris après le plafond du jour ne le compte pas deux fois).
-    if (r && r.appel) await noterAppelSession(ctx.copie.session_id, r.appel);
+    // Appel du lot payé mais inutilisable : compté sur la séance une fois la fiche écrite.
+    await compter();
   }), PARALLELE);
   if (quota) throw quota;
   await terminerCopie(ctx, bilan);
