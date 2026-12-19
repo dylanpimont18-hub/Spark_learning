@@ -1226,7 +1226,7 @@ async function suiteRedige(test, prof, rediges, fausseIa) {
   await E.appeler('updateSession', { session_id: s.sessionId, action: 'fermer' }, prof.jeton);
 }
 
-// ── Questions de cours (2026-12-12) : 3 questions tirées par étudiant, 3 points sur 20 ──
+// ── Questions de cours (2026-12-12) : 3 questions tirées par étudiant, 1 point chacune (barème papier) ──
 // Démonstration : chapitre 03 = un exercice de calcul (demo-ch03-debit) et 5 questions de cours.
 // ── Dossiers type examen (2026-12-17) ──────────────────────────────────────
 function dossierDemo(id, chapitre) {
@@ -1766,7 +1766,7 @@ async function suiteConversionPapier(test, prof, cours) {
 }
 
 async function suiteQuestionsCours(test, prof, exercices, cours, fausseIa) {
-  console.log('Questions de cours — liste figée, tirage par étudiant, 3 points sur 20');
+  console.log('Questions de cours — liste figée, tirage par étudiant, 1 point par question');
   const debit = cours.filter((x) => x.categorie !== 'cours');
   const ids = cours.filter((x) => x.categorie === 'cours').map((x) => x.id).sort();
   const creer = (exIds) => E.appeler('createSession', { titre: 'Cours', classe_id: 'classe-demo', exercice_ids: exIds, exercices_par_etudiant: 1 }, prof.jeton);

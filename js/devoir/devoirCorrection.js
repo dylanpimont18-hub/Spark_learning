@@ -198,7 +198,8 @@ var DevoirCorrection = {
 
   // ── Choix des données (2026-12-16) ─────────────────────────────────────────
   // Pure (testée) : surlignages d'un exercice { indices, passages, note } (note : le barème de la
-  // copie a le critère « Choix des données »), ou null s'il n'y a rien à montrer (copie de TD,
+  // copie a le critère « Choix des données » : dossier au barème papier, ou ancienne copie tirée
+  // entre le 16 et le 19/12/2026), ou null s'il n'y a rien à montrer (copie de TD,
   // questions de cours, copie sans surlignage ni critère).
   surlignageDe: function (copie, a, pa) {
     if (!copie || copie.type === 'td' || !a || a.cours) return null;
@@ -215,7 +216,7 @@ var DevoirCorrection = {
   _htmlPassages: function (s) {
     var e = DevoirCorrection._esc;
     return '<div class="dc-passages">' +
-      '<div class="dc-bloc-label">Données surlignées par l\'étudiant' + (s.note ? '' : ' <span class="dv-carte-meta">(non notées : copie tirée avant ce critère)</span>') + '</div>' +
+      '<div class="dc-bloc-label">Données surlignées par l\'étudiant' + (s.note ? '' : ' <span class="dv-carte-meta">(non notées : le choix des données ne compte que dans les dossiers)</span>') + '</div>' +
       (s.passages.length
         ? '<ul class="dc-liste dc-passages-liste">' + s.passages.map(function (p) { return '<li><mark class="dc-surligne-donnee">' + e(p) + '</mark></li>'; }).join('') + '</ul>'
         : '<p class="dc-bloc-texte dc-bloc-texte--vide">Rien n\'a été surligné dans l\'énoncé.</p>') +
@@ -738,9 +739,9 @@ var DevoirCorrection = {
     var vue = papier ? C.vueLe(fiche, C._majLe[fiche.id]) : null;
     return '<article class="dc-exercice' + (marque ? ' dc-exercice--ecarte' : '') + '" data-att="' + e(a.id) + '"' + (vue ? ' data-vue-le="' + vue + '"' : '') + '>' +
       // Entraînement : numéro fixe de l'exercice dans la liste (celui du tableau des notes).
-      // Questions de cours (2026-12-12) : onglet en tête, compté pour 3 sur 20 dans la note.
+      // Questions de cours (2026-12-12) : onglet en tête, 1 point par question (barème papier).
       '<div class="dc-exercice-titre">' + (a.cours
-        ? e(a.titre) + ' <span class="dv-etat dv-etat--ok">compte pour ' + e(DevoirEngine.COURS.points) + ' points sur 20</span>'
+        ? e(a.titre) + ' <span class="dv-etat dv-etat--ok">' + e(DevoirEngine.COURS.points) + ' points, 1 par question</span>'
         : e(C.libelleExercice(copie, a)) + ' — ' + e(a.titre)) +
         (marque ? ' <span class="dv-etat dv-etat--avert">' + e(marque) + (a.motif ? ' : ' + e(a.motif) : '') + '</span>' : '') + '</div>' +
       '<div class="dc-grille">' + gauche + '<div class="dc-colonne">' + C._htmlFiche(a, fiche, pa, C._texteCopie(reponses)) + '</div></div>' +

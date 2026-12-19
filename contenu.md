@@ -64,8 +64,9 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | js/devoir/devoirTd.js | Moteur pur des TD (sans DOM, copié dans `functions/vendor/`) : attributions par parties, comparaison prudente des réponses, dédoublonnage des erreurs, note du TD |
 | js/devoir/devoirCorrectionTd.js | Correction d'une copie de TD : réponses à leur place dans l'énoncé, verdicts, captures, pénalité unique d'une erreur répétée |
 | js/devoir/devoirCopiePdf.js | Copie à rendre en PDF, une par étudiant (énoncé, réponses, critères ✓ / ½ / ✗, corrigé), à la charte des cours BTS FED ; remplace le rapport du devoir |
-| js/devoir/devoirCorrection.js | Relecture des copies : pré-correction IA lancée à la main, modification, validation, note finale |
-| js/devoir/devoirSuivi.js | Sous-onglet « Suivi » (enseignant seul) : notes validées par étudiant et par chapitre, critères où les points se perdent, erreurs qui reviennent ; suppression d'une note et réinitialisation du suivi d'une classe |
+| js/devoir/devoirCorrection.js | Relecture des copies (ordinateur) : pré-correction IA lancée à la main (rapide ou économique), barème papier au sélecteur Oui / Partielle / Non ou paliers, « Il a voulu dire » / « Attendu », validation, note finale |
+| js/devoir/devoirCorrectionMobile.js | Correction au pouce sur téléphone (≤ 700 px, tactile) : copie par copie, critères à voir ouverts, chaque choix gardé sur le téléphone et envoyé au retour du réseau, récap et validation |
+| js/devoir/devoirSuivi.js | Sous-onglet « Suivi » (enseignant seul) : notes validées par étudiant et par chapitre, critères où les points se perdent, erreurs qui reviennent (anciennes copies) ; suppression d'une note et réinitialisation du suivi d'une classe ; export Pronote retiré (2026-12-19) |
 | devoir.html | Page d'épreuve épurée, sans navigation ni mesure d'audience |
 | functions/ | Cloud Functions (TypeScript) : sessions, anti-triche, correction IA. Seul dossier à utiliser npm avec les outils de build |
 | scripts/devoir-emulateurs.js | Essai local et tests dans la Firebase Emulator Suite |
@@ -84,6 +85,8 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | functions/src/entrainement.ts | Cloud Functions de l'entraînement : création de la séance, `nextTrainingExercise` (exercice en cours ou suivant, changement de poste), `getTrainingCorrection` (corrigé détaillé de sa variante, après le rendu, sans note), `startPromotion` (rangs : promotion au meilleur des 3, hors liste) ; rangs allumés : promo en cours ou choix adaptatif dans `nextTrainingExercise` |
 | functions/src/rang.ts | Cloud Functions des rangs : interrupteur par classe (`devoir_config/rangs`, éteint par défaut), événements et rejeu, import de l'historique, purges ; `getMyRank`, `setRankGoal` (étudiant, par `session_id`), `manageRankSeason`, `rankAdmin` (enseignant) |
 | scripts/test-devoir-entrainement.js | Tests du moteur de l'entraînement |
+| scripts/test-devoir-correction-mobile.js, scripts/test-devoir-copie-pdf.js | Tests Node de la page téléphone (file locale, récap, coupure aux « = ») et de la copie à rendre en PDF |
+| scripts/devoir-convertir-papier.js | Conversion unique des anciens devoirs au barème papier (sauvegarde d'abord, `--appliquer`) : barème figé et fiches réécrits, jamais les copies ; rapport ancienne / nouvelle note |
 | scripts/test-devoir-rang.js | Tests Node des rangs (moteur, vues étudiant et enseignant, contraste, balises) ; e2e : `DEVOIR_E2E_SEULE=rang` |
 | docs/evaluation/RAPPORT-TD.md | Rubrique TD : état, tests, choix, gestes de mise en production |
 | docs/evaluation/RAPPORT-MVP-2-4.md | État, décisions, gestes de mise en service, essai local |

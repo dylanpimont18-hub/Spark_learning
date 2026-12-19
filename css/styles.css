@@ -3723,6 +3723,16 @@ main { flex: 1; }
   .nav-link           { padding: 6px 10px; }
 }
 
+/* Téléphone (≤ 480px, iPhone 390 à 440) : connecté, le bandeau porte 3 boutons à droite et
+   jusqu'à 3 liens ; « Spark » chevauchait « Pré-bac ». Le logo seul reste (le lien garde son
+   aria-label), liens et espacements resserrés. */
+@media (max-width: 480px) {
+  .logo-text          { display: none; }
+  .header-inner       { gap: var(--space-xs); }
+  .nav                { gap: 0; }
+  .nav-link           { padding: 6px; }
+}
+
 /* ═══════════════════════════════════════════════════════
    AUTH
 ═══════════════════════════════════════════════════════ */

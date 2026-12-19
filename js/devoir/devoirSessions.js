@@ -374,7 +374,7 @@ var DevoirSessions = {
     var n = S._questionsCours().length;
     if (n >= C.nb) {
       return '<p class="ds-resume ds-resume--cours" id="ds-cours"><strong>+ ' + C.nb + ' questions de cours</strong> en tête de copie, tirées pour chaque étudiant parmi ' + n +
-        ', à expliquer avec ses mots. Elles comptent pour <strong>' + C.points + ' points sur 20</strong> ; les exercices, pour ' + (20 - C.points) + '.</p>';
+        ', à expliquer avec ses mots. Elles comptent pour <strong>' + C.points + ' points</strong> (1 par question), ajoutés aux exercices ; la note est ramenée sur 20.</p>';
     }
     return '<p class="ds-resume ds-resume--cours" id="ds-cours"><span class="dv-etat dv-etat--info">pas de questions de cours</span> ' +
       (n ? 'Seulement ' + n + ' question' + (n > 1 ? 's' : '') + ' de cours pour ' : 'Aucune question de cours pour ') +

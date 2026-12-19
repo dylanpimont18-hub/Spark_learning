@@ -933,8 +933,9 @@ var DevoirEngine = (function () {
 
   // ── Questions de cours (décision de Dylan, 2026-12-12) ─────────────────────
   // Chaque évaluation commence par un onglet « Questions de cours » : 3 questions tirées pour
-  // chaque étudiant parmi celles des chapitres du devoir, à expliquer avec ses mots, qui comptent
-  // pour 3 points sur 20 (les exercices pour les 17 autres). Spec :
+  // chaque étudiant parmi celles des chapitres du devoir, à expliquer avec ses mots. Barème papier
+  // (2026-12-19) : 3 points (1 par question), ajoutés aux points des exercices, le total étant
+  // ramené sur 20 (noteSur20Papier). Spec :
   // docs/superpowers/specs/2026-12-12-questions-de-cours-design.md
   var CATEGORIE_COURS = 'cours';
   var COURS = { nb: 3, points: 3, titre: 'Questions de cours', exercice_id: 'questions-de-cours' };
@@ -948,7 +949,7 @@ var DevoirEngine = (function () {
     var blocs = [];
     var elements = [];
     var modeles = [];
-    var enonce = '<p class="de-cours-intro">Expliquez chaque phénomène <strong>avec vos propres mots</strong>, comme vous le feriez devant un client ou un collègue : une explication juste compte, même simple.<br/>Une formule seule ne suffit pas. Cette partie compte pour <strong>' + COURS.points + ' points</strong> dans la note du devoir.</p>';
+    var enonce = '<p class="de-cours-intro">Expliquez chaque phénomène <strong>avec vos propres mots</strong>, comme vous le feriez devant un client ou un collègue : une explication juste compte, même simple.<br/>Une formule seule ne suffit pas. Cette partie est notée sur <strong>' + COURS.points + ' points</strong>, 1 par question.</p>';
     (questions || []).forEach(function (q, i) {
       var n = i + 1;
       var bloc = 'q' + n;
@@ -1109,8 +1110,9 @@ var DevoirEngine = (function () {
     throw new Error('aucune variante calculable en ' + essais + ' tirage' + (essais > 1 ? 's' : '') + ' (' + (derniere && derniere.message) + ')');
   }
 
-  // Note sur 20 d'une copie d'évaluation. lignes : [{ points, max, cours }] des fiches comptées.
-  // Avec une partie cours et des exercices : 4 × cours + 16 × exercices (chacun ramené à sa part) ;
+  // Note sur 20 d'une copie d'évaluation à l'ANCIEN barème (points sur 100, avant le papier du
+  // 2026-12-19 : copies non converties). lignes : [{ points, max, cours }] des fiches comptées.
+  // Avec une partie cours et des exercices : COURS.points × cours + (20 − COURS.points) × exercices ;
   // sinon 20 × points / max, comme avant le 2026-12-12. Arrondi au pas donné (0,5 par défaut).
   function noteSur20Ponderee(lignes, pas) {
     var c = { p: 0, m: 0 };

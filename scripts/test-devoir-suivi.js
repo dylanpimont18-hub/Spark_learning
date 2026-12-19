@@ -162,8 +162,6 @@ test('cleErreur : apostrophes typographiques et ponctuation finale', () => {
   assert.strictEqual(S.cleErreur("  conversion   d'unités."), S.cleErreur('Conversion d’unités'));
 });
 
-// ── Export vers Pronote ──────────────────────────────────────────────────────
-
 console.log('Suivi — entraînement en continu');
 const sessionsEnt = sessions.concat([{ id: 'e1', type: 'entrainement', titre: 'Entraînement — chapitre 05', classe_id: 'c1', ouverte_a: 4000 }]);
 const copiesEnt = copies.concat([
@@ -186,8 +184,9 @@ test('entraînement : ni dans les devoirs, ni dans la moyenne, ni dans les chapi
   assert.deepStrictEqual(Object.keys(ae.erreurs).sort(), Object.keys(a.erreurs).sort());
   assert.strictEqual(ae.erreurs[S.cleErreur('Unité oubliée')].n, a.erreurs[S.cleErreur('Unité oubliée')].n);
 });
-test('entraînement : absent de l\'export Pronote', () => {
-  assert.ok(!S.devoirsDeLaClasse(DE, sessionsEnt, 'c1', (t) => t || 0).some((x) => x.session_id === 'e1'));
+test('export Pronote retiré (2026-12-19)', () => {
+  ['notePronote', 'textePronote', 'csvPronote', 'devoirsDeLaClasse', 'notesDuDevoir', '_htmlPronote', '_copierPronote', '_csvPronote']
+    .forEach((k) => assert.strictEqual(S[k], undefined, k));
 });
 
 test('entraînement : une copie de promotion (rangs) reste dans le bloc entraînement, hors moyenne et hors devoirs', () => {
@@ -198,33 +197,46 @@ test('entraînement : une copie de promotion (rangs) reste dans le bloc entraîn
   assert.deepStrictEqual(a.entrainement.map((x) => [x.copie_id, x.note]), [['e1_alice_1', 15], ['e1_alice_p1', 6]]);
   assert.deepStrictEqual(a.devoirs.map((x) => x.session_id), DE.etudiants.alice.devoirs.map((x) => x.session_id));
   assert.strictEqual(a.moyenne, DE.etudiants.alice.moyenne);
-  assert.ok(!S.devoirsDeLaClasse(DP, sessionsEnt, 'c1', (t) => t || 0).some((x) => x.session_id === 'e1'));
 });
 
-console.log('Suivi — export Pronote');
-const sessionsExport = sessionsTd.concat([{ id: 'x9', titre: 'Autre classe', classe_id: 'c2', lancee_a: 100 }]);
-const DX = S.agreger(fiches.concat([ficheTd('bilal', 't1', 'k5', 15, 20)]),
-  copies.concat([copieTd('k5', 'bilal', 't1', 'validee', 13.5), { id: 'x9_z', session_id: 'x9', etudiant_id: 'zoe', correction: { statut: 'validee', note_finale: 9, note_sur: 20 } }]),
-  sessionsExport, [], (t) => t || 0);
-const classe = [{ id: 'alice', nom: 'ALBERT Alice' }, { id: 'absent', nom: 'BERNARD Basile' }, { id: 'bilal', nom: 'CHERIF Bilal' }];
-test('devoirs de la classe : ceux qui ont une note validée, du plus ancien au plus récent', () => {
-  const d = S.devoirsDeLaClasse(DX, sessionsExport, 'c1', (t) => t || 0);
-  assert.deepStrictEqual(d.map((x) => [x.session_id, x.type, x.n]), [['s1', 'evaluation', 2], ['s2', 'evaluation', 1], ['s3', 'evaluation', 1], ['t1', 'td', 1]]);
-  assert.strictEqual(d[3].titre, 'TD 1 — Bilan', 'un TD porte le titre de son sujet');
-  assert.ok(!d.some((x) => x.session_id === 'x9'), 'une autre classe n\'apparaît pas');
+console.log('Suivi — barème papier (2026-12-19)');
+// Fiches au barème papier : chaque critère porte son échelle et le choix validé ; les points
+// obtenus en découlent (Oui = tout, Partielle = moitié ; paliers Tout ¾ ½ 0).
+const critP = (id, label, points, echelle, choix, plus) => Object.assign({ critere_id: id, label, points_max: points, echelle, choix,
+  points_obtenus: Math.round(points * { valide: 1, partiel: 0.5, invalide: 0, absent: 0, tout: 1, trois_quarts: 0.75, moitie: 0.5, zero: 0 }[choix] * 100) / 100 }, plus || {});
+const calculP = (m, c, r, u) => [critP('methode', 'Formule littérale', 2, 'oui_non', m), critP('calcul', 'Application numérique', 1, 'oui_non', c),
+  critP('resultat', 'Résultat', 1, 'oui_non', r), critP('unite', 'Unités', 1, 'oui_non', u)];
+const DP2 = S.agreger([
+  fiche('gael', 's1', '05', calculP('valide', 'partiel', 'valide', 'invalide')),                      // 3,5 / 5
+  fiche('gael', 's1', '05', calculP('partiel', 'valide', 'absent', 'valide')),                         // 3 / 5
+  fiche('gael', 's1', '06', [critP('q1', 'Question 1', 1, 'paliers', 'trois_quarts', { nature: 'element', bloc: 'q1' }),
+    critP('q2', 'Question 2', 1, 'paliers', 'zero', { nature: 'element', bloc: 'q2' })], null, { cours: true }),
+  // Dossier : 2 calculs (10) + choix des données (1), plafonné à 6 dans la note.
+  fiche('gael', 's2', '07', calculP('valide', 'valide', 'valide', 'valide').map((c) => Object.assign({}, c, { critere_id: 'q1_' + c.critere_id }))
+    .concat(calculP('valide', 'partiel', 'invalide', 'valide').map((c) => Object.assign({}, c, { critere_id: 'q2_' + c.critere_id })))
+    .concat([critP('donnees', 'Choix des données', 1, 'oui_non', 'partiel', { surlignage: true })]), null, { plafond: 6 })
+], [], sessions, [], (t) => t || 0).etudiants.gael;
+test('part d\'un critère : points obtenus / points du critère, soit la moyenne pondérée des choix', () => {
+  const k = DP2.criteres;
+  assert.deepStrictEqual([k.methode.points, k.methode.max, k.methode.n], [3, 4, 2], 'Oui (2) + Partielle (1) sur 2 × 2');
+  assert.deepStrictEqual([k.calcul.points, k.calcul.max], [1.5, 2]);
+  assert.deepStrictEqual([k.resultat.points, k.resultat.max], [1, 2], 'absent = 0');
+  assert.deepStrictEqual([k[S.CLE_ELEMENTS].points, k[S.CLE_ELEMENTS].max, k[S.CLE_ELEMENTS].n], [0.75, 2, 2], 'questions de cours en paliers ¾ et 0');
+  assert.deepStrictEqual([k.q2_resultat.points, k.q2_resultat.max, k.donnees.points, k.donnees.max], [0, 1, 0.5, 1], 'critères d\'un dossier et choix des données');
 });
-test('notes d\'un devoir : une ligne par étudiant, vide sans note validée, ordre conservé', () => {
-  assert.deepStrictEqual(S.notesDuDevoir(DX, classe, 's1').map((l) => l.note), [12, null, 20]);
-  assert.deepStrictEqual(S.notesDuDevoir(DX, classe, 's2').map((l) => l.note), [14, null, null], 'copie seulement pré-corrigée : vide');
-  assert.deepStrictEqual(S.notesDuDevoir(DX, classe, 't1').map((l) => l.note), [null, null, 15], 'TD : même note que le Suivi (fiches validées)');
+test('par chapitre : un dossier pèse son plafond (6), comme dans la note du devoir', () => {
+  const c = DP2.chapitres;
+  assert.deepStrictEqual([c['05'].points, c['05'].max], [6.5, 10]);
+  assert.strictEqual(S.sur20(c['05'].points, c['05'].max), 13);
+  // 5 + 3,5 + 0,5 = 9 / 11, ramenés sur 6.
+  assert.ok(Math.abs(c['07'].points - 9 * 6 / 11) < 1e-9 && c['07'].max === 6, JSON.stringify(c['07']));
+  assert.ok(Math.abs(DP2.max - 18) < 1e-9, 'total : 10 + 2 + 6');
 });
-test('format Pronote : virgule française, sans zéro inutile, vide sans note', () => {
-  assert.deepStrictEqual([12, 12.5, 13.25, 0, null, NaN].map(S.notePronote), ['12', '12,5', '13,25', '0', '', '']);
-  assert.strictEqual(S.textePronote(S.notesDuDevoir(DX, classe, 's1')), '12\r\n\r\n20', 'la ligne vide garde l\'alignement');
+test('argument non acquis : une question de cours sous la moitié de son point', () => {
+  assert.deepStrictEqual(DP2.manquants.map((x) => [x.label, x.points, x.max]), [['Question 2', 0, 1]]);
 });
-test('CSV : BOM, point-virgule, noms échappés', () => {
-  const csv = S.csvPronote([{ nom: 'DUPONT; Jean', note: 10.5 }, { nom: 'MARTIN "Max"', note: null }], 'Devoir — DJU');
-  assert.strictEqual(csv, '﻿Nom;Devoir — DJU\r\n"DUPONT; Jean";10,5\r\n"MARTIN ""Max""";\r\n');
+test('fiches papier : ni démarche ni erreurs relevées', () => {
+  assert.deepStrictEqual([Object.keys(DP2.demarche).length, DP2.recurrentes.length, DP2.isolees.length], [0, 0, 0]);
 });
 
 console.log('Suivi — coût de l\'IA par devoir (2026-12-15)');

@@ -952,9 +952,11 @@ async function suiteRedige(test, ctx) {
     const detail = await texte(prof, '.su-etudiant');
     assert.ok(/Devoir rédigé/.test(detail) && /19,0 \/ 20/.test(detail) && /Éléments rédigés/.test(detail) && /Où les points se perdent/.test(detail), detail.slice(0, 400));
     assert.ok(/Arguments attendus non acquis/.test(detail) || /Aucune erreur relevée sur deux devoirs/.test(detail));
-    assert.strictEqual(await prof.$eval('.su-critere[data-critere="__elements"] .su-critere-taux', (x) => x.textContent.trim()), '86 %', '120 points sur 140 aux éléments rédigés');
-    const etapes = await prof.$$eval('#su-demarche .su-critere', (l) => l.map((x) => x.getAttribute('data-etape') + ' ' + x.querySelector('.su-critere-taux').textContent.trim()));
-    assert.deepStrictEqual(etapes, ['Choisir la méthode 100 %', 'Calculer 100 %', 'Contrôler 0 %', 'Conclure 100 %'], 'démarche dans le suivi : ' + etapes.join(' | '));
+    // Barème papier : part des points = moyenne des choix. Éléments rédigés : « pertes » Tout (1),
+    // « épaisseur » ½ (0,5), conclusion du mixte Tout (1) → 2,5 / 3 = 83 %. Calcul du mixte : tout juste.
+    const taux = await prof.$$eval('.su-critere[data-critere]', (l) => l.map((x) => x.getAttribute('data-critere') + ' ' + x.querySelector('.su-critere-taux').textContent.trim()));
+    assert.deepStrictEqual(taux, ['methode 100 %', 'calcul 100 %', 'resultat 100 %', 'unite 100 %', '__elements 83 %'], 'critères dans le suivi : ' + taux.join(' | '));
+    assert.strictEqual(await prof.$('#su-demarche'), null, 'fiches papier : plus de démarche du technicien');
     await capture(prof, 'suivi-etudiant');
   });
   await test('suivi : l\'enseignant supprime une note, puis réinitialise le suivi de la classe', async () => {
@@ -1020,7 +1022,7 @@ async function attendreFocusEquation(page, bloc) {
 
 // Réveil anticipé : une fonction inutilisée met ~7 s à démarrer. La page étudiant les réveille
 // toutes en arrière-plan dès son ouverture, pendant que l'étudiant lit le premier écran.
-// ── Questions de cours (2026-12-12) : 3 questions tirées par étudiant, 3 points sur 20 ──
+// ── Questions de cours (2026-12-12) : 3 questions tirées par étudiant, 1 point chacune (barème papier) ──
 // Démonstration : chapitre 03 = un exercice de calcul et 5 questions de cours.
 async function suiteCours(test, ctx) {
   console.log('Questions de cours dans le navigateur (création, onglet en tête de copie, banque)');
@@ -1038,7 +1040,7 @@ async function suiteCours(test, ctx) {
     await prof.select('#ds-chapitre', '03');
     await prof.waitForFunction(() => /3 questions de cours/.test((document.getElementById('ds-cours') || {}).textContent || ''), { timeout: ATTENTE });
     const t = await texte(prof, '#ds-cours');
-    assert.ok(/parmi 5/.test(t) && /3 points sur 20/.test(t) && /pour 17/.test(t), t);
+    assert.ok(/parmi 5/.test(t) && /3 points\s+\(1 par question\)/.test(t) && /ramenée sur 20/.test(t) && !/pour 17/.test(t), t);
     await capture(prof, 'cours-creation');
     await cliquerTexte(prof, '#dv-sessions button', 'Annuler');
     await prof.waitForSelector('#dv-sessions .dv-toolbar', { timeout: ATTENTE });
@@ -1061,9 +1063,11 @@ async function suiteCours(test, ctx) {
       [['Questions de cours', true], ['Exercice 1', false]]);
     assert.deepStrictEqual(await etu.page.$$eval('.de-champ', (l) => Array.from(new Set(l.map((t) => t.getAttribute('data-bloc'))))), ['q1', 'q2', 'q3']);
     assert.strictEqual(await etu.page.$$eval('.de-cours-question', (l) => l.length), 3);
-    assert.ok(/propres mots/.test(await texte(etu.page, '.de-cours-intro')) && /3 points/.test(await texte(etu.page, '.de-cours-intro')));
-    const html = await etu.page.content();
-    assert.ok(!/corrig|barème|bareme|points|attendu|sans déplacement de matière|restituer lentement/i.test(html), 'ni corrigé, ni barème, ni élément attendu dans la page');
+    assert.ok(/propres mots/.test(await texte(etu.page, '.de-cours-intro')) && /notée sur 3 points, 1 par question/.test(await texte(etu.page, '.de-cours-intro')));
+    // L'intro annonce « 3 points, 1 par question » (spec) : retirée avant la recherche, comme pour la page de la réponse unique.
+    const html = (await etu.page.content()).replace(/<p class="de-cours-intro"[^>]*>[\s\S]*?<\/p>/g, '');
+    const mot = /corrig|barème|bareme|points|attendu|sans déplacement de matière|restituer lentement/i.exec(html);
+    assert.ok(!mot, 'ni corrigé, ni barème, ni élément attendu dans la page : « ' + (mot && html.slice(Math.max(0, mot.index - 80), mot.index + 40)) + ' »');
     await capture(etu.page, 'cours-onglet-etudiant');
   });
   await test('cours : réponses enregistrées bloc par bloc, exercice puis rendu', async () => {
@@ -1281,8 +1285,9 @@ async function suiteEquation(test, ctx) {
     assert.ok(/ 2×3−1,5\+4\/2\s*\$3\\times\s*2\{,\}5\\times\s*7\$\s*$/.test(await enregistre()), JSON.stringify(await enregistre()));
   });
   await test('réponse unique : le surligneur marque l\'énoncé, sans toucher à la réponse, et tient au rechargement', async () => {
-    // Choix des données (2026-12-16) : annoncé à l'étudiant, puisque le barème le note.
-    assert.ok(/Le choix des données surlignées compte dans la note/.test(await texte(alice.page, '.de-enonce-donnees')), 'phrase sur le surlignage noté');
+    // Barème papier (2026-12-19) : le choix des données n'est noté que dans les dossiers ; hors
+    // dossier, le surligneur reste un outil, sans phrase « compte dans la note » (spec §10.3).
+    assert.strictEqual(await alice.page.$('.de-enonce-donnees'), null, 'pas de phrase sur un surlignage noté hors dossier');
     await cliquerCentre(alice.page, '.de-surligneur');
     await alice.page.waitForFunction(() => document.body.classList.contains('de-surligneur-actif'), { timeout: ATTENTE });
     const mots = await alice.page.$$('.de-enonce-texte .de-mot');
@@ -1420,7 +1425,8 @@ async function suiteEquation(test, ctx) {
     await prof.waitForSelector('.dc-enonce-surligne .de-surligne', { timeout: ATTENTE });
     assert.strictEqual(await prof.$$eval('.dc-enonce-surligne .de-surligne', (l) => l.length), 1, 'mot surligné replacé dans l\'énoncé');
     assert.strictEqual(await prof.$$eval('.dc-passages-liste li', (l) => l.length), 1, 'liste des passages surlignés');
-    assert.strictEqual(await prof.$$eval('.dc-passages .dv-carte-meta', (l) => l.length), 0, 'critère noté (copie tirée avec le nouveau barème)');
+    // Barème papier : hors dossier, données surlignées montrées mais non notées.
+    assert.ok(/non notées : le choix des données ne compte que dans les dossiers/.test(await texte(prof, '.dc-passages .dv-carte-meta')), 'données non notées hors dossier');
     await capture(prof, 'equation-correction');
   });
   await test('pré-correction : l\'enseignant lit et modifie les consignes, sans mention de l\'IA à l\'écran', async () => {
@@ -2659,6 +2665,20 @@ async function captureTelephone(page, nom) {
   await page.screenshot({ path: require('path').join(process.env.DEVOIR_CAPTURES_TELEPHONE, nom + '.png') });
 }
 
+// Bandeau du site : logo, liens et boutons côte à côte, sans chevauchement (2026-12-19 : à 390 px,
+// connecté, « Spark » recouvrait « Pré-bac »). Chaîne vide si tout tient ; sinon les positions.
+function chevauchementBandeau(page) {
+  return page.evaluate(() => {
+    const visibles = (sel) => Array.from(document.querySelectorAll(sel)).filter((x) => x.getBoundingClientRect().width > 0 && getComputedStyle(x).display !== 'none');
+    const logo = Math.max.apply(null, visibles('#logo-link > *').map((x) => x.getBoundingClientRect().right));
+    const liens = visibles('#site-header .nav-link').map((x) => x.getBoundingClientRect());
+    const actions = document.querySelector('#site-header .header-actions').getBoundingClientRect();
+    if (!liens.length) return '';
+    const ok = liens[0].left >= logo - 0.5 && liens[liens.length - 1].right <= actions.left + 0.5;
+    return ok ? '' : JSON.stringify({ logo, liens: liens.map((b) => [Math.round(b.left), Math.round(b.right)]), actions: Math.round(actions.left) });
+  });
+}
+
 // Chaîne vide si la page tient dans la largeur ; sinon les éléments qui dépassent.
 function debordementPage(page) {
   return page.evaluate(() => {
@@ -2769,6 +2789,7 @@ async function suiteMobile(test, ctx) {
     // Réponse de l'élève en haut, équation coupée aux « = » (KaTeX, environnement aligné).
     assert.ok(await tel.$(exo + ' .dcm-reponse .dcm-eq .katex .mtable'), 'équation coupée en lignes');
     assert.strictEqual(await debordementPage(tel), '', 'la page téléphone déborde en largeur');
+    assert.strictEqual(await chevauchementBandeau(tel), '', 'bandeau du site : logo, liens et boutons se chevauchent');
     // Barre fixe sous le pouce, au-dessus de la barre d'accueil ; cibles d'au moins 44 px.
     assert.strictEqual(await tel.$eval('.dcm-barre', (el) => getComputedStyle(el).position), 'fixed');
     const safe = await tel.evaluate(() => Array.from(document.styleSheets).some((s) => { try { return Array.from(s.cssRules).some((r) => r.selectorText === '.dcm-barre' && /safe-area-inset-bottom/.test(r.cssText)); } catch (e) { return false; } }));
@@ -2984,7 +3005,8 @@ async function suiteEntrainement(test, ctx) {
     const copies = await copiesDe();
     assert.strictEqual(copies.length, 1);
     assert.ok(/P = U x I/.test(await etu.page.$eval('.de-champ[data-bloc="reponse"]', (t) => t.textContent)), 'saisie retrouvée');
-    assert.ok(/Le choix des données surlignées est commenté dans le retour/.test(await texte(etu.page, '.de-enonce-donnees')), 'entraînement : surlignage commenté, pas noté');
+    // Barème papier : plus de critère « données » hors dossier, donc plus de phrase sur le surlignage.
+    assert.strictEqual(await etu.page.$('.de-enonce-donnees'), null, 'entraînement : pas de phrase sur le surlignage');
   });
 
   // 2026-12-17 : un étudiant qui reprenait son poste restait enfermé dans l'exercice en cours (seule
@@ -3032,8 +3054,9 @@ async function suiteEntrainement(test, ctx) {
     assert.ok(await etu.page.$$eval('.de-ent-etapes li', (l) => l.length) >= 1, 'étapes du corrigé');
     assert.ok(await etu.page.$('.de-ent-colonne--corrige .katex'), 'formules du corrigé rendues');
     assert.ok(/Comparez votre démarche/.test(await texte(etu.page, '.de-ent-consigne')));
-    // Choix des données (2026-12-16) : passages surlignés (rien ici) et avis, jamais de points.
-    assert.ok(/Vos données surlignées/.test(await texte(etu.page, '.de-ent-donnees')) && /rien surligné/.test(await texte(etu.page, '.de-ent-donnees')), 'encadré « Vos données surlignées »');
+    // Barème papier (2026-12-19) : « Choix des données » noté dans les dossiers seulement, donc plus
+    // d'encadré « Vos données surlignées » après un exercice d'entraînement (spec §10.3).
+    assert.strictEqual(await etu.page.$('.de-ent-donnees'), null, 'plus d\'encadré « Choix des données »');
     const page = await texte(etu.page, '.de-ent-page');
     assert.ok(!/\/\s*20|\bpoints?\b|\bnote\b|barème/i.test(page.replace(/votre enseignant notera/i, '')), 'ni note, ni points, ni barème : ' + page.slice(0, 200));
     await capture(etu.page, 'entrainement-corrige');
@@ -3740,13 +3763,15 @@ async function suiteDossier(test, ctx) {
       assert.ok(!/barème|bareme|attendu|relance surdimensionnée/i.test(html), 'ni barème ni élément attendu dans la page');
       await capture(alice.page, 'dossier-etudiant');
     });
-    await test('dossier : réponses enregistrées question par question, rendu, 400 points au barème privé', async () => {
+    await test('dossier : réponses enregistrées question par question, rendu, barème papier privé (18 points plafonnés à 6)', async () => {
       await composer(alice.page, { q1: 'Phi = PhiT + 50000 W', q4: 'Le ratio dépasse 16 W/m² : la relance est surdimensionnée.' });
       const c = await copieDe(alice.id, sessionId);
       const dos = c.attributions.find((a) => a.dossier);
       assert.ok(/PhiT/.test(c.reponses[dos.id].blocs.q1) && /surdimensionnée/.test(c.reponses[dos.id].blocs.q4));
       const pa = (await E.lire('devoir_copies_prive/' + c._id)).donnees.attributions[dos.id];
-      assert.strictEqual(pa.bareme.reduce((t, x) => t + x.points, 0), 400);
+      // Barème papier : 3 calculs × 5 + 2 éléments × 1 + choix des données 1 = 18, plafonné à 6 dans la note.
+      assert.strictEqual(pa.bareme.reduce((t, x) => t + x.points, 0), 18);
+      assert.ok(pa.bareme.every((x) => x.echelle) && pa.plafond === 6, JSON.stringify({ plafond: pa.plafond }));
       await rendre(alice.page);
     });
   } finally {

@@ -167,7 +167,7 @@ test('copie de TD, question de cours, copie absente : pas de surlignage', () => 
   assert.strictEqual(C.surlignageDe(copie, { id: 'a1', cours: true }, paDonnees), null);
   assert.strictEqual(C.surlignageDe(null, { id: 'a1' }, paDonnees), null);
 });
-test('liste des passages : échappée, mention « non notées » pour une copie tirée avant le critère', () => {
+test('liste des passages : échappée, mention « non notées » hors critère (hors dossier au barème papier)', () => {
   global.DevoirAdmin = global.DevoirAdmin || { _esc: DevoirOutils.esc };   // l'écran échappe par DevoirAdmin
   const h = C._htmlPassages({ indices: [1], passages: ['<b>S</b> = 12 m²'], note: true });
   assert.ok(h.indexOf('&lt;b&gt;S&lt;/b&gt; = 12 m²') !== -1 && h.indexOf('<b>') === -1);

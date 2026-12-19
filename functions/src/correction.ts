@@ -19,7 +19,7 @@ import {
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const DevoirTd: any = require('../vendor/devoirTd.js');
-// Note pondérée des questions de cours (3 sur 20) : moteur partagé avec le navigateur.
+// Notes sur 20 (barème papier, ancienne pondération du cours) : moteur partagé avec le navigateur.
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const Moteur: any = require('../vendor/devoirEngine.js');
 
@@ -531,7 +531,8 @@ async function preparerFiche(ctx: Contexte, a: Donnees): Promise<{ fait: Compte 
     exercice_id: pa.exercice_id, rang: a.rang, statut_attribution: a.statut, updated_at: FieldValue.serverTimestamp(),
     // Pour le suivi par chapitre (panneau admin) : repris de l'exercice au moment du tirage.
     chapitre: pa.chapitre || null, titre: pa.titre || a.titre || '', type: pa.type || 'chiffre',
-    // Onglet « Questions de cours » : compte pour 3 sur 20 dans la note (Moteur.noteSur20Ponderee).
+    // Onglet « Questions de cours » : 3 points (1 par question) au barème papier, ajoutés aux
+    // exercices puis ramenés sur 20 (Moteur.noteSur20Papier) ; ancien barème : noteSur20Ponderee.
     cours: !!pa.cours
   };
   // TD : partie du sujet et partie bonus (ses points s'ajoutent sans compter dans le maximum).
