@@ -287,6 +287,8 @@ testAsync('refus du serveur sur un choix : la validation demandée de la copie e
   M.FileLocale.noter('c1', 'f1', 'unite', 'invalide', 1000);
   M.FileLocale.demanderValidation('c1');
   DevoirCorrection._copieId = 'c1';
+  M._copieVue = 'c1';
+  M._ecran = 'copie';
   const rendus = [];
   const [rendreExercice, rendreBarre] = [M._rendreExercice, M._rendreBarre];
   M._rendreExercice = (id) => rendus.push(['exercice', id]);
@@ -301,6 +303,49 @@ testAsync('refus du serveur sur un choix : la validation demandée de la copie e
   assert.strictEqual(toasts.length, 1, 'un seul avis : ' + JSON.stringify(toasts));
   assert.ok(/Alice M\./.test(toasts[0][0]) && /Critère inconnu/.test(toasts[0][0]) && /Validation annulée/.test(toasts[0][0]), toasts[0][0]);
   assert.deepStrictEqual(rendus, [['exercice', 'f1'], ['barre']], 'copie à l\'écran redessinée');
+});
+
+testAsync('refus du serveur pendant le récap de cette copie : récap entier redessiné, « Valider » de nouveau en garde', async () => {
+  preparerEnvoi();
+  M.FileLocale.noter('c1', 'f1', 'unite', 'invalide', 1000);
+  M.FileLocale.demanderValidation('c1');
+  const rendus = [];
+  DevoirCorrection._copieId = 'c1';
+  DevoirCorrection._afficher = () => rendus.push(['tout', M._ecran]);
+  M._copieVue = 'c1';
+  M._ecran = 'recap';
+  M._gardeJusqua = 0;
+  const [rendreExercice, rendreBarre] = [M._rendreExercice, M._rendreBarre];
+  M._rendreExercice = (id) => rendus.push(['exercice', id]);
+  M._rendreBarre = () => rendus.push(['barre']);
+  repondre = (nom) => { if (nom === 'saveCorrection') { const e = new Error('Critère inconnu'); e.code = 'functions/invalid-argument'; throw e; } return {}; };
+  const journal = console.error;
+  console.error = () => {};
+  try { await M._envoyerCopie('c1'); } finally { console.error = journal; M._rendreExercice = rendreExercice; M._rendreBarre = rendreBarre; }
+  assert.deepStrictEqual(rendus, [['tout', 'recap']], 'le récap entier, pas seulement un exercice');
+  assert.strictEqual(M.validationPermise('c1'), false, 'garde réarmée : pas de validation sur le récap d\'avant');
+  assert.strictEqual(M.validationPermise('c1', Date.now() + 700), true);
+  assert.strictEqual(M.FileLocale.validationDemandee('c1'), false);
+  M._ecran = 'copie'; M._copieVue = null; M._gardeJusqua = 0;
+});
+
+testAsync('_rendreBarre : rien n\'est redessiné tant que la copie suivante n\'est pas à l\'écran (attente de lirePrive)', async () => {
+  preparerEnvoi();
+  const barre = { innerHTML: 'ancien récap' };
+  global.document = { getElementById: (id) => (id === 'dcm-barre' ? barre : null) };
+  const [htmlBarre, ordre] = [M._htmlBarre, M._ordre];
+  M._htmlBarre = (copie) => 'barre de ' + copie.id;
+  M._ordre = () => DevoirCorrection._copies;
+  DevoirCorrection._etat = () => ({ code: 'a_relire' });
+  try {
+    DevoirCorrection._copieId = 'c2';
+    M._copieVue = 'c1';
+    M._rendreBarre();
+    assert.strictEqual(barre.innerHTML, 'ancien récap', 'copie suivante encore en chargement');
+    M._copieVue = 'c2';
+    M._rendreBarre();
+    assert.strictEqual(barre.innerHTML, 'barre de c2');
+  } finally { delete global.document; M._htmlBarre = htmlBarre; M._ordre = ordre; M._copieVue = null; }
 });
 
 testAsync('envoi : le choix part avant la validation, qui part ensuite', async () => {

@@ -411,8 +411,12 @@ var DevoirCorrectionMobile = (function () {
           if (annulee) FileLocale.oublierValidation(copieId);
           DevoirAdmin._toast('Choix non enregistré (copie de ' + M._nom(copieId) + ') : ' + (err.message || 'refusé par le serveur') + '.' +
             (annulee ? ' Validation annulée : revoyez la copie.' : ''), 'error');
-          // Copie à l'écran : le choix refusé disparaît, le bouton ne promet plus de validation.
-          if (C._copieId === copieId) { M._rendreExercice(g.ficheId); M._rendreBarre(); }
+          // Copie à l'écran : le choix refusé disparaît, le bouton ne promet plus de validation. Sur le
+          // récap, tout est recalculé (note, critères changés) et « Valider » attend de nouveau.
+          if (C._copieId === copieId && copieId === M._copieVue) {
+            if (M._ecran === 'recap') { M.marquerChangement(); C._afficher(); }
+            else { M._rendreExercice(g.ficheId); M._rendreBarre(); }
+          }
           continue;
         }
         FileLocale.retirer(copieId, g.ficheId, ids, jusqua);
