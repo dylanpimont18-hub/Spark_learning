@@ -549,7 +549,7 @@ Moteur pur des règles anti-triche d'une évaluation (2026-12-04) ; global `Devo
 
 ## js/devoir/devoirAdmin.js
 Onglet « Devoirs » du panneau admin (`AdminPanel._loadTab('devoirs')`). Charge mathjs 15.3.0 par CDN à la première ouverture.
-- `render(container)` — charge banque, classes, mathjs
+- `render(container)` — charge banque, classes, mathjs ; lance `DevoirCorrectionMobile.demarrer()` (envoi des corrections restées sur le téléphone)
 - `_esc(s)` → `DevoirOutils.esc` (les sous-onglets délèguent à `DevoirAdmin._esc`) ; `_action(nom, donnees, succes, origine)` — appel d'une Cloud Function avec toasts, `r || {}` ou `null` si échec ; utilisée par `_action` de DevoirSessions, DevoirTdAdmin, DevoirEntrainementAdmin et `_appeler` de DevoirSuivi
 - `_ouvrirExercice(id)` / `_previsualiser()` / `_enregistrerExercice()` — éditeur JSON, 3 variantes avec corrigé ; l'id ne change plus après création
 - `_enregistrerTousPrets()` — enregistre d'un coup les exercices de la file sans erreur (garde-fou compris), après confirmation
@@ -976,12 +976,12 @@ Relecture des copies : liste triée (confiance basse en tête), copie par copie,
 
 ## js/devoir/devoirCorrectionMobile.js
 Correction au pouce sur téléphone (évaluations, entraînement ; jamais un TD) : une copie à la fois, réponse en haut (équations coupées aux « = »), critères « à voir » ouverts, « sûrs » repliés, barre fixe (‹ · Récap · ›), écran récap, hors connexion (file locale, pas de service worker). Chargé après devoirCorrection.js (index.html).
-- `estTelephone()` / `materielTelephone()` — `(max-width: 700px) and (pointer: coarse)`, sauf `sessionStorage.dc_version = 'ordinateur'` (`_versionOrdinateur` / `_versionTelephone`)
+- `estTelephone()` / `materielTelephone()` — pointeur grossier et (largeur ≤ 700 px ou hauteur ≤ 500 px : iPhone en paysage), sauf `sessionStorage.dc_version = 'ordinateur'` (`_versionOrdinateur` / `_versionTelephone`)
 - `trier(criteresFinale, criteresIa)` (pure) — `{ aVoir, surs }` : incertain, Partielle/¾/½, sans proposition (ou proposition hors échelle), sans choix → à voir
 - `FileLocale` (pure sur stockage injecté, `utiliser(s)`) — clé `spark_devoir_corr_<copie>` : `noter`, `enAttente`, `retirer(…, jusqua)`, `majVueLe`, `demanderValidation`, `validationDemandee`, `oublierValidation`, `copies`, `compte`, `persistant` (repli mémoire)
 - `appliquerChoix(fiche, choix)` / `recap(fiches, attributions)` / `couperEquation(latex)` / `couperTexte(t)` / `libelleCourt(c)` / `erreurReseau(err, enLigne)` (pures)
-- `envoyerTout()` / `_envoyerCopie(id)` — saveCorrection par fiche (vue_le = plus ancien, enchaîné sur `maj_le`), puis validateCorrection demandée ; coupure : gardé, nouvel essai toutes les 10 s et à l'événement `online` ; refus du serveur : retiré, avis
-- `html()` / `_htmlExercice` / `_htmlCriteres` / `_htmlCritere` / `_htmlRecap` / `_htmlBarre` — rendu ; `_choisir(input)` (toucher → file → envoi), `_validerEtSuivante()`, `_recap(bool)`, `_prochaine(id)` (saute les copies validées depuis le téléphone que l'écoute n'a pas encore rapportées)
+- `envoyerTout()` / `_envoyerCopie(id)` — saveCorrection par fiche (vue_le = plus ancien, enchaîné sur `maj_le`), puis validateCorrection demandée ; coupure : gardé, nouvel essai toutes les 10 s (hors ligne compris), à `online`, `pageshow` et `visibilitychange` ; en ligne mais serveur muet : les autres copies partent, « Envoi en échec, nouvel essai… » ; refus du serveur : retiré, validation demandée annulée, avis ; `demarrer()` aussi au chargement du panneau (DevoirAdmin.render)
+- `html()` / `_htmlExercice` / `_htmlCriteres` / `_htmlCritere` / `_htmlRecap` / `_htmlBarre` — rendu ; `_choisir(input)` (toucher → `noterChoix` → envoi ; un choix annule la validation en attente), `marquerChangement()` / `validationPermise(id)` (bouton principal inerte 600 ms après un changement d'écran, seulement la copie réellement affichée), `_validerEtSuivante()`, `_recap(bool)`, `_prochaine(id)` (saute les copies validées depuis le téléphone que l'écoute n'a pas encore rapportées)
 - `ancre(zone)` / `apresRendu(zone, ancre)` / `_defiler(y)` / `allerEnHaut()` — position de lecture gardée, défilement immédiat, ouverture au début de la page sous le bandeau ; `theme(actif)` — suit le clair/sombre du téléphone (data-theme posé, rétabli depuis `sparkTheme` en quittant)
 - Tests : `node scripts/test-devoir-correction-mobile.js` ; e2e `DEVOIR_E2E_SEULE=mobile` (iPhone 390 × 844 tactile, coupure réseau, rechargement)
 

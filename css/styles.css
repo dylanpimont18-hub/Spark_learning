@@ -5239,6 +5239,8 @@ body:has(.dcm-barre) .contact-btn, body:has(.dcm-barre) .scroll-top-btn { displa
 .dcm-barre-boutons { display: flex; align-items: stretch; gap: var(--space-sm); max-width: 40rem; margin: 0 auto; }
 .dcm-fleche { flex: 0 0 56px; min-height: 52px; padding: 0; font-size: 1.6rem; line-height: 1; touch-action: manipulation; }
 .dcm-principal { flex: 1 1 auto; min-height: 52px; font-size: 1.05rem; touch-action: manipulation; }
+/* .ap-save-btn écrit en blanc : illisible sur le --primary clair du mode sombre. */
+.dcm-principal.ap-save-btn { color: var(--on-primary); }
 .dcm-recap-note { display: flex; justify-content: space-between; align-items: baseline; margin: var(--space-sm) 0; padding: var(--space-md); font-size: 1.1rem; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); }
 .dcm-recap-note strong { font-size: 2rem; font-variant-numeric: tabular-nums; }
 .dcm-recap-exos { margin: 0; padding: 0; list-style: none; }

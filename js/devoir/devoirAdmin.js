@@ -72,6 +72,8 @@ var DevoirAdmin = {
   render: async function (container) {
     DevoirAdmin._container = container;
     DevoirAdmin._edition = null;
+    // Corrections faites sur le téléphone et pas encore parties (appli fermée par le système) : envoi.
+    if (typeof DevoirCorrectionMobile !== 'undefined') DevoirCorrectionMobile.demarrer();
     container.innerHTML = '<div class="ap-loading">Chargement...</div>';
     var res = await Promise.all([DevoirStore.listExercices(), DevoirStore.listClasses(), DevoirAdmin._ensureCalc()]);
     DevoirAdmin._exercices = res[0];

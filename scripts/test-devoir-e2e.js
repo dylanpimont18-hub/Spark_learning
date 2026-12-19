@@ -2686,7 +2686,8 @@ async function ouvrirCorrection(page, titre) {
 
 // Toucher du doigt : l'élément est d'abord amené au milieu de l'écran (hors de la barre fixe).
 async function toucher(page, selecteur) {
-  await page.waitForSelector(selecteur, { timeout: ATTENTE });
+  // Bouton désactivé un instant après un changement d'écran (garde contre le double toucher).
+  await page.waitForSelector(selecteur + ':not([disabled])', { timeout: ATTENTE });
   await page.$eval(selecteur, (el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
   await page.tap(selecteur);
 }
@@ -2828,6 +2829,9 @@ async function suiteMobile(test, ctx) {
     assert.strictEqual(await texte(tel, '#dcm-note-' + exAlice), '1 / 5');
     for (let i = 0; i < 40 && !bloquees; i++) await E.attendre(250);
     assert.ok(bloquees > 0, 'un envoi a été tenté');
+    // En ligne, mais le serveur ne répond pas : pas « Hors connexion ».
+    await attendreTexte(tel, '#dcm-etat', /Envoi en échec, nouvel essai/, 'échec d\'envoi signalé');
+    assert.ok(!/Hors connexion/.test(await etat()), await etat());
     assert.strictEqual(await choixEnBase(exAlice, 'methode'), 'valide');
   });
 
@@ -2843,6 +2847,22 @@ async function suiteMobile(test, ctx) {
     assert.deepStrictEqual(await tel.evaluate(() => DevoirCorrectionMobile.FileLocale.copies()), []);
   });
 
+  await test('double toucher sur « Récap » : le second toucher ne valide pas la copie (même emplacement)', async () => {
+    const boite = await (await tel.$('#dcm-recap')).boundingBox();
+    const x = boite.x + boite.width / 2;
+    const y = boite.y + boite.height / 2;
+    await tel.touchscreen.tap(x, y);
+    await tel.touchscreen.tap(x, y);
+    await tel.waitForSelector('#dcm-recap-ecran', { timeout: ATTENTE });
+    await E.attendre(900);
+    assert.strictEqual(await tel.evaluate((id) => DevoirCorrectionMobile.FileLocale.validationDemandee(id), alice._id), false, 'aucune validation demandée');
+    assert.notStrictEqual(((await E.lire('devoir_copies_prive/' + alice._id)).donnees.correction || {}).statut, 'validee');
+    assert.ok(await tel.$('.dcm-page[data-copie="' + alice._id + '"]'), 'toujours sur la copie d\'Alice');
+    assert.strictEqual(await tel.$eval('#dcm-valider', (b) => b.disabled), false, 'bouton de nouveau actif après la garde');
+    await tel.evaluate(() => DevoirCorrectionMobile._recap(false));
+    await tel.waitForSelector('#dcm-recap', { timeout: ATTENTE });
+  });
+
   await test('récap : note sur 20, notes des exercices, critères changés ; « Valider et copie suivante »', async () => {
     await toucher(tel, '#dcm-recap');
     await tel.waitForSelector('#dcm-recap-ecran', { timeout: ATTENTE });
@@ -2853,6 +2873,7 @@ async function suiteMobile(test, ctx) {
     assert.strictEqual(await texte(tel, '#dcm-valider'), 'Valider et copie suivante');
     assert.strictEqual(await debordementPage(tel), '');
     await sansMentionIa();
+    await tel.waitForSelector('#dcm-valider:not([disabled])', { timeout: ATTENTE });
     await captureTelephone(tel, 'telephone-recap');
     await toucher(tel, '#dcm-valider');
     await tel.waitForSelector('.dcm-page[data-copie="' + bilal._id + '"]', { timeout: ATTENTE });

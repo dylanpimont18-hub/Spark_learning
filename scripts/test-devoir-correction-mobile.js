@@ -239,4 +239,103 @@ test('erreurReseau : coupure (pas de code, internal, unavailable, délai) gardé
   assert.strictEqual(M.erreurReseau({ code: 'functions/invalid-argument' }, false), true, 'navigateur hors ligne : toujours le réseau');
 });
 
-console.log(passes + ' test(s) réussi(s)' + (process.exitCode ? ', des échecs' : '') + '.');
+// ── Garde de la validation (double toucher sur « Récap », copie suivante en chargement) ──
+test('validationPermise : seulement le récap de la copie affichée, et pas dans les 600 ms d\'un changement d\'écran', () => {
+  M._ecran = 'recap';
+  M._copieVue = 'c1';
+  M.marquerChangement(1000);
+  assert.strictEqual(M.validationPermise('c1', 1300), false, 'double toucher : trop tôt');
+  assert.strictEqual(M.validationPermise('c1', 1600), true);
+  assert.strictEqual(M.validationPermise('c2', 5000), false, 'copie suivante en chargement : jamais vue');
+  M._ecran = 'copie';
+  assert.strictEqual(M.validationPermise('c1', 5000), false, 'pas sur l\'écran de la copie');
+  M._ecran = 'copie'; M._copieVue = null; M._gardeJusqua = 0;
+});
+
+// ── Un choix après « Valider » (hors connexion) annule la validation en attente ──
+test('noterChoix : un choix sur une copie dont la validation attend le réseau annule cette validation', () => {
+  M.FileLocale.utiliser(fauxStockage());
+  M.FileLocale.demanderValidation('c1');
+  const r = M.noterChoix('c1', 'f1', 'unite', 'invalide', 1000);
+  assert.strictEqual(r.validationAnnulee, true);
+  assert.strictEqual(M.FileLocale.validationDemandee('c1'), false, 'la note jamais vue ne part pas');
+  assert.deepStrictEqual(M.FileLocale.enAttente('c1').map((x) => [x.critereId, x.choix]), [['unite', 'invalide']]);
+  assert.strictEqual(M.noterChoix('c1', 'f1', 'methode', 'partiel', 1000).validationAnnulee, false);
+});
+
+// ── Envoi (serveur simulé) ─────────────────────────────────────────────────────────
+const asynchrones = [];
+function testAsync(nom, fn) { asynchrones.push([nom, fn]); }
+const toasts = [];
+let appels = [];
+let repondre = () => ({});
+function preparerEnvoi() {
+  M.FileLocale.utiliser(fauxStockage());
+  toasts.length = 0;
+  appels = [];
+  global.DevoirAdmin = { _toast: (m, t) => toasts.push([m, t]) };
+  global.DevoirCorrection = { _copies: [{ id: 'c1', nom: 'Alice M.' }, { id: 'c2', nom: 'Bilal K.' }], _majLe: {}, _copieId: null, _zone: null };
+  global.DevoirFirebase = { appeler: async (nom, d) => { appels.push([nom, d]); return repondre(nom, d); } };
+  M._echec = false; M._horsLigne = false; M._envoye = false;
+}
+function arreterRelance() { if (M._minuteur) { clearTimeout(M._minuteur); M._minuteur = null; } }
+
+testAsync('refus du serveur sur un choix : la validation demandée de la copie est annulée', async () => {
+  preparerEnvoi();
+  M.FileLocale.noter('c1', 'f1', 'unite', 'invalide', 1000);
+  M.FileLocale.demanderValidation('c1');
+  repondre = (nom) => { if (nom === 'saveCorrection') { const e = new Error('Critère inconnu'); e.code = 'functions/invalid-argument'; throw e; } return {}; };
+  const journal = console.error;
+  console.error = () => {};
+  try { assert.strictEqual(await M._envoyerCopie('c1'), 'ok'); } finally { console.error = journal; }
+  assert.deepStrictEqual(appels.map((a) => a[0]), ['saveCorrection'], 'aucune validation envoyée');
+  assert.strictEqual(M.FileLocale.validationDemandee('c1'), false);
+  assert.deepStrictEqual(M.FileLocale.copies(), []);
+  assert.ok(toasts.some((t) => /annulée/.test(t[0]) && /Alice M\./.test(t[0])), JSON.stringify(toasts));
+});
+
+testAsync('envoi : le choix part avant la validation, qui part ensuite', async () => {
+  preparerEnvoi();
+  M.FileLocale.noter('c1', 'f1', 'unite', 'invalide', 1000);
+  M.FileLocale.demanderValidation('c1');
+  repondre = (nom) => (nom === 'saveCorrection' ? { maj_le: 2000 } : { note_finale: 12.5, note_sur: 20 });
+  assert.strictEqual(await M._envoyerCopie('c1'), 'ok');
+  assert.deepStrictEqual(appels.map((a) => a[0]), ['saveCorrection', 'validateCorrection']);
+  assert.deepStrictEqual(appels[0][1].vue_le, 1000);
+  assert.deepStrictEqual(M.FileLocale.copies(), []);
+});
+
+testAsync('en ligne mais serveur muet (internal) : les autres copies partent, « Envoi en échec » et non « Hors connexion »', async () => {
+  preparerEnvoi();
+  M.FileLocale.noter('c1', 'f1', 'unite', 'invalide', 1000);
+  M.FileLocale.noter('c2', 'f2', 'unite', 'valide', 1000);
+  repondre = (nom, d) => { if (d.attribution_id === 'f1') { const e = new Error('internal'); e.code = 'functions/internal'; throw e; } return { maj_le: 3000 }; };
+  const enLigne = M._enLigne;
+  M._enLigne = () => true;
+  try { await M.envoyerTout(); } finally { M._enLigne = enLigne; arreterRelance(); }
+  assert.deepStrictEqual(appels.map((a) => a[1].attribution_id), ['f1', 'f2'], 'la seconde copie est tentée');
+  assert.deepStrictEqual(M.FileLocale.copies(), ['c1'], 'la première attend toujours');
+  const t = M._texteEtat();
+  assert.deepStrictEqual([t.hors, t.echec], [false, true]);
+});
+
+testAsync('hors connexion : un nouvel essai est planifié même si l\'événement « online » ne vient pas (iOS)', async () => {
+  preparerEnvoi();
+  M.FileLocale.noter('c1', 'f1', 'unite', 'invalide', 1000);
+  const enLigne = M._enLigne;
+  M._enLigne = () => false;
+  try {
+    await M.envoyerTout();
+    assert.ok(M._minuteur, 'relance planifiée');
+    assert.strictEqual(appels.length, 0);
+    assert.strictEqual(M._texteEtat().hors, true);
+  } finally { M._enLigne = enLigne; arreterRelance(); }
+});
+
+(async () => {
+  for (const [nom, fn] of asynchrones) {
+    try { await fn(); passes++; console.log('  ok  ' + nom); }
+    catch (e) { console.error('  ÉCHEC  ' + nom + '\n        ' + e.message); process.exitCode = 1; }
+  }
+  console.log(passes + ' test(s) réussi(s)' + (process.exitCode ? ', des échecs' : '') + '.');
+})();

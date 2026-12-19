@@ -605,6 +605,8 @@ var DevoirCorrection = {
     var C = DevoirCorrection;
     // Seules les fiches réellement changées comptent (une valeur retapée à l'identique ne retient pas).
     if (C._fichesVraimentModifiees().length && !confirm('Des modifications ne sont pas enregistrées. Les abandonner ?')) return;
+    // Téléphone : pendant le chargement de la copie suivante, l'ancien récap ne valide rien.
+    if (typeof DevoirCorrectionMobile !== 'undefined') DevoirCorrectionMobile.marquerChangement();
     C._modifie = {};
     C._copieId = copieId;
     C._apresValidation = false;

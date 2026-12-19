@@ -19,6 +19,7 @@ var DevoirCorrectionMobile = (function () {
   // rafraîchir) : le choix reste en file. Les autres sont des refus du serveur.
   var CODES_RESEAU = { internal: true, unavailable: true, 'deadline-exceeded': true, unknown: true, cancelled: true, unauthenticated: true, 'resource-exhausted': true, aborted: true };
   var RELANCE_MS = 10000;   // nouvel essai d'envoi tant qu'il reste des choix en file
+  var GARDE_MS = 600;       // après un changement d'écran, le bouton principal ne répond pas encore
 
   function ech(critere) { return (DevoirEngine.ECHELLES || {})[critere && critere.echelle] || []; }
 
@@ -282,7 +283,8 @@ var DevoirCorrectionMobile = (function () {
   var M = {
     trier: trier, appliquerChoix: appliquerChoix, recap: recap, couperEquation: couperEquation, couperTexte: couperTexte,
     libelleCourt: libelleCourt, erreurReseau: erreurReseau, FileLocale: FileLocale,
-    MEDIA: '(max-width: 700px) and (pointer: coarse)',
+    // Doigt et écran étroit ; en paysage, l'iPhone garde la page téléphone (faible hauteur).
+    MEDIA: '(pointer: coarse) and (max-width: 700px), (pointer: coarse) and (max-height: 500px)',
 
     _copieVue: null,     // copie pour laquelle valent l'écran, les replis et les groupes ci-dessous
     _ecran: 'copie',     // 'copie' | 'recap'
@@ -295,6 +297,9 @@ var DevoirCorrectionMobile = (function () {
     _confirmees: {},     // copie validée dont l'enseignant a accepté de retirer la note
     _envoye: false,      // au moins un envoi réussi depuis l'ouverture
     _horsLigne: false,   // dernier envoi tombé sur une coupure
+    _echec: false,       // le téléphone se dit en ligne mais le serveur ne répond pas
+    _gardeJusqua: 0,     // instant avant lequel « Valider et copie suivante » ne répond pas
+    _minuteurGarde: null,
     _envoi: null,
     _relance: false,
     _minuteur: null,
@@ -321,12 +326,18 @@ var DevoirCorrectionMobile = (function () {
     // Liste des copies affichée : la prochaine copie ouverte repart de son début (écran, replis).
     quitterCopie: function () { M._copieVue = null; },
 
-    // Ouverture de la correction (DevoirCorrection.ouvrir) : écoute du réseau, envoi de ce qui attend.
+    // Chargement du panneau et ouverture de la correction : écoute du réseau, envoi de ce qui attend
+    // (y compris ce qu'une appli fermée par le téléphone avait laissé en file).
     demarrer: function () {
       if (!M._pose && typeof window !== 'undefined') {
         M._pose = true;
         window.addEventListener('online', function () { M._horsLigne = false; M._majEtat(); M.envoyerTout(); });
         window.addEventListener('offline', function () { M._horsLigne = true; M._majEtat(); });
+        // iOS rate souvent « online » : retour sur la page (appli rouverte, onglet repris) = nouvel essai.
+        window.addEventListener('pageshow', function () { M.envoyerTout(); });
+        if (typeof document !== 'undefined') {
+          document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') M.envoyerTout(); });
+        }
       }
       M.envoyerTout();
     },
@@ -336,17 +347,22 @@ var DevoirCorrectionMobile = (function () {
     // ── Envoi de la file ──
     envoyerTout: function () {
       if (M._envoi) { M._relance = true; return M._envoi; }
-      if (!FileLocale.copies().length) { M._majEtat(); return Promise.resolve(); }
-      if (!M._enLigne()) { M._horsLigne = true; M._majEtat(); return Promise.resolve(); }
+      if (!FileLocale.copies().length) { M._echec = false; M._majEtat(); return Promise.resolve(); }
+      if (!M._enLigne()) { M._horsLigne = true; M._majEtat(); M._planifier(); return Promise.resolve(); }
       M._envoi = (async function () {
         try {
           do {
             M._relance = false;
+            var echec = false;
             var ids = FileLocale.copies();
             for (var i = 0; i < ids.length; i++) {
-              if ((await M._envoyerCopie(ids[i])) === 'reseau') { M._horsLigne = true; return; }
+              if ((await M._envoyerCopie(ids[i])) !== 'reseau') continue;
+              if (!M._enLigne()) { M._horsLigne = true; M._echec = false; return; }
+              // En ligne mais le serveur ne répond pas : cette copie attend, les autres sont tentées.
+              echec = true;
             }
             M._horsLigne = false;
+            M._echec = echec;
           } while (M._relance);
         } finally {
           M._envoi = null;
@@ -391,6 +407,11 @@ var DevoirCorrectionMobile = (function () {
           console.error('[DevoirCorrectionMobile] saveCorrection :', err);
           FileLocale.retirer(copieId, g.ficheId, ids, jusqua);
           DevoirAdmin._toast('Choix non enregistré (copie de ' + M._nom(copieId) + ') : ' + (err.message || 'refusé par le serveur') + '.', 'error');
+          // La copie n'est plus celle du récap : sa validation demandée ne part pas.
+          if (FileLocale.validationDemandee(copieId)) {
+            FileLocale.oublierValidation(copieId);
+            DevoirAdmin._toast('Validation de la copie de ' + M._nom(copieId) + ' annulée : revoyez la copie.', 'error');
+          }
           continue;
         }
         FileLocale.retirer(copieId, g.ficheId, ids, jusqua);
@@ -404,7 +425,7 @@ var DevoirCorrectionMobile = (function () {
         }
         if (r && r.conflit) {
           M._conflits[g.ficheId] = true;
-          DevoirAdmin._toast('Cette copie a été modifiée ailleurs entre-temps ; votre choix a été enregistré.', 'info');
+          DevoirAdmin._toast('Cette copie a été modifiée ailleurs entre-temps ; votre choix a été enregistré (le dernier envoyé l\'emporte).', 'info');
           if (C._copieId === copieId) M._rendreExercice(g.ficheId);
         }
         M._envoye = true;
@@ -440,12 +461,13 @@ var DevoirCorrectionMobile = (function () {
         if (n.validations) detail.push(n.validations + ' validation' + (n.validations > 1 ? 's' : ''));
         principal = (FileLocale.persistant() ? 'Enregistré sur le téléphone' : 'Gardé sur cette page (stockage du téléphone indisponible)') + ' · ' + detail.join(', ') + ' à envoyer';
       } else if (M._envoye) principal = 'Envoyé';
-      return { principal: principal, hors: hors };
+      return { principal: principal, hors: hors, echec: !hors && M._echec && (n.choix + n.validations) > 0 };
     },
     _htmlEtat: function () {
       var t = M._texteEtat();
       var e = DevoirOutils.esc;
       return (t.hors ? '<span class="dcm-hors">Hors connexion</span>' : '') +
+        (t.echec ? '<span class="dcm-hors">Envoi en échec, nouvel essai…</span>' : '') +
         (t.principal ? '<span class="dcm-etat-texte">' + e(t.principal) + '</span>' : '');
     },
     _majEtat: function () {
@@ -459,7 +481,8 @@ var DevoirCorrectionMobile = (function () {
       if (l) {
         var n = FileLocale.compte();
         l.hidden = !(n.choix || n.validations);
-        l.textContent = n.choix || n.validations ? M._texteEtat().principal + (M._texteEtat().hors ? ' (hors connexion)' : '') + '.' : '';
+        var t = M._texteEtat();
+        l.textContent = n.choix || n.validations ? t.principal + (t.hors ? ' (hors connexion)' : t.echec ? ' (envoi en échec, nouvel essai bientôt)' : '') + '.' : '';
       }
     },
     // Ligne de la liste des copies (page ordinateur comme téléphone) : rien de perdu, envoi en attente.
@@ -524,6 +547,7 @@ var DevoirCorrectionMobile = (function () {
       var copie = M._copie(C._copieId);
       if (!copie) return '<div class="dcm-page"><p class="dv-vide">Copie introuvable.</p><button class="dv-btn-secondaire" onclick="DevoirCorrection._relire(null)">← Liste des copies</button></div>';
       if (M._copieVue !== copie.id) {
+        M.marquerChangement();
         M._copieVue = copie.id;
         M._ecran = 'copie';
         M._ouverts = {};
@@ -553,7 +577,7 @@ var DevoirCorrectionMobile = (function () {
         '<h3 class="dcm-titre">' + e(copie.nom) + ' <span class="dcm-rang">· copie ' + (rang + 1) + '/' + ordre.length + '</span></h3>' +
         '<p class="dcm-sous-titre"><span class="dv-etat dv-etat--' + etat.classe + '">' + e(etat.libelle) + '</span>' +
           (etat.code === 'validee' ? ' <strong>' + e(DevoirOutils.fr(etat.note)) + ' / 20</strong>' : '') + '</p>' +
-        (conflits ? '<div class="dv-msg dv-msg--avert dcm-conflit" role="status">Cette copie a été modifiée ailleurs entre-temps ; vos choix ont été enregistrés (le plus récent l\'emporte).</div>' : '') +
+        (conflits ? '<div class="dv-msg dv-msg--avert dcm-conflit" role="status">Cette copie a été modifiée ailleurs entre-temps ; vos choix ont été enregistrés (le dernier envoyé l\'emporte).</div>' : '') +
         corps +
         '<div class="dcm-barre" id="dcm-barre">' + M._htmlBarre(copie, etat, ordre, rang) + '</div>' +
       '</div>';
@@ -577,7 +601,7 @@ var DevoirCorrectionMobile = (function () {
         var demandee = FileLocale.validationDemandee(copie.id);
         var bloque = M._bloquee(copie);
         var enAttente = FileLocale.enAttente(copie.id).length > 0;
-        var validable = !bloque && !demandee && (etat.code === 'a_relire' || (etat.code === 'validee' && enAttente));
+        var validable = !bloque && !demandee && M.validationPermise(copie.id) && (etat.code === 'a_relire' || (etat.code === 'validee' && enAttente));
         if (etat.code === 'validee' && !enAttente && !demandee) {
           var p = M._prochaine(copie.id);
           milieu = p ? '<button type="button" class="ap-save-btn dcm-principal" onclick="DevoirCorrectionMobile._aller(\'' + e(p.id) + '\')">Copie suivante à corriger</button>'
@@ -764,8 +788,11 @@ var DevoirCorrectionMobile = (function () {
         if (!C._confirmerRetraitNote(copieId)) { M._rendreExercice(ficheId); return; }
         M._confirmees[copieId] = true;
       }
-      delete M._valideesIci[copieId];
-      FileLocale.noter(copieId, ficheId, critereId, input.value, C.vueLe(fiche, C._majLe[ficheId]));
+      var r = M.noterChoix(copieId, ficheId, critereId, input.value, C.vueLe(fiche, C._majLe[ficheId]));
+      if (r.validationAnnulee) {
+        DevoirAdmin._toast('Validation annulée : revoyez le récap de cette copie.', 'info');
+        M._rendreBarre();
+      }
       M._rendreExercice(ficheId, input.name);
       M._majEtat();
       M.envoyerTout();
@@ -791,9 +818,35 @@ var DevoirCorrectionMobile = (function () {
       }
     },
 
+    // Choix noté sur le téléphone. Une validation demandée pour cette copie est annulée : la note
+    // qui partirait ne serait plus celle que l'enseignant a vue au récap.
+    noterChoix: function (copieId, ficheId, critereId, choix, vueLe) {
+      var annulee = FileLocale.validationDemandee(copieId);
+      if (annulee) FileLocale.oublierValidation(copieId);
+      delete M._valideesIci[copieId];
+      FileLocale.noter(copieId, ficheId, critereId, choix, vueLe);
+      return { validationAnnulee: annulee };
+    },
+
+    // Changement d'écran (récap, autre copie) : le bouton principal ne répond pas avant GARDE_MS,
+    // pour qu'un double toucher sur « Récap » ne valide pas la copie (même emplacement).
+    marquerChangement: function (maintenant) {
+      M._gardeJusqua = (maintenant || Date.now()) + GARDE_MS;
+      if (typeof document === 'undefined') return;
+      var b = document.getElementById('dcm-valider');
+      if (b) b.disabled = true;
+      if (M._minuteurGarde) clearTimeout(M._minuteurGarde);
+      M._minuteurGarde = setTimeout(function () { M._minuteurGarde = null; M._rendreBarre(); }, GARDE_MS + 20);
+    },
+    // Validation possible : récap de cette copie à l'écran (la copie réellement affichée), garde passée.
+    validationPermise: function (copieId, maintenant) {
+      return !!copieId && M._ecran === 'recap' && copieId === M._copieVue && (maintenant || Date.now()) >= M._gardeJusqua;
+    },
+
     // Récap et retour : la copie reprend là où l'enseignant l'avait laissée.
     _recap: function (ouvrir) {
       if (ouvrir && M._ecran === 'copie') M._defilement = window.scrollY || 0;
+      M.marquerChangement();
       M._ecran = ouvrir ? 'recap' : 'copie';
       DevoirCorrection._afficher();
       if (ouvrir) M.allerEnHaut(); else M._defiler(M._defilement);
@@ -808,7 +861,12 @@ var DevoirCorrectionMobile = (function () {
     _validerEtSuivante: function () {
       var C = DevoirCorrection;
       var copie = M._copie(C._copieId);
-      if (!copie || M._ecran !== 'recap' || M._bloquee(copie)) return;
+      // Seule la copie dont le récap est réellement à l'écran, et pas dans la foulée d'un changement
+      // d'écran (double toucher sur « Récap », copie suivante encore en chargement).
+      if (!copie || !M.validationPermise(copie.id) || M._bloquee(copie)) return;
+      var bouton = typeof document !== 'undefined' && document.getElementById('dcm-valider');
+      if (bouton) bouton.disabled = true;
+      M.marquerChangement();
       FileLocale.demanderValidation(copie.id);
       var suivante = M._prochaine(copie.id);
       M.envoyerTout();
