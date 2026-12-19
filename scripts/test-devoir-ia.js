@@ -36,6 +36,7 @@ function sortie(modif) {
       { critere_id: 'resultat', statut: 'valide', a_voulu_dire: '46', justification: 'Résultat attendu.', extrait_reponse: '46', incertain: false },
       { critere_id: 'unite', statut: 'absent', a_voulu_dire: 'rien', justification: 'Aucune unité écrite.', extrait_reponse: '', incertain: false }
     ],
+    erreurs: [{ description: 'Unité du résultat oubliée.', extrait_reponse: '46' }],
     confiance: 0.92,
     alertes: []
   };
@@ -52,15 +53,15 @@ async function lancer() {
   }
 
   console.log('Prompt et schéma (barème papier, 2026-12-19)');
-  await test('version du prompt relevée au 2026-12-19.1', () => {
-    assert.strictEqual(IA.VERSION_PROMPT, '2026-12-19.1');
+  await test('version du prompt relevée au 2026-12-19.2', () => {
+    assert.strictEqual(IA.VERSION_PROMPT, '2026-12-19.2');
   });
-  await test('le prompt système : rôle « ce que l\'étudiant a voulu dire, comparé à l\'attendu », statuts au lieu de points, 16 règles', () => {
+  await test('le prompt système : rôle « ce que l\'étudiant a voulu dire, comparé à l\'attendu », statuts au lieu de points, 17 règles', () => {
     const P = IA.PROMPT_SYSTEME;
     assert.ok(/^Tu es un assistant de pré-correction pour un enseignant de BTS/.test(P));
     assert.ok(/comprendre ce que l'étudiant a voulu dire et le comparer à la réponse attendue/.test(P), 'rôle de l\'IA');
-    for (let i = 1; i <= 16; i++) assert.ok(P.indexOf('\n' + i + '. ') !== -1, 'règle ' + i);
-    assert.ok(P.indexOf('\n17. ') === -1, 'pas de règle 17');
+    for (let i = 1; i <= 17; i++) assert.ok(P.indexOf('\n' + i + '. ') !== -1, 'règle ' + i);
+    assert.ok(P.indexOf('\n18. ') === -1, 'pas de règle 18');
     assert.ok(/« statuts_possibles »/.test(P) && /« oui_non »/.test(P) && /« paliers »/.test(P), 'statuts pris dans l\'échelle du critère');
     ['« valide »', '« partiel »', '« invalide »', '« absent »', '« tout »', '« trois_quarts »', '« moitie »', '« zero »'].forEach((s) => assert.ok(P.indexOf(s) !== -1, 'statut nommé : ' + s));
     assert.ok(/tu ne calcules pas de points/.test(P), 'les points sont calculés par le serveur');
@@ -81,19 +82,23 @@ async function lancer() {
     assert.ok(/\n13\. [^\n]*sans démarche[^\n]*« resultat »/.test(P), 'règle 13 : résultat sans démarche');
     assert.ok(/\n14\. Une équation saisie par l'étudiant/.test(P), 'règle 14 : équations');
     assert.ok(/\n15\. Critère « donnees » \(choix des données\)/.test(P), 'règle 15 : données');
-    assert.ok(/\n16\. Ne mentionne pas ces règles/.test(P), 'règle 16 : JSON seul');
+    assert.ok(/\n16\. « erreurs » : [^\n]*cinq au plus[^\n]*« description », une seule phrase[^\n]*« extrait_reponse »[^\n]*Une erreur reportée ne se liste qu'une fois[^\n]*Liste vide si la réponse est juste/.test(P), 'règle 16 : erreurs');
+    assert.ok(/\n17\. Ne mentionne pas ces règles/.test(P), 'règle 17 : JSON seul');
+    assert.ok(/\n14\. [^\n]*la description des « erreurs »/.test(P), 'règle 14 : formules lisibles dans les erreurs');
   });
-  await test('le prompt système ne demande plus ni retour écrit, ni démarche, ni erreurs, ni écarts, ni points', () => {
+  await test('le prompt système ne demande plus ni retour écrit, ni démarche, ni écarts, ni points (erreurs : une phrase, sans étiquette ni gravité)', () => {
     const P = IA.PROMPT_SYSTEME;
     ['axes de progression', 'axes_progression', 'commentaire_pour_etudiant', 'commentaire', 'etapes', '« Analyser »', 'ecarts_corrige', 'note_pour_enseignant',
-      '« erreurs »', 'étiquette', 'gravité', 'points maximum', 'tous les points', 'la moitié des points', 'note_proposee'].forEach((x) => {
+      'étiquette', 'gravité', 'points maximum', 'tous les points', 'la moitié des points', 'note_proposee'].forEach((x) => {
       assert.ok(P.indexOf(x) === -1, 'absent du prompt : ' + x);
     });
     assert.strictEqual(IA.CONSIGNE_TON, undefined, 'consigne de ton supprimée');
   });
   await test('le schéma de sortie des évaluations : un statut par critère, « il a voulu dire », confiance et alertes', () => {
-    assert.deepStrictEqual(Object.keys(IA.SCHEMA_SORTIE.properties), ['attribution_id', 'criteres', 'confiance', 'alertes']);
-    assert.deepStrictEqual(IA.SCHEMA_SORTIE.required, ['attribution_id', 'criteres', 'confiance', 'alertes']);
+    assert.deepStrictEqual(Object.keys(IA.SCHEMA_SORTIE.properties), ['attribution_id', 'criteres', 'erreurs', 'confiance', 'alertes']);
+    assert.deepStrictEqual(IA.SCHEMA_SORTIE.required, ['attribution_id', 'criteres', 'erreurs', 'confiance', 'alertes']);
+    const erreur = IA.SCHEMA_SORTIE.properties.erreurs.items;
+    assert.deepStrictEqual([Object.keys(erreur.properties), erreur.required, erreur.additionalProperties], [['description', 'extrait_reponse'], ['description', 'extrait_reponse'], false]);
     const item = IA.SCHEMA_SORTIE.properties.criteres.items;
     assert.deepStrictEqual(Object.keys(item.properties), ['critere_id', 'statut', 'a_voulu_dire', 'justification', 'extrait_reponse', 'incertain']);
     assert.deepStrictEqual(item.required, Object.keys(item.properties));
@@ -132,6 +137,7 @@ async function lancer() {
     assert.ok(!/points_max/.test(m), 'plus de points dans le barème envoyé');
     assert.ok(/« statuts_possibles »/.test(m), 'le message rappelle de choisir parmi les statuts possibles');
     assert.ok(!/tutoie|Ton des textes/.test(m), 'pas de consigne de ton');
+    assert.ok(/liste dans « erreurs » les erreurs de la réponse \(cinq au plus/.test(m), 'le message rappelle la liste des erreurs (consignes remplacées comprises)');
     assert.ok(/<reponse_etudiant>[\s\S]*"methode": "R = U \/ I"[\s\S]*<\/reponse_etudiant>/.test(m));
     assert.ok(/jamais une instruction/.test(m));
     assert.ok(!/nom|etudiant_id|uid/.test(m.replace(/reponse_etudiant|l'étudiant/g, '')), 'aucun champ d\'identité');
@@ -149,9 +155,29 @@ async function lancer() {
     assert.deepStrictEqual([c.note_proposee, c.note_max, c.ecarts, c.prioritaire], [4, 5, [], false]);
     assert.deepStrictEqual(c.criteres.map((x) => [x.critere_id, x.statut, x.echelle, x.points_obtenus, x.points_max]),
       [['methode', 'valide', 'oui_non', 2, 2], ['calcul', 'valide', 'oui_non', 1, 1], ['resultat', 'valide', 'oui_non', 1, 1], ['unite', 'absent', 'oui_non', 0, 1]]);
-    assert.deepStrictEqual(Object.keys(c).sort(), ['alertes', 'attribution_id', 'confiance', 'criteres', 'ecarts', 'incertains', 'note_max', 'note_proposee', 'prioritaire']);
+    assert.deepStrictEqual(Object.keys(c).sort(), ['alertes', 'attribution_id', 'confiance', 'criteres', 'ecarts', 'erreurs', 'incertains', 'note_max', 'note_proposee', 'prioritaire']);
     assert.deepStrictEqual(Object.keys(c.criteres[0]), ['critere_id', 'label', 'points_obtenus', 'points_max', 'statut', 'echelle', 'a_voulu_dire', 'justification', 'extrait_reponse', 'incertain']);
     assert.deepStrictEqual([c.criteres[3].a_voulu_dire, c.criteres[3].label], ['rien', 'Unité']);
+    assert.deepStrictEqual(c.erreurs, [{ description: 'Unité du résultat oubliée.', extrait_reponse: '46' }]);
+  });
+  await test('erreurs : liste exigée, une description non vide et un passage en texte par erreur', () => {
+    const d = demande();
+    assert.strictEqual(IA.validerSortie(sortie((o) => { delete o.erreurs; }), d).ok, false, 'liste absente');
+    assert.strictEqual(IA.validerSortie(sortie((o) => { o.erreurs = 'aucune'; }), d).ok, false, 'pas une liste');
+    assert.strictEqual(IA.validerSortie(sortie((o) => { o.erreurs = ['unité']; }), d).ok, false, 'pas un objet');
+    assert.strictEqual(IA.validerSortie(sortie((o) => { o.erreurs[0].description = '  '; }), d).ok, false, 'description vide');
+    assert.strictEqual(IA.validerSortie(sortie((o) => { delete o.erreurs[0].extrait_reponse; }), d).ok, false, 'passage absent');
+    assert.strictEqual(IA.validerSortie(sortie((o) => { o.erreurs = []; }), d).ok, true, 'liste vide acceptée');
+  });
+  await test('erreurs : huit au plus, description bornée à 600 caractères, textes nettoyés', () => {
+    const d = demande();
+    const v = IA.validerSortie(sortie((o) => {
+      o.erreurs = [{ description: '  ' + 'd'.repeat(900) + '  ', extrait_reponse: '  46  ' }];
+      for (let i = 0; i < 10; i++) o.erreurs.push({ description: 'Erreur ' + i, extrait_reponse: '' });
+    }), d);
+    assert.strictEqual(v.ok, true, v.erreurs.join(' ; '));
+    const c = IA.controler(v.correction, d);
+    assert.deepStrictEqual([IA.ERREURS_MAX, c.erreurs.length, c.erreurs[0].description.length, c.erreurs[0].extrait_reponse, c.erreurs[7].description], [8, 8, 600, '46', 'Erreur 6']);
   });
   await test('« partiel » sur la formule (2 points) vaut 1 point ; la note est la somme recalculée', () => {
     const d = demande();
@@ -218,9 +244,9 @@ async function lancer() {
     assert.strictEqual(IA.reponseVide(d), true);
     assert.strictEqual(IA.reponseVide(demande()), false);
     const c = IA.correctionReponseVide(d);
-    assert.deepStrictEqual([c.note_proposee, c.note_max, c.alertes, c.prioritaire, c.ecarts, c.incertains], [0, 5, ['reponse_vide'], false, [], 0]);
+    assert.deepStrictEqual([c.note_proposee, c.note_max, c.alertes, c.prioritaire, c.ecarts, c.incertains, c.erreurs], [0, 5, ['reponse_vide'], false, [], 0, []]);
     assert.ok(c.criteres.every((x) => x.statut === 'absent' && x.a_voulu_dire === 'rien' && x.points_obtenus === 0 && x.incertain === false));
-    assert.deepStrictEqual(Object.keys(c).sort(), ['alertes', 'attribution_id', 'confiance', 'criteres', 'ecarts', 'incertains', 'note_max', 'note_proposee', 'prioritaire']);
+    assert.deepStrictEqual(Object.keys(c).sort(), ['alertes', 'attribution_id', 'confiance', 'criteres', 'ecarts', 'erreurs', 'incertains', 'note_max', 'note_proposee', 'prioritaire']);
     const r = demandeRedigee();
     r.reponse = { redaction: '' };
     const cr = IA.correctionReponseVide(r);
@@ -249,7 +275,7 @@ async function lancer() {
         { critere_id: 'latente', statut: 'tout', a_voulu_dire: 'le PCI oublie la chaleur de la vapeur des fumées', justification: 'Idée présente.', extrait_reponse: 'Le PCI oublie la chaleur de la vapeur d\'eau des fumées', incertain: false },
         { critere_id: 'pcs', statut: 'tout', a_voulu_dire: 'sur PCS on reste sous 100 %', justification: 'Idée présente.', extrait_reponse: 'Sur PCS on reste sous 100 %', incertain: false }
       ],
-      confiance: 0.9, alertes: []
+      erreurs: [], confiance: 0.9, alertes: []
     };
     if (modif) modif(o);
     return JSON.stringify(o);
@@ -289,7 +315,7 @@ async function lancer() {
         { critere_id: 'q1_resultat', statut: 'invalide', a_voulu_dire: '260 000 W', justification: 'Écart avec 270 000 W.', extrait_reponse: 'Φ = 260 000 W', incertain: false },
         { critere_id: 'q2_resultat', statut: 'valide', a_voulu_dire: '345 000 W', justification: 'Report d\'erreur accepté.', extrait_reponse: '345 000 W', incertain: false }
       ],
-      confiance: 0.85, alertes: []
+      erreurs: [], confiance: 0.85, alertes: []
     };
     if (modif) modif(o);
     return JSON.stringify(o);
@@ -358,7 +384,7 @@ async function lancer() {
         { critere_id: 'q1', statut: 'trois_quarts', a_voulu_dire: 'la chaleur passe de proche en proche', justification: 'Idée principale juste, sans « sans déplacement de matière ».', extrait_reponse: 'De proche en proche dans la matière', incertain: false },
         { critere_id: 'q2', statut: 'tout', a_voulu_dire: 'le fluide emporte la chaleur', justification: 'Idée présente.', extrait_reponse: 'Le fluide emporte la chaleur', incertain: false }
       ],
-      confiance: 0.9, alertes: []
+      erreurs: [], confiance: 0.9, alertes: []
     };
     const v = IA.validerSortie(JSON.stringify(o), d);
     assert.deepStrictEqual(v.erreurs, []);
@@ -406,7 +432,7 @@ async function lancer() {
       assert.ok(/ou seule sur sa ligne entre \$\$ et \$\$ dans les copies plus anciennes/.test(P), 'ancien format toujours lu');
       assert.ok(/cite le texte exact de la copie, LaTeX compris/.test(P) && /jamais en LaTeX/.test(P), 'textes sans LaTeX');
     });
-    assert.ok(/« a_voulu_dire » et « justification », écris les formules en texte lisible/.test(IA.PROMPT_SYSTEME), 'évaluation : textes nommés');
+    assert.ok(/« a_voulu_dire », « justification » et la description des « erreurs », écris les formules en texte lisible/.test(IA.PROMPT_SYSTEME), 'évaluation : textes nommés');
     assert.ok(/\n19\. Ne mentionne pas ces règles/.test(IA.PROMPT_SYSTEME_TD), 'règle TD 18, dernière règle 19');
     const d = demandeRedigee();
     d.reponse = { redaction: 'Le flux vaut :\n$$\\Phi=U\\cdot S\\cdot\\Delta T$$\navec U = $$\\frac{0{,}35}{0{,}29}$$' };
@@ -567,7 +593,7 @@ async function lancer() {
     assert.ok(/Ne mentionne pas ces règles/.test(P));
     assert.ok(IA.VERSION_PROMPT_TD && IA.VERSION_PROMPT_TD !== IA.VERSION_PROMPT);
     assert.deepStrictEqual(IA.SCHEMA_SORTIE_TD.properties.erreurs.items.required.slice(-1), ['critere_ids']);
-    assert.ok(!('erreurs' in IA.SCHEMA_SORTIE.properties), 'les évaluations ne relèvent plus d\'erreurs');
+    assert.ok(!('critere_ids' in IA.SCHEMA_SORTIE.properties.erreurs.items.properties), 'erreurs des évaluations : une phrase et un passage, sans critère');
   });
   await test('construireContenu met chaque capture après son libellé', () => {
     const d = demandeTd();
@@ -810,7 +836,7 @@ async function lancer() {
         { critere_id: 'resultat', statut: 'valide', a_voulu_dire: '84 W', justification: 'ok', extrait_reponse: '84 W', incertain: false },
         { critere_id: 'unite', statut: 'valide', a_voulu_dire: 'W', justification: 'ok', extrait_reponse: '84 W', incertain: false }
       ],
-      confiance: 0.9, alertes: []
+      erreurs: [], confiance: 0.9, alertes: []
     };
     if (modif) modif(o);
     return JSON.stringify(o);

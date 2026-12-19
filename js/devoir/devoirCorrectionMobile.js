@@ -151,6 +151,74 @@ var DevoirCorrectionMobile = (function () {
     return l.length > 20 ? l.slice(0, 19).trim() + '…' : l;
   }
 
+  // Erreurs de la réponse d'un exercice (2026-12-19.2) : celles de la pré-correction (une phrase et
+  // le passage cité) ; à défaut, celles de l'ancienne correction gardée à la conversion au barème
+  // papier. null : rien à montrer (pas de pré-correction, réponse vide, ancienne fiche sans liste).
+  function erreursDe(fiche) {
+    if (!fiche) return null;
+    var ia = fiche.ia || null;
+    if (ia && (ia.alertes || []).indexOf('reponse_vide') !== -1) return null;
+    var liste = ia && Array.isArray(ia.erreurs) ? ia.erreurs
+      : fiche.finale_avant_papier && Array.isArray(fiche.finale_avant_papier.erreurs) ? fiche.finale_avant_papier.erreurs : null;
+    if (!liste) return null;
+    return liste.filter(function (x) { return x && typeof x.description === 'string' && x.description.trim(); }).map(function (x) {
+      return { description: x.description.trim(), extrait: typeof x.extrait_reponse === 'string' ? x.extrait_reponse.trim() : '' };
+    });
+  }
+
+  // Corrigé d'un exercice (variante de l'étudiant), en entier : résultat, étapes, éléments attendus,
+  // réponse rédigée ; dossier : question par question. Texte de l'enseignant (HTML et formules) non
+  // échappé, comme sur la page ordinateur ; formules rendues ensuite par KaTeX (_katex).
+  function htmlCorrection(a, corrige) {
+    var e = DevoirOutils.esc;
+    if (!corrige) return '';
+    var partie = function (c, elements, sansNumero) {
+      if (!c && !(elements || []).length) return '';
+      var parts = [];
+      if (c && c.valeur_affichee !== undefined && c.valeur_affichee !== null && String(c.valeur_affichee) !== '') {
+        parts.push('<p class="dcm-ligne"><span class="dcm-cle">Résultat :</span> <strong>' + e(c.valeur_affichee) + (c.unite ? ' ' + e(c.unite) : '') + '</strong></p>');
+      }
+      var etapes = c && Array.isArray(c.etapes) ? c.etapes.filter(function (x) { return typeof x === 'string' && x.trim(); }) : [];
+      if (etapes.length) parts.push('<ol class="dcm-etapes">' + etapes.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>');
+      var els = (elements || []).filter(function (el) { return el && (el.attendu || el.label); });
+      if (els.length) {
+        parts.push('<ul class="dcm-elements">' + els.map(function (el) {
+          var label = String(el.label || '');
+          if (sansNumero) label = label.replace(/^Q\d+\s*—\s*/, '');
+          return '<li>' + (label ? '<strong>' + e(label) + '</strong>' + (el.attendu ? ' — ' : '') : '') + (el.attendu || '') + '</li>';
+        }).join('') + '</ul>');
+      }
+      if (c && c.reponse_modele) parts.push('<p class="dcm-ligne dcm-modele">' + c.reponse_modele + '</p>');
+      return parts.join('');
+    };
+    var elements = Array.isArray(corrige.elements) ? corrige.elements : [];
+    var corps;
+    if (a && a.dossier && Array.isArray(a.questions) && a.questions.length) {
+      var detail = Array.isArray(corrige.questions) ? corrige.questions : [];
+      var ids = a.questions.map(function (q) { return q.id; });
+      corps = a.questions.map(function (q, i) {
+        var n = q.numero || i + 1;
+        var c = detail.find(function (d) { return d && Number(d.numero) === Number(n); }) || null;
+        var html = partie(c, elements.filter(function (el) { return el.bloc === q.id; }), true);
+        return html ? '<div class="dcm-correction-question"><div class="dcm-bloc-label">Question ' + e(n) + '</div>' + html + '</div>' : '';
+      }).join('') + partie(null, elements.filter(function (el) { return !el.bloc || ids.indexOf(el.bloc) === -1; }), false);
+    } else {
+      corps = partie(corrige, elements, false);
+    }
+    return corps ? '<div class="dcm-section dcm-correction"><div class="dcm-section-titre">Correction</div>' + corps + '</div>' : '';
+  }
+
+  // Bloc « Erreurs » d'un exercice : liste, « Aucune erreur relevée. », ou rien (erreursDe null).
+  function htmlErreurs(fiche) {
+    var e = DevoirOutils.esc;
+    var liste = erreursDe(fiche);
+    if (!liste) return '';
+    return '<div class="dcm-section dcm-erreurs"><div class="dcm-section-titre">Erreurs</div>' +
+      (liste.length ? '<ul class="dcm-erreurs-liste">' + liste.map(function (x) {
+        return '<li>' + e(x.description) + (x.extrait ? ' <span class="dcm-extrait">« ' + e(x.extrait) + ' »</span>' : '') + '</li>';
+      }).join('') + '</ul>' : '<p class="dcm-message">Aucune erreur relevée.</p>') + '</div>';
+  }
+
   // Erreur d'appel due au réseau (le choix reste en file) ou refus du serveur (non rejouable).
   function erreurReseau(err, enLigne) {
     if (enLigne === false) return true;
@@ -293,6 +361,7 @@ var DevoirCorrectionMobile = (function () {
   var M = {
     trier: trier, appliquerChoix: appliquerChoix, recap: recap, couperEquation: couperEquation, couperTexte: couperTexte,
     libelleCourt: libelleCourt, erreurReseau: erreurReseau, FileLocale: FileLocale,
+    erreursDe: erreursDe, htmlCorrection: htmlCorrection, htmlErreurs: htmlErreurs,
     // Doigt et écran étroit ; en paysage, l'iPhone garde la page téléphone (faible hauteur).
     MEDIA: '(pointer: coarse) and (max-width: 700px), (pointer: coarse) and (max-height: 500px)',
 
@@ -697,6 +766,9 @@ var DevoirCorrectionMobile = (function () {
           return '<div class="dcm-bloc"><div class="dcm-bloc-label">' + e(b.label) + '</div>' +
             (t.trim() ? '<div class="dcm-bloc-texte">' + M._htmlReponse(t) + '</div>' : '<div class="dcm-bloc-texte dcm-vide">laissé vide</div>') + '</div>';
         }).join('') + '</div>' +
+        // Réponse, puis ses erreurs, puis la correction, puis les choix (demande de Dylan, 2026-12-19).
+        htmlErreurs(fiche) +
+        htmlCorrection(a, pa.corrige) +
         corps +
       '</section>';
     },
@@ -739,7 +811,6 @@ var DevoirCorrectionMobile = (function () {
           '<span>' + e(C.libelleChoix(valeur)) + (estPropose ? '<small>proposé</small>' : '') + '</span></label>';
       }).join('');
       var attendu = DevoirEngine.attenduCritere({ critere_id: c.critere_id, attendu: b.attendu }, (pa || {}).corrige);
-      var clePq = 'pq:' + fiche.id + ':' + c.critere_id;
       var signe = aVoir ? '<span class="dcm-signe" aria-hidden="true">⚠</span> ' : '';
       return '<div class="dcm-critere' + (aVoir ? ' dcm-critere--avoir' : '') + '" data-critere="' + e(c.critere_id) + '" data-ancre="' + e(fiche.id + '|' + c.critere_id) + '">' +
         '<div class="dcm-critere-tete"><span class="dcm-critere-nom" id="' + e(nom) + '-nom">' + signe + e(c.label) +
@@ -748,9 +819,8 @@ var DevoirCorrectionMobile = (function () {
         (p && p.a_voulu_dire ? '<p class="dcm-ligne"><span class="dcm-cle">Il a voulu dire :</span> ' + e(p.a_voulu_dire) + '</p>' : '') +
         // Texte du corrigé : non échappé (HTML et formules de l'enseignant), comme la page ordinateur.
         (attendu ? '<p class="dcm-ligne dcm-attendu"><span class="dcm-cle">Attendu :</span> ' + String(attendu).replace(/\r?\n/g, '<br>') + '</p>' : '') +
+        // « Pourquoi » retiré (2026-12-19.2) : les erreurs de l'exercice sont listées sous la réponse.
         '<div class="dcm-choix" role="radiogroup" aria-labelledby="' + e(nom) + '-nom">' + radios + '</div>' +
-        (p && p.justification ? '<details class="dcm-repli dcm-pourquoi" data-repli="' + e(clePq) + '"' + (M._ouverts[clePq] ? ' open' : '') + ' ontoggle="DevoirCorrectionMobile._replier(\'' + e(clePq) + '\', this.open)">' +
-          '<summary>Pourquoi</summary><p>' + e(p.justification) + '</p></details>' : '') +
       '</div>';
     },
 
@@ -926,7 +996,7 @@ var DevoirCorrectionMobile = (function () {
     // ── Après le rendu ──
     _katex: function (el) {
       if (typeof window === 'undefined' || !window.renderMathInElement || !el) return;
-      Array.prototype.forEach.call(el.querySelectorAll('.dcm-attendu, .dv-enonce'), function (x) {
+      Array.prototype.forEach.call(el.querySelectorAll('.dcm-attendu, .dv-enonce, .dcm-erreurs, .dcm-correction'), function (x) {
         try {
           renderMathInElement(x, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }], macros: { '\\cdotp': '⋅' }, throwOnError: false });
         } catch (err) { /* formule mal formée : texte laissé tel quel */ }

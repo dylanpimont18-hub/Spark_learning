@@ -2789,6 +2789,15 @@ async function suiteMobile(test, ctx) {
     assert.strictEqual(await texte(tel, '#dcm-note-' + exAlice), '3 / 5');
     // Réponse de l'élève en haut, équation coupée aux « = » (KaTeX, environnement aligné).
     assert.ok(await tel.$(exo + ' .dcm-reponse .dcm-eq .katex .mtable'), 'équation coupée en lignes');
+    // Réponse, puis ses erreurs, puis la correction (corrigé complet), puis les choix ; plus de « Pourquoi ».
+    const ordre = await tel.$eval(exo, (el) => ['.dcm-reponse', '.dcm-erreurs', '.dcm-correction', '.dcm-critere'].map((s) => {
+      const x = el.querySelector(s);
+      return x ? x.getBoundingClientRect().top : -1;
+    }));
+    assert.ok(ordre.every((y, i) => y >= 0 && (i === 0 || y > ordre[i - 1])), 'ordre réponse → erreurs → correction → choix : ' + ordre.join(', '));
+    assert.ok(/rien dans la copie/.test(await texte(tel, exo + ' .dcm-erreurs')), await texte(tel, exo + ' .dcm-erreurs'));
+    assert.ok(/Correction[\s\S]*Résultat :/.test(await texte(tel, exo + ' .dcm-correction')), await texte(tel, exo + ' .dcm-correction'));
+    assert.strictEqual(await tel.$(exo + ' .dcm-pourquoi'), null, 'plus de « Pourquoi »');
     assert.strictEqual(await debordementPage(tel), '', 'la page téléphone déborde en largeur');
     assert.strictEqual(await chevauchementBandeau(tel), '', 'bandeau du site : logo, liens et boutons se chevauchent');
     // Barre fixe sous le pouce, au-dessus de la barre d'accueil ; cibles d'au moins 44 px.

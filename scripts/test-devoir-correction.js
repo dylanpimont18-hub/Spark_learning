@@ -270,14 +270,27 @@ test('fiche papier : points du critère, « Il a voulu dire », « Attendu », p
   assert.ok(/<details class="dc-pourquoi"><summary>Pourquoi<\/summary>[^]*Formule complète\.[^]*Passage cité/.test(h));
   assert.ok(/Proposé : Non/.test(h) && /incertain/.test(h), 'proposition et doute lisibles');
 });
-test('fiche papier : total « 4 / 5 », ni −/+, ni champ de points, ni commentaire, axes, démarche, erreurs, écarts, remarque', () => {
+test('fiche papier : erreurs de la réponse en tête (une phrase et le passage cité), « Aucune erreur relevée. », rien sur une réponse vide', () => {
+  const f = JSON.parse(JSON.stringify(fichePapier));
+  f.ia.erreurs = [{ description: 'Unité du résultat oubliée.', extrait_reponse: '382' }, { description: '  ', extrait_reponse: '' }];
+  let h = htmlPapier(f, paPapier);
+  assert.ok(/Erreurs relevées<\/div><ul class="dc-liste dc-erreurs"><li>Unité du résultat oubliée\. <span class="dv-carte-meta">« [^»]*382[^»]* »<\/span><\/li><\/ul>/.test(h), h.slice(0, 600));
+  assert.ok(h.indexOf('Erreurs relevées') < h.indexOf('dc-critere'), 'avant les critères');
+  f.ia.erreurs = [];
+  assert.ok(htmlPapier(f, paPapier).indexOf('Aucune erreur relevée.') !== -1);
+  f.ia.alertes = ['reponse_vide'];
+  assert.ok(htmlPapier(f, paPapier).indexOf('Erreurs relevées') === -1, 'réponse vide : rien');
+  delete f.ia.erreurs; f.ia.alertes = [];
+  assert.ok(htmlPapier(f, paPapier).indexOf('Erreurs relevées') === -1, 'proposition sans liste : rien');
+});
+test('fiche papier : total « 4 / 5 », ni −/+, ni champ de points, ni commentaire, axes, démarche, écarts, remarque', () => {
   const f = JSON.parse(JSON.stringify(fichePapier));
   Object.assign(f.ia, { ecarts_corrige: [{ critere_id: 'unite', dans_la_copie: 'x', attendu: 'y', manque: 'z' }], etapes: [{ libelle: 'Calculer', statut: 'validee' }],
     erreurs: [{ etiquette: 'unité', gravite: 'mineure', description: 'd' }], note_pour_enseignant: 'Remarque' });
   f.finale.commentaire_pour_etudiant = 'Ancien commentaire';
   const h = htmlPapier(f, paPapier);
   assert.ok(/id="dc-total-att-p">4 \/ 5</.test(h), 'total de l\'exercice');
-  ['dc-pas', 'dc-points', 'dc-commentaire', 'dc-axes', 'dc-demarche', 'dc-ecarts-corrige', 'Erreurs relevées', 'Remarque pour vous', 'Ancien commentaire'].forEach((x) => assert.ok(h.indexOf(x) === -1, x));
+  ['dc-pas', 'dc-points', 'dc-commentaire', 'dc-axes', 'dc-demarche', 'dc-ecarts-corrige', 'Remarque pour vous', 'Ancien commentaire'].forEach((x) => assert.ok(h.indexOf(x) === -1, x));
   assert.ok(h.indexOf('dc-compte') !== -1 && h.indexOf('dc-enregistrer') !== -1, 'prise en compte et enregistrement gardés');
   assert.ok(!/\bIA\b/.test(h.replace(/<[^>]*>/g, ' ')), 'aucune mention « IA »');
 });

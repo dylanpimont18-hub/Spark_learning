@@ -6,6 +6,7 @@
 //   - évaluation et entraînement (barème papier, 2026-12-19) : statut « valide » (échelle « oui_non »)
 //     ou « tout » (échelle « paliers ») si le bloc du critère est rempli, « absent » ou « zero » sinon ;
 //     « a_voulu_dire » = début du bloc (« rien » s'il est vide). Aucun point : le serveur les calcule ;
+//     une erreur par critère non rempli (liste « erreurs », 2026-12-19.2) ;
 //   - TD : tous les points d'un critère si le bloc est rempli, zéro sinon (format d'avant, inchangé).
 //
 // Des mots-clés dans la réponse de l'étudiant déclenchent les cas d'erreur à tester :
@@ -90,9 +91,15 @@ function corrigerEvaluation(donnees, reponse, tout, redaction, passages) {
   // paliers) : refusé par le serveur à chaque essai.
   if (/IA_SOMME_FAUSSE/.test(tout) && criteres.length) criteres[0].statut = donnees.bareme[0].echelle === 'paliers' ? 'valide' : 'trois_quarts';
   const basse = /IA_CONFIANCE_BASSE/.test(tout);
+  // Erreurs de la réponse (2026-12-19.2) : un critère non rempli donne une erreur, sans passage cité.
+  const erreurs = criteres.filter((c) => c.statut === 'absent' || c.statut === 'zero').map((c) => {
+    const b = donnees.bareme.find((x) => x.critere_id === c.critere_id) || {};
+    return { description: '« ' + (b.libelle || c.critere_id) + ' » : rien dans la copie (correction simulée).', extrait_reponse: '' };
+  });
   return JSON.stringify({
     attribution_id: donnees.attribution_id,
     criteres,
+    erreurs,
     confiance: basse ? 0.3 : 0.9,
     alertes: basse ? ['incoherence'] : []
   });

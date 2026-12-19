@@ -527,6 +527,68 @@ testAsync('récap : « Copie à rendre (PDF) » seulement pour une copie validé
   assert.ok(!M._htmlRecap(copie).includes('dcm-copie-pdf'), 'copie à valider');
 });
 
+// ── Réponse → Erreurs → Correction (2026-12-19.2) ──────────────────────────────────────────
+test('erreursDe : liste de la pré-correction, sinon ancienne correction convertie ; rien sur réponse vide ou sans liste', () => {
+  assert.deepStrictEqual(M.erreursDe({ ia: { erreurs: [{ description: ' ΔT pris à 20 K ', extrait_reponse: ' 0,35 × 12 × 20 ' }, { description: '', extrait_reponse: 'x' }, null] } }),
+    [{ description: 'ΔT pris à 20 K', extrait: '0,35 × 12 × 20' }]);
+  assert.deepStrictEqual(M.erreursDe({ ia: { erreurs: [] } }), []);
+  assert.deepStrictEqual(M.erreursDe({ ia: { criteres: [] }, finale_avant_papier: { erreurs: [{ etiquette: 'unité', description: 'Unité oubliée.', extrait_reponse: '84' }] } }),
+    [{ description: 'Unité oubliée.', extrait: '84' }]);
+  assert.strictEqual(M.erreursDe({ ia: { erreurs: [{ description: 'x', extrait_reponse: '' }], alertes: ['reponse_vide'] } }), null);
+  assert.strictEqual(M.erreursDe({ ia: { criteres: [] } }), null);
+  assert.strictEqual(M.erreursDe(null), null);
+});
+test('htmlErreurs : description échappée et passage cité ; « Aucune erreur relevée. » ; rien sans liste', () => {
+  const h = M.htmlErreurs({ ia: { erreurs: [{ description: 'a < b oublié', extrait_reponse: '<script>' }] } });
+  assert.ok(/<div class="dcm-section dcm-erreurs"><div class="dcm-section-titre">Erreurs<\/div><ul class="dcm-erreurs-liste"><li>a &lt; b oublié <span class="dcm-extrait">« &lt;script&gt; »<\/span><\/li><\/ul><\/div>/.test(h), h);
+  assert.ok(M.htmlErreurs({ ia: { erreurs: [] } }).includes('Aucune erreur relevée.'));
+  assert.strictEqual(M.htmlErreurs({ ia: {} }), '');
+});
+test('htmlCorrection : résultat, étapes, éléments et réponse rédigée du corrigé, texte de l\'enseignant tel quel', () => {
+  const h = M.htmlCorrection({ id: 'a1' }, {
+    valeur_affichee: '88,2', unite: 'W', etapes: ['$\\Phi = U \\cdot S \\cdot \\Delta T$', ' '],
+    elements: [{ label: 'Isolant', attendu: 'freine le <strong>flux</strong>' }], reponse_modele: 'Le flux vaut 88,2 W.'
+  });
+  assert.ok(h.startsWith('<div class="dcm-section dcm-correction"><div class="dcm-section-titre">Correction</div>'));
+  assert.ok(h.includes('<strong>88,2 W</strong>'), 'résultat');
+  assert.ok(h.includes('<ol class="dcm-etapes"><li>$\\Phi = U \\cdot S \\cdot \\Delta T$</li></ol>'), 'une étape, la vide écartée');
+  assert.ok(h.includes('<li><strong>Isolant</strong> — freine le <strong>flux</strong></li>'), 'élément, HTML gardé');
+  assert.ok(h.includes('Le flux vaut 88,2 W.'), 'réponse rédigée');
+  assert.strictEqual(M.htmlCorrection({ id: 'a1' }, null), '');
+  assert.strictEqual(M.htmlCorrection({ id: 'a1' }, {}), '');
+});
+test('htmlCorrection : dossier question par question, éléments rangés par bloc, « Q2 — » retiré', () => {
+  const a = { dossier: true, questions: [{ id: 'q1', numero: 1 }, { id: 'q2', numero: 2 }] };
+  const h = M.htmlCorrection(a, {
+    questions: [{ numero: 1, valeur_affichee: '12', unite: 'kW', etapes: ['P = 12 kW'] }, { numero: 2 }],
+    elements: [{ bloc: 'q2', label: 'Q2 — Conclusion', attendu: 'le générateur suffit' }, { label: 'Choix des données', attendu: 'S, U' }]
+  });
+  const q1 = h.indexOf('Question 1'), q2 = h.indexOf('Question 2'), donnees = h.indexOf('Choix des données');
+  assert.ok(q1 !== -1 && q2 > q1 && donnees > q2, h);
+  assert.ok(h.includes('<strong>12 kW</strong>') && h.includes('<strong>Conclusion</strong> — le générateur suffit'));
+  assert.ok(!h.includes('Q2 —'));
+});
+test('_htmlExercice : Réponse, puis Erreurs, puis Correction, puis les choix ; plus de « Pourquoi »', () => {
+  const stub = global.DevoirCorrection;
+  const C = global.DevoirCorrection = require('../js/devoir/devoirCorrection.js');
+  const fiche = {
+    id: 'att-x', statut: 'brouillon', compte_dans_note: true, bareme_papier: true,
+    finale: { note: 1, note_max: 2, criteres: [{ critere_id: 'e1', label: 'Idée', points_max: 1, points_obtenus: 1, echelle: 'oui_non', choix: 'valide', nature: 'element' }] },
+    ia: { criteres: [{ critere_id: 'e1', statut: 'valide', a_voulu_dire: 'l\'isolant freine', justification: 'Idée juste.', incertain: false }], erreurs: [{ description: 'Pas de conclusion.', extrait_reponse: '' }] }
+  };
+  const avant = { prives: C._prives, fichesDe: C._fichesDe, vue: M._vueFiche };
+  C._prives = { c9: { attributions: { 'att-x': { bareme: [{ id: 'e1', attendu: 'l\'isolant freine le flux' }], corrige: { elements: [{ label: 'Idée', attendu: 'freine le flux' }] } } } } };
+  C._fichesDe = () => [fiche];
+  M._vueFiche = (id, f) => f;
+  try {
+    const h = M._htmlExercice({ id: 'c9', reponses: { 'att-x': { blocs: { redaction: 'Il freine.' } } } }, { id: 'att-x', titre: 'Isolant', enonce: '<p>Q</p>', blocs: [{ id: 'redaction', label: 'Réponse' }] });
+    const i = (x) => h.indexOf(x);
+    assert.ok(i('dcm-reponse') < i('dcm-erreurs') && i('dcm-erreurs') < i('dcm-correction') && i('dcm-correction') < i('dcm-choix'), 'ordre');
+    assert.ok(h.includes('Pas de conclusion.') && h.includes('Il a voulu dire'), 'erreur et « il a voulu dire »');
+    assert.ok(!h.includes('Pourquoi') && !h.includes('Idée juste.'), 'plus de « Pourquoi »');
+  } finally { C._prives = avant.prives; C._fichesDe = avant.fichesDe; M._vueFiche = avant.vue; global.DevoirCorrection = stub; }
+});
+
 (async () => {
   for (const [nom, fn] of asynchrones) {
     try { await fn(); passes++; console.log('  ok  ' + nom); }
