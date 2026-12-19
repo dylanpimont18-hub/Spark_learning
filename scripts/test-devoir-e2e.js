@@ -2772,6 +2772,20 @@ async function suiteMobile(test, ctx) {
     await tel.goto(E.URL_SITE + '/admin', { waitUntil: 'networkidle2' });
     await ouvrirCorrection(tel, titre);
     assert.strictEqual(await tel.evaluate(() => DevoirCorrectionMobile.estTelephone()), true, 'écran étroit tactile reconnu');
+    // Barre des sous-onglets (Évaluations, TD…) : on la glisse sans entraîner la page (iPhone, 2026-12-19).
+    const barre = await tel.$eval('.dv-subtabs', (b) => { const s = getComputedStyle(b); return { touch: s.touchAction, bout: s.overscrollBehaviorX, defile: b.scrollWidth > b.clientWidth }; });
+    assert.deepStrictEqual(barre, { touch: 'pan-x', bout: 'contain', defile: true }, JSON.stringify(barre));
+    assert.strictEqual(await tel.$eval('.ap-container', (c) => getComputedStyle(c).overflowX), 'clip');
+    const glisse = await tel.evaluate(() => ({ page: window.scrollX, avant: document.querySelector('.dv-subtabs').scrollLeft }));
+    const cadre = await tel.$eval('.dv-subtabs', (b) => { const r = b.getBoundingClientRect(); return { x: r.right - 20, y: r.top + r.height / 2 }; });
+    const cdp = await tel.target().createCDPSession();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [cadre] });
+    for (let i = 1; i <= 15; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: cadre.x - i * 20, y: cadre.y + i * 3 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await tel.waitForFunction((x) => document.querySelector('.dv-subtabs').scrollLeft > x, { timeout: ATTENTE }, glisse.avant);
+    assert.strictEqual(await tel.evaluate(() => window.scrollX), glisse.page, 'la page ne bouge pas de côté');
+    await cdp.detach();
+    await tel.evaluate(() => { document.querySelector('.dv-subtabs').scrollLeft = 0; });
     await cliquerEnDirect(tel, '.dc-table tr[data-copie="' + alice._id + '"] button');
     await tel.waitForSelector('.dcm-page[data-copie="' + alice._id + '"]', { timeout: ATTENTE });
     const exo = '.dcm-exo[data-att="' + exAlice + '"]';

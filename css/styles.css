@@ -5082,6 +5082,14 @@ html:has(.dc-barre-mobile) { scroll-padding-bottom: 6rem; }
 @media (max-width: 700px) {
   /* Onglets du panneau et sous-onglets Devoirs : une ligne qui défile, jamais la page entière. */
   .ap-tabs, .dv-subtabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  /* Glisser la barre (2026-12-19, iPhone) : le geste reste dans la barre. pan-x : un glissement un
+     peu en biais ne fait pas aussi défiler la page ; contain : arrivé au bout de la barre, le geste
+     ne passe pas à la page (ni à son rebond latéral, ni au retour arrière de Safari). */
+  .ap-tabs, .dv-subtabs { touch-action: pan-x; overscroll-behavior-x: contain; }
+  /* La page du panneau ne se décale jamais de côté : un contenu trop large défile dans son propre
+     cadre (tableaux, équations) au lieu d'élargir la page. clip, et non hidden : les barres
+     collées (position: sticky) restent collées. */
+  .ap-container { overflow-x: clip; }
   .dv-subtabs { padding-bottom: 0.2rem; }
   .ap-tab, .dv-subtab { flex: 0 0 auto; white-space: nowrap; }
   /* Liste des copies : une carte par étudiant au lieu d'un tableau. */
