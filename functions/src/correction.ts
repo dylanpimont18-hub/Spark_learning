@@ -488,7 +488,7 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
       if (!dejaLa) {
         await ref.set(Object.assign({}, base, {
           statut: 'non_notee', compte_dans_note: false, source: 'enseignant', ia: null, erreur_ia: null, prioritaire: false,
-          finale: finaleDepuis(null, bareme), modifications: [], created_at: FieldValue.serverTimestamp()
+          finale: finaleDepuis(null, bareme, td), modifications: [], created_at: FieldValue.serverTimestamp()
         }));
       }
       bilan.ignorees++;
@@ -512,7 +512,7 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
         const auto = td ? decisionsAuto(pa, bareme, ((copie.reponses || {})[a.id] || {}).blocs || {}).auto : {};
         await ref.set(Object.assign({}, base, {
           statut: 'brouillon', compte_dans_note: true, source: Object.keys(auto).length ? 'auto' : 'enseignant', ia: null, erreur_ia: null, prioritaire: false,
-          finale: td ? finaleTd(auto, null, bareme) : finaleDepuis(null, bareme), modifications: [], created_at: FieldValue.serverTimestamp()
+          finale: td ? finaleTd(auto, null, bareme) : finaleDepuis(null, bareme, td), modifications: [], created_at: FieldValue.serverTimestamp()
         }));
         bilan.preparees++;
       } else { bilan.ignorees++; }
@@ -670,6 +670,8 @@ function appliquerPoints(cible: Donnees, x: Donnees): boolean {
 // vue_le (facultatif) : millisecondes de updated_at de la fiche telle que le client l'a vue
 // (téléphone hors connexion). Fiche modifiée depuis : la modification est appliquée quand même
 // (la plus récente gagne) et la réponse porte conflit: true, pour que la page le signale.
+// maj_le : millisecondes de updated_at après l'appel (valeur actuelle si rien n'a changé), à
+// renvoyer en vue_le à l'enregistrement suivant de la même fiche.
 export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async (req) => {
   const uid = await exigerEnseignant(req);
   const d = req.data || {};
@@ -720,7 +722,7 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
     // validation et sa note finale (avant le 2026-12-15, elle repassait « pré-corrigée », note effacée).
     if (stable(finale) === stable(c.finale) && compte === c.compte_dans_note) {
       inchangee = true;
-      return { note: c.finale.note, note_max: c.finale.note_max, statut: c.statut, inchangee: true, conflit };
+      return { note: c.finale.note, note_max: c.finale.note_max, statut: c.statut, inchangee: true, conflit, maj_le: Math.floor(millis(c.updated_at)) };
     }
     // État précédent de chaque critère ; fiche papier : son choix aussi (null : pas encore choisi).
     const avantCritere = (k: Donnees): Donnees => papier
@@ -732,18 +734,21 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
       apres: { note: finale.note, compte_dans_note: compte }
     };
     if (conflit) modification.conflit = true;
+    // Horodatage fixé ici plutôt que serverTimestamp : il est renvoyé (maj_le) pour que le client
+    // enchaîne ses enregistrements en file avec vue_le = maj_le, sans faux conflit.
+    const maj = Timestamp.now();
     tx.update(ref, {
       finale, compte_dans_note: compte, source: 'enseignant',
       // Une fiche modifiée repasse en brouillon : la copie devra être validée de nouveau.
       statut: 'brouillon',
       modifications: (c.modifications || []).concat([modification]).slice(-MODIFICATIONS_GARDEES),
-      updated_at: FieldValue.serverTimestamp()
+      updated_at: maj
     });
     const correction: Donnees = {};
     if (c.statut === 'validee') Object.assign(correction, { statut: 'pre_corrigee', note_finale: null });
     if (publiee) correction.retour_obsolete = true;
     if (Object.keys(correction).length) tx.set(db().collection(COL.prive).doc(c.copie_id), { correction }, { merge: true });
-    return { note: finale.note, note_max: finale.note_max, statut: 'brouillon', conflit };
+    return { note: finale.note, note_max: finale.note_max, statut: 'brouillon', conflit, maj_le: Math.floor(maj.toMillis()) };
   });
   if (!inchangee) await ecrireNoteEstimee(copieId);
   return resultat;

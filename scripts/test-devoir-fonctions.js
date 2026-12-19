@@ -953,6 +953,13 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
     // Sans vue_le : jamais de conflit.
     const c = await E.appeler('saveCorrection', { attribution_id: attAlice[1], criteres: [{ critere_id: 'methode', choix: 'valide' }] }, prof.jeton);
     assert.deepStrictEqual([c.resultat.inchangee, c.resultat.conflit], [true, false]);
+    assert.strictEqual(c.resultat.maj_le, new Date(f.updated_at).getTime(), 'fiche inchangée : maj_le = updated_at actuel');
+    // File du téléphone : chaque enregistrement repart du maj_le du précédent → aucun faux conflit.
+    const d1 = await E.appeler('saveCorrection', { attribution_id: attAlice[1], criteres: [{ critere_id: 'methode', choix: 'partiel' }], vue_le: c.resultat.maj_le }, prof.jeton);
+    assert.deepStrictEqual([d1.resultat.note, d1.resultat.conflit, typeof d1.resultat.maj_le], [4, false, 'number']);
+    const d2 = await E.appeler('saveCorrection', { attribution_id: attAlice[1], criteres: [{ critere_id: 'methode', choix: 'valide' }], vue_le: d1.resultat.maj_le }, prof.jeton);
+    assert.deepStrictEqual([d2.resultat.note, d2.resultat.conflit], [5, false]);
+    assert.strictEqual(new Date((await fiches(alice.copieId))[1].updated_at).getTime(), d2.resultat.maj_le, 'maj_le = updated_at écrit');
   });
   await test('validation : note finale sur 20 arrondie au demi-point, fiches validées', async () => {
     const r = await E.appeler('validateCorrection', { copie_id: alice.copieId }, prof.jeton);
@@ -1065,6 +1072,20 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
     await E.appeler('saveCorrection', { attribution_id: f[0].attribution_id, criteres: [{ critere_id: 'methode', choix: 'valide' }, { critere_id: 'calcul', choix: 'valide' }, { critere_id: 'resultat', choix: 'valide' }, { critere_id: 'unite', choix: 'valide' }] }, prof.jeton);
     const v = await E.appeler('validateCorrection', { copie_id: farid.copieId }, prof.jeton);
     assert.deepStrictEqual([v.resultat.points, v.resultat.note_finale], [5, 6.5]);   // 5 / 15 × 20 = 6,67 → 6,5
+  });
+  await test('ancienne fiche (barème en points, non convertie) : points saisis, bornés au maximum ; commentaire gardé', async () => {
+    const f = (await fiches(farid.copieId))[1];
+    assert.ok((await E.majChamps('devoir_corrections/' + f._id, { bareme_papier: false })).ok);
+    const r = await E.appeler('saveCorrection', { attribution_id: f._id, criteres: [{ critere_id: 'methode', points_obtenus: 1 }], commentaire_pour_etudiant: 'Formule à justifier.' }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.strictEqual(r.resultat.note, 1);
+    for (const x of [{ critere_id: 'methode', points_obtenus: 3 }, { critere_id: 'methode', points_obtenus: -1 }, { critere_id: 'methode', choix: 'valide' }]) {
+      const k = await E.appeler('saveCorrection', { attribution_id: f._id, criteres: [x] }, prof.jeton);
+      assert.strictEqual(k.code, 'INVALID_ARGUMENT', JSON.stringify(x));
+    }
+    const apres = (await fiches(farid.copieId))[1];
+    assert.deepStrictEqual([apres.finale.note, apres.finale.criteres.find((c) => c.critere_id === 'methode').points_obtenus, apres.finale.commentaire_pour_etudiant, apres.modifications.length],
+      [1, 1, 'Formule à justifier.', 1]);
   });
   await E.appeler('updateSession', { session_id: s.sessionId, action: 'fermer' }, prof.jeton);
 }
@@ -1314,6 +1335,10 @@ async function suitePapier(test, prof, cours, fausseIa) {
   console.log('Barème papier — choix par critère, dossier plafonné à 6, note sur 20');
   const debit = cours.filter((x) => x.categorie !== 'cours');
   const ID = 'demo-dossier-papier';
+  // etu-11 : la classe de démonstration n'a que 11 noms ; ce nom sert déjà à suiteDossiers (séance
+  // fermée juste avant). Sa copie validée ici reste dans son historique et dans les notes de la
+  // classe : les suites lancées ensuite (TD, entraînement, rangs, attente, notes) ne doivent pas
+  // supposer etu-11 vierge, et cette suite doit rester avant suiteNotes (qui efface les notes).
   assert.ok((await E.ecrire('devoir_exercices/' + ID, dossierPapier(ID, debit[0].chapitre))).ok, 'dossier ' + ID);
   try {
     const s = await ouvrirSession(prof, debit, { exercices_par_etudiant: 1, quota_remplacements: 0, dossier_ids: [ID], unique: true });
