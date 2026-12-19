@@ -762,4 +762,208 @@ test('barème papier : choix depuis une fraction', () => {
   assert.strictEqual(E.COURS.points, 3);
 });
 
+// ── Conversion des anciennes fiches au barème papier (2026-12-19) ──────────────────────────
+// Ancienne correction finale (barème en points) : points obtenus donnés par critère, le maximum sinon.
+function ancienneFinale(bareme, obtenus) {
+  const criteres = bareme.map((b) => {
+    const c = { critere_id: b.id, label: b.label, points_obtenus: obtenus && obtenus[b.id] !== undefined ? obtenus[b.id] : b.points, points_max: b.points };
+    if (b.nature) c.nature = b.nature;
+    if (b.surlignage === true) c.surlignage = true;
+    return c;
+  });
+  return {
+    criteres, note: criteres.reduce((s, c) => s + c.points_obtenus, 0), note_max: bareme.reduce((s, b) => s + b.points, 0),
+    commentaire_pour_etudiant: 'Bien.', axes_progression: [{ axe: 'a', action_concrete: 'b' }], erreurs: []
+  };
+}
+const coursAncien = () => {
+  const b = [];
+  [1, 2, 3].forEach((n) => [['a', 35], ['b', 35], ['c', 30]].forEach(([k, p]) => b.push({ id: 'q' + n + '_' + k, label: 'Q' + n + ' — ' + k, points: p, nature: 'element', attendu: 'att', bloc: 'q' + n })));
+  return b;
+};
+const resume = (f) => f.criteres.map((c) => [c.critere_id, c.choix, c.points_obtenus]);
+const CLES_CRITERE = ['critere_id', 'label', 'points_obtenus', 'points_max', 'nature', 'surlignage', 'echelle', 'choix', 'bloc'];
+
+console.log('\nConversion au barème papier');
+test('conversion : cours 35/35/30 noté 35/0/30 → 0,65 → trois_quarts (0,75 point), un critère par question', () => {
+  const ancien = coursAncien();
+  const papier = E.baremePapier(ancien, { cours: true });
+  const f = E.convertirFinalePapier(ancienneFinale(ancien, { q1_b: 0, q3_a: 0, q3_b: 0, q3_c: 0 }), [], ancien, papier);
+  assert.deepStrictEqual(resume(f), [['q1', 'trois_quarts', 0.75], ['q2', 'tout', 1], ['q3', 'zero', 0]]);
+  assert.deepStrictEqual([f.note, f.note_max, f.plafond], [1.75, 3, null]);
+  assert.deepStrictEqual(f.criteres.map((c) => [c.echelle, c.bloc, c.points_max, c.label]), [1, 2, 3].map((n) => ['paliers', 'q' + n, 1, 'Question ' + n]));
+});
+test('conversion : calcul 35/15/0/25 + données 10 → valide, valide, absent (ou invalide), valide ; données retirées', () => {
+  const ancien = E.criteresReponseUnique(100, { valeur_affichee: '12', unite: 'W' });
+  assert.deepStrictEqual(ancien.map((c) => [c.id, c.points]), [['donnees', 10], ['methode', 35], ['calcul', 15], ['resultat', 15], ['unite', 25]]);
+  const papier = E.baremePapier(ancien, {});
+  const finale = ancienneFinale(ancien, { resultat: 0 });
+  const ia = [{ critere_id: 'resultat', statut: 'absent', points_obtenus: 0 }, { critere_id: 'methode', statut: 'valide', points_obtenus: 35 }];
+  const f = E.convertirFinalePapier(finale, ia, ancien, papier);
+  assert.deepStrictEqual(resume(f), [['methode', 'valide', 2], ['calcul', 'valide', 1], ['resultat', 'absent', 0], ['unite', 'valide', 1]]);
+  assert.deepStrictEqual([f.note, f.note_max, f.plafond], [4, 5, null]);
+  assert.ok(!f.criteres.some((c) => c.critere_id === 'donnees' || c.surlignage), 'données retirées hors dossier');
+  const sansIa = E.convertirFinalePapier(finale, null, ancien, papier);
+  assert.strictEqual(sansIa.criteres.find((c) => c.critere_id === 'resultat').choix, 'invalide');
+  // Proposition « absent » contredite par des points de l'enseignant : la fraction l'emporte.
+  const g = E.convertirFinalePapier(ancienneFinale(ancien, { resultat: 5 }), ia, ancien, papier);
+  assert.deepStrictEqual(resume(g)[2], ['resultat', 'partiel', 0.5]);
+});
+test('conversion : partiel = tout point strictement entre 0 et le maximum', () => {
+  const ancien = E.criteresReponseUnique(100, {}, true);
+  const f = E.convertirFinalePapier(ancienneFinale(ancien, { methode: 39, unite: 0.5 }), [], ancien, E.baremePapier(ancien, {}));
+  assert.deepStrictEqual(resume(f), [['methode', 'partiel', 1], ['calcul', 'valide', 1], ['resultat', 'valide', 1], ['unite', 'partiel', 0.5]]);
+  assert.strictEqual(f.note, 3.5);
+});
+test('conversion : dossier — « données » gardé, critères qN_ par identifiant, plafond 6 dans la finale', () => {
+  let ancien = [critDonnees()];
+  [1, 2].forEach((n) => { ancien = ancien.concat(critDemarche('q' + n + '_')); });
+  ancien.push({ id: 'q3_e1', label: 'Q3 — e1', points: 50, nature: 'element', attendu: 'x', bloc: 'q3' }, { id: 'q3_e2', label: 'Q3 — e2', points: 40, nature: 'element', attendu: 'y', bloc: 'q3' });
+  const papier = E.baremePapier(ancien, { dossier: true });
+  const f = E.convertirFinalePapier(ancienneFinale(ancien, { q1_methode: 18, q3_e1: 25, q2_unite: 0 }), [], ancien, papier);
+  assert.deepStrictEqual(resume(f), [['donnees', 'valide', 1], ['q1_methode', 'partiel', 1], ['q1_calcul', 'valide', 1], ['q1_resultat', 'valide', 1], ['q1_unite', 'valide', 1],
+    ['q2_methode', 'valide', 2], ['q2_calcul', 'valide', 1], ['q2_resultat', 'valide', 1], ['q2_unite', 'invalide', 0], ['q3_e1', 'moitie', 0.5], ['q3_e2', 'tout', 1]]);
+  assert.deepStrictEqual([f.note, f.note_max, f.plafond], [10.5, 13, 6]);
+  assert.strictEqual(f.criteres[0].surlignage, true);
+  assert.deepStrictEqual(f.criteres.slice(1).map((c) => c.bloc), ['q1', 'q1', 'q1', 'q1', 'q2', 'q2', 'q2', 'q2', 'q3', 'q3']);
+});
+test('conversion : élément rédigé → palier le plus proche ; barème propre → oui/non sur 5', () => {
+  const red = [{ id: 'e1', label: 'A', points: 50, nature: 'element', attendu: 'a' }, { id: 'e2', label: 'B', points: 50, nature: 'element', attendu: 'b' }];
+  const f = E.convertirFinalePapier(ancienneFinale(red, { e1: 40, e2: 10 }), [], red, E.baremePapier(red, {}));
+  assert.deepStrictEqual(resume(f), [['e1', 'trois_quarts', 0.75], ['e2', 'zero', 0]]);
+  const propre = [{ id: 'lecture', label: 'L', points: 60 }, { id: 'interpretation', label: 'I', points: 40 }];
+  const g = E.convertirFinalePapier(ancienneFinale(propre, { interpretation: 20 }), [], propre, E.baremePapier(propre, {}));
+  assert.deepStrictEqual(resume(g), [['lecture', 'valide', 3], ['interpretation', 'partiel', 1]]);
+  assert.ok(g.criteres.every((c) => c.nature === undefined), 'pas de nature inventée');
+});
+test('conversion : sans finale (fiche vide) → aucun choix, 0 point ; forme d\'une fiche papier', () => {
+  const ancien = E.criteresReponseUnique(100, {});
+  const papier = E.baremePapier(ancien, {});
+  const f = E.convertirFinalePapier(null, null, ancien, papier);
+  assert.deepStrictEqual(resume(f), [['methode', null, 0], ['calcul', null, 0], ['resultat', null, 0], ['unite', null, 0]]);
+  assert.deepStrictEqual(Object.keys(f).sort(), ['criteres', 'note', 'note_max', 'plafond']);
+  const g = E.convertirFinalePapier(ancienneFinale(ancien), [], ancien, papier);
+  g.criteres.forEach((c) => {
+    Object.keys(c).forEach((k) => assert.ok(CLES_CRITERE.indexOf(k) !== -1, 'clé inattendue ' + k));
+    assert.strictEqual(c.points_obtenus, E.pointsDuChoix(c.choix, { points: c.points_max, echelle: c.echelle }));
+  });
+  assert.ok(!('commentaire_pour_etudiant' in g) && !('axes_progression' in g) && !('erreurs' in g));
+});
+test('conversion : critère papier sans critère d\'origine → choix null (signalé par le script)', () => {
+  const ancien = E.criteresReponseUnique(100, {});
+  const finale = ancienneFinale(ancien);
+  finale.criteres = finale.criteres.filter((c) => c.critere_id !== 'unite');
+  const f = E.convertirFinalePapier(finale, [], ancien, E.baremePapier(ancien, {}));
+  assert.deepStrictEqual(resume(f)[3], ['unite', null, 0]);
+});
+
+// ── Plan de conversion d'une copie (scripts/devoir-convertir-papier.js, sans Firestore) ──────
+const Conv = require('./devoir-convertir-papier.js');
+function ficheAncienne(id, pa, o) {
+  const opt = o || {};
+  return Object.assign({
+    attribution_id: id, copie_id: 'c1', type: pa.type || 'chiffre', cours: !!pa.cours, statut: 'brouillon', compte_dans_note: true, source: 'ia',
+    ia: { criteres: (pa.bareme || []).map((b) => ({ critere_id: b.id, statut: 'valide', points_obtenus: b.points })), note_proposee: 1 },
+    erreur_ia: null, modifications: [], finale: ancienneFinale(pa.bareme, opt.obtenus)
+  }, opt.champs || {});
+}
+function copieAncienne() {
+  let dossier = [critDonnees()];
+  [1, 2].forEach((n) => { dossier = dossier.concat(critDemarche('q' + n + '_')); });
+  return {
+    copie: { id: 'c1', type: 'evaluation', statut: 'rendue', nom: 'Alice M.', attributions: [{ id: 'a0' }, { id: 'a1' }, { id: 'a2' }] },
+    prive: {
+      attributions: {
+        a0: { cours: true, type: 'redige', bareme: coursAncien() },
+        a1: { type: 'chiffre', bareme: E.criteresReponseUnique(100, {}) },
+        a2: { dossier: true, type: 'dossier', bareme: dossier }
+      },
+      correction: { statut: 'pre_corrigee', note_estimee: 17, note_finale: null }
+    }
+  };
+}
+test('plan : copie pré-corrigée — barèmes et fiches convertis, note estimée recalculée (note sur 20 papier)', () => {
+  const { copie, prive } = copieAncienne();
+  const fiches = ['a0', 'a1', 'a2'].map((id) => ficheAncienne(id, prive.attributions[id], { obtenus: id === 'a1' ? { resultat: 0 } : {} }));
+  const p = Conv.planifierCopie(copie, prive, fiches, E);
+  assert.deepStrictEqual(p.anomalies, []);
+  assert.deepStrictEqual(Object.keys(p.attributions).sort(), ['a0', 'a1', 'a2']);
+  assert.deepStrictEqual(p.attributions.a2.plafond, 6);
+  assert.deepStrictEqual(p.attributions.a1.bareme_avant, prive.attributions.a1.bareme);
+  assert.ok(E.estBaremePapier(p.attributions.a0.bareme));
+  assert.strictEqual(p.fiches.length, 3);
+  const f1 = p.fiches.find((f) => f.id === 'a1');
+  assert.deepStrictEqual([f1.finale.note, f1.finale.note_max, f1.plafond, f1.vide], [4, 5, null, false]);
+  assert.strictEqual(f1.finale_avant_papier, fiches[1].finale);
+  // 3 (cours) + 4 (calcul) + 11 / 11 × 6 (dossier) = 13 / 14 → 18,57 → 18,5.
+  assert.deepStrictEqual([p.correction.note_estimee, p.correction.note_estimee_avant_papier], [18.5, 17]);
+  assert.strictEqual(p.correction.note_finale, undefined, 'copie non validée : pas de note finale');
+});
+test('plan : copie validée — note finale, points et maximum recalculés, anciens gardés', () => {
+  const { copie, prive } = copieAncienne();
+  prive.correction = { statut: 'validee', note_estimee: 16, note_finale: 16, points: 250, points_max: 300, note_sur: 20 };
+  const fiches = ['a0', 'a1', 'a2'].map((id) => ficheAncienne(id, prive.attributions[id], { champs: { statut: 'validee' }, obtenus: id === 'a2' ? { q1_methode: 0 } : {} }));
+  const p = Conv.planifierCopie(copie, prive, fiches, E);
+  // Dossier 9 / 11 → 4,91 / 6 ; 3 + 5 + 4,91 = 12,91 / 14 → 18,44 → 18,5.
+  assert.deepStrictEqual(p.correction, {
+    note_estimee: 18.5, note_estimee_avant_papier: 16, note_finale: 18.5, note_finale_avant_papier: 16,
+    points: 12.91, points_max: 14, points_avant_papier: 250, points_max_avant_papier: 300
+  });
+});
+test('plan : fiche en erreur, fiche non notée, fiche « sans IA » → finale papier vide (choix à faire)', () => {
+  const { copie, prive } = copieAncienne();
+  const fiches = [
+    ficheAncienne('a0', prive.attributions.a0, { champs: { statut: 'erreur_ia', ia: null, erreur_ia: 'panne', source: 'enseignant' }, obtenus: { q1_a: 0, q1_b: 0, q1_c: 0, q2_a: 0, q2_b: 0, q2_c: 0, q3_a: 0, q3_b: 0, q3_c: 0 } }),
+    ficheAncienne('a1', prive.attributions.a1, { champs: { statut: 'non_notee', compte_dans_note: false, ia: null, source: 'enseignant' } }),
+    ficheAncienne('a2', prive.attributions.a2, { champs: { ia: null, source: 'enseignant' } })
+  ];
+  const p = Conv.planifierCopie(copie, prive, fiches, E);
+  assert.deepStrictEqual(p.anomalies, []);
+  p.fiches.forEach((f) => {
+    assert.strictEqual(f.vide, true, f.id);
+    assert.ok(f.finale.criteres.every((c) => c.choix === null && c.points_obtenus === 0), f.id);
+  });
+  // Seules a0 et a2 comptent, à 0 point : 0 / 9 → 0.
+  assert.strictEqual(p.correction.note_estimee, 0);
+});
+test('plan : fiche modifiée à la main (sans proposition) → fractions de sa finale', () => {
+  const { copie, prive } = copieAncienne();
+  const fiches = ['a0', 'a1', 'a2'].map((id) => ficheAncienne(id, prive.attributions[id], { champs: { ia: null, statut: 'brouillon', source: 'enseignant', modifications: [{ avant: {} }] } }));
+  const p = Conv.planifierCopie(copie, prive, fiches, E);
+  assert.ok(p.fiches.every((f) => !f.vide && f.finale.criteres.every((c) => c.choix === 'valide' || c.choix === 'tout')));
+});
+test('plan : copie ouverte sans fiche → barèmes seuls ; copie déjà papier, TD → rien', () => {
+  const { copie, prive } = copieAncienne();
+  delete prive.correction;
+  const p = Conv.planifierCopie(Object.assign({}, copie, { statut: 'connecte' }), prive, [], E);
+  assert.deepStrictEqual([Object.keys(p.attributions).length, p.fiches.length, p.correction], [3, 0, null]);
+  // Deuxième passage : barèmes papier (bareme_avant gardé) → plus rien à faire.
+  const apres = { attributions: {} };
+  Object.keys(prive.attributions).forEach((id) => {
+    apres.attributions[id] = Object.assign({}, prive.attributions[id], p.attributions[id], { bareme_papier: true });
+  });
+  assert.strictEqual(Conv.planifierCopie(copie, apres, [], E), null);
+  assert.strictEqual(Conv.planifierCopie(Object.assign({}, copie, { type: 'td' }), prive, [], E), null);
+  const td = { attributions: { a0: { type: 'td', bareme: [{ id: 'x', label: 'x', points: 2, nature: 'champ' }] } } };
+  assert.strictEqual(Conv.planifierCopie(copie, td, [], E), null);
+});
+test('plan : fiche restée à l\'ancien barème d\'une attribution déjà convertie → convertie depuis bareme_avant', () => {
+  const { copie, prive } = copieAncienne();
+  const ancien = prive.attributions.a1.bareme;
+  const pp = { attributions: { a1: Object.assign({}, prive.attributions.a1, E.baremePapier(ancien, {}), { bareme_papier: true, bareme_avant: ancien }) } };
+  const p = Conv.planifierCopie(Object.assign({}, copie, { attributions: [{ id: 'a1' }] }), pp, [ficheAncienne('a1', prive.attributions.a1, { obtenus: { unite: 0 } })], E);
+  assert.deepStrictEqual(Object.keys(p.attributions), []);
+  assert.deepStrictEqual(resume(p.fiches[0].finale).map((x) => x[1]), ['valide', 'valide', 'valide', 'invalide']);
+});
+test('plan : anomalies → la copie n\'est pas convertie (fiche sans attribution, critère sans origine)', () => {
+  const { copie, prive } = copieAncienne();
+  const orpheline = ficheAncienne('zz', prive.attributions.a1);
+  const p = Conv.planifierCopie(copie, prive, [orpheline], E);
+  assert.ok(p.anomalies.length === 1 && /zz/.test(p.anomalies[0]), p.anomalies.join(' | '));
+  const f = ficheAncienne('a1', prive.attributions.a1);
+  f.finale.criteres = f.finale.criteres.filter((c) => c.critere_id !== 'methode');
+  const q = Conv.planifierCopie(copie, prive, [f], E);
+  assert.ok(q.anomalies.length === 1 && /methode/.test(q.anomalies[0]), q.anomalies.join(' | '));
+});
+
 console.log('\n' + passes + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ÉCHOUENT' : ''));

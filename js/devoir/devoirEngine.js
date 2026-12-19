@@ -1357,6 +1357,60 @@ var DevoirEngine = (function () {
     return Math.round((20 * p / m) / arrondi) * arrondi;
   }
 
+  // Conversion d'une ancienne correction finale (barème en points) au barème papier (2026-12-19,
+  // scripts/devoir-convertir-papier.js). Par critère papier : fraction = points obtenus / maximum
+  // des critères anciens correspondants (même identifiant ; question de cours : tous les critères
+  // de son bloc), puis choix le plus proche (choixDepuisFraction ; « absent » si la proposition
+  // d'origine jugeait tous ces critères absents) et points du choix. Critère sans origine (ou
+  // finale absente) : aucun choix (null), 0 point, comme une fiche sans proposition.
+  // finale : ancienne finale ({ criteres: [{ critere_id, points_obtenus, points_max }] }) ou null ;
+  // iaCriteres : critères de l'ancienne proposition (statut) ; baremeAncien : barème figé d'avant ;
+  // papier : { bareme, plafond } (baremePapier). Même forme que la finale papier de la
+  // pré-correction (functions/src/correction.ts, finaleDepuis), plus le plafond.
+  function convertirFinalePapier(finale, iaCriteres, baremeAncien, papier) {
+    var anciens = {};
+    ((finale && finale.criteres) || []).forEach(function (c) { if (c && c.critere_id) anciens[c.critere_id] = c; });
+    var statuts = {};
+    (iaCriteres || []).forEach(function (c) { if (c && c.critere_id) statuts[c.critere_id] = c.statut; });
+    var bareme = baremeAncien || [];
+    function sources(b) {
+      if (bareme.some(function (x) { return x && x.id === b.id; }) || anciens[b.id]) return [b.id];
+      if (!b.bloc || b.id !== b.bloc) return [];
+      var ids = bareme.filter(function (x) { return x && x.bloc === b.bloc; }).map(function (x) { return x.id; });
+      return ids.length ? ids : Object.keys(anciens).filter(function (id) { return id.indexOf(b.bloc + '_') === 0; });
+    }
+    var criteres = ((papier && papier.bareme) || []).map(function (b) {
+      var critere = { critere_id: b.id, label: b.label, points_obtenus: 0, points_max: b.points };
+      if (b.nature) critere.nature = b.nature;
+      if (b.surlignage === true) critere.surlignage = true;
+      critere.echelle = b.echelle;
+      critere.choix = null;
+      var ids = sources(b).filter(function (id) { return !!anciens[id]; });
+      var obtenu = 0;
+      var max = 0;
+      ids.forEach(function (id) {
+        var c = anciens[id];
+        var m = typeof c.points_max === 'number' ? c.points_max : 0;
+        max += m;
+        obtenu += Math.min(m, Math.max(0, typeof c.points_obtenus === 'number' ? c.points_obtenus : 0));
+      });
+      if (ids.length && max > 0) {
+        var absent = ids.every(function (id) { return statuts[id] === 'absent'; });
+        critere.choix = choixDepuisFraction(obtenu / max, b.echelle, absent);
+        critere.points_obtenus = pointsDuChoix(critere.choix, b);
+      }
+      if (b.bloc) critere.bloc = b.bloc;
+      return critere;
+    });
+    var arrondi = function (x) { return Math.round(x * 100) / 100; };
+    return {
+      criteres: criteres,
+      note: arrondi(criteres.reduce(function (s, c) { return s + c.points_obtenus; }, 0)),
+      note_max: arrondi(((papier && papier.bareme) || []).reduce(function (s, b) { return s + b.points; }, 0)),
+      plafond: papier && typeof papier.plafond === 'number' ? papier.plafond : null
+    };
+  }
+
   function pourStockage(ex) {
     return _convertirLignes(ex, function (l) { return Array.isArray(l) ? { v: l } : l; });
   }
@@ -1414,6 +1468,7 @@ var DevoirEngine = (function () {
     pointsDuChoix: pointsDuChoix,
     choixDepuisFraction: choixDepuisFraction,
     noteSur20Papier: noteSur20Papier,
+    convertirFinalePapier: convertirFinalePapier,
     libelleAttribution: libelleAttribution,
     nouvelleQuestionCours: nouvelleQuestionCours,
     TYPES: TYPES,

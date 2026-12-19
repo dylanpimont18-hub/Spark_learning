@@ -1404,6 +1404,350 @@ async function suitePapier(test, prof, cours, fausseIa) {
   }
 }
 
+// ── Conversion des anciens devoirs au barème papier (2026-12-19) ────────────────────────────
+// scripts/devoir-convertir-papier.js lancé contre l'émulateur (jamais la production : projet
+// « demo-… », FIRESTORE_EMULATOR_HOST forcé, identifiants ADC retirés de l'environnement).
+// Une évaluation réelle (cours, dossier, calcul) dont les copies sont « vieillies » à l'ancien
+// barème en points (celui du tirage d'avant le 2026-12-19, rebâti depuis le corrigé figé), avec
+// des fiches à l'ancien format : A pré-corrigée, B validée, C avec une fiche en erreur et un
+// exercice non noté, D encore en composition ; un entraînement (copie ouverte, copie corrigée)
+// et un TD écrits à la main.
+// Lancement asynchrone : un lancement bloquant figerait la boucle d'événements, et les connexions
+// gardées ouvertes vers l'émulateur des fonctions seraient fermées sous nos pieds (« fetch failed »).
+function lancerConversion(args) {
+  const { spawn } = require('child_process');
+  const env = Object.assign({}, process.env);
+  delete env.GOOGLE_APPLICATION_CREDENTIALS;
+  env.FIRESTORE_EMULATOR_HOST = env.FIRESTORE_EMULATOR_HOST || (E.HOTE + ':' + E.PORTS.firestore);
+  return new Promise((resolve, reject) => {
+    const p = spawn(process.execPath, [require('path').join(__dirname, 'devoir-convertir-papier.js'), '--projet', E.PROJET].concat(args), { env });
+    let sortie = '';
+    p.stdout.on('data', (d) => { sortie += d; });
+    p.stderr.on('data', (d) => { sortie += d; });
+    p.on('error', reject);
+    p.on('close', (code) => resolve({ code, sortie }));
+  });
+}
+// Document tel que l'émulateur le rend (champs encodés et heure de dernière écriture) : deux
+// lectures égales prouvent que le document n'a pas été réécrit, même à l'identique.
+async function brut(chemin) {
+  const r = await fetch('http://' + E.HOTE + ':' + E.PORTS.firestore + '/v1/projects/' + E.PROJET + '/databases/(default)/documents/' + chemin, { headers: { Authorization: 'Bearer owner' } });
+  return r.ok ? r.text() : 'absent ' + r.status;
+}
+async function bruts(chemins) {
+  const o = {};
+  for (const c of chemins) o[c] = await brut(c);
+  return o;
+}
+// Ancien barème en points d'une attribution, tel que le tirage le figeait avant le 2026-12-19.
+function baremeAncien(pa) {
+  const element = (el) => ({ id: el.id, label: el.label, points: el.points, nature: 'element', attendu: el.attendu, bloc: el.bloc });
+  if (pa.cours) return pa.corrige.elements.map(element);
+  if (pa.dossier) {
+    const d = pa.bareme.find((c) => c.surlignage);
+    return [{ id: 'donnees', label: d.label, points: Moteur.DOSSIER.points_donnees, nature: 'element', surlignage: true, attendu: d.attendu }].concat(pa.corrige.elements.map(element));
+  }
+  return Moteur.criteresReponseUnique(100, pa.corrige);
+}
+// Fiche de correction à l'ancien format (functions/src/correction.ts avant le 2026-12-19).
+// o : obtenus { critere: points }, absents [critere], statut, compte, sansIa, erreur, modifications.
+function ficheAncienne(c, a, pa, o) {
+  const opt = o || {};
+  const obtenus = opt.obtenus || {};
+  const pts = (b) => obtenus[b.id] !== undefined ? obtenus[b.id] : (opt.zero ? 0 : b.points);
+  const criteres = pa.bareme.map((b) => Object.assign({ critere_id: b.id, label: b.label, points_obtenus: pts(b), points_max: b.points }, b.nature ? { nature: b.nature } : {}, b.surlignage ? { surlignage: true } : {}));
+  const note = criteres.reduce((s, k) => s + k.points_obtenus, 0);
+  const noteMax = pa.bareme.reduce((s, b) => s + b.points, 0);
+  const ia = opt.sansIa ? null : {
+    criteres: pa.bareme.map((b) => ({ critere_id: b.id, statut: (opt.absents || []).indexOf(b.id) !== -1 ? 'absent' : (pts(b) === b.points ? 'valide' : 'partiel'), points_obtenus: pts(b), justification: 'Lu dans la copie.', extrait_reponse: '', incertain: false })),
+    note_proposee: note, note_max: noteMax, commentaire_pour_etudiant: 'Bon travail.', axes_progression: [{ axe: 'Unités', action_concrete: 'Les écrire.' }], erreurs: [],
+    prioritaire: false, modele: 'claude-ancien', version_prompt: 'origine', version_code: 'ancien', essais: 1, cree_a: new Date(Date.now() - 86400000)
+  };
+  return {
+    session_id: c.session_id, copie_id: c.id, etudiant_id: c.etudiant_id, attribution_id: a.id, exercice_id: pa.exercice_id, rang: a.rang, statut_attribution: a.statut,
+    chapitre: pa.chapitre || null, titre: pa.titre || '', type: pa.type || 'chiffre', cours: !!pa.cours,
+    statut: opt.statut || 'brouillon', compte_dans_note: opt.compte !== false, source: opt.sansIa ? 'enseignant' : 'ia', erreur_ia: opt.erreur || null, prioritaire: !!opt.erreur,
+    ia, ia_precedentes: [], finale: { criteres, note, note_max: noteMax, commentaire_pour_etudiant: 'Bon travail.', axes_progression: [], erreurs: [] },
+    modifications: opt.modifications || [], created_at: new Date(Date.now() - 86400000), updated_at: new Date(Date.now() - 86400000)
+  };
+}
+
+async function suiteConversionPapier(test, prof, cours) {
+  console.log('Conversion des anciens devoirs au barème papier (script admin, sauvegarde d\'abord)');
+  const os = require('os');
+  const fs = require('fs');
+  const path = require('path');
+  const debit = cours.filter((x) => x.categorie !== 'cours');
+  const ID = 'demo-dossier-conversion';
+  const dossiers = [];
+  const dossierTemp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'conversion-papier-')); dossiers.push(d); return d; };
+  const ecrits = [];   // documents écrits à la main (entraînement, TD), effacés à la fin
+  const ecrire = async (chemin, donnees) => { assert.ok((await E.ecrire(chemin, donnees)).ok, chemin); ecrits.push(chemin); };
+  assert.ok((await E.ecrire('devoir_exercices/' + ID, dossierDemo(ID, debit[0].chapitre))).ok, 'dossier ' + ID);
+  let s = null;
+  try {
+    s = await ouvrirSession(prof, debit, { exercices_par_etudiant: 1, quota_remplacements: 0, dossier_ids: [ID], unique: true });
+    const eleves = {};
+    for (const [cle, etu] of [['A', 'etu-08'], ['B', 'etu-09'], ['C', 'etu-10'], ['D', 'etu-06']]) eleves[cle] = await entrer(s.code, etu);
+    // Composition : A, B, C rendent ; D compose encore.
+    const parts = {};
+    for (const cle of Object.keys(eleves)) {
+      const u = eleves[cle];
+      const c = await copie(u.copieId);
+      const actives = c.attributions.filter((a) => a.statut === 'active');
+      parts[cle] = { cours: actives.find((a) => a.cours), dossier: actives.find((a) => a.dossier), calcul: actives.find((a) => !a.cours && !a.dossier) };
+      assert.ok(parts[cle].cours && parts[cle].dossier && parts[cle].calcul, cle + ' : ' + actives.map((a) => a.titre).join(', '));
+      for (const a of actives) {
+        const blocs = {};
+        a.blocs.forEach((b) => { blocs[b.id] = 'Réponse de ' + cle + ' ' + b.id; });
+        assert.ok((await E.appeler('saveDraft', { copie_id: u.copieId, attribution_id: a.id, blocs }, u.jeton)).ok);
+      }
+      if (cle !== 'D') assert.strictEqual((await E.appeler('submitCopy', { copie_id: u.copieId }, u.jeton)).resultat.statut, 'rendue');
+    }
+    // Vieillissement : barème en points d'avant le 2026-12-19 dans la partie privée (le barème papier
+    // du tirage doit s'en déduire exactement), fiches et notes à l'ancien format.
+    const tirage = {};    // copie → attribution → barème papier du tirage
+    const anciens = {};   // copie → attribution → partie privée vieillie
+    for (const cle of Object.keys(eleves)) {
+      const id = eleves[cle].copieId;
+      const p = await prive(id);
+      tirage[cle] = {};
+      anciens[cle] = {};
+      Object.keys(p.attributions).forEach((aid) => {
+        const pa = p.attributions[aid];
+        assert.strictEqual(pa.bareme_papier, true, 'contrôle : tirage papier');
+        const ancien = baremeAncien(pa);
+        assert.deepStrictEqual(Moteur.baremePapier(ancien, { cours: !!pa.cours, dossier: !!pa.dossier }), { bareme: pa.bareme, plafond: pa.plafond }, cle + ' : ancien barème rebâti fidèlement');
+        tirage[cle][aid] = pa.bareme;
+        const vieux = Object.assign({}, pa, { bareme: ancien });
+        delete vieux.bareme_papier;
+        delete vieux.plafond;
+        p.attributions[aid] = vieux;
+        anciens[cle][aid] = vieux;
+      });
+      assert.ok((await E.ecrire('devoir_copies_prive/' + id, p)).ok);
+    }
+    const fichesEcrites = {};
+    const ecrireFiches = async (cle, options) => {
+      const c = Object.assign({ id: eleves[cle].copieId }, await copie(eleves[cle].copieId));
+      fichesEcrites[cle] = {};
+      const lignes = [];
+      for (const k of ['cours', 'dossier', 'calcul']) {
+        const a = parts[cle][k];
+        const f = ficheAncienne(c, a, anciens[cle][a.id], options[k]);
+        assert.ok((await E.ecrire('devoir_corrections/' + a.id, f)).ok);
+        fichesEcrites[cle][k] = f;
+        if (f.compte_dans_note) lignes.push({ points: f.finale.note, max: f.finale.note_max, cours: f.cours });
+      }
+      return Moteur.noteSur20Ponderee(lignes, 0.5);
+    };
+    const coursA = anciens.A[parts.A.cours.id].bareme;
+    const dossierA = anciens.A[parts.A.dossier.id].bareme;
+    const q1A = coursA.filter((b) => b.bloc === 'q1');
+    const ancienneA = await ecrireFiches('A', {
+      cours: { obtenus: { [q1A[0].id]: 0 } },
+      dossier: { obtenus: { q1_methode: Math.round(dossierA.find((b) => b.id === 'q1_methode').points / 2) } },
+      calcul: { obtenus: { resultat: 0 }, absents: ['resultat'] }
+    });
+    await E.majChamps('devoir_copies_prive/' + eleves.A.copieId, { correction: { statut: 'pre_corrigee', note_finale: null, note_estimee: ancienneA } });
+    const modif = { a: new Date(), par: prof.uid || 'prof', avant: { note: 100, criteres: [], compte_dans_note: true }, apres: { note: 75, compte_dans_note: true } };
+    const ancienneB = await ecrireFiches('B', {
+      cours: { statut: 'validee' }, dossier: { statut: 'validee', obtenus: { q2_unite: 0 } }, calcul: { statut: 'validee', obtenus: { unite: 0 }, modifications: [modif] }
+    });
+    await E.majChamps('devoir_copies_prive/' + eleves.B.copieId, { correction: { statut: 'validee', note_finale: ancienneB, note_sur: 20, points: 1, points_max: 2, note_estimee: ancienneB, validee_a: new Date() } });
+    const ancienneC = await ecrireFiches('C', {
+      cours: {}, dossier: { statut: 'non_notee', compte: false, sansIa: true, zero: true },
+      calcul: { statut: 'erreur_ia', sansIa: true, erreur: 'Service de pré-correction injoignable.', zero: true }
+    });
+    await E.majChamps('devoir_copies_prive/' + eleves.C.copieId, { correction: { statut: 'pre_corrigee', note_finale: null, note_estimee: ancienneC } });
+
+    // Entraînement (écrit à la main, classe à part) : une copie ouverte, une copie corrigée.
+    const ENT = 'conv-entrainement';
+    const paEnt = anciens.A[parts.A.calcul.id];
+    const attEnt = (id) => ({ id, rang: 1, statut: 'active', titre: 'Exercice', blocs: [{ id: 'reponse', label: 'Votre réponse', long: true }] });
+    await ecrire('devoir_sessions/' + ENT, { type: 'entrainement', classe_id: 'classe-conversion', titre: 'Entraînement — conversion', statut: 'fermee', created_at: new Date() });
+    await ecrire('devoir_copies/' + ENT + '_1', { session_id: ENT, type: 'entrainement', statut: 'connecte', etudiant_id: 'conv-e1', nom: 'Eva E.', attributions: [attEnt('conv-ent-a1')], reponses: { 'conv-ent-a1': { blocs: { reponse: 'P = U × I' } } } });
+    await ecrire('devoir_copies_prive/' + ENT + '_1', { attributions: { 'conv-ent-a1': paEnt } });
+    await ecrire('devoir_copies/' + ENT + '_2', { session_id: ENT, type: 'entrainement', statut: 'rendue', etudiant_id: 'conv-e1', nom: 'Eva E.', attributions: [attEnt('conv-ent-a2')], reponses: { 'conv-ent-a2': { blocs: { reponse: 'P = 1150' } } } });
+    const ficheEnt = ficheAncienne({ id: ENT + '_2', session_id: ENT, etudiant_id: 'conv-e1' }, attEnt('conv-ent-a2'), paEnt, { obtenus: { methode: 34 } });
+    await ecrire('devoir_copies_prive/' + ENT + '_2', { attributions: { 'conv-ent-a2': paEnt }, correction: { statut: 'pre_corrigee', note_finale: null, note_estimee: Moteur.noteSur20Ponderee([{ points: ficheEnt.finale.note, max: ficheEnt.finale.note_max }], 0.5) } });
+    await ecrire('devoir_corrections/conv-ent-a2', ficheEnt);
+    // TD (écrit à la main) : jamais touché, même nommé.
+    const TD = 'conv-td';
+    await ecrire('devoir_sessions/' + TD, { type: 'td', classe_id: 'classe-conversion', titre: 'TD — conversion', statut: 'fermee', created_at: new Date() });
+    await ecrire('devoir_copies/' + TD + '_1', { session_id: TD, type: 'td', statut: 'rendue', etudiant_id: 'conv-t1', nom: 'Théo T.', attributions: [{ id: 'conv-td-a1', partie: 'A' }] });
+    await ecrire('devoir_copies_prive/' + TD + '_1', { attributions: { 'conv-td-a1': { type: 'td', bareme: [{ id: 'debit', label: 'Débit', points: 4, nature: 'champ' }], corrige: { debit: '12' } } }, correction: { statut: 'validee', note_finale: 15, points: 3, points_max: 4 } });
+    await ecrire('devoir_corrections/conv-td-a1', { copie_id: TD + '_1', attribution_id: 'conv-td-a1', type: 'td', statut: 'validee', compte_dans_note: true, ia: null,
+      finale: { criteres: [{ critere_id: 'debit', label: 'Débit', points_obtenus: 3, points_max: 4, nature: 'champ' }], note: 3, note_max: 4, commentaire_pour_etudiant: 'Bien.', axes_progression: [], erreurs: [] } });
+
+    const copiesEval = Object.keys(eleves).map((k) => eleves[k].copieId);
+    const toutesCopies = copiesEval.concat([ENT + '_1', ENT + '_2', TD + '_1']);
+    const fichesIds = [].concat(...['A', 'B', 'C'].map((k) => ['cours', 'dossier', 'calcul'].map((x) => parts[k][x].id)), ['conv-ent-a2', 'conv-td-a1']);
+    const chemins = [].concat(toutesCopies.map((id) => 'devoir_copies/' + id), toutesCopies.map((id) => 'devoir_copies_prive/' + id),
+      fichesIds.map((id) => 'devoir_corrections/' + id), ['devoir_sessions/' + s.sessionId, 'devoir_sessions/' + ENT, 'devoir_sessions/' + TD]);
+    const TD_CHEMINS = ['devoir_sessions/' + TD, 'devoir_copies/' + TD + '_1', 'devoir_copies_prive/' + TD + '_1', 'devoir_corrections/conv-td-a1'];
+    const seances = ['--session', s.sessionId, '--session', ENT, '--session', TD];
+    const avant = await bruts(chemins);
+
+    await test('conversion : --appliquer sans dossier de sauvegarde, ou vers un dossier absent → refus, rien d\'écrit', async () => {
+      const r1 = await lancerConversion(['--appliquer'].concat(seances));
+      assert.ok(r1.code === 2 && /exige --sauvegarde-dans/.test(r1.sortie), r1.sortie);
+      const r2 = await lancerConversion(['--appliquer', '--sauvegarde-dans', path.join(os.tmpdir(), 'nexiste-pas-' + Date.now())].concat(seances));
+      assert.ok(r2.code === 2 && /n'existe pas/.test(r2.sortie), r2.sortie);
+      assert.deepStrictEqual(await bruts(chemins), avant);
+    });
+
+    await test('conversion : simulation par défaut — rapport (élèves, notes avant → après), aucune écriture, pas de sauvegarde', async () => {
+      const dir = dossierTemp();
+      const r = await lancerConversion(['--sauvegarde-dans', dir].concat(seances));
+      assert.strictEqual(r.code, 0, r.sortie);
+      assert.ok(/SIMULATION \(aucune écriture\)/.test(r.sortie) && /ÉMULATEUR/.test(r.sortie), r.sortie);
+      const nomA = (await copie(eleves.A.copieId)).nom;
+      assert.ok(nomA && r.sortie.indexOf(nomA) !== -1 && /Eva E\./.test(r.sortie), 'élèves nommés dans le rapport');
+      assert.ok(/À CONVERTIR/.test(r.sortie) && /note estimée [0-9,]+ → [0-9,]+/.test(r.sortie) && /NOTE VALIDÉE [0-9,]+ → [0-9,]+ \/ 20/.test(r.sortie), r.sortie);
+      assert.ok(/copies à convertir 6 /.test(r.sortie), r.sortie);
+      assert.ok(!/Théo T\./.test(r.sortie), 'le TD n\'apparaît pas');
+      assert.deepStrictEqual(await bruts(chemins), avant, 'aucun document réécrit');
+      const fichiers = fs.readdirSync(dir);
+      assert.ok(fichiers.some((f) => /-simulation-rapport\.txt$/.test(f)) && fichiers.some((f) => /-simulation-rapport\.json$/.test(f)), fichiers.join(', '));
+      assert.ok(!fichiers.some((f) => /sauvegarde/.test(f)), 'pas de sauvegarde en simulation');
+    });
+
+    const dirApp = dossierTemp();
+    let rapport = null;
+    let sauvegarde = null;
+    await test('conversion : application — sauvegarde complète écrite d\'abord, rapport .txt et .json, six copies converties', async () => {
+      const r = await lancerConversion(['--appliquer', '--sauvegarde-dans', dirApp].concat(seances));
+      assert.strictEqual(r.code, 0, r.sortie);
+      const fichiers = fs.readdirSync(dirApp);
+      const fs_ = fichiers.find((f) => /-sauvegarde\.json$/.test(f));
+      assert.ok(fs_ && fichiers.some((f) => /-rapport\.txt$/.test(f)), fichiers.join(', '));
+      sauvegarde = JSON.parse(fs.readFileSync(path.join(dirApp, fs_), 'utf8'));
+      rapport = JSON.parse(fs.readFileSync(path.join(dirApp, fichiers.find((f) => /-rapport\.json$/.test(f))), 'utf8'));
+      assert.deepStrictEqual([rapport.appliquer, rapport.totaux.converties, rapport.totaux.non_converties, rapport.totaux.seances_td], [true, 6, 0, 1]);
+      assert.deepStrictEqual(rapport.copies.map((c) => c.etat), new Array(6).fill('CONVERTIE'));
+      assert.ok(rapport.copies.some((c) => c.nom === 'Eva E.') && !rapport.copies.some((c) => c.nom === 'Théo T.'));
+      // La sauvegarde garde les documents d'avant : ancien barème en points, ancienne finale.
+      const pa = sauvegarde.documents['devoir_copies_prive/' + eleves.A.copieId].attributions[parts.A.calcul.id];
+      assert.deepStrictEqual(pa.bareme.map((b) => b.points), [10, 35, 15, 15, 25]);
+      assert.strictEqual(sauvegarde.documents['devoir_corrections/' + parts.B.calcul.id].finale.note_max, 100);
+      assert.ok(sauvegarde.documents['devoir_copies/' + eleves.A.copieId].reponses, 'copie de l\'étudiant sauvegardée aussi');
+      assert.strictEqual(sauvegarde.documents['devoir_corrections/' + parts.B.calcul.id].modifications[0].a.__type, 'timestamp');
+      assert.ok(!Object.keys(sauvegarde.documents).some((k) => /conv-td/.test(k)), 'rien du TD');
+    });
+
+    await test('conversion : devoir_copies (réponses, énoncés) et TD identiques octet pour octet, heure d\'écriture comprise', async () => {
+      const apres = await bruts(chemins);
+      toutesCopies.forEach((id) => assert.strictEqual(apres['devoir_copies/' + id], avant['devoir_copies/' + id], id));
+      TD_CHEMINS.concat(['devoir_sessions/' + s.sessionId, 'devoir_sessions/' + ENT]).forEach((c) => assert.strictEqual(apres[c], avant[c], c));
+    });
+
+    await test('conversion : seconde exécution sans effet (rien à convertir, aucun document réécrit)', async () => {
+      const entre = await bruts(chemins);
+      const r = await lancerConversion(['--appliquer', '--sauvegarde-dans', dossierTemp()].concat(seances));
+      assert.strictEqual(r.code, 0, r.sortie);
+      assert.ok(/copies converties 0 /.test(r.sortie) && /aucune copie à convertir/.test(r.sortie), r.sortie);
+      assert.deepStrictEqual(await bruts(chemins), entre);
+    });
+
+    await test('conversion : copie pré-corrigée — barèmes papier (ancien gardé), fiches converties, proposition intacte, note estimée = celle du serveur', async () => {
+      const p = await prive(eleves.A.copieId);
+      Object.keys(tirage.A).forEach((aid) => {
+        const pa = p.attributions[aid];
+        assert.deepStrictEqual(pa.bareme, tirage.A[aid], 'barème papier = celui du tirage');
+        assert.deepStrictEqual(pa.bareme_avant, anciens.A[aid].bareme);
+        assert.deepStrictEqual([pa.bareme_papier, pa.plafond], [true, pa.dossier ? 6 : null]);
+        ['corrige', 'valeurs', 'exercice_id'].forEach((k) => assert.deepStrictEqual(pa[k], anciens.A[aid][k], k));
+      });
+      const fc = (await E.lire('devoir_corrections/' + parts.A.calcul.id)).donnees;
+      assert.deepStrictEqual([fc.bareme_papier, fc.plafond, fc.statut], [true, null, 'brouillon']);
+      assert.deepStrictEqual(fc.finale.criteres.map((k) => [k.critere_id, k.choix, k.points_obtenus]), [['methode', 'valide', 2], ['calcul', 'valide', 1], ['resultat', 'absent', 0], ['unite', 'valide', 1]]);
+      assert.deepStrictEqual(fc.ia, fichesEcrites.A.calcul.ia, 'proposition d\'origine intacte');
+      assert.deepStrictEqual(fc.finale_avant_papier, fichesEcrites.A.calcul.finale);
+      assert.strictEqual(fc.conversion_papier.sans_choix, false);
+      const fd = (await E.lire('devoir_corrections/' + parts.A.dossier.id)).donnees;
+      assert.deepStrictEqual([fd.plafond, fd.finale.plafond], [6, 6]);
+      assert.strictEqual(fd.finale.criteres.find((k) => k.critere_id === 'q1_methode').choix, 'partiel');
+      assert.strictEqual(fd.finale.criteres.find((k) => k.surlignage).choix, 'valide');
+      const fco = (await E.lire('devoir_corrections/' + parts.A.cours.id)).donnees;
+      assert.deepStrictEqual(fco.finale.criteres.map((k) => k.critere_id), ['q1', 'q2', 'q3']);
+      assert.ok(fco.finale.criteres[0].choix !== 'tout' && fco.finale.criteres[1].choix === 'tout', JSON.stringify(fco.finale.criteres));
+      const estimee = p.correction.note_estimee;
+      assert.deepStrictEqual([p.correction.note_estimee_avant_papier, p.correction.statut, p.conversion_papier.version], [ancienneA, 'pre_corrigee', 1]);
+      // La note que la validation calcule sur les fiches converties est celle que le script a écrite.
+      const v = await E.appeler('validateCorrection', { copie_id: eleves.A.copieId }, prof.jeton);
+      assert.ok(v.ok, v.message);
+      assert.strictEqual(v.resultat.note_finale, estimee);
+      const ligne = rapport.copies.find((c) => c.copie_id === eleves.A.copieId);
+      assert.deepStrictEqual([ligne.note_estimee_avant, ligne.note_estimee_apres], [ancienneA, estimee]);
+    });
+
+    await test('conversion : copie validée — reste validée, note finale recalculée (l\'ancienne gardée), historique intact', async () => {
+      const p = await prive(eleves.B.copieId);
+      assert.deepStrictEqual([p.correction.statut, p.correction.note_finale_avant_papier, p.correction.points_avant_papier, p.correction.points_max_avant_papier], ['validee', ancienneB, 1, 2]);
+      const fc = (await E.lire('devoir_corrections/' + parts.B.calcul.id)).donnees;
+      assert.deepStrictEqual([fc.statut, fc.modifications.length, fc.finale.criteres.find((k) => k.critere_id === 'unite').choix], ['validee', 1, 'invalide']);
+      const avantRevalidation = [p.correction.note_finale, p.correction.points, p.correction.points_max];
+      assert.strictEqual(p.correction.note_estimee, p.correction.note_finale);
+      const v = await E.appeler('validateCorrection', { copie_id: eleves.B.copieId }, prof.jeton);
+      assert.ok(v.ok, v.message);
+      assert.deepStrictEqual([v.resultat.note_finale, v.resultat.points, v.resultat.points_max], avantRevalidation, 'même calcul que le serveur');
+      const ligne = rapport.copies.find((c) => c.copie_id === eleves.B.copieId);
+      assert.deepStrictEqual([ligne.note_finale_avant, ligne.note_finale_apres], [ancienneB, avantRevalidation[0]]);
+    });
+
+    await test('conversion : fiche en erreur et exercice non noté — finale papier sans choix, statut gardé', async () => {
+      const fe = (await E.lire('devoir_corrections/' + parts.C.calcul.id)).donnees;
+      assert.deepStrictEqual([fe.statut, fe.erreur_ia, fe.bareme_papier, fe.conversion_papier.sans_choix], ['erreur_ia', 'Service de pré-correction injoignable.', true, true]);
+      assert.ok(fe.finale.criteres.every((k) => k.choix === null && k.points_obtenus === 0 && k.echelle), JSON.stringify(fe.finale.criteres));
+      const fn = (await E.lire('devoir_corrections/' + parts.C.dossier.id)).donnees;
+      assert.deepStrictEqual([fn.statut, fn.compte_dans_note, fn.plafond], ['non_notee', false, 6]);
+      assert.ok(fn.finale.criteres.every((k) => k.choix === null));
+      const p = await prive(eleves.C.copieId);
+      // Seuls le cours (3 sur 3) et le calcul en erreur (0 sur 5) comptent : 3 / 8 → 7,5.
+      assert.deepStrictEqual([p.correction.note_estimee, p.correction.note_estimee_avant_papier], [7.5, ancienneC]);
+    });
+
+    await test('conversion : copie encore en composition — barèmes seuls ; rendue ensuite, elle se pré-corrige au barème papier', async () => {
+      const p = await prive(eleves.D.copieId);
+      Object.keys(tirage.D).forEach((aid) => assert.deepStrictEqual([p.attributions[aid].bareme, p.attributions[aid].bareme_papier], [tirage.D[aid], true]));
+      assert.strictEqual(p.correction, undefined);
+      assert.strictEqual((await E.appeler('submitCopy', { copie_id: eleves.D.copieId }, eleves.D.jeton)).resultat.statut, 'rendue');
+      const r = await E.appeler('runPreCorrection', { copie_id: eleves.D.copieId, sans_ia: true }, prof.jeton);
+      assert.ok(r.ok, r.message);
+      const fd = (await E.lire('devoir_corrections/' + parts.D.dossier.id)).donnees;
+      assert.deepStrictEqual([fd.bareme_papier, fd.plafond], [true, 6]);
+    });
+
+    await test('conversion : entraînement — copie ouverte (barème seul, 5 points sans « données »), copie corrigée convertie', async () => {
+      const ouverte = await prive(ENT + '_1');
+      assert.deepStrictEqual(ouverte.attributions['conv-ent-a1'].bareme.map((k) => [k.id, k.points]), [['methode', 2], ['calcul', 1], ['resultat', 1], ['unite', 1]]);
+      const fe = (await E.lire('devoir_corrections/conv-ent-a2')).donnees;
+      // 34 / 35 en formule : « Partielle » (la moitié) ; 99 / 100 → 20 avant, 4 / 5 → 16 après.
+      assert.deepStrictEqual(fe.finale.criteres.map((k) => k.choix), ['partiel', 'valide', 'valide', 'valide']);
+      assert.deepStrictEqual([fe.finale.note, fe.finale.note_max], [4, 5]);
+      assert.deepStrictEqual([(await prive(ENT + '_2')).correction.note_estimee, (await prive(ENT + '_2')).correction.note_estimee_avant_papier], [16, 20]);
+      assert.strictEqual(rapport.totaux.entrainement_notes, 1);
+    });
+
+    // Toute la base : plus rien à convertir. Une copie d'une autre suite peut être signalée « NON
+    // CONVERTIE » (code 3) : suiteMvp4 force une fiche ancienne sur une attribution papier
+    // (« ancienne fiche … non convertie ») — le script la laisse telle quelle, à raison.
+    await test('conversion : lecture de toute la base en simulation — plus rien à convertir', async () => {
+      const r = await lancerConversion([]);
+      assert.ok(r.code === 0 || r.code === 3, r.sortie);
+      assert.ok(/copies à convertir 0 /.test(r.sortie), r.sortie);
+      toutesCopies.forEach((id) => assert.ok(r.sortie.indexOf(id) === -1, id + ' encore listée :\n' + r.sortie));
+      assert.ok(!/ÉCHEC/.test(r.sortie), r.sortie);
+    });
+  } finally {
+    if (s) await E.appeler('updateSession', { session_id: s.sessionId, action: 'fermer' }, prof.jeton);
+    for (const c of ecrits) await E.supprimer(c);
+    await E.supprimer('devoir_exercices/' + ID);
+    dossiers.forEach((d) => fs.rmSync(d, { recursive: true, force: true }));
+  }
+}
+
 async function suiteQuestionsCours(test, prof, exercices, cours, fausseIa) {
   console.log('Questions de cours — liste figée, tirage par étudiant, 3 points sur 20');
   const debit = cours.filter((x) => x.categorie !== 'cours');
@@ -4769,6 +5113,8 @@ async function lancer() {
     if (process.env.DEVOIR_FONCTIONS_SEULE === 'dossier') { await suiteDossiers(test, prof, exercices); return etat; }
     // DEVOIR_FONCTIONS_SEULE=papier : la seule suite du barème papier (mise au point).
     if (process.env.DEVOIR_FONCTIONS_SEULE === 'papier') { await suitePapier(test, prof, cours, fausseIa); return etat; }
+    // DEVOIR_FONCTIONS_SEULE=conversion : la seule conversion des anciens devoirs (mise au point).
+    if (process.env.DEVOIR_FONCTIONS_SEULE === 'conversion') { await suiteConversionPapier(test, prof, cours); return etat; }
     await suiteMvp2(test, prof, exercices, classe);
     await suiteMvp3(test, prof, exercices);
     await suiteRegles(test, prof, exercices);
@@ -4779,6 +5125,7 @@ async function lancer() {
     await suiteQuestionsCours(test, prof, exercices, cours, fausseIa);
     await suiteDossiers(test, prof, exercices);
     await suitePapier(test, prof, cours, fausseIa);
+    await suiteConversionPapier(test, prof, cours);
     await suiteTd(test, prof, exercices, td);
     await suiteTdCorrection(test, prof, fausseIa);
     await suiteTdPublication(test, prof, exercices);
