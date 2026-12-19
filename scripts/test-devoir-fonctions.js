@@ -809,11 +809,17 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
     assert.strictEqual(f.length, 3);
     f.forEach((x) => {
       assert.deepStrictEqual([x.statut, x.source, x.compte_dans_note, x.prioritaire], ['brouillon', 'ia', true, false]);
+      // Barème papier (2026-12-19) : un statut par critère, plus de commentaire, d'axes, d'étapes ni d'erreurs.
       assert.deepStrictEqual(Object.keys(x.ia).filter((k) => ['modele', 'version_prompt', 'version_code', 'essais', 'cree_a', 'ecarts', 'prioritaire', 'incertains'].indexOf(k) === -1).sort(),
-        ['alertes', 'attribution_id', 'axes_progression', 'commentaire_pour_etudiant', 'confiance', 'criteres', 'ecarts_corrige', 'erreurs', 'etapes', 'note_max', 'note_pour_enseignant', 'note_proposee'].sort());
+        ['alertes', 'attribution_id', 'confiance', 'criteres', 'note_max', 'note_proposee'].sort());
       assert.deepStrictEqual([x.ia.note_proposee, x.ia.note_max, x.ia.modele, x.ia.essais], [5, 5, 'claude-sonnet-5-5', 1]);
       assert.ok(/^\d{4}-\d{2}-\d{2}\.\d+$/.test(x.ia.version_prompt), 'version du prompt enregistrée');
       assert.strictEqual(x.finale.note, 5, 'la correction finale part de la proposition de l\'IA');
+      // Fiche papier : le choix proposé règle chaque critère, les points en découlent.
+      assert.deepStrictEqual([x.bareme_papier, x.plafond], [true, null]);
+      assert.deepStrictEqual(x.finale.criteres.map((c) => [c.critere_id, c.echelle, c.choix, c.points_obtenus, c.points_max]),
+        [['methode', 'oui_non', 'valide', 2, 2], ['calcul', 'oui_non', 'valide', 1, 1], ['resultat', 'oui_non', 'valide', 1, 1], ['unite', 'oui_non', 'valide', 1, 1]]);
+      assert.deepStrictEqual(Object.keys(x.finale).sort(), ['criteres', 'note', 'note_max'], 'ni commentaire, ni axes, ni erreurs');
     });
     assert.strictEqual((await prive(alice.copieId)).correction.statut, 'pre_corrigee');
   });
@@ -894,29 +900,59 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
   });
 
   console.log('MVP-4 — modification manuelle et validation');
-  await test('modification manuelle : la note change, la proposition de l\'IA est conservée', async () => {
+  await test('modification manuelle : un choix par critère, points et note recalculés, proposition de l\'IA conservée', async () => {
     const r = await E.appeler('saveCorrection', {
-      attribution_id: attAlice[0], criteres: [{ critere_id: 'methode', points_obtenus: 1 }],
+      attribution_id: attAlice[0], criteres: [{ critere_id: 'unite', choix: 'invalide' }],
+      // Fiche papier : commentaire et axes ne s'écrivent plus (ignorés, sans erreur).
       commentaire_pour_etudiant: 'La formule est juste, mais elle n\'est pas justifiée.',
       axes_progression: [{ axe: 'Justification', action_concrete: 'Citer la loi utilisée avant de calculer.' }]
     }, prof.jeton);
     assert.ok(r.ok, r.message);
-    assert.deepStrictEqual([r.resultat.note, r.resultat.note_max], [4, 5]);
+    assert.deepStrictEqual([r.resultat.note, r.resultat.note_max, r.resultat.conflit], [4, 5, false]);
     const f = (await fiches(alice.copieId))[0];
     assert.deepStrictEqual([f.finale.note, f.source, f.statut], [4, 'enseignant', 'brouillon']);
-    assert.strictEqual(f.finale.criteres.find((c) => c.critere_id === 'methode').points_obtenus, 1);
-    assert.strictEqual(f.finale.commentaire_pour_etudiant, 'La formule est juste, mais elle n\'est pas justifiée.');
-    assert.deepStrictEqual([f.ia.note_proposee, f.ia.criteres.find((c) => c.critere_id === 'methode').points_obtenus], [5, 2], 'proposition de l\'IA intacte');
-    assert.strictEqual(f.ia.commentaire_pour_etudiant, 'Correction simulée : le raisonnement est présent.');
+    const unite = f.finale.criteres.find((c) => c.critere_id === 'unite');
+    assert.deepStrictEqual([unite.choix, unite.points_obtenus, unite.points_max, unite.echelle], ['invalide', 0, 1, 'oui_non']);
+    assert.ok(!('commentaire_pour_etudiant' in f.finale) && !('axes_progression' in f.finale), 'commentaire et axes ignorés');
+    assert.deepStrictEqual([f.ia.note_proposee, f.ia.criteres.find((c) => c.critere_id === 'unite').statut, f.ia.criteres.find((c) => c.critere_id === 'unite').points_obtenus], [5, 'valide', 1], 'proposition de l\'IA intacte');
     assert.strictEqual(f.modifications.length, 1);
     assert.deepStrictEqual([f.modifications[0].avant.note, f.modifications[0].apres.note, f.modifications[0].par], [5, 4, prof.uid]);
+    assert.deepStrictEqual(f.modifications[0].avant.criteres.find((c) => c.critere_id === 'unite'), { critere_id: 'unite', points_obtenus: 1, choix: 'valide' }, 'l\'historique garde le choix d\'avant');
+    assert.strictEqual((await prive(alice.copieId)).correction.note_estimee, 18.5, 'note estimée recalculée : 14 / 15');
   });
-  await test('refus : points hors barème, critère inconnu, fiche inexistante', async () => {
-    assert.strictEqual((await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'methode', points_obtenus: 3 }] }, prof.jeton)).code, 'INVALID_ARGUMENT');
-    assert.strictEqual((await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'methode', points_obtenus: -1 }] }, prof.jeton)).code, 'INVALID_ARGUMENT');
-    assert.strictEqual((await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'soin', points_obtenus: 5 }] }, prof.jeton)).code, 'INVALID_ARGUMENT');
+  await test('refus : choix hors de l\'échelle, points à la place d\'un choix, critère inconnu, fiche inexistante', async () => {
+    const refus = async (criteres, motif) => {
+      const r = await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres }, prof.jeton);
+      assert.strictEqual(r.code, 'INVALID_ARGUMENT', JSON.stringify(criteres));
+      if (motif) assert.ok(motif.test(r.message), r.message);
+    };
+    await refus([{ critere_id: 'methode', choix: 'trois_quarts' }], /choix attendu parmi valide, partiel, invalide, absent/);
+    await refus([{ critere_id: 'methode', choix: 'peut-etre' }]);
+    await refus([{ critere_id: 'methode' }]);
+    await refus([{ critere_id: 'methode', points_obtenus: 1 }], /choix attendu/);
+    await refus([{ critere_id: 'soin', choix: 'valide' }], /Critère inconnu/);
+    assert.strictEqual((await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'methode', choix: 'valide' }], vue_le: 'hier' }, prof.jeton)).code, 'INVALID_ARGUMENT');
     assert.strictEqual((await E.appeler('saveCorrection', { attribution_id: 'inconnue', criteres: [] }, prof.jeton)).code, 'NOT_FOUND');
-    assert.strictEqual((await fiches(alice.copieId))[0].finale.note, 4);
+    const f = (await fiches(alice.copieId))[0];
+    assert.deepStrictEqual([f.finale.note, f.modifications.length], [4, 1], 'rien n\'est écrit');
+  });
+  await test('vue_le : fiche changée depuis la lecture du client → conflit signalé, la modification la plus récente gagne', async () => {
+    const lue = (await fiches(alice.copieId))[1];
+    const vueLe = new Date(lue.updated_at).getTime();
+    // Lue à jour : pas de conflit.
+    const a = await E.appeler('saveCorrection', { attribution_id: attAlice[1], criteres: [{ critere_id: 'methode', choix: 'partiel' }], vue_le: vueLe }, prof.jeton);
+    assert.ok(a.ok, a.message);
+    assert.deepStrictEqual([a.resultat.note, a.resultat.conflit], [4, false]);
+    // Même lecture, devenue ancienne (le téléphone n'a pas vu la modification précédente) : appliquée, signalée.
+    const b = await E.appeler('saveCorrection', { attribution_id: attAlice[1], criteres: [{ critere_id: 'methode', choix: 'valide' }], vue_le: vueLe }, prof.jeton);
+    assert.ok(b.ok, b.message);
+    assert.deepStrictEqual([b.resultat.note, b.resultat.conflit], [5, true]);
+    const f = (await fiches(alice.copieId))[1];
+    assert.deepStrictEqual([f.finale.note, f.finale.criteres.find((c) => c.critere_id === 'methode').choix, f.modifications.length], [5, 'valide', 2]);
+    assert.deepStrictEqual([f.modifications[0].conflit, f.modifications[1].conflit], [undefined, true], 'conflit noté dans l\'historique');
+    // Sans vue_le : jamais de conflit.
+    const c = await E.appeler('saveCorrection', { attribution_id: attAlice[1], criteres: [{ critere_id: 'methode', choix: 'valide' }] }, prof.jeton);
+    assert.deepStrictEqual([c.resultat.inchangee, c.resultat.conflit], [true, false]);
   });
   await test('validation : note finale sur 20 arrondie au demi-point, fiches validées', async () => {
     const r = await E.appeler('validateCorrection', { copie_id: alice.copieId }, prof.jeton);
@@ -930,8 +966,8 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
   await test('fiche renvoyée identique sur une copie validée : rien n\'est écrit, la note validée reste', async () => {
     const avant = (await fiches(alice.copieId))[0];
     const r = await E.appeler('saveCorrection', {
-      attribution_id: attAlice[0], criteres: avant.finale.criteres.map((c) => ({ critere_id: c.critere_id, points_obtenus: c.points_obtenus })),
-      commentaire_pour_etudiant: avant.finale.commentaire_pour_etudiant, axes_progression: avant.finale.axes_progression, compte_dans_note: avant.compte_dans_note
+      attribution_id: attAlice[0], criteres: avant.finale.criteres.map((c) => ({ critere_id: c.critere_id, choix: c.choix })),
+      compte_dans_note: avant.compte_dans_note
     }, prof.jeton);
     assert.ok(r.ok, r.message);
     assert.deepStrictEqual([r.resultat.inchangee, r.resultat.note, r.resultat.statut], [true, 4, 'validee']);
@@ -940,16 +976,16 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
     const p = await prive(alice.copieId);
     assert.deepStrictEqual([p.correction.statut, p.correction.note_finale], ['validee', 18.5], 'la note finale n\'est pas effacée');
     // Une vraie modification remet la copie à valider, comme avant ; on revalide pour la suite.
-    const m = await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'methode', points_obtenus: 0 }] }, prof.jeton);
+    const m = await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'unite', choix: 'valide' }] }, prof.jeton);
     assert.ok(m.ok && !m.resultat.inchangee);
     assert.deepStrictEqual([(await prive(alice.copieId)).correction.statut, (await prive(alice.copieId)).correction.note_finale], ['pre_corrigee', null]);
-    assert.ok((await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'methode', points_obtenus: 1 }] }, prof.jeton)).ok);
+    assert.ok((await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'unite', choix: 'invalide' }] }, prof.jeton)).ok);
     const v = await E.appeler('validateCorrection', { copie_id: alice.copieId }, prof.jeton);
     assert.deepStrictEqual([v.resultat.points, v.resultat.note_finale], [14, 18.5]);
   });
   await test('validation et modification simultanées : la note validée correspond aux fiches enregistrées', async () => {
     const [m, v] = await Promise.all([
-      E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'methode', points_obtenus: 0 }] }, prof.jeton),
+      E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'unite', choix: 'valide' }] }, prof.jeton),
       E.appeler('validateCorrection', { copie_id: alice.copieId }, prof.jeton)
     ]);
     assert.ok(m.ok && v.ok, (m.message || '') + (v.message || ''));
@@ -964,7 +1000,7 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
       assert.deepStrictEqual([p.correction.statut, p.correction.note_finale, f[0].statut], ['pre_corrigee', null, 'brouillon']);
     }
     // État de la suite : 14 points validés comme avant.
-    assert.ok((await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'methode', points_obtenus: 1 }] }, prof.jeton)).ok);
+    assert.ok((await E.appeler('saveCorrection', { attribution_id: attAlice[0], criteres: [{ critere_id: 'unite', choix: 'invalide' }] }, prof.jeton)).ok);
     assert.strictEqual((await E.appeler('validateCorrection', { copie_id: alice.copieId }, prof.jeton)).resultat.note_finale, 18.5);
   });
   await test('après validation, l\'étudiant ne voit toujours rien (pas de publication dans le MVP)', async () => {
@@ -976,7 +1012,10 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
   });
   await test('« erreur IA » : validation refusée tant que l\'exercice n\'est pas corrigé à la main', async () => {
     assert.strictEqual((await E.appeler('validateCorrection', { copie_id: bilal.copieId }, prof.jeton)).code, 'FAILED_PRECONDITION');
-    const r = await E.appeler('saveCorrection', { attribution_id: attBilal[1], criteres: [{ critere_id: 'methode', points_obtenus: 1 }, { critere_id: 'calcul', points_obtenus: 1 }] }, prof.jeton);
+    // Fiche en erreur : aucun choix proposé (null), 0 point ; l'enseignant choisit.
+    const avant = (await fiches(bilal.copieId))[1];
+    assert.ok(avant.finale.criteres.every((c) => c.choix === null && c.points_obtenus === 0), JSON.stringify(avant.finale.criteres));
+    const r = await E.appeler('saveCorrection', { attribution_id: attBilal[1], criteres: [{ critere_id: 'methode', choix: 'partiel' }, { critere_id: 'calcul', choix: 'valide' }] }, prof.jeton);
     assert.strictEqual(r.resultat.note, 2);
     const v = await E.appeler('validateCorrection', { copie_id: bilal.copieId }, prof.jeton);
     // 2 + 2 + 0 = 4 points sur 15 → 5,33 → 5,5 / 20.
@@ -987,7 +1026,7 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
   await test('arrondi au demi-point : 16,67 → 16,5', async () => {
     // Chloé : exercice 1 en « erreur IA », corrigé à la main sans le point de l'unité (4 / 5) ; exercices 2
     // et 3 : formule seule (2 / 5 chacun) → 8 / 15 × 20 = 10,67 → 10,5.
-    await E.appeler('saveCorrection', { attribution_id: attChloe[0], criteres: [{ critere_id: 'methode', points_obtenus: 2 }, { critere_id: 'calcul', points_obtenus: 1 }, { critere_id: 'resultat', points_obtenus: 1 }, { critere_id: 'unite', points_obtenus: 0 }] }, prof.jeton);
+    await E.appeler('saveCorrection', { attribution_id: attChloe[0], criteres: [{ critere_id: 'methode', choix: 'valide' }, { critere_id: 'calcul', choix: 'valide' }, { critere_id: 'resultat', choix: 'valide' }, { critere_id: 'unite', choix: 'absent' }] }, prof.jeton);
     const v = await E.appeler('validateCorrection', { copie_id: chloe.copieId }, prof.jeton);
     assert.deepStrictEqual([v.resultat.points, v.resultat.note_finale], [8, 10.5]);
   });
@@ -1002,7 +1041,7 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
     let v = await E.appeler('validateCorrection', { copie_id: emma.copieId }, prof.jeton);
     assert.deepStrictEqual([v.resultat.points_max, v.resultat.note_finale], [15, 20]);
     // Décision de l'enseignant : compter l'exercice invalidé, noté 2 / 5.
-    await E.appeler('saveCorrection', { attribution_id: invalide.attribution_id, compte_dans_note: true, criteres: [{ critere_id: 'methode', points_obtenus: 1 }, { critere_id: 'calcul', points_obtenus: 1 }] }, prof.jeton);
+    await E.appeler('saveCorrection', { attribution_id: invalide.attribution_id, compte_dans_note: true, criteres: [{ critere_id: 'methode', choix: 'partiel' }, { critere_id: 'calcul', choix: 'valide' }] }, prof.jeton);
     assert.deepStrictEqual([(await prive(emma.copieId)).correction.statut, (await prive(emma.copieId)).correction.note_finale], ['pre_corrigee', null], 'une modification annule la validation');
     v = await E.appeler('validateCorrection', { copie_id: emma.copieId }, prof.jeton);
     assert.deepStrictEqual([v.resultat.points, v.resultat.points_max, v.resultat.note_finale], [17, 20, 17]);
@@ -1023,7 +1062,7 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
     assert.strictEqual(fausseIa.journal.length, avant);
     const f = await fiches(farid.copieId);
     assert.ok(f.every((x) => x.statut === 'brouillon' && x.ia === null && x.finale.note === 0));
-    await E.appeler('saveCorrection', { attribution_id: f[0].attribution_id, criteres: [{ critere_id: 'methode', points_obtenus: 2 }, { critere_id: 'calcul', points_obtenus: 1 }, { critere_id: 'resultat', points_obtenus: 1 }, { critere_id: 'unite', points_obtenus: 1 }] }, prof.jeton);
+    await E.appeler('saveCorrection', { attribution_id: f[0].attribution_id, criteres: [{ critere_id: 'methode', choix: 'valide' }, { critere_id: 'calcul', choix: 'valide' }, { critere_id: 'resultat', choix: 'valide' }, { critere_id: 'unite', choix: 'valide' }] }, prof.jeton);
     const v = await E.appeler('validateCorrection', { copie_id: farid.copieId }, prof.jeton);
     assert.deepStrictEqual([v.resultat.points, v.resultat.note_finale], [5, 6.5]);   // 5 / 15 × 20 = 6,67 → 6,5
   });
@@ -1091,7 +1130,7 @@ async function suiteRedige(test, prof, rediges, fausseIa) {
     assert.deepStrictEqual([f.type, f.chapitre, f.statut, f.prioritaire], ['redige', '02', 'brouillon', false]);
     assert.deepStrictEqual(f.ia.criteres.map((c) => [c.critere_id, c.nature, c.points_obtenus, c.incertain]), [['pertes', 'element', 1, false], ['epaisseur', 'element', 1, false]]);
     assert.ok(f.ia.criteres.every((c) => c.extrait_reponse && REDACTION.indexOf(c.extrait_reponse) === 0), 'citation tirée de la copie');
-    assert.deepStrictEqual(f.finale.criteres.map((c) => [c.critere_id, c.nature, c.points_obtenus, c.points_max]), [['pertes', 'element', 1, 1], ['epaisseur', 'element', 1, 1]]);
+    assert.deepStrictEqual(f.finale.criteres.map((c) => [c.critere_id, c.nature, c.echelle, c.choix, c.points_obtenus, c.points_max]), [['pertes', 'element', 'paliers', 'tout', 1, 1], ['epaisseur', 'element', 'paliers', 'tout', 1, 1]]);
     assert.deepStrictEqual([f.ia.ecarts, f.ia.incertains, f.ia.version_prompt >= '2026-11-27.2'], [[], 0, true]);
     const fm = (await E.lire('devoir_corrections/' + a.mixte.id)).donnees;
     assert.deepStrictEqual(fm.finale.criteres.map((c) => c.critere_id), ['methode', 'calcul', 'resultat', 'unite', 'conclusion']);
@@ -1140,14 +1179,15 @@ async function suiteRedige(test, prof, rediges, fausseIa) {
     assert.deepStrictEqual([vide.ia.note_proposee, vide.ia.alertes, vide.ia.criteres.length], [0, ['reponse_vide'], 5]);
   });
   await test('l\'enseignant modifie la note d\'un élément puis valide ; l\'étudiant ne voit toujours rien', async () => {
-    const r = await E.appeler('saveCorrection', { attribution_id: a.redige.id, criteres: [{ critere_id: 'epaisseur', points_obtenus: 0 }] }, prof.jeton);
+    // Élément attendu : paliers Tout / ¾ / ½ / 0.
+    const r = await E.appeler('saveCorrection', { attribution_id: a.redige.id, criteres: [{ critere_id: 'epaisseur', choix: 'zero' }] }, prof.jeton);
     assert.deepStrictEqual([r.resultat.note, r.resultat.note_max], [1, 2]);
-    assert.strictEqual((await E.appeler('saveCorrection', { attribution_id: a.redige.id, criteres: [{ critere_id: 'pertes', points_obtenus: 2 }] }, prof.jeton)).code, 'INVALID_ARGUMENT');
-    assert.strictEqual((await E.appeler('saveCorrection', { attribution_id: a.redige.id, criteres: [{ critere_id: 'redaction', points_obtenus: 5 }] }, prof.jeton)).code, 'INVALID_ARGUMENT', 'le bloc de saisie n\'est pas un critère');
+    assert.strictEqual((await E.appeler('saveCorrection', { attribution_id: a.redige.id, criteres: [{ critere_id: 'pertes', choix: 'valide' }] }, prof.jeton)).code, 'INVALID_ARGUMENT', '« valide » n\'est pas un palier');
+    assert.strictEqual((await E.appeler('saveCorrection', { attribution_id: a.redige.id, criteres: [{ critere_id: 'redaction', choix: 'tout' }] }, prof.jeton)).code, 'INVALID_ARGUMENT', 'le bloc de saisie n\'est pas un critère');
     const v = await E.appeler('validateCorrection', { copie_id: alice.copieId }, prof.jeton);
     assert.deepStrictEqual([v.resultat.points, v.resultat.points_max, v.resultat.note_finale], [7, 8, 17.5]);
     const f = (await E.lire('devoir_corrections/' + a.redige.id)).donnees;
-    assert.deepStrictEqual([f.statut, f.ia.criteres[1].points_obtenus, f.finale.criteres[1].points_obtenus], ['validee', 1, 0], 'proposition de l\'IA conservée');
+    assert.deepStrictEqual([f.statut, f.ia.criteres[1].points_obtenus, f.finale.criteres[1].points_obtenus, f.finale.criteres[1].choix], ['validee', 1, 0, 'zero'], 'proposition de l\'IA conservée');
     const vue = JSON.stringify((await E.lire('devoir_copies/' + alice.copieId, alice.jeton)).donnees);
     assert.ok(!/"note|"correction|"attendu|"criteres|"extrait/.test(vue));
     assert.strictEqual((await E.lire('devoir_corrections/' + a.redige.id, alice.jeton)).statut, 403);
@@ -1257,6 +1297,88 @@ async function suiteDossiers(test, prof, exercices) {
   }
 }
 
+// ── Barème « papier » (2026-12-19) : copie complète (cours, dossier, calcul) ───────────────
+// Spec : docs/superpowers/specs/2026-12-18-correction-telephone-bareme-papier-design.md (§5.1).
+// Dossier : trois calculs (5 points chacun) + une conclusion à cinq éléments (1 point chacun)
+// + « Choix des données » (1 point) = 21 points, plafonnés à 6 dans la note.
+function dossierPapier(id, chapitre) {
+  const d = dossierDemo(id, chapitre);
+  d.questions[3] = {
+    type: 'redige', enonce_modele: 'Conclure.', reponse_modele: 'Ratio {{ratio}}.',
+    elements: [1, 2, 3, 4, 5].map((n) => ({ id: 'e' + n, label: 'Élément ' + n, points: 18, attendu: 'élément ' + n + ' (ratio {{ratio}})' }))
+  };
+  return d;
+}
+
+async function suitePapier(test, prof, cours, fausseIa) {
+  console.log('Barème papier — choix par critère, dossier plafonné à 6, note sur 20');
+  const debit = cours.filter((x) => x.categorie !== 'cours');
+  const ID = 'demo-dossier-papier';
+  assert.ok((await E.ecrire('devoir_exercices/' + ID, dossierPapier(ID, debit[0].chapitre))).ok, 'dossier ' + ID);
+  try {
+    const s = await ouvrirSession(prof, debit, { exercices_par_etudiant: 1, quota_remplacements: 0, dossier_ids: [ID], unique: true });
+    const alice = await entrer(s.code, 'etu-11');
+    let att;
+    await test('papier : copie à trois parties (cours, dossier, calcul), pré-corrigée par choix', async () => {
+      const c = await copie(alice.copieId);
+      const actives = c.attributions.filter((a) => a.statut === 'active').sort((x, y) => x.rang - y.rang);
+      att = { cours: actives.find((a) => a.cours), dossier: actives.find((a) => a.dossier), calcul: actives.find((a) => !a.cours && !a.dossier) };
+      assert.ok(att.cours && att.dossier && att.calcul, actives.map((a) => a.titre).join(', '));
+      for (const a of actives) {
+        const blocs = {};
+        a.blocs.forEach((b) => { blocs[b.id] = 'Réponse ' + b.id; });
+        const r = await E.appeler('saveDraft', { copie_id: alice.copieId, attribution_id: a.id, blocs }, alice.jeton);
+        assert.ok(r.ok, r.message);
+      }
+      assert.strictEqual((await E.appeler('submitCopy', { copie_id: alice.copieId }, alice.jeton)).resultat.statut, 'rendue');
+      const r = await E.appeler('runPreCorrection', { copie_id: alice.copieId }, prof.jeton);
+      assert.ok(r.ok, r.message);
+      assert.deepStrictEqual([r.resultat.corrigees, r.resultat.erreurs], [3, 0]);
+      const fd = (await E.lire('devoir_corrections/' + att.dossier.id)).donnees;
+      assert.deepStrictEqual([fd.bareme_papier, fd.plafond, fd.finale.note_max], [true, 6, 21]);
+      assert.ok(fd.finale.criteres.every((k) => (k.echelle === 'oui_non' || k.echelle === 'paliers') && typeof k.choix === 'string'), JSON.stringify(fd.finale.criteres));
+      assert.ok(fd.finale.criteres.filter((k) => !k.surlignage).every((k) => /^q[1-4]$/.test(k.bloc)), 'chaque critère d\'une question garde son bloc');
+      // Rien n'est surligné : « Choix des données » proposé « absent », 0 point ; le reste est juste.
+      const donnees = fd.finale.criteres.find((k) => k.surlignage);
+      assert.deepStrictEqual([donnees.choix, donnees.points_obtenus, fd.finale.note], ['absent', 0, 20]);
+      const fc = (await E.lire('devoir_corrections/' + att.cours.id)).donnees;
+      assert.deepStrictEqual([fc.bareme_papier, fc.plafond, fc.finale.note, fc.finale.note_max], [true, null, 3, 3]);
+      // Estimée : 5 + 20 / 21 × 6 + 3 = 13,71 / 14 → 19,59 → 19,5.
+      assert.strictEqual((await prive(alice.copieId)).correction.note_estimee, 19.5);
+    });
+    await test('papier : validation — calcul 4 / 5, dossier 15,75 / 21 → 4,5 / 6, cours 2,25 / 3 → 10,75 / 14 → 15,5', async () => {
+      const choisir = async (a, ecarts) => {
+        const bareme = (await prive(alice.copieId)).attributions[a.id].bareme;
+        const criteres = bareme.map((k) => ({ critere_id: k.id, choix: ecarts[k.id] || (k.echelle === 'paliers' ? 'tout' : 'valide') }));
+        const r = await E.appeler('saveCorrection', { attribution_id: a.id, criteres }, prof.jeton);
+        assert.ok(r.ok, r.message);
+        return r.resultat;
+      };
+      assert.deepStrictEqual(await choisir(att.calcul, { unite: 'invalide' }).then((r) => [r.note, r.note_max]), [4, 5]);
+      const dossier = await choisir(att.dossier, { q1_methode: 'invalide', q2_unite: 'invalide', q3_resultat: 'invalide', q4_e1: 'zero', q4_e2: 'trois_quarts' });
+      assert.deepStrictEqual([dossier.note, dossier.note_max], [15.75, 21]);
+      assert.deepStrictEqual(await choisir(att.cours, { q2: 'trois_quarts', q3: 'moitie' }).then((r) => [r.note, r.note_max]), [2.25, 3]);
+      assert.strictEqual((await prive(alice.copieId)).correction.note_estimee, 15.5, 'note estimée au même calcul');
+      const v = await E.appeler('validateCorrection', { copie_id: alice.copieId }, prof.jeton);
+      assert.ok(v.ok, v.message);
+      // Points et maximum après plafond : 4 + 4,5 + 2,25 = 10,75 sur 5 + 6 + 3 = 14 ; 20 × 10,75 / 14 = 15,36 → 15,5.
+      assert.deepStrictEqual([v.resultat.points, v.resultat.points_max, v.resultat.note_finale, v.resultat.note_sur], [10.75, 14, 15.5, 20]);
+      const p = await prive(alice.copieId);
+      assert.deepStrictEqual([p.correction.statut, p.correction.note_finale, p.correction.points, p.correction.points_max], ['validee', 15.5, 10.75, 14]);
+    });
+    await test('papier : dossier non compté → calcul et cours seuls, 6,25 / 8 → 15,5', async () => {
+      const r = await E.appeler('saveCorrection', { attribution_id: att.dossier.id, compte_dans_note: false }, prof.jeton);
+      assert.ok(r.ok, r.message);
+      const v = await E.appeler('validateCorrection', { copie_id: alice.copieId }, prof.jeton);
+      // 20 × 6,25 / 8 = 15,625 → 15,5.
+      assert.deepStrictEqual([v.resultat.points, v.resultat.points_max, v.resultat.note_finale], [6.25, 8, 15.5]);
+    });
+    await E.appeler('updateSession', { session_id: s.sessionId, action: 'fermer' }, prof.jeton);
+  } finally {
+    await E.supprimer('devoir_exercices/' + ID);
+  }
+}
+
 async function suiteQuestionsCours(test, prof, exercices, cours, fausseIa) {
   console.log('Questions de cours — liste figée, tirage par étudiant, 3 points sur 20');
   const debit = cours.filter((x) => x.categorie !== 'cours');
@@ -1354,18 +1476,20 @@ async function suiteQuestionsCours(test, prof, exercices, cours, fausseIa) {
     assert.ok(/Partie « Questions de cours »/.test(req[0].message) && /"bloc": "q2"/.test(req[0].message), 'consigne et champ « bloc » envoyés');
     assert.ok(appelsPour(ex.id)[0].message.indexOf('Partie « Questions de cours »') === -1, 'pas de consigne cours pour l\'exercice');
     const f = (await E.lire('devoir_corrections/' + a0.id)).donnees;
-    assert.deepStrictEqual([f.cours, f.statut, f.ia.etapes], [true, 'brouillon', []]);
-    const parBloc = (n) => f.finale.criteres.filter((c) => c.critere_id === 'q' + n).reduce((t, c) => t + c.points_obtenus, 0);
-    assert.deepStrictEqual([parBloc(1), parBloc(2), parBloc(3), f.finale.note, f.finale.note_max], [1, 0, 1, 2, 3]);
+    assert.deepStrictEqual([f.cours, f.statut, f.bareme_papier, 'etapes' in f.ia], [true, 'brouillon', true, false]);
+    // Un critère par question (paliers), rattaché à son bloc ; la question vide est à « zero ».
+    assert.deepStrictEqual(f.finale.criteres.map((c) => [c.critere_id, c.bloc, c.echelle, c.choix, c.points_obtenus]),
+      [['q1', 'q1', 'paliers', 'tout', 1], ['q2', 'q2', 'paliers', 'zero', 0], ['q3', 'q3', 'paliers', 'tout', 1]]);
+    assert.deepStrictEqual([f.finale.note, f.finale.note_max], [2, 3]);
   });
-  await test('validation : cours sur 3, exercices sur 17, arrondi au demi-point', async () => {
-    // 2 / 3 × 3 + 5 / 5 × 17 = 19 (et non 7 / 8 × 20 = 17,5).
+  await test('validation : barème papier, somme des points ramenée sur 20 (plus de pondération fixe du cours)', async () => {
+    // Cours 2 / 3 + exercice 5 / 5 = 7 / 8 → 17,5 (et non plus 2 / 3 × 3 + 5 / 5 × 17 = 19).
     const v = await E.appeler('validateCorrection', { copie_id: alice.copieId }, prof.jeton);
     assert.ok(v.ok, v.message);
-    assert.deepStrictEqual([v.resultat.points, v.resultat.points_max, v.resultat.note_finale], [7, 8, 19]);
-    assert.strictEqual((await prive(alice.copieId)).correction.note_finale, 19);
+    assert.deepStrictEqual([v.resultat.points, v.resultat.points_max, v.resultat.note_finale], [7, 8, 17.5]);
+    assert.strictEqual((await prive(alice.copieId)).correction.note_finale, 17.5);
   });
-  await test('correction sans IA : un critère par élément attendu ; questions de cours non traitées → exercices sur 17', async () => {
+  await test('correction sans IA : un critère par question, sans choix ; questions de cours non traitées comptent 0 / 3', async () => {
     const ex = (await copie(bilal.copieId)).attributions.find((a) => !a.cours);
     const cb = await partieCours(bilal.copieId);
     await E.appeler('saveDraft', { copie_id: bilal.copieId, attribution_id: ex.id, blocs: COMPLET }, bilal.jeton);
@@ -1374,9 +1498,11 @@ async function suiteQuestionsCours(test, prof, exercices, cours, fausseIa) {
     const f = (await E.lire('devoir_corrections/' + cb.id)).donnees;
     const bareme = (await prive(bilal.copieId)).attributions[cb.id].bareme;
     assert.deepStrictEqual([f.cours, f.finale.note, f.finale.note_max, f.finale.criteres.map((c) => c.critere_id)], [true, 0, 3, bareme.map((c) => c.id)]);
-    await E.appeler('saveCorrection', { attribution_id: ex.id, criteres: [{ critere_id: 'methode', points_obtenus: 2 }, { critere_id: 'calcul', points_obtenus: 1 }, { critere_id: 'resultat', points_obtenus: 1 }, { critere_id: 'unite', points_obtenus: 1 }] }, prof.jeton);
+    assert.ok(f.finale.criteres.every((c) => c.choix === null && c.echelle === 'paliers'), JSON.stringify(f.finale.criteres));
+    await E.appeler('saveCorrection', { attribution_id: ex.id, criteres: [{ critere_id: 'methode', choix: 'valide' }, { critere_id: 'calcul', choix: 'valide' }, { critere_id: 'resultat', choix: 'valide' }, { critere_id: 'unite', choix: 'valide' }] }, prof.jeton);
     const v = await E.appeler('validateCorrection', { copie_id: bilal.copieId }, prof.jeton);
-    assert.deepStrictEqual([v.resultat.points, v.resultat.note_finale], [5, 17]);
+    // 0 / 3 + 5 / 5 = 5 / 8 → 12,5.
+    assert.deepStrictEqual([v.resultat.points, v.resultat.points_max, v.resultat.note_finale], [5, 8, 12.5]);
   });
   await E.appeler('updateSession', { session_id: s.sessionId, action: 'fermer' }, prof.jeton);
 }
@@ -3139,9 +3265,10 @@ async function suiteFile(test, prof, exercices, fausseIa) {
   });
   await test('file : une modification de l\'enseignant met la note estimée à jour', async () => {
     const f = await fiches(alice.copieId);
-    const r = await E.appeler('saveCorrection', { attribution_id: f[0]._id, criteres: [{ critere_id: 'methode', points_obtenus: 0 }] }, prof.jeton);
+    // Barème papier : « Non » sur la formule (2 points sur 5).
+    const r = await E.appeler('saveCorrection', { attribution_id: f[0]._id, criteres: [{ critere_id: 'methode', choix: 'invalide' }] }, prof.jeton);
     assert.ok(r.ok, r.message);
-    assert.strictEqual((await prive(alice.copieId)).correction.note_estimee, 17.5, '260 / 300 → 17,33 arrondi');
+    assert.strictEqual((await prive(alice.copieId)).correction.note_estimee, 17.5, '13 / 15 → 17,33 arrondi');
   });
   await test('file : « Relancer avec les consignes actuelles » (forcer) archive l\'ancienne proposition, une seule fois par version', async () => {
     const VERSION = require('../functions/lib/ia.js').VERSION_PROMPT;
@@ -3671,7 +3798,7 @@ async function suiteRang(test, prof, exercices, fausseIa) {
       const f = (await fiches(copie8))[0];
       const k = f.finale.criteres.find((x) => x.points_max > 0);
       // Re-sauvée : un critère à 0 → nouvelle note estimée.
-      let r = await E.appeler('saveCorrection', { attribution_id: f._id, criteres: [{ critere_id: k.critere_id, points_obtenus: 0 }] }, prof.jeton);
+      let r = await E.appeler('saveCorrection', { attribution_id: f._id, criteres: [{ critere_id: k.critere_id, choix: k.echelle === 'paliers' ? 'zero' : 'invalide' }] }, prof.jeton);
       assert.ok(r.ok, r.message);
       const estimee = (await prive(copie8)).correction.note_estimee;
       assert.ok(estimee < 20, 'contrôle : note baissée (' + estimee + ')');
@@ -3683,7 +3810,7 @@ async function suiteRang(test, prof, exercices, fausseIa) {
       evt = await evenementRang(copie8);
       assert.deepStrictEqual([evt.s, evt.source], [r.resultat.note_finale / 20, 'finale']);
       // Dévalidée par une nouvelle modification : retour à l'estimée (le critère est rendu).
-      r = await E.appeler('saveCorrection', { attribution_id: f._id, criteres: [{ critere_id: k.critere_id, points_obtenus: k.points_max }] }, prof.jeton);
+      r = await E.appeler('saveCorrection', { attribution_id: f._id, criteres: [{ critere_id: k.critere_id, choix: k.echelle === 'paliers' ? 'tout' : 'valide' }] }, prof.jeton);
       assert.ok(r.ok, r.message);
       const p = await prive(copie8);
       assert.deepStrictEqual([p.correction.statut, p.correction.note_finale], ['pre_corrigee', null]);
@@ -4306,7 +4433,7 @@ async function suiteRang(test, prof, exercices, fausseIa) {
       assert.ok(pc.ok, pc.message);
       assert.strictEqual((await suivantP('etu-p1')).resultat.attente_promo, true, 'fiche préparée, pas encore de note');
       for (const f of await fiches(p1Essai1)) {
-        const s = await E.appeler('saveCorrection', { attribution_id: f._id, criteres: f.finale.criteres.map((k) => ({ critere_id: k.critere_id, points_obtenus: k.points_max })) }, prof.jeton);
+        const s = await E.appeler('saveCorrection', { attribution_id: f._id, criteres: f.finale.criteres.map((k) => ({ critere_id: k.critere_id, choix: k.echelle === 'paliers' ? 'tout' : 'valide' })) }, prof.jeton);
         assert.ok(s.ok, s.message);
       }
       const v = await E.appeler('validateCorrection', { copie_id: p1Essai1 }, prof.jeton);
@@ -4615,6 +4742,8 @@ async function lancer() {
   try {
     // DEVOIR_FONCTIONS_SEULE=dossier : la seule suite des dossiers type examen (mise au point).
     if (process.env.DEVOIR_FONCTIONS_SEULE === 'dossier') { await suiteDossiers(test, prof, exercices); return etat; }
+    // DEVOIR_FONCTIONS_SEULE=papier : la seule suite du barème papier (mise au point).
+    if (process.env.DEVOIR_FONCTIONS_SEULE === 'papier') { await suitePapier(test, prof, cours, fausseIa); return etat; }
     await suiteMvp2(test, prof, exercices, classe);
     await suiteMvp3(test, prof, exercices);
     await suiteRegles(test, prof, exercices);
@@ -4624,6 +4753,7 @@ async function lancer() {
     await suiteReponseUnique(test, prof, exercices, rediges, fausseIa);
     await suiteQuestionsCours(test, prof, exercices, cours, fausseIa);
     await suiteDossiers(test, prof, exercices);
+    await suitePapier(test, prof, cours, fausseIa);
     await suiteTd(test, prof, exercices, td);
     await suiteTdCorrection(test, prof, fausseIa);
     await suiteTdPublication(test, prof, exercices);

@@ -149,20 +149,48 @@ export function passagesSurlignes(copie: Donnees, attributionId: string): string
   return s && Array.isArray(s.passages) ? s.passages.filter((p: any) => typeof p === 'string' && p.trim()) : [];
 }
 
-function finaleDepuis(proposition: Donnees | null, bareme: Critere[]): Donnees {
+// Barème papier (2026-12-19) : chaque critère porte son échelle de choix (Oui / Partielle / Non,
+// ou paliers) ; les points se déduisent du choix (Moteur.pointsDuChoix), jamais d'une saisie libre.
+// Choix proposé par l'IA pour un critère papier : son statut, s'il appartient à l'échelle du
+// critère ; null sinon (pas de proposition : l'enseignant choisira).
+function choixPropose(c: Donnees | null | undefined, echelle: string | undefined): string | null {
+  const possibles: string[] = (Moteur.ECHELLES as Record<string, string[]>)[echelle || ''] || [];
+  return c && typeof c.statut === 'string' && possibles.indexOf(c.statut) !== -1 ? c.statut : null;
+}
+
+// Correction finale de départ d'une fiche, tirée de la proposition (ou vide). TD et anciennes
+// copies (barème en points) : points proposés, commentaire, axes et erreurs comme avant. Barème
+// papier : par critère, l'échelle, le choix proposé et les points qui en découlent ; plus de
+// commentaire, d'axes ni d'erreurs.
+function finaleDepuis(proposition: Donnees | null, bareme: Critere[], td = false): Donnees {
+  const papier = !td && Moteur.estBaremePapier(bareme);
   const criteres = bareme.map((b) => {
     const c = proposition ? proposition.criteres.find((x: Donnees) => x.critere_id === b.id) : null;
     const critere: Donnees = { critere_id: b.id, label: b.label, points_obtenus: c ? c.points_obtenus : 0, points_max: b.points };
     // « element » : élément attendu d'une question rédigée ; TD : champ, long, capture, justification.
     if (b.nature) critere.nature = b.nature;
     if (b.surlignage === true) critere.surlignage = true;   // choix des données (2026-12-16)
+    if (papier) {
+      const choix = choixPropose(c, b.echelle);
+      critere.echelle = b.echelle;
+      critere.choix = choix;
+      critere.points_obtenus = choix ? Moteur.pointsDuChoix(choix, b) : 0;
+      if (b.bloc) critere.bloc = b.bloc;
+    }
     return critere;
   });
+  if (papier) {
+    return {
+      criteres,
+      note: arrondi(criteres.reduce((s, c) => s + c.points_obtenus, 0)),
+      note_max: arrondi(bareme.reduce((s, b) => s + b.points, 0))
+    };
+  }
   return {
     criteres,
     note: criteres.reduce((s, c) => s + c.points_obtenus, 0),
     note_max: bareme.reduce((s, b) => s + b.points, 0),
-    // Évaluations au barème papier (2026-12-19) : l'IA n'écrit plus ces champs (vides par défaut).
+    // Ancien barème et TD : l'IA d'évaluation n'écrit plus ces champs (vides par défaut).
     commentaire_pour_etudiant: (proposition && proposition.commentaire_pour_etudiant) || '',
     axes_progression: (proposition && proposition.axes_progression) || [],
     erreurs: (proposition && proposition.erreurs) || []
@@ -279,7 +307,7 @@ async function preparerTd(copieId: string, a: Donnees, pa: Donnees, bareme: Crit
 // Finale d'une partie de TD : critères décidés automatiquement (marqués source « auto ») et
 // critères de l'IA, dans l'ordre du barème complet.
 function finaleTd(auto: Record<string, Donnees>, proposition: Donnees | null, bareme: Critere[]): Donnees {
-  const f = finaleDepuis(proposition, bareme);
+  const f = finaleDepuis(proposition, bareme, true);
   f.criteres = f.criteres.map((c: Donnees) => auto[c.critere_id] ? Object.assign({}, auto[c.critere_id]) : c);
   f.note = arrondi(f.criteres.reduce((s: number, c: Donnees) => s + c.points_obtenus, 0));
   return f;
@@ -449,6 +477,12 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
     };
     // TD : partie du sujet et partie bonus (ses points s'ajoutent sans compter dans le maximum).
     if (td) Object.assign(base, { partie: a.partie || null, bonus: !!pa.bonus });
+    // Évaluation, entraînement : barème papier (choix par critère) ou ancien barème en points
+    // (copie tirée avant le 2026-12-19, pas encore convertie). plafond : 6 pour un dossier.
+    else {
+      const papier = Moteur.estBaremePapier(bareme);
+      Object.assign(base, { bareme_papier: papier, plafond: papier && typeof pa.plafond === 'number' ? pa.plafond : null });
+    }
     if (!estNotable(copie, a)) {
       // Exercice invalidé ou remplacement annulé : fiche créée, non notée par l'IA.
       if (!dejaLa) {
@@ -591,12 +625,59 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
   }
 }
 
+// Fiche au barème papier : écrite ainsi par la pré-correction depuis le 2026-12-19, ou convertie
+// (scripts/devoir-convertir-papier.js). Ses critères se corrigent par un choix, pas par des points.
+function fichePapier(f: Donnees): boolean {
+  return f.bareme_papier === true;
+}
+
+// Plafond d'une fiche (dossier : 6), lu sur la fiche ou, à défaut, sur sa correction finale.
+function plafondDe(f: Donnees): number | null {
+  if (typeof f.plafond === 'number' && f.plafond > 0) return f.plafond;
+  const p = f.finale && f.finale.plafond;
+  return typeof p === 'number' && p > 0 ? p : null;
+}
+
+// Critère d'une fiche papier corrigé par un choix de l'enseignant : choix validé contre l'échelle
+// du critère, points recalculés. false : même choix que celui enregistré, rien n'est touché.
+function appliquerChoix(cible: Donnees, x: Donnees): boolean {
+  const possibles: string[] = (Moteur.ECHELLES as Record<string, string[]>)[cible.echelle] || [];
+  if (!possibles.length) throw new HttpsError('failed-precondition', '« ' + cible.label + ' » : critère sans échelle de choix (fiche à convertir).');
+  if (typeof x.choix !== 'string' || possibles.indexOf(x.choix) === -1) {
+    throw new HttpsError('invalid-argument', '« ' + cible.label + ' » : choix attendu parmi ' + possibles.join(', ') + '.');
+  }
+  if (x.choix === cible.choix) return false;
+  cible.choix = x.choix;
+  cible.points_obtenus = Moteur.pointsDuChoix(x.choix, { points: cible.points_max, echelle: cible.echelle });
+  return true;
+}
+
+// Critère d'un TD ou d'une ancienne fiche (barème en points) : points saisis entre 0 et le maximum.
+function appliquerPoints(cible: Donnees, x: Donnees): boolean {
+  if (typeof x.points_obtenus !== 'number' || !isFinite(x.points_obtenus) || x.points_obtenus < 0 || x.points_obtenus > cible.points_max) {
+    throw new HttpsError('invalid-argument', '« ' + cible.label + ' » : entre 0 et ' + cible.points_max + ' points.');
+  }
+  // Même valeur que celle enregistrée (à l'arrondi près) : le critère n'est pas touché.
+  if (Math.abs(x.points_obtenus - (cible.points_obtenus || 0)) < 0.005) return false;
+  cible.points_obtenus = Math.round(x.points_obtenus * 100) / 100;
+  return true;
+}
+
 // Modification manuelle d'une fiche. La proposition de l'IA (champ « ia ») n'est jamais
 // réécrite ; chaque modification est ajoutée à l'historique avec l'état précédent.
+// Fiche papier (2026-12-19) : criteres = [{ critere_id, choix }] ; commentaire et axes ignorés.
+// TD et anciennes fiches : criteres = [{ critere_id, points_obtenus }], commentaire, axes.
+// vue_le (facultatif) : millisecondes de updated_at de la fiche telle que le client l'a vue
+// (téléphone hors connexion). Fiche modifiée depuis : la modification est appliquée quand même
+// (la plus récente gagne) et la réponse porte conflit: true, pour que la page le signale.
 export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async (req) => {
   const uid = await exigerEnseignant(req);
   const d = req.data || {};
   const attributionId = texte(d.attribution_id, 'attribution_id');
+  if (d.vue_le !== undefined && d.vue_le !== null && (typeof d.vue_le !== 'number' || !isFinite(d.vue_le))) {
+    throw new HttpsError('invalid-argument', 'vue_le : date en millisecondes attendue.');
+  }
+  const vueLe: number | null = typeof d.vue_le === 'number' ? d.vue_le : null;
   const ref = db().collection(COL.corrections).doc(attributionId);
   let copieId = '';
   let inchangee = false;
@@ -606,6 +687,9 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
     if (!snap.exists) throw new HttpsError('not-found', 'Fiche de correction introuvable : lancez d\'abord la pré-correction (automatique ou à la main).');
     const c = snap.data() as Donnees;
     copieId = c.copie_id;
+    const papier = fichePapier(c);
+    // Millisecondes entières des deux côtés : le navigateur lit updated_at à la milliseconde.
+    const conflit = vueLe !== null && Math.floor(millis(c.updated_at)) > Math.floor(vueLe);
     // Copie déjà publiée (TD) : l'étudiant garde l'ancien retour jusqu'à la prochaine
     // publication ; la marque « retour_obsolete » le signale à l'enseignant.
     const copieLue = await tx.get(db().collection(COL.copies).doc(c.copie_id));
@@ -617,21 +701,15 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
       d.criteres.forEach((x: Donnees) => {
         const cible = finale.criteres.find((k: Donnees) => k.critere_id === (x && x.critere_id));
         if (!cible) throw new HttpsError('invalid-argument', 'Critère inconnu du barème.');
-        if (typeof x.points_obtenus !== 'number' || !isFinite(x.points_obtenus) || x.points_obtenus < 0 || x.points_obtenus > cible.points_max) {
-          throw new HttpsError('invalid-argument', '« ' + cible.label + ' » : entre 0 et ' + cible.points_max + ' points.');
-        }
-        // Même valeur que celle enregistrée (à l'arrondi près) : le critère n'est pas touché.
-        if (Math.abs(x.points_obtenus - (cible.points_obtenus || 0)) < 0.005) return;
-        cible.points_obtenus = Math.round(x.points_obtenus * 100) / 100;
-        pointsChanges = true;
+        if (papier ? appliquerChoix(cible, x) : appliquerPoints(cible, x)) pointsChanges = true;
       });
       if (pointsChanges) finale.note = Math.round(finale.criteres.reduce((s: number, k: Donnees) => s + k.points_obtenus, 0) * 100) / 100;
     }
-    if (d.commentaire_pour_etudiant !== undefined) {
+    if (d.commentaire_pour_etudiant !== undefined && !papier) {
       if (typeof d.commentaire_pour_etudiant !== 'string' || d.commentaire_pour_etudiant.length > 4000) throw new HttpsError('invalid-argument', 'Commentaire trop long.');
       finale.commentaire_pour_etudiant = d.commentaire_pour_etudiant;
     }
-    if (d.axes_progression !== undefined) {
+    if (d.axes_progression !== undefined && !papier) {
       if (!Array.isArray(d.axes_progression) || d.axes_progression.length > 20) throw new HttpsError('invalid-argument', 'axes_progression : liste attendue.');
       finale.axes_progression = d.axes_progression.map((x: Donnees) => ({
         axe: String((x && x.axe) || '').slice(0, 300), action_concrete: String((x && x.action_concrete) || '').slice(0, 600)
@@ -642,13 +720,18 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
     // validation et sa note finale (avant le 2026-12-15, elle repassait « pré-corrigée », note effacée).
     if (stable(finale) === stable(c.finale) && compte === c.compte_dans_note) {
       inchangee = true;
-      return { note: c.finale.note, note_max: c.finale.note_max, statut: c.statut, inchangee: true };
+      return { note: c.finale.note, note_max: c.finale.note_max, statut: c.statut, inchangee: true, conflit };
     }
-    const modification = {
+    // État précédent de chaque critère ; fiche papier : son choix aussi (null : pas encore choisi).
+    const avantCritere = (k: Donnees): Donnees => papier
+      ? { critere_id: k.critere_id, points_obtenus: k.points_obtenus, choix: typeof k.choix === 'string' ? k.choix : null }
+      : { critere_id: k.critere_id, points_obtenus: k.points_obtenus };
+    const modification: Donnees = {
       a: Timestamp.now(), par: uid,
-      avant: { note: c.finale.note, criteres: c.finale.criteres.map((k: Donnees) => ({ critere_id: k.critere_id, points_obtenus: k.points_obtenus })), compte_dans_note: c.compte_dans_note },
+      avant: { note: c.finale.note, criteres: c.finale.criteres.map(avantCritere), compte_dans_note: c.compte_dans_note },
       apres: { note: finale.note, compte_dans_note: compte }
     };
+    if (conflit) modification.conflit = true;
     tx.update(ref, {
       finale, compte_dans_note: compte, source: 'enseignant',
       // Une fiche modifiée repasse en brouillon : la copie devra être validée de nouveau.
@@ -660,16 +743,32 @@ export const saveCorrection = onCall({ region: REGION, maxInstances: 10 }, async
     if (c.statut === 'validee') Object.assign(correction, { statut: 'pre_corrigee', note_finale: null });
     if (publiee) correction.retour_obsolete = true;
     if (Object.keys(correction).length) tx.set(db().collection(COL.prive).doc(c.copie_id), { correction }, { merge: true });
-    return { note: finale.note, note_max: finale.note_max, statut: 'brouillon' };
+    return { note: finale.note, note_max: finale.note_max, statut: 'brouillon', conflit };
   });
   if (!inchangee) await ecrireNoteEstimee(copieId);
   return resultat;
 });
 
-// Note d'une copie d'évaluation d'après ses fiches comptées : l'onglet « Questions de cours »
-// pèse 3 sur 20, les exercices 17 ; sans lui, points / maximum ramenés sur 20 au demi-point
-// (Moteur.noteSur20Ponderee).
+// Lignes de note des fiches comptées d'une copie au barème papier : un dossier (plafond 6) est
+// ramené sur son plafond. Points et maximum après plafond, au centième.
+function lignesPapier(fiches: Donnees[]): { points: number; max: number }[] {
+  return fiches.filter((f) => f.compte_dans_note && f.finale).map((f) => {
+    const points = f.finale.note || 0;
+    const max = f.finale.note_max || 0;
+    const plafond = plafondDe(f);
+    return plafond && max > 0 ? { points: arrondi(points * plafond / max), max: plafond } : { points, max };
+  });
+}
+
+// Note d'une copie d'évaluation d'après ses fiches comptées. Barème papier (2026-12-19) : somme des
+// points des exercices (dossier ramené sur 6) ramenée sur 20 au demi-point (Moteur.noteSur20Papier).
+// Ancien barème en points : l'onglet « Questions de cours » pèse 3 sur 20, les exercices 17 ; sans
+// lui, points / maximum ramenés sur 20 au demi-point (Moteur.noteSur20Ponderee).
 export function noteDesFiches(fiches: Donnees[]): number {
+  if (fiches.some(fichePapier)) {
+    return Moteur.noteSur20Papier(fiches.filter((f) => f.compte_dans_note && f.finale)
+      .map((f) => ({ points: f.finale.note, max: f.finale.note_max, plafond: plafondDe(f) })), ARRONDI_NOTE);
+  }
   return Moteur.noteSur20Ponderee(fiches.filter((f) => f.compte_dans_note && f.finale)
     .map((f) => ({ points: f.finale.note, max: f.finale.note_max, cours: f.cours === true })), ARRONDI_NOTE);
 }
@@ -701,13 +800,20 @@ export const validateCorrection = onCall({ region: REGION, maxInstances: 10 }, a
 
     let points = 0;
     let max = 0;
+    const lues = fiches.docs.map((doc) => doc.data());
     fiches.docs.forEach((doc) => {
       const f = doc.data();
       if (f.compte_dans_note) { points += f.finale.note; max += f.finale.note_max; }
       tx.update(doc.ref, { statut: 'validee', validee_a: FieldValue.serverTimestamp(), validee_par: uid, updated_at: FieldValue.serverTimestamp() });
     });
-    // Questions de cours : 3 sur 20, exercices : 17 (sans partie cours, 20 × points / max comme avant).
-    let note = noteDesFiches(fiches.docs.map((doc) => doc.data()));
+    // Barème papier : points et maximum après plafond (dossier ramené sur 6), ceux de la note sur 20.
+    if (lues.some(fichePapier)) {
+      const lignes = lignesPapier(lues);
+      points = arrondi(lignes.reduce((t, l) => t + l.points, 0));
+      max = arrondi(lignes.reduce((t, l) => t + l.max, 0));
+    }
+    // Ancien barème : questions de cours 3 sur 20, exercices 17 (sans partie cours, 20 × points / max).
+    let note = noteDesFiches(lues);
     // TD : les fiches « bonus » ajoutent leurs points sans compter dans le maximum ; note plafonnée à 20.
     if (copie.type === 'td') {
       const r = DevoirTd.noteTd(fiches.docs.map((doc) => doc.data()));
