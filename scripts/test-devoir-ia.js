@@ -921,6 +921,110 @@ async function lancer() {
     assert.deepStrictEqual([t.jetons_cache_ecriture, t.jetons_cache_lecture], [3000, 3000]);
   });
 
+  // ── Pré-correction économique par lot (Message Batches, 2026-12-19) ─────────
+  console.log('Pré-correction économique : traitement groupé, moitié prix');
+  await test('paramsRequete : exactement ce qu\'envoie appelerModele (modèle, 32 000 jetons, système en cache, schéma imposé)', async () => {
+    const http = require('http');
+    const corps = [];
+    const serveur = http.createServer((req, res) => {
+      let c = '';
+      req.on('data', (x) => { c += x; });
+      req.on('end', () => {
+        corps.push(JSON.parse(c));
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ id: 'msg_p', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', stop_reason: 'end_turn', stop_sequence: null,
+          content: [{ type: 'text', text: sortie() }], usage: { input_tokens: 10, output_tokens: 10 } }));
+      });
+    });
+    await new Promise((ok) => serveur.listen(0, '127.0.0.1', ok));
+    try {
+      const reglages = { cle: 'k', modele: 'claude-sonnet-5-5', baseURL: 'http://127.0.0.1:' + serveur.address().port, systeme: { evaluation: 'Mes consignes.' } };
+      await IA.appelerModele(reglages, demande());
+      await IA.appelerModele(reglages, demandeDonnees());
+      assert.deepStrictEqual(corps[0], JSON.parse(JSON.stringify(IA.paramsRequete(reglages, demande()))));
+      assert.deepStrictEqual(corps[1], JSON.parse(JSON.stringify(IA.paramsRequete(reglages, demandeDonnees()))));
+      const p = IA.paramsRequete(reglages, demande());
+      assert.deepStrictEqual([p.model, p.max_tokens, p.system, p.stream], ['claude-sonnet-5-5', 32000, [{ type: 'text', text: 'Mes consignes.', cache_control: { type: 'ephemeral' } }], undefined]);
+      assert.deepStrictEqual(p.output_config.format.schema, IA.SCHEMA_SORTIE);
+    } finally {
+      serveur.close();
+    }
+  });
+  await test('coût d\'un appel en lot : la moitié de l\'appel immédiat (coutEstime et appelIaDepuis connaissent le mode)', () => {
+    const j = { entree: 1000000, sortie: 100000, cache_ecriture_5m: 0, cache_ecriture_1h: 0, cache_lecture: 0 };
+    assert.strictEqual(IA.coutEstime('claude-sonnet-5-5', j, { lot: true }), 1.5);
+    const rep = { id: 'msg_1', model: 'claude-sonnet-5-5', stop_reason: 'end_turn', usage: { input_tokens: 3000, output_tokens: 1000 } };
+    const immediat = IA.appelIaDepuis('claude-sonnet-5-5', rep, 'req_1');
+    const lot = IA.appelIaDepuis('claude-sonnet-5-5', rep, null, { lot: true });
+    assert.deepStrictEqual([immediat.cout_usd, lot.cout_usd, lot.lot, immediat.lot], [0.016, 0.008, true, undefined]);
+    assert.strictEqual(IA.appelIaDepuis('modele-maison', Object.assign({}, rep, { model: 'modele-maison' }), null, { lot: true }).cout_usd, null, 'modèle sans prix : toujours null');
+  });
+  await test('custom_id d\'une demande : l\'attribution telle quelle si l\'API l\'accepte, sinon un identifiant sûr', () => {
+    assert.strictEqual(IA.idRequete('aB3_x-9', 0), 'aB3_x-9');
+    assert.strictEqual(IA.idRequete('a/b c', 2), 'demande-2');
+    assert.strictEqual(IA.idRequete('x'.repeat(65), 1), 'demande-1');
+  });
+  await test('soumettreLot puis lireLot (faux serveur) : une requête par demande, mêmes paramètres ; en cours, puis résultats lus, demi-tarif', async () => {
+    const http = require('http');
+    const recu = { lots: [], annules: [] };
+    let statut = 'in_progress';
+    let base = '';
+    const lignes = () => [
+      { custom_id: 'att123', result: { type: 'succeeded', message: { id: 'msg_l1', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', stop_reason: 'end_turn', stop_sequence: null,
+        content: [{ type: 'text', text: sortie() }], usage: { input_tokens: 3000, output_tokens: 1000 } } } },
+      { custom_id: 'demande-1', result: { type: 'errored', error: { type: 'error', error: { type: 'api_error', message: 'Panne simulée' } } } },
+      { custom_id: 'att-tronque', result: { type: 'succeeded', message: { id: 'msg_l3', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', stop_reason: 'max_tokens', stop_sequence: null,
+        content: [{ type: 'text', text: '{"criteres": [' }], usage: { input_tokens: 3000, output_tokens: 32000 } } } },
+      { custom_id: 'att-expire', result: { type: 'expired' } }
+    ];
+    const serveur = http.createServer((req, res) => {
+      let c = '';
+      req.on('data', (x) => { c += x; });
+      req.on('end', () => {
+        const lot = { id: 'msgbatch_test', type: 'message_batch', processing_status: statut, created_at: '2026-12-19T08:00:00Z', expires_at: '2026-12-20T08:00:00Z',
+          ended_at: statut === 'ended' ? '2026-12-19T08:30:00Z' : null, cancel_initiated_at: null, archived_at: null,
+          request_counts: { processing: 0, succeeded: 0, errored: 0, canceled: 0, expired: 0 },
+          results_url: statut === 'ended' ? base + '/v1/messages/batches/msgbatch_test/results' : null };
+        if (req.method === 'POST' && req.url === '/v1/messages/batches') recu.lots.push(JSON.parse(c));
+        if (req.method === 'POST' && /\/cancel$/.test(req.url)) recu.annules.push(req.url);
+        if (/\/results$/.test(req.url)) {
+          res.writeHead(200, { 'content-type': 'application/binary' });
+          return res.end(lignes().map((l) => JSON.stringify(l)).join('\n') + '\n');
+        }
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(lot));
+      });
+    });
+    await new Promise((ok) => serveur.listen(0, '127.0.0.1', ok));
+    base = 'http://127.0.0.1:' + serveur.address().port;
+    try {
+      const reglages = { cle: 'k', modele: 'claude-sonnet-5-5', baseURL: base };
+      const d2 = Object.assign(demande(), { attribution_id: 'a/b' });
+      const id = await IA.soumettreLot(reglages, [demande(), d2]);
+      assert.strictEqual(id, 'msgbatch_test');
+      assert.deepStrictEqual(recu.lots[0].requests.map((r) => r.custom_id), ['att123', 'demande-1']);
+      assert.deepStrictEqual(recu.lots[0].requests[0].params, JSON.parse(JSON.stringify(IA.paramsRequete(reglages, demande()))));
+      assert.deepStrictEqual(recu.lots[0].requests[1].params, JSON.parse(JSON.stringify(IA.paramsRequete(reglages, d2))));
+      assert.deepStrictEqual(await IA.lireLot(reglages, id), { termine: false, resultats: [] });
+      statut = 'ended';
+      const l = await IA.lireLot(reglages, id);
+      assert.strictEqual(l.termine, true);
+      const par = {};
+      l.resultats.forEach((x) => { par[x.custom_id] = x; });
+      assert.deepStrictEqual([par.att123.texte, par.att123.erreur], [sortie(), null]);
+      assert.deepStrictEqual([par.att123.appel.message_id, par.att123.appel.cout_usd, par.att123.appel.lot], ['msg_l1', 0.008, true]);
+      assert.deepStrictEqual([par['demande-1'].texte, par['demande-1'].appel], [null, null]);
+      assert.ok(/Panne simulée/.test(par['demande-1'].erreur), par['demande-1'].erreur);
+      assert.ok(par['att-tronque'].texte === null && /tronquée/.test(par['att-tronque'].erreur) && par['att-tronque'].appel.cout_usd > 0, 'réponse tronquée : facturée, en erreur');
+      assert.deepStrictEqual([par['att-expire'].texte, par['att-expire'].appel], [null, null]);
+      assert.ok(/expir/.test(par['att-expire'].erreur));
+      await IA.annulerLot(reglages, id);
+      assert.deepStrictEqual(recu.annules, ['/v1/messages/batches/msgbatch_test/cancel']);
+    } finally {
+      serveur.close();
+    }
+  });
+
   return etat;
 }
 

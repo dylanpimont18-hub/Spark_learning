@@ -326,6 +326,8 @@ async function creerSessionTd(d: Donnees): Promise<Donnees> {
   return { session_id: ref.id, avertissement: null };
 }
 
+const MODES_PRE_CORRECTION = ['rapide', 'economique'];
+
 export const createSession = onCall(OPTIONS, async (req) => {
   await exigerEnseignant(req);
   const d = req.data || {};
@@ -346,6 +348,11 @@ export const createSession = onCall(OPTIONS, async (req) => {
   }, d.regles && typeof d.regles === 'object' ? d.regles : {}));
   const quota: number = regles.quota_remplacements;
   const delai: number = regles.delai_perte_focus_ms;
+  // Pré-correction « rapide » (un appel par exercice, tout de suite) ou « économique » (traitement
+  // groupé, moitié prix, prête en général en moins d'une heure, au pire le lendemain). Évaluations
+  // seulement : l'entraînement et les TD restent rapides.
+  const modePc = d.pre_correction_mode === undefined || d.pre_correction_mode === null ? 'rapide' : d.pre_correction_mode;
+  if (MODES_PRE_CORRECTION.indexOf(modePc) === -1) throw new HttpsError('invalid-argument', 'pre_correction_mode : « rapide » ou « economique ».');
 
   const classe = await db().collection(COL.classes).doc(classeId).get();
   if (!classe.exists) throw new HttpsError('not-found', 'Classe introuvable.');
@@ -407,6 +414,7 @@ export const createSession = onCall(OPTIONS, async (req) => {
     // Pré-correction lancée par le serveur quand toute la classe a rendu (functions/src/file.ts).
     // Absent ou false : lancement par le bouton seulement.
     pre_correction_auto: d.pre_correction_auto === true,
+    pre_correction_mode: modePc,
     ouverte_a: null, fermee_a: null,
     created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp()
   });

@@ -10,10 +10,11 @@ import {
 } from './commun';
 import { finaliserExpirees } from './session';
 import { majRangCopie } from './rang';
-import { consignesEnVigueur } from './consignes';
+import { consignesEnVigueur, EnVigueur } from './consignes';
 import {
   Demande, Critere, ImageCapture, MODELE_PAR_DEFAUT, preCorriger, appelerModele, reponseVide, correctionReponseVide,
-  capturePourIa, texteEnonce, AppelIa, cumulerAppels, VERSION_PROMPT, VERSION_PROMPT_TD
+  capturePourIa, texteEnonce, AppelIa, cumulerAppels, VERSION_PROMPT, VERSION_PROMPT_TD, Reglages, ResultatLot,
+  soumettreLot, lireLot, annulerLot, idRequete, validerSortie, controler, messageErreurApi
 } from './ia';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -59,25 +60,26 @@ export function appelsMaxEntrainement(): number {
 
 // Garde-fou de dépense, en plus du plafond réglé chez Anthropic : nombre d'appels par jour.
 // Un exercice d'entraînement compte aussi sur son propre compteur, plafonné plus bas.
-async function reserverAppel(entrainement: boolean): Promise<void> {
+// n : appels réservés d'un coup (un lot de la pré-correction économique : une réservation par demande).
+async function reserverAppel(entrainement: boolean, n = 1): Promise<void> {
   const jour = new Date().toISOString().slice(0, 10);
   const ref = db().collection(COL.tentatives).doc('ia_' + jour);
   const refEnt = db().collection(COL.tentatives).doc('ia_entrainement_' + jour);
   await db().runTransaction(async (tx) => {
     const d = await tx.get(ref);
     const e = entrainement ? await tx.get(refEnt) : null;
-    const n = d.exists ? ((d.data() as Donnees).appels || 0) : 0;
-    if (n >= appelsMaxParJour()) {
+    const deja = d.exists ? ((d.data() as Donnees).appels || 0) : 0;
+    if (deja + n > appelsMaxParJour()) {
       throw new HttpsError('resource-exhausted', 'Plafond quotidien de pré-corrections atteint (' + appelsMaxParJour() + '). Réessayez demain.');
     }
     if (e) {
       const ne = e.exists ? ((e.data() as Donnees).appels || 0) : 0;
-      if (ne >= appelsMaxEntrainement()) {
+      if (ne + n > appelsMaxEntrainement()) {
         throw new HttpsError('resource-exhausted', 'Plafond quotidien des pré-corrections d\'entraînement atteint (' + appelsMaxEntrainement() + ') : reprise demain. Les évaluations ne sont pas concernées.');
       }
-      tx.set(refEnt, { appels: ne + 1, updated_at: FieldValue.serverTimestamp() }, { merge: true });
+      tx.set(refEnt, { appels: ne + n, updated_at: FieldValue.serverTimestamp() }, { merge: true });
     }
-    tx.set(ref, { appels: n + 1, updated_at: FieldValue.serverTimestamp() }, { merge: true });
+    tx.set(ref, { appels: deja + n, updated_at: FieldValue.serverTimestamp() }, { merge: true });
   });
 }
 
@@ -397,10 +399,11 @@ function estNotable(copie: Donnees, a: Donnees): boolean {
 // Pré-corrige une copie (un appel au modèle par exercice rendu). Lancement manuel par
 // l'enseignant, copie par copie : le tableau de relecture enchaîne les copies et affiche
 // l'avancement. sans_ia : prépare seulement les fiches de correction, à remplir à la main.
+// immediat : pré-correction rapide même dans un devoir « économique » (pas de traitement groupé).
 export const runPreCorrection = onCall({ region: REGION, secrets: [CLE_IA], timeoutSeconds: 540, memory: '512MiB', maxInstances: 5 }, async (req) => {
   await exigerEnseignant(req);
   const d = req.data || {};
-  return preCorrigerCopie(texte(d.copie_id, 'copie_id'), { sansIa: d.sans_ia === true, forcer: d.forcer === true });
+  return preCorrigerCopie(texte(d.copie_id, 'copie_id'), { sansIa: d.sans_ia === true, forcer: d.forcer === true, immediat: d.immediat === true });
 });
 
 // Note sur 20 que donnerait la validation dans l'état actuel des fiches (même calcul que
@@ -433,191 +436,207 @@ async function reserverCopie(copieId: string): Promise<boolean> {
   });
 }
 
-// Pré-corrige une copie. Appelée par runPreCorrection (bouton) et par la file d'attente
-// (functions/src/file.ts). La fonction appelante doit porter le secret ANTHROPIC_API_KEY.
-export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; forcer?: boolean }): Promise<Donnees> {
-  const sansIa = o.sansIa === true;
-  const forcer = o.forcer === true;
-  const copieRef = db().collection(COL.copies).doc(copieId);
-  let cs = await copieRef.get();
-  if (!cs.exists) throw new HttpsError('not-found', 'Copie introuvable.');
-  if (estActive(cs.data() as Donnees)) {
-    await finaliserExpirees((cs.data() as Donnees).session_id, false, 'temps écoulé');
-    cs = await copieRef.get();
-  }
-  const copie = cs.data() as Donnees;
-  if (estActive(copie)) throw new HttpsError('failed-precondition', 'Cette copie est encore en cours : attendez le rendu ou fermez la session.');
-  const prive = ((await db().collection(COL.prive).doc(copieId).get()).data() || {}) as Donnees;
-  if (prive.correction && prive.correction.statut === 'validee' && !forcer) {
-    return { corrigees: 0, erreurs: 0, vides: 0, ignorees: (copie.attributions || []).length, deja_validee: true };
-  }
-  const existantes: Record<string, Donnees> = {};
-  (await db().collection(COL.corrections).where('copie_id', '==', copieId).get()).docs.forEach((doc) => { existantes[doc.id] = doc.data(); });
+// ── Une copie à pré-corriger, fiche par fiche ────────────────────────────────────────────────
+// Le même code prépare et écrit les fiches, que la proposition vienne d'un appel immédiat ou d'un
+// lot (pré-correction économique, relevé par le balayage) : archivage de la proposition précédente,
+// coût, trace de la conversion au barème papier, priorité, tout est identique.
 
+interface Bilan { corrigees: number; erreurs: number; vides: number; ignorees: number; preparees: number }
+type Compte = keyof Bilan;
+
+// Ce qui sert à toutes les fiches d'une copie, lu une fois.
+interface Contexte {
+  copieId: string;
+  copie: Donnees;
+  prive: Donnees;
+  existantes: Record<string, Donnees>;
+  consignes: EnVigueur;
+  reglages: Reglages;
+  forcer: boolean;
+  sansIa: boolean;
+}
+
+// Fiche prête à recevoir une proposition (demande à envoyer au modèle).
+interface FichePrete {
+  a: Donnees;
+  ref: FirebaseFirestore.DocumentReference;
+  dejaLa: Donnees | undefined;
+  base: Donnees;
+  bareme: Critere[];
+  td: boolean;
+  auto: Record<string, Donnees>;
+  reponses: Donnees;
+  demande: Demande;
+}
+
+// Consignes en vigueur (modifiées par l'enseignant, sinon celles d'origine) et réglages d'appel.
+async function reglagesIa(sansIa: boolean): Promise<{ consignes: EnVigueur; reglages: Reglages }> {
   const cle = sansIa ? '' : CLE_IA.value();
   if (!sansIa && !cle) throw new HttpsError('failed-precondition', 'Le secret ANTHROPIC_API_KEY n\'est pas défini.');
-  // Consignes en vigueur (modifiées par l'enseignant, sinon celles d'origine), lues une fois par copie.
   const consignes = await consignesEnVigueur();
-  const reglages = { cle, modele: modeleIa(), baseURL: urlDeTest(), systeme: { evaluation: consignes.evaluation.texte, td: consignes.td.texte } };
-  const bilan = { corrigees: 0, erreurs: 0, vides: 0, ignorees: 0, preparees: 0 };
-  if (!sansIa && !(await reserverCopie(copieId))) return Object.assign(bilan, { deja_en_cours: true });
-  // Plafond du jour atteint en cours de copie : les exercices restants ne reçoivent pas de fiche
-  // en erreur, la copie reste « à pré-corriger » et l'appelant reçoit resource-exhausted.
-  let quota: unknown = null;
-  try {
+  return { consignes, reglages: { cle, modele: modeleIa(), baseURL: urlDeTest(), systeme: { evaluation: consignes.evaluation.texte, td: consignes.td.texte } } };
+}
 
-  const taches = (copie.attributions || []).map((a: Donnees) => async () => {
-    const pa = (prive.attributions || {})[a.id];
-    const ref = db().collection(COL.corrections).doc(a.id);
-    const dejaLa = existantes[a.id];
-    if (!pa) { bilan.ignorees++; return; }
-    const td = pa.type === 'td';
-    // Question de cours : chaque élément porte le bloc (q1, q2, q3) où l'IA doit le chercher.
-    // Barème papier (2026-12-18) : l'échelle de choix de chaque critère suit jusqu'à l'IA (ia.ts).
-    const echelle = (b: Donnees) => b.echelle === 'oui_non' || b.echelle === 'paliers' ? { echelle: b.echelle } : {};
-    const bareme: Critere[] = (pa.bareme || []).map((b: Donnees) => td ? critereTd(b) : b.nature === 'element'
-      ? Object.assign({ id: b.id, label: b.label, points: b.points, nature: 'element', attendu: b.attendu || '' }, b.bloc ? { bloc: b.bloc } : {}, b.surlignage === true ? { surlignage: true } : {}, echelle(b))
-      : Object.assign({ id: b.id, label: b.label, points: b.points }, echelle(b)));
-    const base: Donnees = {
-      session_id: copie.session_id, copie_id: copieId, etudiant_id: copie.etudiant_id, attribution_id: a.id,
-      exercice_id: pa.exercice_id, rang: a.rang, statut_attribution: a.statut, updated_at: FieldValue.serverTimestamp(),
-      // Pour le suivi par chapitre (panneau admin) : repris de l'exercice au moment du tirage.
-      chapitre: pa.chapitre || null, titre: pa.titre || a.titre || '', type: pa.type || 'chiffre',
-      // Onglet « Questions de cours » : compte pour 3 sur 20 dans la note (Moteur.noteSur20Ponderee).
-      cours: !!pa.cours
+async function lireContexte(copieId: string, copie: Donnees, o: { forcer: boolean; sansIa: boolean }): Promise<Contexte> {
+  const prive = ((await db().collection(COL.prive).doc(copieId).get()).data() || {}) as Donnees;
+  const existantes: Record<string, Donnees> = {};
+  (await db().collection(COL.corrections).where('copie_id', '==', copieId).get()).docs.forEach((doc) => { existantes[doc.id] = doc.data(); });
+  const { consignes, reglages } = await reglagesIa(o.sansIa);
+  return { copieId, copie, prive, existantes, consignes, reglages, forcer: o.forcer, sansIa: o.sansIa };
+}
+
+// Prépare la fiche d'un exercice. { fait } : rien à demander au modèle (fiche déjà écrite ici, ou
+// laissée telle quelle) ; { fiche } : la demande à envoyer.
+async function preparerFiche(ctx: Contexte, a: Donnees): Promise<{ fait: Compte } | { fiche: FichePrete }> {
+  const { copieId, copie, prive, consignes, forcer, sansIa } = ctx;
+  const pa = (prive.attributions || {})[a.id];
+  const ref = db().collection(COL.corrections).doc(a.id);
+  const dejaLa = ctx.existantes[a.id];
+  if (!pa) return { fait: 'ignorees' };
+  const td = pa.type === 'td';
+  // Question de cours : chaque élément porte le bloc (q1, q2, q3) où l'IA doit le chercher.
+  // Barème papier (2026-12-18) : l'échelle de choix de chaque critère suit jusqu'à l'IA (ia.ts).
+  const echelle = (b: Donnees) => b.echelle === 'oui_non' || b.echelle === 'paliers' ? { echelle: b.echelle } : {};
+  const bareme: Critere[] = (pa.bareme || []).map((b: Donnees) => td ? critereTd(b) : b.nature === 'element'
+    ? Object.assign({ id: b.id, label: b.label, points: b.points, nature: 'element', attendu: b.attendu || '' }, b.bloc ? { bloc: b.bloc } : {}, b.surlignage === true ? { surlignage: true } : {}, echelle(b))
+    : Object.assign({ id: b.id, label: b.label, points: b.points }, echelle(b)));
+  const base: Donnees = {
+    session_id: copie.session_id, copie_id: copieId, etudiant_id: copie.etudiant_id, attribution_id: a.id,
+    exercice_id: pa.exercice_id, rang: a.rang, statut_attribution: a.statut, updated_at: FieldValue.serverTimestamp(),
+    // Pour le suivi par chapitre (panneau admin) : repris de l'exercice au moment du tirage.
+    chapitre: pa.chapitre || null, titre: pa.titre || a.titre || '', type: pa.type || 'chiffre',
+    // Onglet « Questions de cours » : compte pour 3 sur 20 dans la note (Moteur.noteSur20Ponderee).
+    cours: !!pa.cours
+  };
+  // TD : partie du sujet et partie bonus (ses points s'ajoutent sans compter dans le maximum).
+  if (td) Object.assign(base, { partie: a.partie || null, bonus: !!pa.bonus });
+  // Évaluation, entraînement : barème papier (choix par critère) ou ancien barème en points
+  // (copie tirée avant le 2026-12-19, pas encore convertie). plafond : 6 pour un dossier.
+  else {
+    const papier = Moteur.estBaremePapier(bareme);
+    Object.assign(base, { bareme_papier: papier, plafond: papier && typeof pa.plafond === 'number' ? pa.plafond : null });
+  }
+  // Fiche convertie au barème papier (scripts/devoir-convertir-papier.js) : l'ancienne correction
+  // (finale_avant_papier) et la trace de conversion restent dans la fiche réécrite (spec §6.6).
+  Object.assign(base, traceConversion(dejaLa));
+  if (!estNotable(copie, a)) {
+    // Exercice invalidé ou remplacement annulé : fiche créée, non notée par l'IA.
+    if (!dejaLa) {
+      await ref.set(Object.assign({}, base, {
+        statut: 'non_notee', compte_dans_note: false, source: 'enseignant', ia: null, erreur_ia: null, prioritaire: false,
+        finale: finaleDepuis(null, bareme, td), modifications: [], created_at: FieldValue.serverTimestamp()
+      }));
+    }
+    return { fait: 'ignorees' };
+  }
+  // Ne jamais écraser le travail de l'enseignant : fiche validée ou déjà modifiée à la main.
+  if (dejaLa && (dejaLa.statut === 'validee' || (dejaLa.modifications || []).length)) return { fait: 'ignorees' };
+  // Déjà pré-corrigée : par l'IA, ou entièrement par la comparaison automatique. Une fiche TD
+  // préparée « sans IA » (source « auto », des critères encore à 0 faute de jugement) reste à
+  // juger : un passage avec l'IA la reprend.
+  const toutAuto = (f: Donnees) => ((f.finale || {}).criteres || []).every((k: Donnees) => k.source === 'auto');
+  if (dejaLa && (dejaLa.ia || (dejaLa.source === 'auto' && toutAuto(dejaLa))) && !forcer) return { fait: 'ignorees' };
+  // Relance forcée : une proposition déjà faite avec les consignes en vigueur (texte et code) n'est
+  // pas refaite (une reprise de la file après une panne ne paie pas deux fois la même fiche).
+  if (forcer && dejaLa && dejaLa.ia && dejaLa.ia.version_prompt === (td ? consignes.td.version : consignes.evaluation.version) &&
+    dejaLa.ia.version_code === (td ? VERSION_PROMPT_TD : VERSION_PROMPT)) return { fait: 'ignorees' };
+  if (sansIa) {
+    if (dejaLa) return { fait: 'ignorees' };
+    // TD : la comparaison automatique est gratuite, elle s'applique aussi sans IA ; le reste
+    // reste à 0 pour la correction manuelle.
+    const auto = td ? decisionsAuto(pa, bareme, ((copie.reponses || {})[a.id] || {}).blocs || {}).auto : {};
+    await ref.set(Object.assign({}, base, {
+      statut: 'brouillon', compte_dans_note: true, source: Object.keys(auto).length ? 'auto' : 'enseignant', ia: null, erreur_ia: null, prioritaire: false,
+      finale: td ? finaleTd(auto, null, bareme) : finaleDepuis(null, bareme, td), modifications: [], created_at: FieldValue.serverTimestamp()
+    }));
+    return { fait: 'preparees' };
+  }
+  const reponses: Donnees = ((copie.reponses || {})[a.id] || {}).blocs || {};
+  let auto: Record<string, Donnees> = {};
+  let demande: Demande;
+  if (td) {
+    const p = await preparerTd(copieId, a, pa, bareme, reponses);
+    auto = p.auto;
+    if (!p.demande) {
+      // Tous les critères tranchés par la comparaison automatique : aucun appel à l'IA.
+      await ref.set(Object.assign({}, base, {
+        statut: 'brouillon', compte_dans_note: true, source: 'auto', ia: null, erreur_ia: null, prioritaire: false,
+        finale: finaleTd(auto, null, bareme), modifications: [], created_at: FieldValue.serverTimestamp(),
+        cout_ia: coutIaFiche(dejaLa && dejaLa.cout_ia, [])
+      }));
+      return { fait: 'corrigees' };
+    }
+    demande = p.demande;
+  } else {
+    demande = {
+      attribution_id: a.id, enonce: a.enonce, valeurs: pa.valeurs || {}, corrige: pa.corrige || {}, bareme,
+      blocs: (a.blocs || []).map((b: Donnees) => ({ id: b.id, label: b.label })),
+      reponse: reponses
     };
-    // TD : partie du sujet et partie bonus (ses points s'ajoutent sans compter dans le maximum).
-    if (td) Object.assign(base, { partie: a.partie || null, bonus: !!pa.bonus });
-    // Évaluation, entraînement : barème papier (choix par critère) ou ancien barème en points
-    // (copie tirée avant le 2026-12-19, pas encore convertie). plafond : 6 pour un dossier.
-    else {
-      const papier = Moteur.estBaremePapier(bareme);
-      Object.assign(base, { bareme_papier: papier, plafond: papier && typeof pa.plafond === 'number' ? pa.plafond : null });
-    }
-    // Fiche convertie au barème papier (scripts/devoir-convertir-papier.js) : l'ancienne correction
-    // (finale_avant_papier) et la trace de conversion restent dans la fiche réécrite (spec §6.6).
-    Object.assign(base, traceConversion(dejaLa));
-    if (!estNotable(copie, a)) {
-      // Exercice invalidé ou remplacement annulé : fiche créée, non notée par l'IA.
-      if (!dejaLa) {
-        await ref.set(Object.assign({}, base, {
-          statut: 'non_notee', compte_dans_note: false, source: 'enseignant', ia: null, erreur_ia: null, prioritaire: false,
-          finale: finaleDepuis(null, bareme, td), modifications: [], created_at: FieldValue.serverTimestamp()
-        }));
-      }
-      bilan.ignorees++;
-      return;
-    }
-    // Ne jamais écraser le travail de l'enseignant : fiche validée ou déjà modifiée à la main.
-    if (dejaLa && (dejaLa.statut === 'validee' || (dejaLa.modifications || []).length)) { bilan.ignorees++; return; }
-    // Déjà pré-corrigée : par l'IA, ou entièrement par la comparaison automatique. Une fiche TD
-    // préparée « sans IA » (source « auto », des critères encore à 0 faute de jugement) reste à
-    // juger : un passage avec l'IA la reprend.
-    const toutAuto = (f: Donnees) => ((f.finale || {}).criteres || []).every((k: Donnees) => k.source === 'auto');
-    if (dejaLa && (dejaLa.ia || (dejaLa.source === 'auto' && toutAuto(dejaLa))) && !forcer) { bilan.ignorees++; return; }
-    // Relance forcée : une proposition déjà faite avec les consignes en vigueur (texte et code) n'est
-    // pas refaite (une reprise de la file après une panne ne paie pas deux fois la même fiche).
-    if (forcer && dejaLa && dejaLa.ia && dejaLa.ia.version_prompt === (td ? consignes.td.version : consignes.evaluation.version) &&
-      dejaLa.ia.version_code === (td ? VERSION_PROMPT_TD : VERSION_PROMPT)) { bilan.ignorees++; return; }
-    if (sansIa) {
-      if (!dejaLa) {
-        // TD : la comparaison automatique est gratuite, elle s'applique aussi sans IA ; le reste
-        // reste à 0 pour la correction manuelle.
-        const auto = td ? decisionsAuto(pa, bareme, ((copie.reponses || {})[a.id] || {}).blocs || {}).auto : {};
-        await ref.set(Object.assign({}, base, {
-          statut: 'brouillon', compte_dans_note: true, source: Object.keys(auto).length ? 'auto' : 'enseignant', ia: null, erreur_ia: null, prioritaire: false,
-          finale: td ? finaleTd(auto, null, bareme) : finaleDepuis(null, bareme, td), modifications: [], created_at: FieldValue.serverTimestamp()
-        }));
-        bilan.preparees++;
-      } else { bilan.ignorees++; }
-      return;
-    }
-    const reponses: Donnees = ((copie.reponses || {})[a.id] || {}).blocs || {};
-    let auto: Record<string, Donnees> = {};
-    let demande: Demande;
-    if (td) {
-      const p = await preparerTd(copieId, a, pa, bareme, reponses);
-      auto = p.auto;
-      if (!p.demande) {
-        // Tous les critères tranchés par la comparaison automatique : aucun appel à l'IA.
-        await ref.set(Object.assign({}, base, {
-          statut: 'brouillon', compte_dans_note: true, source: 'auto', ia: null, erreur_ia: null, prioritaire: false,
-          finale: finaleTd(auto, null, bareme), modifications: [], created_at: FieldValue.serverTimestamp(),
-          cout_ia: coutIaFiche(dejaLa && dejaLa.cout_ia, [])
-        }));
-        bilan.corrigees++;
-        return;
-      }
-      demande = p.demande;
-    } else {
-      demande = {
-        attribution_id: a.id, enonce: a.enonce, valeurs: pa.valeurs || {}, corrige: pa.corrige || {}, bareme,
-        blocs: (a.blocs || []).map((b: Donnees) => ({ id: b.id, label: b.label })),
-        reponse: reponses
-      };
-      if (pa.cours) demande.cours = true;
-      if (pa.dossier) demande.dossier = true;
-      // Choix des données (2026-12-16) : passages de l'énoncé surlignés par l'étudiant, envoyés avec
-      // sa copie (saveDraft, submitCopy). Copie tirée avant ce critère : rien n'est joint.
-      if (bareme.some((b) => b.surlignage === true)) demande.surlignage = { passages: passagesSurlignes(copie, a.id) };
-    }
-    const finale = (prop: Donnees | null) => td ? finaleTd(auto, prop, bareme) : finaleDepuis(prop, bareme);
-    let proposition: Donnees | null = null;
-    let erreur: string | null = null;
-    let essais = 0;
-    let modele = reglages.modele;
-    // Appels facturés pour cette fiche (nouvel essai compris) : modèle, jetons, coût, request-id.
-    const appels: AppelIa[] = [];
-    const noter = async (appel: AppelIa) => { appels.push(appel); await noterAppelSession(copie.session_id, appel); };
-    if (reponseVide(demande)) {
-      const vide = correctionReponseVide(demande);
-      // TD : des champs ont été remplis (et notés automatiquement), seul le reste est vide.
-      if (td && Object.keys(auto).some((id) => !reponseTdVide(copieId, auto[id].nature, reponses[id]))) {
-        vide.commentaire_pour_etudiant = 'Certaines réponses de cette partie n\'ont pas été saisies.';
-      }
-      proposition = vide;
-      modele = 'aucun (réponse vide)';
-      bilan.vides++;
-    } else {
-      if (quota) return;
-      try {
-        const r = await preCorriger(demande, async (dd) => { await reserverAppel(copie.type === 'entrainement'); return appelerModele(reglages, dd, noter); });
-        proposition = r.correction; erreur = r.erreur; essais = r.essais;
-      } catch (e) {
-        if ((e as Donnees).code !== 'resource-exhausted') throw e;
-        quota = e;
-        return;
-      }
-    }
-    if (proposition) {
-      await ref.set(Object.assign({}, base, {
-        statut: 'brouillon', compte_dans_note: true, source: 'ia', erreur_ia: null, prioritaire: proposition.prioritaire,
-        ia: Object.assign({}, proposition, {
-          modele, version_prompt: td ? consignes.td.version : consignes.evaluation.version,
-          version_code: td ? VERSION_PROMPT_TD : VERSION_PROMPT, essais, cree_a: Timestamp.now()
-        }),
-        ia_precedentes: archiverProposition(dejaLa),
-        finale: finale(proposition), modifications: [], created_at: FieldValue.serverTimestamp(),
-        cout_ia: coutIaFiche(dejaLa && dejaLa.cout_ia, appels)
-      }));
-      bilan.corrigees++;
-    } else {
-      // Statut « erreur IA » : la fiche existe, vide (TD : avec les critères décidés
-      // automatiquement), pour une correction manuelle (§6). Les appels facturés y sont gardés.
-      await ref.set(Object.assign({}, base, {
-        statut: 'erreur_ia', compte_dans_note: true, source: 'enseignant', ia: null, erreur_ia: erreur, prioritaire: true,
-        ia_precedentes: archiverProposition(dejaLa),
-        finale: finale(null), modifications: [], created_at: FieldValue.serverTimestamp(),
-        cout_ia: coutIaFiche(dejaLa && dejaLa.cout_ia, appels)
-      }));
-      bilan.erreurs++;
-    }
-  });
-  await enParallele(taches, PARALLELE);
-  if (quota) throw quota;
-  // TD : une fois toutes les parties traitées, une erreur répétée d'une partie à l'autre n'est
-  // pénalisée qu'une fois.
-  if (copie.type === 'td' && !sansIa) await dedoublonnerCopie(copieId, copie);
+    if (pa.cours) demande.cours = true;
+    if (pa.dossier) demande.dossier = true;
+    // Choix des données (2026-12-16) : passages de l'énoncé surlignés par l'étudiant, envoyés avec
+    // sa copie (saveDraft, submitCopy). Copie tirée avant ce critère : rien n'est joint.
+    if (bareme.some((b) => b.surlignage === true)) demande.surlignage = { passages: passagesSurlignes(copie, a.id) };
+  }
+  return { fiche: { a, ref, dejaLa, base, bareme, td, auto, reponses, demande } };
+}
+
+// Écrit la proposition d'une fiche (ou, sans proposition, la fiche « erreur IA » à corriger à la
+// main). appels : appels facturés pour cette fiche dans ce passage. versionPrompt : version des
+// consignes avec lesquelles la demande est partie (un lot a pu partir avant un changement).
+async function ecrireProposition(ctx: Contexte, f: FichePrete, r: {
+  proposition: Donnees | null; erreur: string | null; essais: number; modele: string; appels: AppelIa[]; versionPrompt?: string;
+}): Promise<Compte> {
+  const { td, bareme, auto, base, dejaLa } = f;
+  const finale = (prop: Donnees | null) => td ? finaleTd(auto, prop, bareme) : finaleDepuis(prop, bareme);
+  if (r.proposition) {
+    await f.ref.set(Object.assign({}, base, {
+      statut: 'brouillon', compte_dans_note: true, source: 'ia', erreur_ia: null, prioritaire: r.proposition.prioritaire,
+      ia: Object.assign({}, r.proposition, {
+        modele: r.modele, version_prompt: r.versionPrompt || (td ? ctx.consignes.td.version : ctx.consignes.evaluation.version),
+        version_code: td ? VERSION_PROMPT_TD : VERSION_PROMPT, essais: r.essais, cree_a: Timestamp.now()
+      }),
+      ia_precedentes: archiverProposition(dejaLa),
+      finale: finale(r.proposition), modifications: [], created_at: FieldValue.serverTimestamp(),
+      cout_ia: coutIaFiche(dejaLa && dejaLa.cout_ia, r.appels)
+    }));
+    return 'corrigees';
+  }
+  // Statut « erreur IA » : la fiche existe, vide (TD : avec les critères décidés
+  // automatiquement), pour une correction manuelle (§6). Les appels facturés y sont gardés.
+  await f.ref.set(Object.assign({}, base, {
+    statut: 'erreur_ia', compte_dans_note: true, source: 'enseignant', ia: null, erreur_ia: r.erreur, prioritaire: true,
+    ia_precedentes: archiverProposition(dejaLa),
+    finale: finale(null), modifications: [], created_at: FieldValue.serverTimestamp(),
+    cout_ia: coutIaFiche(dejaLa && dejaLa.cout_ia, r.appels)
+  }));
+  return 'erreurs';
+}
+
+// Réponse laissée vide : proposition « réponse vide », sans aucun appel.
+async function ecrireVide(ctx: Contexte, f: FichePrete): Promise<Compte> {
+  const vide = correctionReponseVide(f.demande);
+  // TD : des champs ont été remplis (et notés automatiquement), seul le reste est vide.
+  if (f.td && Object.keys(f.auto).some((id) => !reponseTdVide(ctx.copieId, f.auto[id].nature, f.reponses[id]))) {
+    vide.commentaire_pour_etudiant = 'Certaines réponses de cette partie n\'ont pas été saisies.';
+  }
+  return ecrireProposition(ctx, f, { proposition: vide, erreur: null, essais: 0, modele: 'aucun (réponse vide)', appels: [] });
+}
+
+// Pré-correction immédiate d'une fiche (un appel, un nouvel essai si la sortie est invalide).
+// dejaFactures : appels déjà payés pour cette fiche dans ce passage (résultat de lot inutilisable),
+// gardés dans la fiche. Plafond du jour atteint : resource-exhausted, rien n'est écrit.
+async function corrigerMaintenant(ctx: Contexte, f: FichePrete, dejaFactures: AppelIa[] = []): Promise<Compte> {
+  const appels: AppelIa[] = dejaFactures.slice();
+  const noter = async (appel: AppelIa) => { appels.push(appel); await noterAppelSession(ctx.copie.session_id, appel); };
+  const r = await preCorriger(f.demande, async (dd) => { await reserverAppel(ctx.copie.type === 'entrainement'); return appelerModele(ctx.reglages, dd, noter); });
+  return ecrireProposition(ctx, f, { proposition: r.correction, erreur: r.erreur, essais: r.essais, modele: ctx.reglages.modele, appels });
+}
+
+// Fin du passage sur une copie : statut de la correction, note estimée, état « faite ».
+async function terminerCopie(ctx: Contexte, bilan: Bilan): Promise<void> {
+  const { copieId, prive, forcer, sansIa } = ctx;
   // Le statut de la copie n'est touché que si des fiches ont été écrites : relancer sur une copie
   // déjà validée ne lui retire pas sa validation.
   if (bilan.corrigees + bilan.erreurs + bilan.preparees > 0 || !prive.correction) {
@@ -630,13 +649,272 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
     await db().collection(COL.prive).doc(copieId).set({ correction: corr, updated_at: FieldValue.serverTimestamp() }, { merge: true });
   }
   if (!sansIa) await ecrireNoteEstimee(copieId);
-  if (!sansIa) await db().collection(COL.prive).doc(copieId).set({ pre_correction: { etat: 'faite', depuis: null, maj_a: FieldValue.serverTimestamp() } }, { merge: true });
-  return bilan;
+  if (!sansIa) await db().collection(COL.prive).doc(copieId).set({ pre_correction: { etat: 'faite', depuis: null, lot_id: null, maj_a: FieldValue.serverTimestamp() } }, { merge: true });
+}
+
+// Devoir à pré-correction « économique » (traitement groupé, moitié prix) : évaluations seulement.
+// Entraînement et TD restent immédiats.
+async function estEconomique(copie: Donnees): Promise<boolean> {
+  if (copie.type === 'td' || copie.type === 'entrainement' || !copie.session_id) return false;
+  const s = await db().collection(COL.sessions).doc(copie.session_id).get();
+  const session = (s.data() || {}) as Donnees;
+  return session.type !== 'td' && session.type !== 'entrainement' && session.pre_correction_mode === 'economique';
+}
+
+// Pré-corrige les fiches données tout de suite ; s'arrête au plafond du jour (resource-exhausted).
+async function corrigerToutDeSuite(ctx: Contexte, fiches: FichePrete[], bilan: Bilan): Promise<void> {
+  let quota: unknown = null;
+  await enParallele(fiches.map((f) => async () => {
+    if (quota) return;
+    try {
+      bilan[await corrigerMaintenant(ctx, f)]++;
+    } catch (e) {
+      if ((e as Donnees).code !== 'resource-exhausted') throw e;
+      quota = e;
+    }
+  }), PARALLELE);
+  if (quota) throw quota;
+}
+
+// Pré-corrige une copie. Appelée par runPreCorrection (bouton) et par la file d'attente
+// (functions/src/file.ts). La fonction appelante doit porter le secret ANTHROPIC_API_KEY.
+// Devoir « économique » (hors « Corriger à la main » et hors immediat) : les fiches sont préparées
+// de la même façon, les réponses vides écrites tout de suite, le reste part en un lot ; la copie
+// passe « en_lot » et le balayage écrira les fiches au retour du lot (releverLots).
+export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; forcer?: boolean; immediat?: boolean }): Promise<Donnees> {
+  const sansIa = o.sansIa === true;
+  const forcer = o.forcer === true;
+  const copieRef = db().collection(COL.copies).doc(copieId);
+  let cs = await copieRef.get();
+  if (!cs.exists) throw new HttpsError('not-found', 'Copie introuvable.');
+  if (estActive(cs.data() as Donnees)) {
+    await finaliserExpirees((cs.data() as Donnees).session_id, false, 'temps écoulé');
+    cs = await copieRef.get();
+  }
+  const copie = cs.data() as Donnees;
+  if (estActive(copie)) throw new HttpsError('failed-precondition', 'Cette copie est encore en cours : attendez le rendu ou fermez la session.');
+  const ctx = await lireContexte(copieId, copie, { forcer, sansIa });
+  const prive = ctx.prive;
+  if (prive.correction && prive.correction.statut === 'validee' && !forcer) {
+    return { corrigees: 0, erreurs: 0, vides: 0, ignorees: (copie.attributions || []).length, deja_validee: true };
+  }
+  const bilan: Bilan = { corrigees: 0, erreurs: 0, vides: 0, ignorees: 0, preparees: 0 };
+  // Copie dont un lot est déjà parti : le balayage écrira ses fiches ; rien à refaire ni à repayer.
+  if (!sansIa && o.immediat !== true && prive.pre_correction && prive.pre_correction.etat === 'en_lot') {
+    return Object.assign(bilan, { deja_en_lot: true });
+  }
+  const economique = !sansIa && o.immediat !== true && await estEconomique(copie);
+  if (!sansIa && !(await reserverCopie(copieId))) return Object.assign(bilan, { deja_en_cours: true });
+  // Plafond du jour atteint en cours de copie : les exercices restants ne reçoivent pas de fiche
+  // en erreur, la copie reste « à pré-corriger » et l'appelant reçoit resource-exhausted.
+  try {
+    let quota: unknown = null;
+    const enLot: FichePrete[] = [];
+    await enParallele((copie.attributions || []).map((a: Donnees) => async () => {
+      const p = await preparerFiche(ctx, a);
+      if ('fait' in p) { bilan[p.fait]++; return; }
+      if (reponseVide(p.fiche.demande)) {
+        bilan[await ecrireVide(ctx, p.fiche)]++;
+        bilan.vides++;
+        return;
+      }
+      if (economique) { enLot.push(p.fiche); return; }
+      if (quota) return;
+      try {
+        bilan[await corrigerMaintenant(ctx, p.fiche)]++;
+      } catch (e) {
+        if ((e as Donnees).code !== 'resource-exhausted') throw e;
+        quota = e;
+      }
+    }), PARALLELE);
+    if (quota) throw quota;
+    if (enLot.length) {
+      if (await envoyerEnLot(ctx, enLot)) return Object.assign(bilan, { en_lot: enLot.length });
+      await corrigerToutDeSuite(ctx, enLot, bilan);
+    }
+    // TD : une fois toutes les parties traitées, une erreur répétée d'une partie à l'autre n'est
+    // pénalisée qu'une fois.
+    if (copie.type === 'td' && !sansIa) await dedoublonnerCopie(copieId, copie);
+    await terminerCopie(ctx, bilan);
+    return bilan;
   } catch (e) {
     // Réservation rendue : la file (ou le bouton) pourra reprendre cette copie.
     if (!sansIa) await db().collection(COL.prive).doc(copieId).set({ pre_correction: { etat: 'interrompue', depuis: null, maj_a: FieldValue.serverTimestamp() } }, { merge: true });
     throw e;
   }
+}
+
+// Pré-correction économique : les demandes de la copie partent en un lot. Une réservation d'appel
+// par demande, prise avant l'envoi (plafond du jour : resource-exhausted, la copie repasse en file
+// et attend le lendemain). true : lot parti, copie « en_lot » ; false : envoi refusé (panne, lot
+// trop gros…), l'appelant pré-corrige tout de suite.
+async function envoyerEnLot(ctx: Contexte, fiches: FichePrete[]): Promise<boolean> {
+  await reserverAppel(false, fiches.length);
+  let batchId: string;
+  try {
+    batchId = await soumettreLot(ctx.reglages, fiches.map((f) => f.demande));
+  } catch (e) {
+    console.warn('[devoir] lot refusé pour la copie ' + ctx.copieId + ', pré-correction immédiate : ' + messageErreurApi(e));
+    return false;
+  }
+  // Document du lot écrit avant l'état « en_lot » : une copie « en_lot » a toujours son lot.
+  const lotRef = db().collection(COL.lots).doc();
+  await lotRef.set({
+    batch_id: batchId, copie_id: ctx.copieId, session_id: ctx.copie.session_id, attributions: fiches.map((f) => f.a.id),
+    cree_a: Timestamp.now(), etat: 'en_cours', depuis: null, essais: 0,
+    forcer: ctx.forcer, modele: ctx.reglages.modele, version_prompt: ctx.consignes.evaluation.version
+  });
+  await db().collection(COL.prive).doc(ctx.copieId).set({
+    pre_correction: { etat: 'en_lot', depuis: null, lot_id: lotRef.id, message: null, maj_a: FieldValue.serverTimestamp() }
+  }, { merge: true });
+  return true;
+}
+
+// ── Relevé des lots (pré-correction économique), à chaque balayage ───────────────────────────
+//   devoir_lots/{id} : { batch_id, copie_id, session_id, attributions, cree_a, etat, depuis, essais,
+//                        forcer, modele, version_prompt }
+//     etat : en_cours (à relire) · traitement (un balayage le tient, depuis)
+// Collection serveur seule : aucune règle Firestore ne l'ouvre.
+// Lot terminé : chaque résultat valide passe par validerSortie / controler et la même écriture de
+// fiche qu'un appel immédiat ; un résultat en erreur, une sortie invalide, un lot expiré ou introuvable
+// → la fiche est refaite en appel immédiat. Lot sans fin après 24 h : annulé, fiches refaites en
+// immédiat. Puis statut de la copie, note estimée, état « faite », document du lot supprimé.
+// Une copie ne reste jamais « en lot » : trois relevés en échec → état « echec » (à relancer).
+export const LOT_MAX_MS = 24 * 3600000;
+const LOT_TENU_MS = 10 * 60000;   // un balayage interrompu rend le lot au bout de 10 min
+const LOT_ESSAIS_MAX = 3;
+
+// Relit tous les lots en cours. limiteMs : pas de nouveau lot entamé au-delà (durée du balayage).
+export async function releverLots(limiteMs = 6 * 60000): Promise<{ lus: number; termines: number }> {
+  const debut = Date.now();
+  const docs = (await db().collection(COL.lots).get()).docs;
+  let lus = 0;
+  let termines = 0;
+  for (const doc of docs) {
+    if (Date.now() - debut > limiteMs) break;
+    lus++;
+    if (await releverLot(doc.id)) termines++;
+  }
+  return { lus, termines };
+}
+
+// Prend le lot dans une transaction : deux balayages simultanés ne le traitent pas deux fois.
+async function prendreLot(ref: FirebaseFirestore.DocumentReference): Promise<Donnees | null> {
+  return db().runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    if (!s.exists) return null;
+    const l = s.data() as Donnees;
+    if (l.etat === 'traitement' && Date.now() - millis(l.depuis) < LOT_TENU_MS) return null;
+    tx.update(ref, { etat: 'traitement', depuis: Timestamp.now() });
+    return l;
+  });
+}
+
+async function rendreLot(ref: FirebaseFirestore.DocumentReference, essais: number | null): Promise<void> {
+  const maj: Donnees = { etat: 'en_cours', depuis: null, vu_a: Timestamp.now() };
+  if (essais !== null) maj.essais = essais;
+  try { await ref.update(maj); } catch (e) { /* lot déjà supprimé */ }
+}
+
+// true : lot terminé (fiches écrites, document supprimé).
+export async function releverLot(lotId: string): Promise<boolean> {
+  const ref = db().collection(COL.lots).doc(lotId);
+  const lot = await prendreLot(ref);
+  if (!lot) return false;
+  try {
+    const cs = await db().collection(COL.copies).doc(lot.copie_id).get();
+    // Copie supprimée entre-temps (note, devoir, étudiant ou classe effacés) : le lot part, sans rien recréer.
+    if (!cs.exists) { await ref.delete(); return true; }
+    const ctx = await lireContexte(lot.copie_id, cs.data() as Donnees, { forcer: lot.forcer === true, sansIa: false });
+    const reglagesLot: Reglages = Object.assign({}, ctx.reglages, { modele: lot.modele || ctx.reglages.modele });
+    const vieux = Date.now() - millis(lot.cree_a) >= LOT_MAX_MS;
+    let resultats: ResultatLot[] | null = null;
+    try {
+      const lu = await lireLot(reglagesLot, lot.batch_id);
+      if (lu.termine) resultats = lu.resultats;
+    } catch (e) {
+      // Lot introuvable : rien à attendre. Autre panne : nouvelle lecture au prochain balayage.
+      if ((e as Donnees).status !== 404 && !vieux) {
+        console.warn('[devoir] lot ' + lot.batch_id + ' illisible : ' + messageErreurApi(e));
+        await rendreLot(ref, null);
+        return false;
+      }
+      resultats = [];
+    }
+    if (!resultats) {
+      if (!vieux) { await rendreLot(ref, null); return false; }
+      // Lot sans fin : annulé, toutes ses fiches refaites en appel immédiat.
+      try { await annulerLot(reglagesLot, lot.batch_id); } catch (e) { console.warn('[devoir] annulation du lot ' + lot.batch_id + ' : ' + messageErreurApi(e)); }
+      resultats = [];
+    }
+    await ecrireResultats(ctx, lot, resultats);
+    await ref.delete();
+    return true;
+  } catch (e) {
+    const err = e as Donnees;
+    if (err.code === 'resource-exhausted') {
+      // Plafond du jour atteint pendant les reprises : le lot sera relu (les fiches déjà écrites
+      // sont sautées), sans compter un essai.
+      await rendreLot(ref, null);
+      return false;
+    }
+    console.error('[devoir] relevé du lot ' + lot.batch_id + ' en échec :', err);
+    const essais = (lot.essais || 0) + 1;
+    if (essais < LOT_ESSAIS_MAX) { await rendreLot(ref, essais); return false; }
+    // Abandon : la copie ne reste pas « en lot », l'enseignant la relance ou la corrige à la main.
+    const message = 'Pré-correction interrompue trois fois : relancez-la ou corrigez à la main.';
+    await ref.delete();
+    if ((await db().collection(COL.copies).doc(lot.copie_id).get()).exists) {
+      await db().collection(COL.prive).doc(lot.copie_id).set({ pre_correction: { etat: 'echec', message, depuis: null, lot_id: null, maj_a: FieldValue.serverTimestamp() } }, { merge: true });
+    }
+    return false;
+  }
+}
+
+// Écrit les fiches d'un lot terminé (ou abandonné : resultats vide → tout en immédiat).
+async function ecrireResultats(ctx: Contexte, lot: Donnees, resultats: ResultatLot[]): Promise<void> {
+  const parId: Record<string, ResultatLot> = {};
+  resultats.forEach((r) => { parId[r.custom_id] = r; });
+  const bilan: Bilan = { corrigees: 0, erreurs: 0, vides: 0, ignorees: 0, preparees: 0 };
+  const ids: string[] = Array.isArray(lot.attributions) ? lot.attributions : [];
+  let quota: unknown = null;
+  await enParallele(ids.map((attId, i) => async () => {
+    const a = (ctx.copie.attributions || []).find((x: Donnees) => x.id === attId);
+    if (!a) { bilan.ignorees++; return; }
+    // Même préparation qu'au départ : une fiche validée, modifiée à la main ou déjà pré-corrigée
+    // entre-temps (pré-correction « tout de suite ») n'est pas réécrite.
+    const p = await preparerFiche(ctx, a);
+    if ('fait' in p) { bilan[p.fait]++; return; }
+    const f = p.fiche;
+    if (reponseVide(f.demande)) { bilan[await ecrireVide(ctx, f)]++; bilan.vides++; return; }
+    const r = parId[idRequete(attId, i)] || null;
+    const facture = r && r.appel ? [r.appel] : [];
+    if (r && r.texte !== null) {
+      const v = validerSortie(r.texte, f.demande);
+      if (v.ok) {
+        bilan[await ecrireProposition(ctx, f, {
+          proposition: controler(v.correction, f.demande), erreur: null, essais: 1, modele: lot.modele || ctx.reglages.modele,
+          appels: facture, versionPrompt: lot.version_prompt || undefined
+        })]++;
+        if (r.appel) await noterAppelSession(ctx.copie.session_id, r.appel);
+        return;
+      }
+    }
+    // Requête en erreur, sortie invalide ou absente : la fiche est refaite tout de suite.
+    if (quota) return;
+    try {
+      bilan[await corrigerMaintenant(ctx, f, facture)]++;
+    } catch (e) {
+      if ((e as Donnees).code !== 'resource-exhausted') throw e;
+      quota = e;
+      return;
+    }
+    // Appel du lot payé mais inutilisable : compté sur la séance une fois la fiche écrite (un relevé
+    // repris après le plafond du jour ne le compte pas deux fois).
+    if (r && r.appel) await noterAppelSession(ctx.copie.session_id, r.appel);
+  }), PARALLELE);
+  if (quota) throw quota;
+  await terminerCopie(ctx, bilan);
 }
 
 // Fiche au barème papier : écrite ainsi par la pré-correction depuis le 2026-12-19, ou convertie

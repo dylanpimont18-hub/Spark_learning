@@ -899,6 +899,7 @@ export interface AppelIa {
   stop_reason: string | null;
   jetons: Jetons;
   cout_usd: number | null;      // null : modèle absent de PRIX_PAR_MILLION
+  lot?: true;                   // appel du traitement groupé (pré-correction économique), demi-tarif
 }
 
 function entier(v: any): number { return typeof v === 'number' && isFinite(v) && v > 0 ? Math.round(v) : 0; }
@@ -928,7 +929,9 @@ function clePrix(modele: string): string {
 
 // Coût estimé d'un appel en dollars (arrondi au millionième), null si le modèle n'a pas de prix
 // connu ou si l'appel a utilisé un mode non tarifé ici (« fast »).
-export function coutEstime(modele: string, j: Jetons, o?: { geo?: string | null; vitesse?: string | null }): number | null {
+// lot : appel du traitement groupé (Message Batches, pré-correction « économique ») facturé à moitié prix.
+export const REMISE_LOT = 0.5;
+export function coutEstime(modele: string, j: Jetons, o?: { geo?: string | null; vitesse?: string | null; lot?: boolean }): number | null {
   const cle = clePrix(modele);
   let p = PRIX_PAR_MILLION[cle];
   if (!p || (o && o.vitesse === 'fast')) return null;
@@ -937,23 +940,28 @@ export function coutEstime(modele: string, j: Jetons, o?: { geo?: string | null;
   let cout = (j.entree * p.entree + j.cache_ecriture_5m * p.cache_ecriture_5m + j.cache_ecriture_1h * p.cache_ecriture_1h +
     j.cache_lecture * p.cache_lecture + j.sortie * p.sortie) / 1e6;
   if (o && o.geo === 'us') cout *= MULTIPLICATEUR_US;
+  if (o && o.lot) cout *= REMISE_LOT;
   return Math.round(cout * 1e6) / 1e6;
 }
 
-// Fiche d'un appel à partir de la réponse de l'API (message renvoyé par messages.create).
-export function appelIaDepuis(modele: string, reponse: any, requestId?: string | null): AppelIa {
+// Fiche d'un appel à partir de la réponse de l'API (message renvoyé par messages.create, ou
+// message d'un résultat de lot). o.lot : appel du traitement groupé, compté à demi-tarif.
+export function appelIaDepuis(modele: string, reponse: any, requestId?: string | null, o?: { lot?: boolean }): AppelIa {
   const r = reponse || {};
   const u = r.usage || {};
   const jetons = jetonsDe(u);
-  return {
+  const lot = !!(o && o.lot);
+  const appel: AppelIa = {
     modele, modele_servi: typeof r.model === 'string' ? r.model : null,
     request_id: requestId || (typeof r._request_id === 'string' ? r._request_id : null),
     message_id: typeof r.id === 'string' ? r.id : null,
     stop_reason: typeof r.stop_reason === 'string' ? r.stop_reason : null,
     jetons,
     // Prix du modèle demandé (celui de la table) ; à défaut, celui que la réponse annonce.
-    cout_usd: coutEstime(PRIX_PAR_MILLION[clePrix(modele)] ? modele : (r.model || modele), jetons, { geo: u.inference_geo, vitesse: u.speed })
+    cout_usd: coutEstime(PRIX_PAR_MILLION[clePrix(modele)] ? modele : (r.model || modele), jetons, { geo: u.inference_geo, vitesse: u.speed, lot })
   };
+  if (lot) appel.lot = true;
+  return appel;
 }
 
 // Cumul d'une liste d'appels (fiche de correction) : mêmes compteurs que le document de séance.
@@ -985,14 +993,15 @@ export function blocsSysteme(texte: string): AnthropicSdk.TextBlockParam[] {
   return [{ type: 'text', text: texte, cache_control: { type: 'ephemeral' } }];
 }
 
-// Un appel au modèle. Les erreurs réseau et de quota sont déjà réessayées par le SDK.
-// noter : reçoit la fiche de l'appel (jetons, coût, identifiant de requête) dès la réponse,
-// avant tout contrôle : un refus ou une réponse tronquée sont facturés eux aussi. L'appelant
-// gère ses propres erreurs d'écriture (une erreur levée ici passerait pour une panne de l'API).
-export async function appelerModele(r: Reglages, d: Demande, noter?: (appel: AppelIa) => void | Promise<void>): Promise<string> {
+function client(r: Reglages): AnthropicSdk {
   const Anthropic = sdk();
-  const client = new Anthropic({ apiKey: r.cle, baseURL: r.baseURL, maxRetries: 2, timeout: 120000 });
-  const reponse = await client.messages.create({
+  return new Anthropic({ apiKey: r.cle, baseURL: r.baseURL, maxRetries: 2, timeout: 120000 });
+}
+
+// Paramètres d'une requête au modèle pour une demande : ceux d'un appel immédiat (appelerModele) et,
+// à l'identique, ceux d'une requête d'un lot (soumettreLot). Jamais en flux : un lot n'en accepte pas.
+export function paramsRequete(r: Reglages, d: Demande): AnthropicSdk.MessageCreateParamsNonStreaming {
+  return {
     model: r.modele,
     // 32 000 : un dossier type examen (17 critères) demandait jusqu'à 14 000 jetons ; à 16 000, une copie
     // du 18/12 a été tronquée (« erreur IA », dossier à 0 dans la note estimée).
@@ -1000,15 +1009,82 @@ export async function appelerModele(r: Reglages, d: Demande, noter?: (appel: App
     system: blocsSysteme(estTd(d) ? ((r.systeme && r.systeme.td) || PROMPT_SYSTEME_TD) : ((r.systeme && r.systeme.evaluation) || PROMPT_SYSTEME)),
     messages: [{ role: 'user', content: construireContenu(d) }],
     output_config: { format: { type: 'json_schema', schema: estTd(d) ? SCHEMA_SORTIE_TD : SCHEMA_SORTIE } }
-  });
-  if (noter) await noter(appelIaDepuis(r.modele, reponse, reponse._request_id));
+  };
+}
+
+// Texte d'une réponse du modèle. Un refus ou une réponse tronquée lèvent une erreur (déjà facturés).
+function texteReponse(reponse: any): string {
   if (reponse.stop_reason === 'refusal') throw new Error('Le modèle a décliné la demande.');
   if (reponse.stop_reason === 'max_tokens') throw new Error('Réponse du modèle tronquée (longueur maximale atteinte).');
   let texte = '';
-  for (const bloc of reponse.content) {
-    if (bloc.type === 'text') texte += bloc.text;
+  for (const bloc of (reponse.content || [])) {
+    if (bloc && bloc.type === 'text') texte += bloc.text;
   }
   return texte;
+}
+
+// Un appel au modèle. Les erreurs réseau et de quota sont déjà réessayées par le SDK.
+// noter : reçoit la fiche de l'appel (jetons, coût, identifiant de requête) dès la réponse,
+// avant tout contrôle : un refus ou une réponse tronquée sont facturés eux aussi. L'appelant
+// gère ses propres erreurs d'écriture (une erreur levée ici passerait pour une panne de l'API).
+export async function appelerModele(r: Reglages, d: Demande, noter?: (appel: AppelIa) => void | Promise<void>): Promise<string> {
+  const reponse = await client(r).messages.create(paramsRequete(r, d));
+  if (noter) await noter(appelIaDepuis(r.modele, reponse, reponse._request_id));
+  return texteReponse(reponse);
+}
+
+// ── Pré-correction « économique » : traitement groupé (Message Batches, 2026-12-19) ──────────────
+// Les demandes d'une copie partent en un lot ; l'API les traite dans les 24 h (en général en moins
+// d'une heure), à moitié prix. Le balayage (file.ts) relit le lot toutes les 5 minutes.
+// custom_id : l'identifiant de l'attribution (code aléatoire, jamais un nom), s'il respecte le format
+// de l'API (1 à 64 caractères parmi lettres, chiffres, « _ » et « - ») ; sinon « demande-<rang> ».
+const CUSTOM_ID = /^[a-zA-Z0-9_-]{1,64}$/;
+export function idRequete(attributionId: string, rang: number): string {
+  return CUSTOM_ID.test(attributionId) ? attributionId : 'demande-' + rang;
+}
+
+// Soumet un lot (une requête par demande, mêmes paramètres qu'un appel immédiat). Renvoie son identifiant.
+export async function soumettreLot(r: Reglages, demandes: Demande[]): Promise<string> {
+  const lot = await client(r).messages.batches.create({
+    requests: demandes.map((d, i) => ({ custom_id: idRequete(d.attribution_id, i), params: paramsRequete(r, d) }))
+  });
+  return lot.id;
+}
+
+export interface ResultatLot { custom_id: string; texte: string | null; erreur: string | null; appel: AppelIa | null }
+
+// Lit un lot. Pas encore terminé : { termine: false, resultats: [] }. Terminé : un résultat par
+// requête ; texte : la sortie du modèle (à contrôler comme celle d'un appel immédiat) ; erreur : la
+// raison de l'échec (requête en erreur, annulée, expirée, refus, réponse tronquée) ; appel : la fiche
+// de l'appel facturé (demi-tarif), null si rien n'a été facturé.
+export async function lireLot(r: Reglages, id: string): Promise<{ termine: boolean; resultats: ResultatLot[] }> {
+  const c = client(r);
+  const lot = await c.messages.batches.retrieve(id);
+  if (lot.processing_status !== 'ended') return { termine: false, resultats: [] };
+  const resultats: ResultatLot[] = [];
+  for await (const x of await c.messages.batches.results(id)) {
+    const res = x.result;
+    if (res.type === 'succeeded') {
+      const appel = appelIaDepuis(r.modele, res.message, null, { lot: true });
+      try {
+        resultats.push({ custom_id: x.custom_id, texte: texteReponse(res.message), erreur: null, appel });
+      } catch (e) {
+        resultats.push({ custom_id: x.custom_id, texte: null, erreur: (e as Error).message, appel });
+      }
+    } else if (res.type === 'errored') {
+      const err: any = res.error || {};
+      const detail = (err.error && err.error.message) || err.message || 'erreur inconnue';
+      resultats.push({ custom_id: x.custom_id, texte: null, erreur: 'Requête du lot en erreur : ' + detail, appel: null });
+    } else {
+      resultats.push({ custom_id: x.custom_id, texte: null, erreur: res.type === 'expired' ? 'Requête du lot expirée.' : 'Requête du lot annulée.', appel: null });
+    }
+  }
+  return { termine: true, resultats };
+}
+
+// Annule un lot resté sans réponse trop longtemps.
+export async function annulerLot(r: Reglages, id: string): Promise<void> {
+  await client(r).messages.batches.cancel(id);
 }
 
 export function messageErreurApi(e: unknown): string {

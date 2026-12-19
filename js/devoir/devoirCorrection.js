@@ -223,11 +223,12 @@ var DevoirCorrection = {
   },
 
   // Copie attendue ou en cours de traitement dans la file du serveur. Une réservation « en_cours »
-  // de plus de 10 min est caduque (exécution interrompue).
+  // de plus de 10 min est caduque (exécution interrompue). « en_lot » : pré-correction économique
+  // partie en traitement groupé, relevée par le serveur (en général en moins d'une heure).
   _enFile: function (c) {
     var pc = (DevoirCorrection._prives[c.id] || {}).pre_correction;
     if (!pc) return false;
-    if (pc.etat === 'en_file') return true;
+    if (pc.etat === 'en_file' || pc.etat === 'en_lot') return true;
     var depuis = DevoirOutils.ms(pc.depuis);
     return pc.etat === 'en_cours' && Date.now() - depuis < 600000;
   },
@@ -259,7 +260,7 @@ var DevoirCorrection = {
     signalements = signalements.filter(function (s, i) { return signalements.indexOf(s) === i; });
     if (!C._estRendue(c)) return { code: 'en_cours', libelle: 'copie en cours', classe: 'info', prioritaire: false, signalements: [], note: null };
     if (correction && correction.statut === 'validee') return { code: 'validee', libelle: 'validée', classe: 'ok', prioritaire: false, signalements: signalements, note: correction.note_finale, estimee: estimee };
-    if (C._enFile(c)) return { code: 'en_file', libelle: 'pré-correction en cours', classe: 'info', prioritaire: false, signalements: signalements, note: null, estimee: null };
+    if (C._enFile(c)) return { code: 'en_file', libelle: pc.etat === 'en_lot' ? 'pré-correction économique en cours' : 'pré-correction en cours', classe: 'info', prioritaire: false, signalements: signalements, note: null, estimee: null };
     var notables = C._notables(c);
     var couvertes = notables.filter(function (a) { return fiches.some(function (f) { return f.id === a.id; }); }).length;
     if (!notables.length || couvertes < notables.length) {
@@ -570,7 +571,9 @@ var DevoirCorrection = {
     var prochaine = etat.code === 'validee' ? C._prochaine(copie.id) : null;
     var pied;
     if (etat.code === 'en_file') {
-      pied = '<p class="dv-vide">La pré-correction de cette copie est en cours : elle s\'affichera ici dès qu\'elle sera prête.</p>';
+      pied = (prive.pre_correction || {}).etat === 'en_lot'
+        ? '<p class="dv-vide">Pré-correction économique en cours : prête en général en moins d\'une heure, au pire le lendemain. Elle s\'affichera ici dès qu\'elle sera prête.</p>'
+        : '<p class="dv-vide">La pré-correction de cette copie est en cours : elle s\'affichera ici dès qu\'elle sera prête.</p>';
     } else if (etat.code === 'validee') {
       var restantes = C._copies.filter(function (c) { return c.id !== copie.id && C._etat(c).code === 'a_relire'; }).length;
       var sansFiche = C._copies.filter(function (c) { var k = C._etat(c).code; return k === 'a_faire' || k === 'en_file'; }).length;

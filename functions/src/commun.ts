@@ -61,6 +61,8 @@ export const COL = {
   config: 'devoir_config',
   // File d'attente de la pré-correction (functions/src/file.ts) : serveur seul.
   file: 'devoir_file',
+  // Lots de la pré-correction économique (functions/src/correction.ts, releverLots) : serveur seul.
+  lots: 'devoir_lots',
   // Rangs de l'entraînement (functions/src/rang.ts, docs/rang/) : serveur seul, aucune règle client.
   // L'interrupteur par classe est le document devoir_config/rangs.
   rang: 'devoir_rang',                        // état rejoué d'un étudiant d'une classe
