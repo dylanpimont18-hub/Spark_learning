@@ -3758,13 +3758,18 @@ async function suiteLot(test, prof, exercices, fausseIa) {
   const balayer = () => file.balayer();
   const s = await ouvrirSession(prof, exercices, { pre_correction_mode: 'economique', delai_perte_focus_ms: DELAI });
   const etus = {};
-  for (const [cle, id] of [['alice', 'etu-01'], ['bilal', 'etu-02'], ['chloe', 'etu-03'], ['dimitri', 'etu-04'], ['emma', 'etu-05']]) etus[cle] = await entrer(s.code, id);
+  for (const [cle, id] of [['alice', 'etu-01'], ['bilal', 'etu-02'], ['chloe', 'etu-03'], ['dimitri', 'etu-04'], ['emma', 'etu-05'],
+    ['farid', 'etu-06'], ['gael', 'etu-07'], ['hugo', 'etu-08'], ['ines', 'etu-09']]) etus[cle] = await entrer(s.code, id);
   const att = {};
   att.alice = await composerEtRendre(etus.alice, [COMPLET, COMPLET, COMPLET]);
   att.bilal = await composerEtRendre(etus.bilal, [{ methode: 'IA_LOT_ERREUR' }, { methode: 'IA_JSON_INVALIDE_UNE_FOIS' }, null]);
   att.chloe = await composerEtRendre(etus.chloe, [Object.assign({}, COMPLET, { calcul: 'IA_LOT_SANS_FIN' }), COMPLET, COMPLET]);
   att.dimitri = await composerEtRendre(etus.dimitri, [COMPLET, COMPLET, COMPLET]);
   att.emma = await composerEtRendre(etus.emma, [COMPLET, COMPLET, COMPLET]);
+  att.farid = await composerEtRendre(etus.farid, [COMPLET, COMPLET, COMPLET]);
+  att.gael = await composerEtRendre(etus.gael, [COMPLET, COMPLET, COMPLET]);
+  att.hugo = await composerEtRendre(etus.hugo, [Object.assign({}, COMPLET, { calcul: 'IA_LOT_REFUSE' }), COMPLET, COMPLET]);
+  att.ines = await composerEtRendre(etus.ines, [Object.assign({}, COMPLET, { calcul: 'IA_LOT_SANS_FIN' }), COMPLET, COMPLET]);
   const appels = (ids, lot) => fausseIa.journal.filter((r) => (lot ? !!r.lot : !r.lot) && ids.some((id) => r.message.indexOf('"attribution_id": "' + id + '"') !== -1));
   const lotsDe = async (copieId) => (await E.chercher('devoir_lots', 'copie_id', copieId)).docs;
   const cout = async () => (await E.lire('devoir_sessions/' + s.sessionId)).donnees.ia_cout || { appels: 0, cout_usd: 0 };
@@ -3886,6 +3891,50 @@ async function suiteLot(test, prof, exercices, fausseIa) {
     assert.deepStrictEqual([r.resultat.corrigees, r.resultat.en_lot], [3, undefined]);
     assert.deepStrictEqual([appels(att.emma, true).length, appels(att.emma, false).length], [0, 3]);
     assert.strictEqual((await lotsDe(etus.emma.copieId)).length, 0);
+  });
+  await test('lot : trois déclenchements simultanés — un seul lot soumis (« en_lot » lu dans la transaction de réservation)', async () => {
+    const r = await Promise.all([1, 2, 3].map(() => E.appeler('runPreCorrection', { copie_id: etus.farid.copieId }, prof.jeton)));
+    r.forEach((x) => assert.ok(x.ok, x.message));
+    assert.strictEqual(r.filter((x) => x.resultat.en_lot === 3).length, 1, JSON.stringify(r.map((x) => x.resultat)));
+    assert.strictEqual((await lotsDe(etus.farid.copieId)).length, 1);
+    assert.strictEqual(appels(att.farid, true).length, 3, 'une requête de lot par exercice, une seule fois');
+    await balayer();
+    assert.deepStrictEqual([(await fiches(etus.farid.copieId)).length, (await prive(etus.farid.copieId)).pre_correction.etat], [3, 'faite']);
+  });
+  await test('lot : résultats sautés (copie pré-corrigée « tout de suite » entre-temps) — les appels payés du lot comptent quand même, une fois', async () => {
+    const r = await E.appeler('runPreCorrection', { copie_id: etus.gael.copieId }, prof.jeton);
+    assert.strictEqual(r.resultat.en_lot, 3);
+    const tout = await E.appeler('runPreCorrection', { copie_id: etus.gael.copieId, immediat: true }, prof.jeton);
+    assert.strictEqual(tout.resultat.corrigees, 3);
+    const avant = await cout();
+    await balayer();
+    const apres = await cout();
+    assert.strictEqual(apres.appels - avant.appels, 3, 'trois appels du lot payés');
+    assert.ok(proche(apres.cout_usd - avant.cout_usd, 3 * 0.0006), String(apres.cout_usd - avant.cout_usd));
+    const f = await fiches(etus.gael.copieId);
+    f.forEach((x) => assert.deepStrictEqual([x.cout_ia.total.appels, x.cout_ia.appels[0].lot], [1, undefined], 'fiches immédiates intactes'));
+    assert.strictEqual((await lotsDe(etus.gael.copieId)).length, 0);
+    await balayer();
+    assert.strictEqual((await cout()).appels, apres.appels, 'rien de compté deux fois');
+  });
+  await test('lot : envoi refusé → pré-correction immédiate, réservations du lot rendues au plafond du jour', async () => {
+    const jour = 'devoir_tentatives/ia_' + new Date().toISOString().slice(0, 10);
+    const avant = ((await E.lire(jour)).donnees || {}).appels || 0;
+    const r = await E.appeler('runPreCorrection', { copie_id: etus.hugo.copieId }, prof.jeton);
+    assert.ok(r.ok, r.message);
+    assert.deepStrictEqual([r.resultat.corrigees, r.resultat.en_lot], [3, undefined]);
+    assert.deepStrictEqual([appels(att.hugo, true).length, appels(att.hugo, false).length], [0, 3]);
+    assert.strictEqual(((await E.lire(jour)).donnees || {}).appels - avant, 3, 'trois appels immédiats comptés, pas six');
+    assert.strictEqual((await prive(etus.hugo.copieId)).pre_correction.etat, 'faite');
+  });
+  await test('lot : copie supprimée pendant que son lot tourne — le lot est annulé puis effacé', async () => {
+    const r = await E.appeler('runPreCorrection', { copie_id: etus.ines.copieId }, prof.jeton);
+    assert.strictEqual(r.resultat.en_lot, 3);
+    const lot = (await lotsDe(etus.ines.copieId))[0];
+    assert.ok((await E.supprimer('devoir_copies/' + etus.ines.copieId)).ok);
+    await balayer();
+    assert.ok(fausseIa.annulations.indexOf(lot.batch_id) !== -1, 'lot annulé');
+    assert.strictEqual((await lotsDe(etus.ines.copieId)).length, 0);
   });
   await test('lot : une copie « en_lot » sans lot n\'y reste pas — le balayage la remet en file', async () => {
     await E.majChamps('devoir_copies_prive/' + etus.alice.copieId, { pre_correction: { etat: 'en_lot', lot_id: 'lot-disparu', maj_a: new Date(Date.now() - 3600000) } });

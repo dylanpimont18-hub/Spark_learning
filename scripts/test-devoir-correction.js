@@ -186,4 +186,13 @@ test('libelleExercice : copie de promotion → « Promotion vers <Palier> · ess
   delete global.DevoirEngine;
 });
 
+// ── Pré-correction économique (2026-12-19) : bannière de la liste ─────────────
+test('texteAvancement : copies immédiates et copies en pré-correction économique distinguées, sans le mot « IA »', () => {
+  assert.strictEqual(C.texteAvancement(2, 0), 'Pré-correction en cours : 2 copies restantes. Vous pouvez fermer cette page, elle continue sans vous.');
+  assert.strictEqual(C.texteAvancement(0, 1), '1 copie en pré-correction économique, résultat sous 24 h au plus. Vous pouvez fermer cette page, elle continue sans vous.');
+  assert.strictEqual(C.texteAvancement(1, 3), 'Pré-correction en cours : 1 copie restante. 3 copies en pré-correction économique, résultat sous 24 h au plus. Vous pouvez fermer cette page, elle continue sans vous.');
+  assert.strictEqual(C.texteAvancement(0, 0), '');
+  assert.ok(!/\bIA\b/.test(C.texteAvancement(4, 5)));
+});
+
 console.log(passes + ' test(s) réussi(s)' + (process.exitCode ? ', des échecs' : '') + '.');

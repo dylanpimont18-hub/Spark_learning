@@ -33,6 +33,7 @@
 // POST …/cancel l'annule (requêtes « canceled »). Mots-clés propres aux lots :
 //   IA_LOT_ERREUR    → la requête du lot est « errored » (la fiche doit être refaite en immédiat)
 //   IA_LOT_SANS_FIN  → le lot reste « in_progress » jusqu'à son annulation
+//   IA_LOT_REFUSE    → le lot entier est refusé à l'envoi (400) : la copie part en appels immédiats
 const http = require('http');
 const { PORTS, HOTE } = require('./devoir-emulateur.js');
 
@@ -213,6 +214,10 @@ function routeLot(req, res, corps, cle) {
   if (req.method === 'POST' && !m[1]) {
     let demande;
     try { demande = JSON.parse(corps); } catch (e) { json(400, {}); return true; }
+    if (JSON.stringify(demande).indexOf('IA_LOT_REFUSE') !== -1) {
+      json(400, { type: 'error', error: { type: 'invalid_request_error', message: 'Lot refusé (simulé).' } });
+      return true;
+    }
     const id = 'msgbatch_test_' + (Object.keys(lots).length + 1);
     const l = { id, cree: new Date().toISOString(), termine: true, annule: false, resultats: [] };
     (demande.requests || []).forEach((r) => {

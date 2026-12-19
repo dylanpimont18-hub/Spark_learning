@@ -233,6 +233,17 @@ var DevoirCorrection = {
     return pc.etat === 'en_cours' && Date.now() - depuis < 600000;
   },
 
+  // Pure (testée : scripts/test-devoir-correction.js). Bannière de la liste : copies en pré-correction
+  // immédiate (quelques minutes) et copies parties en traitement groupé (pré-correction économique).
+  texteAvancement: function (immediates, enLot) {
+    var s = function (n) { return n > 1 ? 's' : ''; };
+    var parts = [];
+    if (immediates) parts.push('Pré-correction en cours : ' + immediates + ' copie' + s(immediates) + ' restante' + s(immediates) + '.');
+    if (enLot) parts.push(enLot + ' copie' + s(enLot) + ' en pré-correction économique, résultat sous 24 h au plus.');
+    if (!parts.length) return '';
+    return parts.join(' ') + ' Vous pouvez fermer cette page, elle continue sans vous.';
+  },
+
   // { code, libelle, classe, prioritaire, signalements, note, estimee }
   _etat: function (c) {
     var C = DevoirCorrection;
@@ -368,11 +379,10 @@ var DevoirCorrection = {
     var aRelancer = C._aRelancer();
     var coutIa = C._session.ia_cout && C._session.ia_cout.appels > 0 ? C._session.ia_cout : null;
     var enFile = copies.filter(function (c) { return C._etat(c).code === 'en_file'; }).length;
+    var enLot = copies.filter(function (c) { return C._etat(c).code === 'en_file' && ((C._prives[c.id] || {}).pre_correction || {}).etat === 'en_lot'; }).length;
     // Séance d'évaluation à pré-correction automatique : rien à lancer, le serveur s'en charge.
     var auto = !C._estTd() && C._session.pre_correction_auto === true;
-    var avancement = enFile
-      ? 'Pré-correction en cours : ' + enFile + ' copie' + (enFile > 1 ? 's' : '') + ' restante' + (enFile > 1 ? 's' : '') + '. Vous pouvez fermer cette page, elle continue sans vous.'
-      : C._avancement;
+    var avancement = enFile ? C.texteAvancement(enFile - enLot, enLot) : C._avancement;
     // groupe : la ligne appartient à un groupe d'étudiant (entraînement) ; masquee : groupe replié.
     var ligne = function (c, groupe, masquee) {
       var etat = C._etat(c);

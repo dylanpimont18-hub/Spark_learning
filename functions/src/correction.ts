@@ -60,7 +60,8 @@ export function appelsMaxEntrainement(): number {
 
 // Garde-fou de dépense, en plus du plafond réglé chez Anthropic : nombre d'appels par jour.
 // Un exercice d'entraînement compte aussi sur son propre compteur, plafonné plus bas.
-// n : appels réservés d'un coup (un lot de la pré-correction économique : une réservation par demande).
+// n : appels réservés d'un coup (un lot de la pré-correction économique : une réservation par demande) ;
+// négatif : réservations rendues (lot refusé à l'envoi), sans contrôle du plafond.
 async function reserverAppel(entrainement: boolean, n = 1): Promise<void> {
   const jour = new Date().toISOString().slice(0, 10);
   const ref = db().collection(COL.tentatives).doc('ia_' + jour);
@@ -69,17 +70,17 @@ async function reserverAppel(entrainement: boolean, n = 1): Promise<void> {
     const d = await tx.get(ref);
     const e = entrainement ? await tx.get(refEnt) : null;
     const deja = d.exists ? ((d.data() as Donnees).appels || 0) : 0;
-    if (deja + n > appelsMaxParJour()) {
+    if (n > 0 && deja + n > appelsMaxParJour()) {
       throw new HttpsError('resource-exhausted', 'Plafond quotidien de pré-corrections atteint (' + appelsMaxParJour() + '). Réessayez demain.');
     }
     if (e) {
       const ne = e.exists ? ((e.data() as Donnees).appels || 0) : 0;
-      if (ne + n > appelsMaxEntrainement()) {
+      if (n > 0 && ne + n > appelsMaxEntrainement()) {
         throw new HttpsError('resource-exhausted', 'Plafond quotidien des pré-corrections d\'entraînement atteint (' + appelsMaxEntrainement() + ') : reprise demain. Les évaluations ne sont pas concernées.');
       }
-      tx.set(refEnt, { appels: ne + n, updated_at: FieldValue.serverTimestamp() }, { merge: true });
+      tx.set(refEnt, { appels: Math.max(0, ne + n), updated_at: FieldValue.serverTimestamp() }, { merge: true });
     }
-    tx.set(ref, { appels: deja + n, updated_at: FieldValue.serverTimestamp() }, { merge: true });
+    tx.set(ref, { appels: Math.max(0, deja + n), updated_at: FieldValue.serverTimestamp() }, { merge: true });
   });
 }
 
@@ -423,16 +424,18 @@ export async function ecrireNoteEstimee(copieId: string): Promise<number | null>
   return note;
 }
 
-// Réserve la copie pour une pré-correction avec appels au modèle. false : une autre exécution
-// la tient déjà.
-async function reserverCopie(copieId: string): Promise<boolean> {
+// Réserve la copie pour une pré-correction avec appels au modèle. 'en_cours' : une autre exécution
+// la tient déjà ; 'en_lot' : un lot est parti pour elle (pré-correction économique), lu dans la même
+// transaction pour qu'un double déclenchement ne soumette jamais un second lot (sauf immediat).
+async function reserverCopie(copieId: string, immediat: boolean): Promise<'ok' | 'en_cours' | 'en_lot'> {
   const ref = db().collection(COL.prive).doc(copieId);
   return db().runTransaction(async (tx) => {
     const p = ((await tx.get(ref)).data() || {}) as Donnees;
     const pc = p.pre_correction || {};
-    if (pc.etat === 'en_cours' && Date.now() - millis(pc.depuis) < RESERVATION_MS) return false;
+    if (pc.etat === 'en_cours' && Date.now() - millis(pc.depuis) < RESERVATION_MS) return 'en_cours';
+    if (pc.etat === 'en_lot' && !immediat) return 'en_lot';
     tx.set(ref, { pre_correction: { etat: 'en_cours', depuis: Timestamp.now(), message: null } }, { merge: true });
-    return true;
+    return 'ok';
   });
 }
 
@@ -704,7 +707,11 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
     return Object.assign(bilan, { deja_en_lot: true });
   }
   const economique = !sansIa && o.immediat !== true && await estEconomique(copie);
-  if (!sansIa && !(await reserverCopie(copieId))) return Object.assign(bilan, { deja_en_cours: true });
+  if (!sansIa) {
+    const reservee = await reserverCopie(copieId, o.immediat === true);
+    if (reservee === 'en_cours') return Object.assign(bilan, { deja_en_cours: true });
+    if (reservee === 'en_lot') return Object.assign(bilan, { deja_en_lot: true });
+  }
   // Plafond du jour atteint en cours de copie : les exercices restants ne reçoivent pas de fiche
   // en erreur, la copie reste « à pré-corriger » et l'appelant reçoit resource-exhausted.
   try {
@@ -755,6 +762,8 @@ async function envoyerEnLot(ctx: Contexte, fiches: FichePrete[]): Promise<boolea
     batchId = await soumettreLot(ctx.reglages, fiches.map((f) => f.demande));
   } catch (e) {
     console.warn('[devoir] lot refusé pour la copie ' + ctx.copieId + ', pré-correction immédiate : ' + messageErreurApi(e));
+    // Réservations rendues : la pré-correction immédiate réserve ses propres appels.
+    await reserverAppel(false, -fiches.length);
     return false;
   }
   // Document du lot écrit avant l'état « en_lot » : une copie « en_lot » a toujours son lot.
@@ -810,6 +819,17 @@ async function prendreLot(ref: FirebaseFirestore.DocumentReference): Promise<Don
   });
 }
 
+// Annule un lot abandonné (copie supprimée, relevé en échec) : ce qui n'est pas encore traité n'est
+// pas facturé. Un lot déjà terminé refuse l'annulation : sans conséquence.
+async function annulerSansErreur(lot: Donnees): Promise<void> {
+  try {
+    const { reglages } = await reglagesIa(false);
+    await annulerLot(Object.assign({}, reglages, { modele: lot.modele || reglages.modele }), lot.batch_id);
+  } catch (e) {
+    console.warn('[devoir] annulation du lot ' + lot.batch_id + ' : ' + messageErreurApi(e));
+  }
+}
+
 async function rendreLot(ref: FirebaseFirestore.DocumentReference, essais: number | null): Promise<void> {
   const maj: Donnees = { etat: 'en_cours', depuis: null, vu_a: Timestamp.now() };
   if (essais !== null) maj.essais = essais;
@@ -824,7 +844,7 @@ export async function releverLot(lotId: string): Promise<boolean> {
   try {
     const cs = await db().collection(COL.copies).doc(lot.copie_id).get();
     // Copie supprimée entre-temps (note, devoir, étudiant ou classe effacés) : le lot part, sans rien recréer.
-    if (!cs.exists) { await ref.delete(); return true; }
+    if (!cs.exists) { await annulerSansErreur(lot); await ref.delete(); return true; }
     const ctx = await lireContexte(lot.copie_id, cs.data() as Donnees, { forcer: lot.forcer === true, sansIa: false });
     const reglagesLot: Reglages = Object.assign({}, ctx.reglages, { modele: lot.modele || ctx.reglages.modele });
     const vieux = Date.now() - millis(lot.cree_a) >= LOT_MAX_MS;
@@ -863,6 +883,7 @@ export async function releverLot(lotId: string): Promise<boolean> {
     if (essais < LOT_ESSAIS_MAX) { await rendreLot(ref, essais); return false; }
     // Abandon : la copie ne reste pas « en lot », l'enseignant la relance ou la corrige à la main.
     const message = 'Pré-correction interrompue trois fois : relancez-la ou corrigez à la main.';
+    await annulerSansErreur(lot);
     await ref.delete();
     if ((await db().collection(COL.copies).doc(lot.copie_id).get()).exists) {
       await db().collection(COL.prive).doc(lot.copie_id).set({ pre_correction: { etat: 'echec', message, depuis: null, lot_id: null, maj_a: FieldValue.serverTimestamp() } }, { merge: true });
@@ -879,15 +900,25 @@ async function ecrireResultats(ctx: Contexte, lot: Donnees, resultats: ResultatL
   const ids: string[] = Array.isArray(lot.attributions) ? lot.attributions : [];
   let quota: unknown = null;
   await enParallele(ids.map((attId, i) => async () => {
+    const r = parId[idRequete(attId, i)] || null;
     const a = (ctx.copie.attributions || []).find((x: Donnees) => x.id === attId);
-    if (!a) { bilan.ignorees++; return; }
+    // Résultat sauté (exercice disparu, fiche validée, modifiée à la main ou déjà pré-corrigée
+    // entre-temps) : l'appel du lot a été payé, il est compté sur la séance quand même, une seule fois
+    // (un relevé repris après le plafond du jour retrouve l'appel dans la fiche qu'il a écrite).
+    const sauter = async (compte: Compte) => {
+      bilan[compte]++;
+      const deja = ((ctx.existantes[attId] || {}).cout_ia || {}).appels || [];
+      if (r && r.appel && !deja.some((x: Donnees) => x.message_id && x.message_id === r.appel!.message_id)) {
+        await noterAppelSession(ctx.copie.session_id, r.appel);
+      }
+    };
+    if (!a) { await sauter('ignorees'); return; }
     // Même préparation qu'au départ : une fiche validée, modifiée à la main ou déjà pré-corrigée
     // entre-temps (pré-correction « tout de suite ») n'est pas réécrite.
     const p = await preparerFiche(ctx, a);
-    if ('fait' in p) { bilan[p.fait]++; return; }
+    if ('fait' in p) { await sauter(p.fait); return; }
     const f = p.fiche;
     if (reponseVide(f.demande)) { bilan[await ecrireVide(ctx, f)]++; bilan.vides++; return; }
-    const r = parId[idRequete(attId, i)] || null;
     const facture = r && r.appel ? [r.appel] : [];
     if (r && r.texte !== null) {
       const v = validerSortie(r.texte, f.demande);
