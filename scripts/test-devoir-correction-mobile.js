@@ -249,6 +249,8 @@ test('validationPermise : seulement le récap de la copie affichée, et pas dans
   assert.strictEqual(M.validationPermise('c2', 5000), false, 'copie suivante en chargement : jamais vue');
   M._ecran = 'copie';
   assert.strictEqual(M.validationPermise('c1', 5000), false, 'pas sur l\'écran de la copie');
+  assert.strictEqual(M.gardePassee(1300), false, '« Récap » inerte aussi juste après un changement de copie');
+  assert.strictEqual(M.gardePassee(1600), true);
   M._ecran = 'copie'; M._copieVue = null; M._gardeJusqua = 0;
 });
 
@@ -284,14 +286,21 @@ testAsync('refus du serveur sur un choix : la validation demandée de la copie e
   preparerEnvoi();
   M.FileLocale.noter('c1', 'f1', 'unite', 'invalide', 1000);
   M.FileLocale.demanderValidation('c1');
+  DevoirCorrection._copieId = 'c1';
+  const rendus = [];
+  const [rendreExercice, rendreBarre] = [M._rendreExercice, M._rendreBarre];
+  M._rendreExercice = (id) => rendus.push(['exercice', id]);
+  M._rendreBarre = () => rendus.push(['barre']);
   repondre = (nom) => { if (nom === 'saveCorrection') { const e = new Error('Critère inconnu'); e.code = 'functions/invalid-argument'; throw e; } return {}; };
   const journal = console.error;
   console.error = () => {};
-  try { assert.strictEqual(await M._envoyerCopie('c1'), 'ok'); } finally { console.error = journal; }
+  try { assert.strictEqual(await M._envoyerCopie('c1'), 'ok'); } finally { console.error = journal; M._rendreExercice = rendreExercice; M._rendreBarre = rendreBarre; }
   assert.deepStrictEqual(appels.map((a) => a[0]), ['saveCorrection'], 'aucune validation envoyée');
   assert.strictEqual(M.FileLocale.validationDemandee('c1'), false);
   assert.deepStrictEqual(M.FileLocale.copies(), []);
-  assert.ok(toasts.some((t) => /annulée/.test(t[0]) && /Alice M\./.test(t[0])), JSON.stringify(toasts));
+  assert.strictEqual(toasts.length, 1, 'un seul avis : ' + JSON.stringify(toasts));
+  assert.ok(/Alice M\./.test(toasts[0][0]) && /Critère inconnu/.test(toasts[0][0]) && /Validation annulée/.test(toasts[0][0]), toasts[0][0]);
+  assert.deepStrictEqual(rendus, [['exercice', 'f1'], ['barre']], 'copie à l\'écran redessinée');
 });
 
 testAsync('envoi : le choix part avant la validation, qui part ensuite', async () => {

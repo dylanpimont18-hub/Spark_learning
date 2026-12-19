@@ -406,12 +406,13 @@ var DevoirCorrectionMobile = (function () {
           if (M.erreurReseau(err, M._enLigne())) return 'reseau';
           console.error('[DevoirCorrectionMobile] saveCorrection :', err);
           FileLocale.retirer(copieId, g.ficheId, ids, jusqua);
-          DevoirAdmin._toast('Choix non enregistré (copie de ' + M._nom(copieId) + ') : ' + (err.message || 'refusé par le serveur') + '.', 'error');
           // La copie n'est plus celle du récap : sa validation demandée ne part pas.
-          if (FileLocale.validationDemandee(copieId)) {
-            FileLocale.oublierValidation(copieId);
-            DevoirAdmin._toast('Validation de la copie de ' + M._nom(copieId) + ' annulée : revoyez la copie.', 'error');
-          }
+          var annulee = FileLocale.validationDemandee(copieId);
+          if (annulee) FileLocale.oublierValidation(copieId);
+          DevoirAdmin._toast('Choix non enregistré (copie de ' + M._nom(copieId) + ') : ' + (err.message || 'refusé par le serveur') + '.' +
+            (annulee ? ' Validation annulée : revoyez la copie.' : ''), 'error');
+          // Copie à l'écran : le choix refusé disparaît, le bouton ne promet plus de validation.
+          if (C._copieId === copieId) { M._rendreExercice(g.ficheId); M._rendreBarre(); }
           continue;
         }
         FileLocale.retirer(copieId, g.ficheId, ids, jusqua);
@@ -611,7 +612,7 @@ var DevoirCorrectionMobile = (function () {
             (demandee ? 'Validation en attente du réseau' : 'Valider et copie suivante') + '</button>';
         }
       } else {
-        milieu = '<button type="button" class="ap-save-btn dcm-principal" id="dcm-recap" onclick="DevoirCorrectionMobile._recap(true)">Récap</button>';
+        milieu = '<button type="button" class="ap-save-btn dcm-principal" id="dcm-recap" onclick="DevoirCorrectionMobile._recap(true)"' + (M.gardePassee() ? '' : ' disabled') + '>Récap</button>';
       }
       return '<div class="dcm-etat" id="dcm-etat" role="status" aria-live="polite">' + M._htmlEtat() + '</div>' +
         '<div class="dcm-barre-boutons">' +
@@ -624,7 +625,8 @@ var DevoirCorrectionMobile = (function () {
       var C = DevoirCorrection;
       var b = typeof document !== 'undefined' && document.getElementById('dcm-barre');
       var copie = M._copie(C._copieId);
-      if (!b || !copie) return;
+      // Copie suivante encore en chargement (_relire) : l'écran montre toujours l'ancienne.
+      if (!b || !copie || copie.id !== M._copieVue) return;
       var ordre = M._ordre();
       b.innerHTML = M._htmlBarre(copie, C._etat(copie), ordre, ordre.findIndex(function (c) { return c.id === copie.id; }));
     },
@@ -803,6 +805,7 @@ var DevoirCorrectionMobile = (function () {
       var C = DevoirCorrection;
       if (typeof document === 'undefined' || !C._zone) return;
       var copie = M._copie(C._copieId);
+      if (!copie || copie.id !== M._copieVue) return;
       var section = C._zone.querySelector('.dcm-exo[data-att="' + ficheId + '"]');
       var a = copie && (copie.attributions || []).find(function (x) { return x.id === ficheId; });
       if (!section || !a) return;
@@ -833,18 +836,20 @@ var DevoirCorrectionMobile = (function () {
     marquerChangement: function (maintenant) {
       M._gardeJusqua = (maintenant || Date.now()) + GARDE_MS;
       if (typeof document === 'undefined') return;
-      var b = document.getElementById('dcm-valider');
-      if (b) b.disabled = true;
+      ['dcm-valider', 'dcm-recap'].forEach(function (id) { var b = document.getElementById(id); if (b) b.disabled = true; });
       if (M._minuteurGarde) clearTimeout(M._minuteurGarde);
       M._minuteurGarde = setTimeout(function () { M._minuteurGarde = null; M._rendreBarre(); }, GARDE_MS + 20);
     },
+    gardePassee: function (maintenant) { return (maintenant || Date.now()) >= M._gardeJusqua; },
     // Validation possible : récap de cette copie à l'écran (la copie réellement affichée), garde passée.
     validationPermise: function (copieId, maintenant) {
-      return !!copieId && M._ecran === 'recap' && copieId === M._copieVue && (maintenant || Date.now()) >= M._gardeJusqua;
+      return !!copieId && M._ecran === 'recap' && copieId === M._copieVue && M.gardePassee(maintenant);
     },
 
     // Récap et retour : la copie reprend là où l'enseignant l'avait laissée.
     _recap: function (ouvrir) {
+      // Double toucher sur « Valider et copie suivante » : pas de récap de la copie suivante.
+      if (ouvrir && !M.gardePassee()) return;
       if (ouvrir && M._ecran === 'copie') M._defilement = window.scrollY || 0;
       M.marquerChangement();
       M._ecran = ouvrir ? 'recap' : 'copie';
