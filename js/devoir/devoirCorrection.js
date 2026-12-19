@@ -919,8 +919,8 @@ var DevoirCorrection = {
 
   // Fiche papier : par critère, libellé et points, « Il a voulu dire » (proposition), « Attendu »
   // (barème figé de la partie privée), sélecteur pré-réglé, « pourquoi » replié (justification et
-  // passage cité). Plus d'écarts avec le corrigé, de démarche, d'erreurs, de commentaire, d'axes ni
-  // de remarque : la pré-correction ne les produit plus.
+  // passage cité). Plus d'écarts avec le corrigé, de démarche, de commentaire, d'axes ni de remarque :
+  // la pré-correction ne les produit plus. Erreurs de la réponse en tête (liste courte, 2026-12-19.2).
   _htmlFichePapier: function (fiche, pa, texteCopie, entete) {
     var C = DevoirCorrection;
     var e = C._esc;
@@ -973,9 +973,14 @@ var DevoirCorrection = {
       '</div>';
     }).join('');
     var plafond = C._plafond(fiche, pa);
+    // Erreurs de la réponse (2026-12-19.2) : une phrase et le passage cité chacune.
+    var listeErreurs = ia && Array.isArray(ia.erreurs) && (ia.alertes || []).indexOf('reponse_vide') === -1 ? ia.erreurs.filter(function (x) { return x && String(x.description || '').trim(); }) : null;
+    var erreurs = listeErreurs ? '<div class="dc-sous-titre">Erreurs relevées</div>' + (listeErreurs.length ? '<ul class="dc-liste dc-erreurs">' + listeErreurs.map(function (x) {
+      return '<li>' + e(x.description) + (x.extrait_reponse ? ' <span class="dv-carte-meta">« ' + C._htmlCitation(x.extrait_reponse, texteCopie) + ' »</span>' : '') + '</li>';
+    }).join('') + '</ul>' : '<p class="dv-aide">Aucune erreur relevée.</p>') : '';
     return '<div class="dc-colonne-titre">Correction' + ((fiche.modifications || []).length ? ' <span class="dv-etat dv-etat--info">modifiée par vous</span>' : '') +
         (fiche.statut === 'validee' ? ' <span class="dv-etat dv-etat--ok">validée</span>' : '') + '</div>' +
-      entete + criteres +
+      entete + erreurs + criteres +
       '<div class="dc-total">Note de l\'exercice : <strong data-max="' + e(finale.note_max || 0) + '" data-plafond="' + e(plafond || '') + '" id="dc-total-' + e(fiche.id) + '">' +
         e(C.totalPapier(finale.note || 0, finale.note_max || 0, plafond)) + '</strong></div>' +
       '<label class="ap-toggle-row"><span>Compter cet exercice dans la note finale</span><input type="checkbox" class="dc-compte"' + (fiche.compte_dans_note ? ' checked' : '') + ' onchange="DevoirCorrection._touche(\'' + e(fiche.id) + '\')" /></label>' +

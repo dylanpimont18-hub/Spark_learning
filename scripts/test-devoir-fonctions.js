@@ -811,8 +811,9 @@ async function suiteMvp4(test, prof, exercices, fausseIa) {
       assert.deepStrictEqual([x.statut, x.source, x.compte_dans_note, x.prioritaire], ['brouillon', 'ia', true, false]);
       // Barème papier (2026-12-19) : un statut par critère, plus de commentaire, d'axes, d'étapes ni d'erreurs.
       assert.deepStrictEqual(Object.keys(x.ia).filter((k) => ['modele', 'version_prompt', 'version_code', 'essais', 'cree_a', 'ecarts', 'prioritaire', 'incertains'].indexOf(k) === -1).sort(),
-        ['alertes', 'attribution_id', 'confiance', 'criteres', 'note_max', 'note_proposee'].sort());
+        ['alertes', 'attribution_id', 'confiance', 'criteres', 'erreurs', 'note_max', 'note_proposee'].sort());
       assert.deepStrictEqual([x.ia.note_proposee, x.ia.note_max, x.ia.modele, x.ia.essais], [5, 5, 'claude-sonnet-5-5', 1]);
+      assert.deepStrictEqual(x.ia.erreurs, [], 'réponse remplie partout : aucune erreur (fausse IA)');
       assert.ok(/^\d{4}-\d{2}-\d{2}\.\d+$/.test(x.ia.version_prompt), 'version du prompt enregistrée');
       assert.strictEqual(x.finale.note, 5, 'la correction finale part de la proposition de l\'IA');
       // Fiche papier : le choix proposé règle chaque critère, les points en découlent.

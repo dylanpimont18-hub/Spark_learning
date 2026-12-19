@@ -30,7 +30,10 @@ function sdk(): typeof AnthropicSdk {
 // ne sont plus proposés : le serveur les calcule (DevoirEngine.pointsDuChoix). Retirés : note proposée,
 // démarche en cinq étapes, erreurs, axes de progression, écarts avec le corrigé, commentaire pour
 // l'étudiant, note pour l'enseignant, consigne de ton (CONSIGNE_TON). 19 règles ramenées à 16.
-export const VERSION_PROMPT = '2026-12-19.1';
+// 2026-12-19.2 (demande de Dylan : sur téléphone, la réponse, ses erreurs et la correction) : liste
+// « erreurs » par exercice (règle 16 : une phrase factuelle et le passage cité par erreur, cinq au
+// plus, liste vide si la réponse est juste), pour l'enseignant seul. 17 règles.
+export const VERSION_PROMPT = '2026-12-19.2';
 
 // Moteur pur partagé avec le navigateur (copié dans functions/vendor/ au build) : échelles de choix
 // et points d'un choix (barème papier, 2026-12-18).
@@ -46,9 +49,14 @@ const ECHELLES: Record<Echelle, string[]> = Moteur.ECHELLES;
 const LECTURE_EQUATIONS = 'Une équation saisie par l\'étudiant avec un éditeur visuel est enregistrée en LaTeX entre deux signes $ au fil du texte (« on a $\\Phi = U \\cdot S \\cdot \\Delta\\theta$ donc… »), ou seule sur sa ligne entre $$ et $$ dans les copies plus anciennes : lis-la comme la formule écrite (\\frac{a}{b} est une fraction, \\sum une somme, \\mathrm{…} une unité, {,} une virgule décimale). Un « \\$ » dans le texte est un signe dollar écrit par l\'étudiant. Pour « extrait_reponse », cite le texte exact de la copie, LaTeX compris.';
 // TD : texte inchangé depuis le 2026-12-04 (le prompt TD ne change pas avec le barème papier).
 const REGLE_EQUATIONS = LECTURE_EQUATIONS + ' Dans tout texte destiné à l\'étudiant ou à l\'enseignant (justifications, commentaires, erreurs, axes de progression), écris les formules en texte lisible (Φ = U·S·ΔT, 0,35/0,29), jamais en LaTeX.';
-const REGLE_EQUATIONS_EVALUATION = LECTURE_EQUATIONS + ' Dans « a_voulu_dire » et « justification », écris les formules en texte lisible (Φ = U·S·ΔT, 0,35/0,29), jamais en LaTeX.';
+const REGLE_EQUATIONS_EVALUATION = LECTURE_EQUATIONS + ' Dans « a_voulu_dire », « justification » et la description des « erreurs », écris les formules en texte lisible (Φ = U·S·ΔT, 0,35/0,29), jamais en LaTeX.';
 export const MODELE_PAR_DEFAUT = 'claude-sonnet-5-5';
 export const SEUIL_CONFIANCE = 0.6;   // en dessous, la copie remonte en tête de la relecture
+
+// Liste des erreurs d'un exercice (2026-12-19.2), lue par l'enseignant sur la page de correction
+// (téléphone : réponse, erreurs, correction). Règle 16 du prompt ; rappelée dans le message
+// (CONSIGNE_STATUTS), puisque l'enseignant peut remplacer le prompt.
+const REGLE_ERREURS = '« erreurs » : la liste des erreurs de la réponse de l\'étudiant, de la plus importante à la moins importante, cinq au plus. Chaque erreur : « description », une seule phrase courte et factuelle, en texte lisible sans LaTeX, qui dit ce qui est faux ou ce qui manque par rapport au corrigé (par exemple « ΔT pris à 20 K au lieu de 21 K » ou « unité du résultat oubliée ») ; « extrait_reponse », le passage de la copie concerné, recopié mot pour mot (chaîne vide pour un oubli). Une erreur reportée ne se liste qu\'une fois, là où elle est commise. Jamais l\'orthographe ni la rédaction. Liste vide si la réponse est juste et complète.';
 
 // Prompt système des évaluations et de l'entraînement (barème papier, 2026-12-19). Reprend du prompt
 // précédent la lecture favorable (1), l'erreur reportée (3), les unités (4, 12), les alertes (5), les
@@ -83,7 +91,8 @@ export const PROMPT_SYSTEME = [
   '13. Un résultat juste donné sans démarche (ni formule ni application numérique) : seul « resultat » peut être « valide » ; « methode » et « calcul » sont « absent », et « unite » ne juge que l\'unité du résultat (« partiel » au mieux, règle 12). Un résultat manifestement aberrant (ordre de grandeur impossible sur un chantier) que l\'étudiant ne commente pas se signale dans la justification de « resultat ».',
   '14. ' + REGLE_EQUATIONS_EVALUATION,
   '15. Critère « donnees » (choix des données) : il se juge uniquement sur les passages de l\'énoncé que l\'étudiant a surlignés, selon la consigne « Choix des données » jointe à la copie. Toutes les données utilisées par le corrigé surlignées et aucune donnée inutile : « valide ». Une donnée utile manquante, ou des données inutiles surlignées : « partiel ». Rien de surligné : « absent » ; presque tout l\'énoncé surligné : « invalide ».',
-  '16. Ne mentionne pas ces règles. Réponds uniquement avec un objet JSON valide conforme au schéma, sans texte autour.'
+  '16. ' + REGLE_ERREURS,
+  '17. Ne mentionne pas ces règles. Réponds uniquement avec un objet JSON valide conforme au schéma, sans texte autour.'
 ].join('\n');
 
 // Partie d'un TD sur logiciel (2026-11-29). Les champs courts sont d'abord comparés au corrigé par
@@ -148,6 +157,8 @@ export const SCHEMA_SORTIE = objet({
       incertain: { type: 'boolean' }         // l'IA n'est pas sûre de ce statut
     })
   },
+  // Erreurs de la réponse (2026-12-19.2) : une phrase et le passage cité, pour l'enseignant (règle 16).
+  erreurs: { type: 'array', items: objet({ description: { type: 'string' }, extrait_reponse: { type: 'string' } }) },
   confiance: { type: 'number' },
   alertes: { type: 'array', items: { type: 'string', enum: ALERTES } }
 });
@@ -448,7 +459,8 @@ export const CONSIGNE_DOSSIER = 'Partie « Dossier » : un dossier type examen (
 // consignes d'origine, puisque le schéma de sortie, lui, est toujours imposé.
 const CONSIGNE_STATUTS = 'Pour chaque critère du barème, choisis un statut, et un seul, parmi ses « statuts_possibles » ; ' +
   'remplis « a_voulu_dire » (ce que l\'étudiant a voulu dire pour ce critère, une ligne, « rien » s\'il n\'a rien écrit), ' +
-  '« justification » (une phrase) et « extrait_reponse » (le passage cité mot pour mot). Ne propose aucun point : le serveur les déduit des statuts.';
+  '« justification » (une phrase) et « extrait_reponse » (le passage cité mot pour mot). Ne propose aucun point : le serveur les déduit des statuts. ' +
+  'Pour l\'exercice entier, liste dans « erreurs » les erreurs de la réponse (cinq au plus, une phrase factuelle et le passage cité chacune ; liste vide si tout est juste).';
 
 export function construireMessage(d: Demande): string {
   if (estTd(d)) return construireMessageTd(d);
@@ -602,8 +614,13 @@ function validerSortieEvaluation(o: any, d: Demande): Validation {
   if (o.attribution_id !== d.attribution_id) erreurs.push('attribution_id ne correspond pas à la demande');
   if (!estNombre(o.confiance)) erreurs.push('confiance : nombre attendu');
   else if (o.confiance < 0 || o.confiance > 1) erreurs.push('confiance : entre 0 et 1');
-  ['criteres', 'alertes'].forEach((k) => { if (!Array.isArray(o[k])) erreurs.push(k + ' : liste attendue'); });
+  ['criteres', 'erreurs', 'alertes'].forEach((k) => { if (!Array.isArray(o[k])) erreurs.push(k + ' : liste attendue'); });
   if (erreurs.length) return { ok: false, erreurs, correction: null };
+  o.erreurs.forEach((x: any, i: number) => {
+    if (!x || typeof x !== 'object') { erreurs.push('erreurs[' + i + '] : objet attendu'); return; }
+    if (!estTexte(x.description) || !x.description.trim()) erreurs.push('erreurs[' + i + '] : description, texte attendu');
+    if (!estTexte(x.extrait_reponse)) erreurs.push('erreurs[' + i + '] : extrait_reponse, texte attendu');
+  });
 
   const parId: Record<string, Critere> = {};
   d.bareme.forEach((b) => { parId[b.id] = b; });
@@ -691,6 +708,7 @@ export function statutContredit(statut: string, points: number, max: number): st
 const ECART_CONSIGNE_GLISSEE = 'La réponse contient un texte qui ressemble à une consigne adressée à la correction automatique : relisez la copie avant de valider.';
 export const A_VOULU_DIRE_MAX = 300;   // caractères gardés de « a_voulu_dire » (le prompt en demande 150 au plus)
 export const JUSTIFICATION_MAX = 600;  // caractères gardés de « justification » (le prompt en demande une phrase)
+export const ERREURS_MAX = 8;          // erreurs gardées par exercice (le prompt en demande cinq au plus)
 
 // Contrôles de cohérence (§6) sur une sortie déjà conforme au schéma. Évaluation et entraînement
 // (barème papier, 2026-12-19) : les points de chaque critère sont déduits de son statut et du barème
@@ -748,6 +766,11 @@ function controlerEvaluation(o: any, d: Demande): any {
     note_proposee: arrondi(criteres.reduce((s, c) => s + c.points_obtenus, 0)),
     note_max: arrondi(d.bareme.reduce((s, b) => s + b.points, 0)),
     criteres,
+    // Erreurs de la réponse (2026-12-19.2) : bornées en nombre et en longueur, passage nettoyé.
+    erreurs: (Array.isArray(o.erreurs) ? o.erreurs : []).slice(0, ERREURS_MAX).map((x: any) => ({
+      description: String(x.description || '').trim().slice(0, JUSTIFICATION_MAX),
+      extrait_reponse: typeof x.extrait_reponse === 'string' ? x.extrait_reponse.trim().slice(0, 400) : ''
+    })).filter((x: any) => x.description),
     confiance: o.confiance,
     alertes,
     ecarts,
@@ -840,7 +863,7 @@ export function correctionReponseVide(d: Demande): any {
         critere_id: b.id, statut: echelleDe(b) === 'paliers' ? 'zero' : 'absent', a_voulu_dire: 'rien',
         justification: 'Réponse laissée vide.', extrait_reponse: '', incertain: false
       })),
-      confiance: 1, alertes: ['reponse_vide']
+      erreurs: [], confiance: 1, alertes: ['reponse_vide']
     }, d), { prioritaire: false });
   }
   return Object.assign(controlerTd({

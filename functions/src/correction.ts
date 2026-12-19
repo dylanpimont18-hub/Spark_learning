@@ -227,8 +227,10 @@ function arrondi(x: number): number { return Math.round(x * 100) / 100; }
 
 // Champs laissés par la conversion au barème papier (2026-12-19), reportés tels quels quand une
 // pré-correction (relance forcée comprise) réécrit la fiche : sans eux, l'ancienne correction
-// disparaîtrait de la fiche.
-const CHAMPS_CONVERSION = ['finale_avant_papier', 'conversion_papier'];
+// disparaîtrait de la fiche. correction_avant_relance : correction de l'enseignant (choix, statut,
+// modifications) archivée quand une copie validée est remise à revalider pour une nouvelle
+// pré-correction (relance du 2026-12-19 : erreurs par exercice).
+const CHAMPS_CONVERSION = ['finale_avant_papier', 'conversion_papier', 'correction_avant_relance'];
 export function traceConversion(dejaLa: Donnees | null | undefined): Donnees {
   const t: Donnees = {};
   if (!dejaLa) return t;

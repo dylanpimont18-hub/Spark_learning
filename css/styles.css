@@ -5248,7 +5248,16 @@ body:has(.dcm-barre) .contact-btn, body:has(.dcm-barre) .scroll-top-btn { displa
 .dcm-option--ok .dcm-radio:checked + span { background: var(--choix-oui); color: var(--choix-oui-texte); }
 .dcm-option--part .dcm-radio:checked + span { background: var(--accent); color: var(--on-accent); }
 .dcm-option--ko .dcm-radio:checked + span { background: var(--choix-non); color: var(--choix-non-texte); }
-.dcm-pourquoi p { margin: 0 0 var(--space-xs); font-size: 0.88rem; color: var(--text); }
+/* Réponse → Erreurs → Correction → choix (2026-12-19.2). */
+.dcm-section { margin: var(--space-sm) 0; padding: var(--space-xs) var(--space-sm); border: 1px solid var(--border); border-radius: 10px; max-width: 100%; overflow-x: auto; }
+.dcm-section-titre { margin-bottom: 0.2rem; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-muted); }
+.dcm-erreurs { border-left: 4px solid var(--choix-non); }
+.dcm-correction { border-left: 4px solid var(--choix-oui); }
+.dcm-erreurs-liste, .dcm-etapes, .dcm-elements { margin: 0.2rem 0; padding-left: 1.2rem; font-size: 0.95rem; line-height: 1.45; overflow-wrap: anywhere; }
+.dcm-erreurs-liste li + li, .dcm-elements li + li { margin-top: 0.3rem; }
+.dcm-extrait { font-style: italic; color: var(--text-muted); }
+.dcm-correction-question + .dcm-correction-question { margin-top: var(--space-sm); }
+.dcm-section .katex-display { margin: 0.2rem 0; text-align: left; }
 .dcm-surs { margin-top: var(--space-xs); }
 .dcm-surs > summary { color: var(--text); }
 .dcm-surs-titre { font-weight: 700; color: var(--text-muted); }
