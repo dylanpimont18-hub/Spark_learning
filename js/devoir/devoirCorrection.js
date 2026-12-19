@@ -16,6 +16,7 @@ var DevoirCorrection = {
   _avancement: '',        // texte d'avancement de la pré-correction en cours
   _enCours: false,
   _modifie: {},           // fiches dont un champ a été touché et pas encore enregistré
+  _majLe: {},             // barème papier : fiche → updated_at (ms) renvoyé par son dernier enregistrement (maj_le)
   _apresValidation: false, // copie affichée validée à l'instant : focus sur « Copie suivante à corriger »
   _validation: false,     // validation de la copie affichée en cours (bouton, barre ou Ctrl+Entrée)
   _deplies: {},           // entraînement : groupes d'étudiant dépliés dans la liste (clé du groupe → true)
@@ -48,6 +49,7 @@ var DevoirCorrection = {
     C._prives = {};
     C._copieId = null;
     C._modifie = {};
+    C._majLe = {};
     C._apresValidation = false;
     C._validation = false;
     C._deplies = {};
@@ -262,7 +264,8 @@ var DevoirCorrection = {
       (f.ia.alertes || []).forEach(function (a) { signalements.push(C.LIBELLES_ALERTE[a] || a); });
       if (f.ia.incertains) signalements.push('proposition incertaine');
       if ((f.ia.ecarts || []).some(C._ecartCitation)) signalements.push('citation à vérifier');
-      if ((f.ia.ecarts || []).some(function (x) { return !C._ecartCitation(x); })) signalements.push('note recalculée');
+      // Barème papier : le serveur ne recalcule plus de note, un autre écart est « à vérifier ».
+      if ((f.ia.ecarts || []).some(function (x) { return !C._ecartCitation(x); })) signalements.push(C.estFichePapier(f) ? 'à vérifier' : 'note recalculée');
     });
     // TD : réponses que ni la comparaison automatique ni la pré-correction n'ont tranchées (correction à la main).
     if (c.type === 'td' && fiches.some(function (f) { return !f.ia && f.statut !== 'erreur_ia' && DevoirCorrectionTd.aDesPointsAVoir(f); })) {
@@ -665,6 +668,8 @@ var DevoirCorrection = {
     // Choix des données (2026-12-16) : surlignages envoyés avec la copie, replacés sur l'énoncé
     // (mêmes indices de mots que la page de l'étudiant, _marquerSurlignages après KaTeX).
     var surligne = C.surlignageDe(copie, a, pa);
+    // Barème papier : un élément vaut 1 point, les points d'origine du corrigé ne sont plus montrés.
+    var papier = !!fiche && C.estFichePapier(fiche);
     var gauche =
       '<div class="dc-colonne">' +
         '<div class="dc-colonne-titre">Réponse de l\'étudiant</div>' +
@@ -684,12 +689,14 @@ var DevoirCorrection = {
           ((corrige.etapes || []).length ? '<ol class="dv-etapes">' + corrige.etapes.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' : '') +
           (elements.length ? '<div class="dc-sous-titre">Éléments de réponse attendus</div><ul class="dc-liste dc-elements">' + elements.map(function (el) {
             // Texte du corrigé (rédigé par l'enseignant, formules comprises) : non échappé, comme les étapes.
-            return '<li><strong>' + e(el.label) + '</strong> <span class="dv-carte-meta">(' + e(C._fr(el.points)) + ' pts)</span> — ' + el.attendu + '</li>';
+            return '<li><strong>' + e(el.label) + '</strong> ' + (papier ? '' : '<span class="dv-carte-meta">(' + e(C._fr(el.points)) + ' pts)</span> ') + '— ' + el.attendu + '</li>';
           }).join('') + '</ul>' : '') +
           (corrige.reponse_modele ? '<div class="dc-sous-titre">Réponse rédigée du corrigé</div><p class="dc-modele">' + corrige.reponse_modele + '</p>' : '') +
         '</details>' +
       '</div>';
-    return '<article class="dc-exercice' + (marque ? ' dc-exercice--ecarte' : '') + '" data-att="' + e(a.id) + '">' +
+    // Barème papier : date de la fiche telle qu'affichée (vue_le de saveCorrection, conflit signalé).
+    var vue = papier ? C.vueLe(fiche, C._majLe[fiche.id]) : null;
+    return '<article class="dc-exercice' + (marque ? ' dc-exercice--ecarte' : '') + '" data-att="' + e(a.id) + '"' + (vue ? ' data-vue-le="' + vue + '"' : '') + '>' +
       // Entraînement : numéro fixe de l'exercice dans la liste (celui du tableau des notes).
       // Questions de cours (2026-12-12) : onglet en tête, compté pour 3 sur 20 dans la note.
       '<div class="dc-exercice-titre">' + (a.cours
@@ -710,7 +717,8 @@ var DevoirCorrection = {
     if (ia.confiance < C.SEUIL_CONFIANCE) signaux.push('confiance basse');
     (ia.alertes || []).forEach(function (x) { signaux.push(C.LIBELLES_ALERTE[x] || x); });
     if (ia.incertains) signaux.push(ia.incertains + ' ' + o.unite + (ia.incertains > 1 ? 's' : '') + ' où la proposition est incertaine');
-    return '<div class="dc-prop-meta">' + o.intitule + ' : <strong>' + e(C._fr(ia.note_proposee)) + ' / ' + e(C._fr(ia.note_max)) + '</strong> · confiance ' + Math.round(ia.confiance * 100) + ' %' +
+    // o.sansNote : proposition notée sur un autre barème (fiche convertie au barème papier).
+    return '<div class="dc-prop-meta">' + o.intitule + (o.sansNote ? '' : ' : <strong>' + e(C._fr(ia.note_proposee)) + ' / ' + e(C._fr(ia.note_max)) + '</strong>') + ' · confiance ' + Math.round(ia.confiance * 100) + ' %' +
       (signaux.length ? ' · ' + signaux.map(function (s) { return '<span class="dv-etat dv-etat--avert">' + e(s) + '</span>'; }).join(' ') : '') +
       '</div>' +
       ((ia.ecarts || []).length ? '<div class="dv-msg dv-msg--avert"><strong>' + o.titreEcarts + '</strong><ul>' + ia.ecarts.map(function (x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul></div>' : '');
@@ -721,16 +729,21 @@ var DevoirCorrection = {
     var e = C._esc;
     if (!fiche) return '<div class="dc-colonne-titre">Correction</div><p class="dv-vide">Pas encore de fiche pour cet exercice.</p>';
     var ia = fiche.ia;
+    var papier = C.estFichePapier(fiche);
     var entete = '';
     if (fiche.statut === 'erreur_ia') {
       entete = '<div class="dv-msg dv-msg--erreur"><strong>Erreur de pré-correction</strong> — ' + e(fiche.erreur_ia) + ' Cet exercice est à corriger à la main.</div>';
     } else if (fiche.statut === 'non_notee') {
       entete = '<div class="dv-msg dv-msg--avert">Exercice non pré-corrigé (écarté pendant l\'épreuve). À vous de décider s\'il compte dans la note.</div>';
     } else if (ia) {
+      // Barème papier : la proposition d'une fiche convertie est notée sur l'ancien barème (sa note
+      // n'est pas montrée) ; les écarts du serveur ne recalculent plus de note.
+      var autreBareme = papier && !!fiche.finale && ia.note_max !== fiche.finale.note_max;
       entete = C._htmlSignauxIa(ia, {
-        intitule: 'Proposition',
+        intitule: autreBareme ? 'Proposition (ancien barème)' : 'Proposition',
+        sansNote: autreBareme,
         unite: 'critère',
-        titreEcarts: (ia.ecarts || []).every(C._ecartCitation) ? 'Citations à vérifier' : 'Note recalculée par le serveur'
+        titreEcarts: (ia.ecarts || []).every(C._ecartCitation) ? 'Citations à vérifier' : papier ? 'À vérifier' : 'Note recalculée par le serveur'
       });
     } else {
       entete = '<div class="dc-prop-meta">Correction à la main (sans proposition).</div>';
@@ -745,6 +758,7 @@ var DevoirCorrection = {
     // Fiche sans « finale » (document incomplet) : signalée, sans rien à saisir ni à enregistrer,
     // plutôt qu'un écran de relecture qui ne s'affiche plus.
     if (!fiche.finale || !Array.isArray(fiche.finale.criteres)) return C._htmlFicheIncomplete(fiche, entete);
+    if (papier) return C._htmlFichePapier(fiche, pa, texteCopie, entete);
     var finale = fiche.finale;
     // Texte attendu de chaque élément (question rédigée), pris dans la partie privée de la copie.
     var attendus = {};
@@ -812,6 +826,113 @@ var DevoirCorrection = {
         'Revenez à la liste des copies et relancez la pré-correction de cette copie, ou corrigez-la à la main.</div>';
   },
 
+  // ── Barème papier (2026-12-19) : un choix par critère, plus de saisie de points ───────────
+  // Spec : docs/superpowers/specs/2026-12-18-correction-telephone-bareme-papier-design.md §5, §6.4.
+  // Fiches d'évaluation et d'entraînement pré-corrigées (ou converties) depuis le 2026-12-19 ; les
+  // fiches de TD et les anciennes fiches non converties gardent la saisie en points.
+  LIBELLES_CHOIX: { valide: 'Oui', partiel: 'Partielle', invalide: 'Non', absent: 'Non', tout: 'Tout', trois_quarts: '¾', moitie: '½', zero: '0' },
+  // Boutons du sélecteur, par échelle (DevoirEngine.ECHELLES) ; « absent » s'affiche sur « Non ».
+  OPTIONS_CHOIX: { oui_non: ['valide', 'partiel', 'invalide'], paliers: ['tout', 'trois_quarts', 'moitie', 'zero'] },
+  // Couleur du bouton coché : réussi, partiel, manqué.
+  CLASSES_CHOIX: { valide: 'ok', tout: 'ok', partiel: 'part', trois_quarts: 'part', moitie: 'part', invalide: 'ko', absent: 'ko', zero: 'ko' },
+
+  // Pure (testée) : libellé d'un choix ; chaîne vide pour un choix vide ou inconnu.
+  libelleChoix: function (choix) {
+    var L = DevoirCorrection.LIBELLES_CHOIX;
+    return typeof choix === 'string' && Object.prototype.hasOwnProperty.call(L, choix) ? L[choix] : '';
+  },
+
+  // Pure : fiche au barème papier (marquée par le serveur, ou critères portant tous leur échelle).
+  estFichePapier: function (fiche) {
+    if (!fiche) return false;
+    if (fiche.bareme_papier === true) return true;
+    var criteres = (fiche.finale && fiche.finale.criteres) || [];
+    return criteres.length > 0 && criteres.every(function (c) { return !!c && !!c.echelle; });
+  },
+
+  // Pure (testée) : date (ms) de la fiche telle que l'enseignant la voit, envoyée en vue_le à
+  // saveCorrection ; majLe (réponse du dernier enregistrement) la remplace si elle est plus récente,
+  // pour que deux enregistrements à la suite ne se signalent pas l'un l'autre comme un conflit.
+  vueLe: function (fiche, majLe) {
+    var m = Math.max(DevoirOutils.ms(fiche && fiche.updated_at), typeof majLe === 'number' ? majLe : 0);
+    return m > 0 ? m : null;
+  },
+
+  // Total d'un exercice, le même que la copie à rendre : « 4 / 5 » ; dossier : « 15,5 / 21 → 4,4 / 6 ».
+  totalPapier: function (note, max, plafond) {
+    var finale = { note: note, note_max: max };
+    if (typeof DevoirCopiePdf !== 'undefined') return DevoirCopiePdf.total(finale, plafond);
+    return DevoirCorrection._fr(note) + ' / ' + DevoirCorrection._fr(max);
+  },
+
+  _pointsChoix: function (choix, c) {
+    try { return DevoirEngine.pointsDuChoix(choix, { points: c.points_max, echelle: c.echelle }); } catch (err) { return 0; }
+  },
+
+  // Fiche papier : par critère, libellé et points, « Il a voulu dire » (proposition), « Attendu »
+  // (barème figé de la partie privée), sélecteur pré-réglé, « pourquoi » replié (justification et
+  // passage cité). Plus d'écarts avec le corrigé, de démarche, d'erreurs, de commentaire, d'axes ni
+  // de remarque : la pré-correction ne les produit plus.
+  _htmlFichePapier: function (fiche, pa, texteCopie, entete) {
+    var C = DevoirCorrection;
+    var e = C._esc;
+    var ia = fiche.ia;
+    var finale = fiche.finale;
+    var attendus = {};
+    var donnees = {};
+    (((pa || {}).bareme) || []).forEach(function (b) {
+      if (!b) return;
+      if (b.attendu) attendus[b.id] = b.attendu;
+      if (b.surlignage === true) donnees[b.id] = true;
+    });
+    var criteres = finale.criteres.map(function (c) {
+      // Proposition du critère : absente d'une fiche convertie dont l'ancienne proposition a
+      // d'autres identifiants (questions de cours : q1_* d'avant).
+      var p = ia && Array.isArray(ia.criteres) ? ia.criteres.find(function (x) { return x && x.critere_id === c.critere_id; }) : null;
+      var element = c.nature === 'element';
+      var surligne = c.surlignage === true || donnees[c.critere_id] === true;
+      var nom = 'dc-' + fiche.id + '-' + c.critere_id;
+      var options = C.OPTIONS_CHOIX[c.echelle] || [];
+      var radios = options.map(function (v) {
+        // « Non » garde la valeur « absent » si c'est le choix enregistré : relu tel quel, rien ne change.
+        var valeur = v === 'invalide' && c.choix === 'absent' ? 'absent' : v;
+        return '<label class="dc-choix-option dc-choix-option--' + C.CLASSES_CHOIX[valeur] + '">' +
+          '<input type="radio" class="dc-choix-radio" data-critere="' + e(c.critere_id) + '" name="' + e(nom) + '" value="' + valeur + '" data-points="' + C._pointsChoix(valeur, c) + '"' +
+            (c.choix === valeur ? ' checked' : '') + ' onchange="DevoirCorrection._touche(\'' + e(fiche.id) + '\')" />' +
+          '<span>' + e(C.libelleChoix(valeur)) + '</span></label>';
+      }).join('');
+      // Statut proposé lisible sur l'échelle du critère (une ancienne proposition peut en sortir).
+      var proposeOk = !!p && (DevoirEngine.ECHELLES[c.echelle] || []).indexOf(p.statut) !== -1;
+      var citation = p && p.extrait_reponse
+        ? '<span class="dc-citation">' + (surligne ? 'Passages surlignés cités' : 'Passage cité') + ' : « ' + C._htmlCitation(p.extrait_reponse, texteCopie) + ' »</span>'
+        : p && surligne ? '<span class="dc-citation dc-citation--vide">Aucun passage surligné cité.</span>'
+          : p && element ? '<span class="dc-citation dc-citation--vide">Aucun passage de la copie cité pour cet élément.</span>' : '';
+      var attendu = attendus[c.critere_id];
+      return '<div class="dc-critere dc-critere--papier' + (element ? ' dc-critere--element' : '') + (surligne ? ' dc-critere--donnees' : '') + (p && p.incertain ? ' dc-critere--incertain' : '') + '" data-critere="' + e(c.critere_id) + '">' +
+        '<span class="dc-critere-label" id="' + e(nom) + '-libelle">' +
+          (surligne ? '<span class="dc-puce-element dc-puce-donnees">Données surlignées</span> ' : element ? '<span class="dc-puce-element">Élément attendu</span> ' : '') + e(c.label) + '</span>' +
+        '<span class="dc-critere-points"><strong class="dc-critere-obtenus">' + e(C._fr(c.points_obtenus || 0)) + '</strong> / ' + e(C._fr(c.points_max)) + '</span>' +
+        (p && p.a_voulu_dire ? '<span class="dc-critere-dit"><span class="dc-critere-cle">Il a voulu dire :</span> ' + e(p.a_voulu_dire) + '</span>' : '') +
+        // Texte du corrigé : non échappé (HTML et formules de l'enseignant) ; une ligne par élément (cours).
+        (attendu ? '<span class="dc-critere-attendu"><span class="dc-critere-cle">Attendu :</span> ' + String(attendu).replace(/\r?\n/g, '<br>') + '</span>' : '') +
+        '<div class="dc-choix" role="radiogroup" aria-labelledby="' + e(nom) + '-libelle">' + radios + '</div>' +
+        (proposeOk ? '<span class="dc-critere-prop">Proposé : ' + e(C.libelleChoix(p.statut)) +
+          (p.incertain ? ' <span class="dv-etat dv-etat--avert dc-incertain">incertain</span>' : '') + '</span>' : '') +
+        (p && (p.justification || citation)
+          ? '<details class="dc-pourquoi"><summary>Pourquoi</summary>' + (p.justification ? '<p class="dc-pourquoi-texte">' + e(p.justification) + '</p>' : '') + citation + '</details>' : '') +
+      '</div>';
+    }).join('');
+    var plafond = fiche.plafond > 0 ? fiche.plafond : finale.plafond > 0 ? finale.plafond : (pa && pa.plafond > 0 ? pa.plafond : null);
+    return '<div class="dc-colonne-titre">Correction' + ((fiche.modifications || []).length ? ' <span class="dv-etat dv-etat--info">modifiée par vous</span>' : '') +
+        (fiche.statut === 'validee' ? ' <span class="dv-etat dv-etat--ok">validée</span>' : '') + '</div>' +
+      entete + criteres +
+      '<div class="dc-total">Note de l\'exercice : <strong data-max="' + e(finale.note_max || 0) + '" data-plafond="' + e(plafond || '') + '" id="dc-total-' + e(fiche.id) + '">' +
+        e(C.totalPapier(finale.note || 0, finale.note_max || 0, plafond)) + '</strong></div>' +
+      '<label class="ap-toggle-row"><span>Compter cet exercice dans la note finale</span><input type="checkbox" class="dc-compte"' + (fiche.compte_dans_note ? ' checked' : '') + ' onchange="DevoirCorrection._touche(\'' + e(fiche.id) + '\')" /></label>' +
+      '<div class="dv-boutons"><button class="dv-btn-secondaire dc-enregistrer" onclick="DevoirCorrection._enregistrer(\'' + e(fiche.id) + '\', true)">Enregistrer mes modifications</button>' +
+        '<span class="dv-aide dc-etat-fiche" aria-live="polite"></span></div>';
+  },
+
   // ── Fiche réellement modifiée ? (pures, testées : scripts/test-devoir-correction.js) ──────
   // Un enregistrement sans changement n'est jamais envoyé : sur une copie validée, le serveur
   // (saveCorrection) retirerait la note finale et la copie repasserait « à relire ».
@@ -838,9 +959,16 @@ var DevoirCorrection = {
     var finale = (fiche && fiche.finale) || {};
     var arrondi = function (x) { return Math.round((Number(x) || 0) * 100) / 100; };
     var avant = {};
-    (finale.criteres || []).forEach(function (c) { avant[c.critere_id] = c.points_obtenus; });
+    var choixAvant = {};
+    (finale.criteres || []).forEach(function (c) {
+      avant[c.critere_id] = c.points_obtenus;
+      choixAvant[c.critere_id] = typeof c.choix === 'string' ? c.choix : null;
+    });
+    // Barème papier : le choix est comparé (un critère resté sans choix n'est pas relu).
     if ((donnees.criteres || []).some(function (c) {
-      return !Object.prototype.hasOwnProperty.call(avant, c.critere_id) || arrondi(c.points_obtenus) !== arrondi(avant[c.critere_id]);
+      if (!Object.prototype.hasOwnProperty.call(avant, c.critere_id)) return true;
+      if (c.choix !== undefined) return (c.choix || null) !== choixAvant[c.critere_id];
+      return arrondi(c.points_obtenus) !== arrondi(avant[c.critere_id]);
     })) return true;
     if (donnees.commentaire_pour_etudiant !== undefined &&
       C._texteNormalise(donnees.commentaire_pour_etudiant) !== C._texteNormalise(finale.commentaire_pour_etudiant)) return true;
@@ -894,15 +1022,28 @@ var DevoirCorrection = {
   },
 
   // Un champ de la fiche a changé : total recalculé à l'écran, fiche marquée « à enregistrer ».
+  // Barème papier : points du choix coché de chaque critère, total au format de la copie à rendre.
   _touche: function (ficheId) {
     var C = DevoirCorrection;
     C._modifie[ficheId] = true;
     var carte = C._zone.querySelector('.dc-exercice[data-att="' + ficheId + '"]');
     if (!carte) return;
     var total = 0;
-    Array.prototype.forEach.call(carte.querySelectorAll('.dc-points'), function (i) { total += parseFloat(i.value) || 0; });
     var z = document.getElementById('dc-total-' + ficheId);
-    if (z) z.textContent = C._fr(total);
+    if (carte.querySelector('.dc-choix')) {
+      Array.prototype.forEach.call(carte.querySelectorAll('.dc-critere--papier'), function (k) {
+        var coche = k.querySelector('.dc-choix-radio:checked');
+        var pts = coche ? parseFloat(coche.getAttribute('data-points')) || 0 : 0;
+        total += pts;
+        var o = k.querySelector('.dc-critere-obtenus');
+        if (o) o.textContent = C._fr(pts);
+      });
+      total = Math.round(total * 100) / 100;
+      if (z) z.textContent = C.totalPapier(total, parseFloat(z.getAttribute('data-max')) || 0, parseFloat(z.getAttribute('data-plafond')) || null);
+    } else {
+      Array.prototype.forEach.call(carte.querySelectorAll('.dc-points'), function (i) { total += parseFloat(i.value) || 0; });
+      if (z) z.textContent = C._fr(total);
+    }
     var etat = carte.querySelector('.dc-etat-fiche');
     if (etat) etat.textContent = 'Modifications non enregistrées.';
   },
@@ -910,6 +1051,20 @@ var DevoirCorrection = {
   _lireFiche: function (ficheId) {
     var carte = DevoirCorrection._zone.querySelector('.dc-exercice[data-att="' + ficheId + '"]');
     if (!carte) return null;
+    // Barème papier : le choix coché de chaque critère (un critère sans choix n'est pas envoyé) et la
+    // date de la fiche affichée (vue_le : le serveur signale une modification faite ailleurs).
+    if (carte.querySelector('.dc-choix')) {
+      var papier = {
+        attribution_id: ficheId,
+        criteres: Array.prototype.map.call(carte.querySelectorAll('.dc-choix-radio:checked'), function (i) {
+          return { critere_id: i.getAttribute('data-critere'), choix: i.value };
+        }),
+        compte_dans_note: carte.querySelector('.dc-compte').checked
+      };
+      var vue = Number(carte.getAttribute('data-vue-le'));
+      if (vue > 0) papier.vue_le = vue;
+      return papier;
+    }
     var donnees = {
       attribution_id: ficheId,
       criteres: Array.prototype.map.call(carte.querySelectorAll('.dc-points'), function (i) {
@@ -941,17 +1096,29 @@ var DevoirCorrection = {
       return true;
     }
     if (!C._confirmerRetraitNote(fiche ? fiche.copie_id : C._copieId)) return false;
+    var r;
     try {
-      await DevoirFirebase.appeler('saveCorrection', donnees);
+      r = await DevoirFirebase.appeler('saveCorrection', donnees);
     } catch (err) {
       console.error('[DevoirCorrection] saveCorrection :', err);
       C._toast(err.message || 'Enregistrement impossible.', 'error');
       return false;
     }
     delete C._modifie[ficheId];
-    if (avecRetour) {
+    // Barème papier : date renvoyée par le serveur (maj_le), reprise en vue_le à l'enregistrement
+    // suivant de la même fiche, même avant que l'écoute n'ait ramené la fiche à jour.
+    if (r && typeof r.maj_le === 'number') {
+      C._majLe[ficheId] = r.maj_le;
+      var carte = C._zone && C._zone.querySelector('.dc-exercice[data-att="' + ficheId + '"]');
+      if (carte && carte.hasAttribute('data-vue-le')) carte.setAttribute('data-vue-le', String(r.maj_le));
+    }
+    // Fiche modifiée ailleurs (téléphone) depuis son affichage : le choix est enregistré quand même
+    // (le plus récent gagne) ; l'enseignant en est averti et l'écran est relu.
+    var conflit = !!(r && r.conflit);
+    if (conflit) C._toast('Cette copie a été modifiée ailleurs entre-temps ; votre choix a été enregistré.', 'info');
+    if (avecRetour || conflit) {
       await C._chargerPrives();
-      C._toast('Modifications enregistrées. La proposition initiale est conservée à côté.', 'success');
+      if (avecRetour && !conflit) C._toast('Modifications enregistrées. La proposition initiale est conservée à côté.', 'success');
       if (!Object.keys(C._modifie).length) C._afficher();
     }
     return true;

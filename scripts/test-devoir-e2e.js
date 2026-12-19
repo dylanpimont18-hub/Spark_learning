@@ -644,7 +644,7 @@ async function suiteMvp4(test, ctx) {
     assert.ok(/^≈ /.test(premiere[3]), 'note estimée dans la liste : ' + premiere[3]);
     await capture(prof, 'mvp4-liste-copies');
   });
-  await test('écran de relecture : réponse de l\'étudiant à gauche, proposition de l\'IA modifiable à droite', async () => {
+  await test('écran de relecture : réponse de l\'étudiant à gauche, critères au sélecteur (barème papier) à droite', async () => {
     await cliquerTexte(prof, '.ds-table button', 'Relire');
     await prof.waitForSelector('.dc-exercice', { timeout: ATTENTE });
     copieFarid = (await E.chercher('devoir_copies', 'etudiant_id', farid.id)).docs.find((c) => c.session_id === ctx.sessionId);
@@ -654,40 +654,58 @@ async function suiteMvp4(test, ctx) {
     assert.ok(/IA_CONFIANCE_BASSE Formule de Farid B\./.test(await texte(prof, carte + ' .dc-bloc-texte')));
     assert.ok(/Résultat attendu/.test(await texte(prof, carte + ' .dc-corrige')), 'corrigé visible de l\'enseignant');
     const meta = await texte(prof, carte + ' .dc-prop-meta');
-    assert.ok(/100 \/ 100/.test(meta) && /confiance 30 %/.test(meta) && !/claude|sonnet|prompt/i.test(meta), meta);
+    assert.ok(/Proposition : 5 \/ 5/.test(meta) && /confiance 30 %/.test(meta) && !/claude|sonnet|prompt/i.test(meta), meta);
     const corpsProf = await prof.$eval('body', (b) => b.innerText);
     const mention = /.{0,60}(\bIA\b|Anthropic|claude).{0,60}/.exec(corpsProf);
     assert.ok(!mention, 'mention de l\'IA sur la page enseignant : ' + (mention && mention[0]));
-    assert.strictEqual(await prof.$eval(carte + ' .dc-points[data-critere="methode"]', (i) => i.value), '40');
+    // Barème papier : un groupe de boutons radio par critère (Oui / Partielle / Non), pré-réglé.
+    assert.strictEqual(await prof.$$eval(carte + ' .dc-choix[role="radiogroup"]', (l) => l.length), 4, 'formule, application numérique, résultat, unités');
+    assert.deepStrictEqual(await prof.$$eval(carte + ' .dc-critere[data-critere="unite"] .dc-choix-option', (l) => l.map((x) => x.textContent.trim())), ['Oui', 'Partielle', 'Non']);
+    assert.strictEqual(await prof.$eval(carte + ' .dc-choix-radio[data-critere="unite"]:checked', (i) => i.value), 'valide');
+    assert.strictEqual(await texte(prof, '#dc-total-' + ficheId), '5 / 5');
+    assert.ok(/Il a voulu dire :/.test(await texte(prof, carte + ' .dc-critere[data-critere="methode"]')), '« Il a voulu dire » face au critère');
+    assert.strictEqual(await prof.$$eval('.dc-copie .dc-pas, .dc-copie .dc-points, .dc-copie .dc-commentaire, .dc-copie .dc-axes, .dc-copie .dc-demarche', (l) => l.length), 0, 'ni −/+, ni points à saisir, ni commentaire, axes ou démarche');
     assert.strictEqual(await prof.$$eval('.dc-exercice', (l) => l.length), 3);
     await capture(prof, 'mvp4-relecture');
   });
-  await test('modification manuelle : la note change, la proposition de l\'IA reste affichée et enregistrée', async () => {
+  await test('modification manuelle : un critère passé de Oui à Non, la note change, la proposition reste affichée et enregistrée', async () => {
     const carte = '.dc-exercice[data-att="' + ficheId + '"]';
-    // L'enseignant sélectionne le contenu du champ, puis tape la nouvelle valeur au clavier.
-    await prof.$eval(carte + ' .dc-points[data-critere="methode"]', (i) => { i.focus(); i.select(); });
-    await prof.keyboard.type('10');
-    assert.strictEqual(await texte(prof, '#dc-total-' + ficheId), '70');
-    await prof.$eval(carte + ' .dc-commentaire', (t) => { t.focus(); t.select(); });
-    await prof.keyboard.type('Formule citée sans justification.');
+    const unite = carte + ' .dc-critere[data-critere="unite"]';
+    await cliquerCentre(prof, unite + ' .dc-choix-option--ko');
+    assert.strictEqual(await prof.$eval(carte + ' .dc-choix-radio[data-critere="unite"]:checked', (i) => i.value), 'invalide');
+    assert.strictEqual(await texte(prof, '#dc-total-' + ficheId), '4 / 5', 'total de l\'exercice recalculé à l\'écran');
+    assert.strictEqual(await texte(prof, unite + ' .dc-critere-obtenus'), '0');
+    // Clavier : flèches dans le groupe radio (Partielle), puis retour sur Non.
+    await prof.focus(carte + ' .dc-choix-radio[data-critere="unite"]:checked');
+    await prof.keyboard.press('ArrowLeft');
+    assert.strictEqual(await prof.$eval(carte + ' .dc-choix-radio[data-critere="unite"]:checked', (i) => i.value), 'partiel');
+    assert.strictEqual(await texte(prof, '#dc-total-' + ficheId), '4,5 / 5');
+    await prof.keyboard.press('ArrowRight');
+    assert.strictEqual(await texte(prof, '#dc-total-' + ficheId), '4 / 5');
+    await capture(prof, 'mvp4-papier-modifie');
     await prof.click(carte + ' .dc-enregistrer');
     await prof.waitForFunction((sel) => /modifiée par vous/.test(document.querySelector(sel + ' .dc-colonne-titre:not(:first-child), ' + sel).textContent), { timeout: ATTENTE }, carte);
     const f = (await E.lire('devoir_corrections/' + ficheId)).donnees;
-    assert.deepStrictEqual([f.finale.note, f.source, f.statut, f.modifications.length], [70, 'enseignant', 'brouillon', 1]);
-    assert.strictEqual(f.finale.commentaire_pour_etudiant, 'Formule citée sans justification.');
-    assert.deepStrictEqual([f.ia.note_proposee, f.ia.criteres.find((c) => c.critere_id === 'methode').points_obtenus, f.ia.confiance], [100, 40, 0.3], 'proposition de l\'IA conservée');
-    assert.ok(/Proposé : 40/.test(await texte(prof, carte + ' .dc-critere-prop')), 'la proposition de l\'IA reste lisible à côté de la note modifiée');
-    assert.strictEqual(await prof.$eval(carte + ' .dc-points[data-critere="methode"]', (i) => i.value), '10');
+    assert.deepStrictEqual([f.finale.note, f.finale.note_max, f.source, f.statut, f.modifications.length], [4, 5, 'enseignant', 'brouillon', 1]);
+    const u = f.finale.criteres.find((c) => c.critere_id === 'unite');
+    assert.deepStrictEqual([u.choix, u.points_obtenus], ['invalide', 0]);
+    assert.strictEqual(f.modifications[0].conflit, undefined, 'pas de conflit : la fiche n\'a pas changé ailleurs');
+    assert.deepStrictEqual([f.ia.note_proposee, f.ia.criteres.find((c) => c.critere_id === 'unite').statut, f.ia.confiance], [5, 'valide', 0.3], 'proposition de l\'IA conservée');
+    assert.ok(/Proposé : Oui/.test(await texte(prof, unite + ' .dc-critere-prop')), 'la proposition reste lisible à côté du choix modifié');
+    assert.strictEqual(await prof.$eval(carte + ' .dc-choix-radio[data-critere="unite"]:checked', (i) => i.value), 'invalide');
+    assert.strictEqual(await texte(prof, '#dc-total-' + ficheId), '4 / 5');
   });
   await test('validation : note finale sur 20, enregistrée côté enseignant', async () => {
     await prof.click('#dc-valider');
     await prof.waitForSelector('#dc-note-finale', { timeout: ATTENTE });
-    // 70 points sur 300 (deux exercices laissés vides) → 4,67 → 4,5 / 20.
-    assert.ok(/4,5 \/ 20/.test(await texte(prof, '#dc-note-finale')), await texte(prof, '#dc-note-finale'));
+    // Barème papier : 4 points sur 15 (deux exercices laissés vides) → 5,33 → 5,5 / 20.
+    assert.ok(/5,5 \/ 20/.test(await texte(prof, '#dc-note-finale')), await texte(prof, '#dc-note-finale'));
     const p = (await E.lire('devoir_copies_prive/' + copieFarid._id)).donnees;
-    assert.deepStrictEqual([p.correction.statut, p.correction.note_finale, p.correction.points, p.correction.points_max], ['validee', 4.5, 70, 300]);
+    assert.deepStrictEqual([p.correction.statut, p.correction.note_finale, p.correction.points, p.correction.points_max], ['validee', 5.5, 4, 15]);
     const f = (await E.chercher('devoir_corrections', 'copie_id', copieFarid._id)).docs;
     assert.ok(f.length === 3 && f.every((x) => x.statut === 'validee'));
+    // Copie validée : « Copie à rendre (PDF) » aussi sur la fiche (pas seulement dans la liste).
+    assert.strictEqual(await texte(prof, '#dc-copie-pdf'), 'Copie à rendre (PDF)');
     await capture(prof, 'mvp4-copie-validee');
   });
   await test('l\'étudiant ne voit rien avant publication : ni note, ni correction, ni corrigé', async () => {
@@ -695,7 +713,7 @@ async function suiteMvp4(test, ctx) {
     await farid.page.reload({ waitUntil: 'networkidle2' });
     await farid.page.waitForSelector('#de-entree-evaluation', { timeout: ATTENTE });
     const html = (await farid.page.content()).replace(/<head[\s\S]*<\/head>/, '');
-    assert.ok(!/4,5|\/ ?20|note|corrig|barème|justification/i.test(html), 'écran de l\'étudiant sans note ni correction');
+    assert.ok(!/5,5|\/ ?20|note|corrig|barème|justification/i.test(html), 'écran de l\'étudiant sans note ni correction');
     // Depuis le navigateur de l'étudiant, avec sa propre identité : tout accès direct est refusé.
     const acces = await farid.page.evaluate(async (copieId, attId) => {
       const db = firebase.app('devoir').firestore();
@@ -726,7 +744,7 @@ async function suiteMvp4(test, ctx) {
     await cliquerTexte(prof, '.dc-nav button', '← Liste des copies');
     await prof.waitForFunction(() => {
       const r = Array.from(document.querySelectorAll('.ds-table tbody tr')).find((x) => x.cells[0].textContent.trim() === 'Farid B.');
-      return r && /validée/.test(r.cells[2].textContent) && /4,5 \/ 20/.test(r.cells[4].textContent);
+      return r && /validée/.test(r.cells[2].textContent) && /5,5 \/ 20/.test(r.cells[4].textContent);
     }, { timeout: ATTENTE });
     const derniere = await prof.$eval('.ds-table tbody tr:last-child', (r) => r.cells[0].textContent.trim());
     assert.strictEqual(derniere, 'Farid B.', 'une copie validée passe en fin de liste');
@@ -740,7 +758,7 @@ async function suiteMvp4(test, ctx) {
     await pdf.waitForFunction(() => document.title.startsWith('Devoir-') && /Farid-B$/.test(document.title) && document.querySelector('.p-ex'), { timeout: ATTENTE });
     const corps = await pdf.evaluate(() => document.body.innerText);
     assert.ok(/Farid B\./.test(corps), 'nom');
-    assert.ok(/4,5 \/ 20/.test(corps), 'note sur 20 : ' + corps.slice(0, 400));
+    assert.ok(/5,5 \/ 20/.test(corps), 'note sur 20 : ' + corps.slice(0, 400));
     assert.ok(/Corrigé/.test(corps), 'corrigé');
     assert.ok(!/pré-correction|\bIA\b/i.test(corps), 'aucune mention de pré-correction');
     assert.ok(!/\$/.test(corps), 'aucun LaTeX brut');
@@ -875,29 +893,31 @@ async function suiteRedige(test, ctx) {
     const critere = await texte(prof, carte + ' .dc-critere[data-critere="pertes"]');
     assert.ok(/Élément attendu/.test(critere) && /Réduire les pertes thermiques/.test(critere) && /Attendu : L'isolant augmente la résistance thermique/.test(critere), critere);
     assert.ok(/Passage cité : « L'isolant ajoute une résistance/.test(critere), critere);
-    assert.strictEqual(await prof.$eval(carte + ' .dc-points[data-critere="pertes"]', (i) => i.value), '60');
+    // Barème papier : élément à 1 point, paliers Tout / ¾ / ½ / 0, pré-réglé sur la proposition.
+    assert.deepStrictEqual(await prof.$$eval(carte + ' .dc-critere[data-critere="pertes"] .dc-choix-option', (l) => l.map((x) => x.textContent.trim())), ['Tout', '¾', '½', '0']);
+    assert.strictEqual(await prof.$eval(carte + ' .dc-choix-radio[data-critere="pertes"]:checked', (i) => i.value), 'tout');
+    assert.strictEqual(await texte(prof, '#dc-total-' + ficheRedige), '2 / 2');
     assert.ok(/^L'isolant ajoute une résistance/.test(await texte(prof, carte + ' .dc-bloc-texte mark.dc-cite')), 'passage surligné dans la réponse de l\'étudiant');
     assert.ok(/Éléments de réponse attendus/.test(await texte(prof, carte + ' .dc-corrige')) && !/Résultat attendu/.test(await texte(prof, carte + ' .dc-corrige')), 'corrigé sans résultat numérique');
     const mixte = '.dc-exercice[data-att="' + ficheMixte + '"]';
     assert.ok(/Résultat attendu : I = /.test(await texte(prof, mixte + ' .dc-corrige')), 'exercice mixte : résultat du calcul dans le corrigé');
     assert.strictEqual(await prof.$$eval(mixte + ' .dc-critere', (l) => l.length), 5, 'quatre blocs de calcul et un élément rédigé');
     assert.ok(/incertain/.test(await texte(prof, mixte + ' .dc-critere--incertain')), 'doute de l\'IA affiché sur le critère');
-    // Démarche du technicien : les étapes relevées par l'IA, aux libellés imposés.
-    const demarche = await prof.$$eval(mixte + ' .dc-demarche li', (l) => l.map((x) => x.getAttribute('data-etape') + ' : ' + x.querySelector('.dv-etat').textContent.trim()));
-    assert.deepStrictEqual(demarche, ['Choisir la méthode : faite', 'Calculer : faite', 'Contrôler : absente', 'Conclure : faite'], demarche.join(' | '));
+    // Barème papier : plus de démarche du technicien relevée.
+    assert.strictEqual(await prof.$$eval(mixte + ' .dc-demarche', (l) => l.length), 0, 'démarche retirée');
     await capture(prof, 'redige-relecture');
   });
-  await test('l\'enseignant corrige la note d\'un élément et valide : note finale calculée', async () => {
+  await test('l\'enseignant passe un élément à ½ et valide : note finale calculée', async () => {
     const carte = '.dc-exercice[data-att="' + ficheRedige + '"]';
-    await prof.$eval(carte + ' .dc-points[data-critere="epaisseur"]', (i) => { i.focus(); i.select(); });
-    await prof.keyboard.type('20');
-    assert.strictEqual(await texte(prof, '#dc-total-' + ficheRedige), '80');
+    await cliquerCentre(prof, carte + ' .dc-choix-radio[data-critere="epaisseur"][value="moitie"]');
+    assert.strictEqual(await texte(prof, '#dc-total-' + ficheRedige), '1,5 / 2');
     await prof.click('#dc-valider');
     await prof.waitForSelector('#dc-note-finale', { timeout: ATTENTE });
-    // 80 + 100 points sur 200 → 18 / 20.
-    assert.ok(/18 \/ 20/.test(await texte(prof, '#dc-note-finale')), await texte(prof, '#dc-note-finale'));
+    // Barème papier : 1,5 + 6 points sur 8 → 18,75 → 19 / 20.
+    assert.ok(/19 \/ 20/.test(await texte(prof, '#dc-note-finale')), await texte(prof, '#dc-note-finale'));
     const f = (await E.lire('devoir_corrections/' + ficheRedige)).donnees;
-    assert.deepStrictEqual([f.statut, f.finale.note, f.ia.note_proposee, f.chapitre], ['validee', 80, 100, '02']);
+    assert.deepStrictEqual([f.statut, f.finale.note, f.ia.note_proposee, f.chapitre], ['validee', 1.5, 2, '02']);
+    assert.strictEqual(f.finale.criteres.find((c) => c.critere_id === 'epaisseur').choix, 'moitie');
   });
   await test('l\'étudiant ne voit toujours ni note, ni élément attendu, ni citation', async () => {
     // Copie rendue : un rechargement ramène au premier écran (la copie n'est plus gardée sur le poste).
@@ -915,16 +935,16 @@ async function suiteRedige(test, ctx) {
     const entetes = await prof.$$eval('.su-table thead th', (l) => l.map((c) => c.textContent.trim()));
     assert.deepStrictEqual(entetes, ['Étudiant', 'Moyenne des devoirs', 'TD (moy.)', '01', '02', 'Erreurs']);
     const a = lignes.find((r) => r[0] === 'Alice M.');
-    assert.ok(/^18,0\s+1 devoir$/.test(a[1]), 'moyenne d\'Alice : ' + a[1]);
-    assert.ok(a[2] === '—' && a[3] === '—' && /^18,0\s+2 ex\.$/.test(a[4]), 'TD et chapitres d\'Alice : ' + a.join(' | '));
+    assert.ok(/^19,0\s+1 devoir$/.test(a[1]), 'moyenne d\'Alice : ' + a[1]);
+    assert.ok(a[2] === '—' && a[3] === '—' && /^18,8\s+2 ex\.$/.test(a[4]), 'TD et chapitres d\'Alice : ' + a.join(' | '));
     const f = lignes.find((r) => r[0] === 'Farid B.');
-    assert.ok(/^4,5\s+1 devoir$/.test(f[1]) && /3 ex\./.test(f[3]) && f[4] === '—', 'Farid (validé au MVP-4, chapitre 01) : ' + f.join(' | '));
+    assert.ok(/^5,5\s+1 devoir$/.test(f[1]) && /3 ex\./.test(f[3]) && f[4] === '—', 'Farid (validé au MVP-4, chapitre 01) : ' + f.join(' | '));
     assert.ok(/aucune copie validée/.test(lignes.find((r) => r[0] === 'Bilal K.')[1]), 'copie pré-corrigée mais non validée : absente du suivi');
     await capture(prof, 'suivi-classe');
     await cliquerTexte(prof, '.su-nom', 'Alice M.');
     await prof.waitForSelector('.su-etudiant[data-etudiant="etu-01"]', { timeout: ATTENTE });
     const detail = await texte(prof, '.su-etudiant');
-    assert.ok(/Devoir rédigé/.test(detail) && /18,0 \/ 20/.test(detail) && /Éléments rédigés/.test(detail) && /Où les points se perdent/.test(detail), detail.slice(0, 400));
+    assert.ok(/Devoir rédigé/.test(detail) && /19,0 \/ 20/.test(detail) && /Éléments rédigés/.test(detail) && /Où les points se perdent/.test(detail), detail.slice(0, 400));
     assert.ok(/Arguments attendus non acquis/.test(detail) || /Aucune erreur relevée sur deux devoirs/.test(detail));
     assert.strictEqual(await prof.$eval('.su-critere[data-critere="__elements"] .su-critere-taux', (x) => x.textContent.trim()), '86 %', '120 points sur 140 aux éléments rédigés');
     const etapes = await prof.$$eval('#su-demarche .su-critere', (l) => l.map((x) => x.getAttribute('data-etape') + ' ' + x.querySelector('.su-critere-taux').textContent.trim()));
@@ -3572,16 +3592,16 @@ async function lancer() {
     const seule = seules.length > 0;
     const veut = (nom) => !seules.length || seules.indexOf(nom) !== -1;
     if (veut('reveil')) await suiteReveil(test, ctx);
-    // DEVOIR_E2E_SEULE=mvp : les seuls passage complet (MVP-2) et anti-triche (MVP-3).
+    // DEVOIR_E2E_SEULE=mvp : les seuls passage complet (MVP-2), anti-triche (MVP-3) et relecture
+    // des copies au barème papier (MVP-4, copie à rendre comprise).
     if (!seule || veut('mvp')) {
       await suiteMvp2(test, ctx);
       await suiteMvp3(test, ctx);
     }
     if (veut('regles')) await suiteRegles(test, ctx);
-    if (!seule) {
-      await suiteMvp4(test, ctx);
-      await suiteRedige(test, ctx);
-    }
+    if (!seule || veut('mvp')) await suiteMvp4(test, ctx);
+    // DEVOIR_E2E_SEULE=mvp,redige : questions rédigées et suivi en plus (après MVP-4, dont elles dépendent).
+    if (!seule || veut('redige')) await suiteRedige(test, ctx);
     if (veut('equation')) await suiteEquation(test, ctx);
     if (veut('cours')) await suiteCours(test, ctx);
     if (veut('td')) {

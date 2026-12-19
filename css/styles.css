@@ -5144,6 +5144,32 @@ html:has(.dc-barre-mobile) { scroll-padding-bottom: 6rem; }
 .dc-citation { display: block; margin-top: 0.15rem; padding-left: 0.5rem; border-left: 3px solid var(--fed); color: var(--text); font-style: italic; overflow-wrap: anywhere; }
 .dc-citation--vide { border-left-color: var(--border); color: var(--text-muted); }
 .dc-incertain { font-style: normal; }
+
+/* ══ Module devoir — relecture au barème papier : un choix par critère (2026-12-19) ══ */
+.dc-critere--papier { align-items: start; row-gap: 0.3rem; padding: 0.55rem 0; }
+.dc-critere--papier.dc-critere--incertain { padding-left: 0.4rem; padding-right: 0.4rem; }
+.dc-critere-obtenus { font-variant-numeric: tabular-nums; }
+.dc-critere-dit { grid-column: 1 / -1; font-size: 0.84rem; line-height: 1.5; overflow-wrap: anywhere; }
+.dc-critere-cle { font-weight: 700; color: var(--text-muted); }
+.dc-choix { grid-column: 1 / -1; display: inline-flex; flex-wrap: wrap; width: fit-content; max-width: 100%; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.dc-choix-option { position: relative; display: inline-flex; }
+.dc-choix-option + .dc-choix-option { border-left: 1px solid var(--border); }
+/* Bouton radio natif (clavier : flèches dans le groupe) posé sous son libellé. */
+.dc-choix-radio { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.dc-choix-option span { display: inline-flex; align-items: center; justify-content: center; min-width: 3.2rem; padding: 0.3rem 0.85rem; font-size: 0.88rem; font-weight: 600; background: var(--bg-card); color: var(--text); pointer-events: none; }
+.dc-choix-option:hover span { background: color-mix(in srgb, var(--primary) 8%, var(--bg-card)); }
+.dc-choix-radio:focus-visible + span { outline: 2px solid var(--primary); outline-offset: -3px; }
+.dc-choix-option--ok .dc-choix-radio:checked + span { background: var(--success); color: var(--on-success); }
+.dc-choix-option--part .dc-choix-radio:checked + span { background: var(--accent); color: var(--on-accent); }
+.dc-choix-option--ko .dc-choix-radio:checked + span { background: var(--error); color: var(--on-error); }
+.dc-pourquoi { grid-column: 1 / -1; font-size: 0.82rem; color: var(--text-muted); }
+.dc-pourquoi summary { cursor: pointer; width: fit-content; }
+.dc-pourquoi-texte { margin: 0.2rem 0; color: var(--text); }
+@media (max-width: 700px) {
+  .dc-choix { display: flex; width: 100%; }
+  .dc-choix-option { flex: 1 1 0; }
+  .dc-choix-option span { width: 100%; min-height: 44px; padding: 0 0.5rem; font-size: 0.95rem; }
+}
 .dv-h4 { margin: 0 0 var(--space-sm); font-size: 1rem; }
 .su-classe { max-width: 26rem; }
 .su-defilement { overflow-x: auto; }
