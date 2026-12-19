@@ -983,4 +983,45 @@ test('plan : anomalies → la copie n\'est pas convertie (fiche sans attribution
   assert.ok(q.anomalies.length === 1 && /methode/.test(q.anomalies[0]), q.anomalies.join(' | '));
 });
 
+// ── « Attendu » d'un critère à la relecture (2026-12-19) ──────────────────────
+const corrigeCalcul = { resultat: 'I', valeur_affichee: '7,6', unite: 'A', etapes: ['$I = \\dfrac{P}{U} = \\dfrac{1750}{230} = 7{,}6$ A'] };
+test('attenduCritere : calcul — formule littérale, application numérique, résultat avec unité, unité', () => {
+  assert.strictEqual(E.attenduCritere({ critere_id: 'methode' }, corrigeCalcul), '$I = \\dfrac{P}{U}$');
+  assert.strictEqual(E.attenduCritere({ critere_id: 'calcul' }, corrigeCalcul), '$I = \\dfrac{1750}{230}$');
+  assert.strictEqual(E.attenduCritere({ critere_id: 'resultat' }, corrigeCalcul), '7,6 A');
+  assert.strictEqual(E.attenduCritere({ critere_id: 'unite' }, corrigeCalcul), 'A');
+  assert.strictEqual(E.attenduCritere({ id: 'methode', attendu: 'La relation écrite en lettres…' }, corrigeCalcul), '$I = \\dfrac{P}{U}$', 'le corrigé passe avant la règle générale');
+});
+test('attenduCritere : étape sans « formule = valeurs = résultat » → l\'étape entière ; plusieurs étapes → la 2e pour le calcul', () => {
+  const c = { valeur_affichee: '12', unite: 'kW', etapes: ['On applique $P = U \\times I$', '$P = 230 \\times 52$'] };
+  assert.strictEqual(E.attenduCritere({ critere_id: 'methode' }, c), 'On applique $P = U \\times I$');
+  assert.strictEqual(E.attenduCritere({ critere_id: 'calcul' }, c), '$P = 230 \\times 52$');
+});
+test('attenduCritere : formule avec un nombre (« × 100 ») et étape sans application numérique', () => {
+  const c = { valeur_affichee: '73,1', unite: '%', etapes: ['$\\eta = \\dfrac{P_u}{P_a} \\times 100 = \\dfrac{19}{26} \\times 100 = 73{,}1$ %'] };
+  assert.strictEqual(E.attenduCritere({ critere_id: 'methode' }, c), '$\\eta = \\dfrac{P_u}{P_a} \\times 100$');
+  assert.strictEqual(E.attenduCritere({ critere_id: 'calcul' }, c), '$\\eta = \\dfrac{19}{26} \\times 100$');
+  const r = { valeur_affichee: '7,6', unite: 'A', etapes: ['$I = \\dfrac{P}{U} = 7{,}6$ A'] };
+  assert.strictEqual(E.attenduCritere({ critere_id: 'methode' }, r), '$I = \\dfrac{P}{U}$');
+  assert.strictEqual(E.attenduCritere({ critere_id: 'calcul' }, r), '$I = \\dfrac{P}{U} = 7{,}6$ A', 'pas d\'application numérique isolable : l\'étape entière');
+});
+test('attenduCritere : dossier qN_* — corrigé de la question N', () => {
+  const dossier = { etapes: ['<strong>Question 1</strong>'], questions: [
+    { numero: 1, valeur_affichee: '3,2', unite: 'kW', etapes: ['$\\Phi = U \\cdot S \\cdot \\Delta T = 0{,}35 \\times 42 \\times 26 = 382$ W'] },
+    { numero: 2, valeur_affichee: '15', unite: '%', etapes: [] }] };
+  assert.strictEqual(E.attenduCritere({ critere_id: 'q1_methode' }, dossier), '$\\Phi = U \\cdot S \\cdot \\Delta T$');
+  assert.strictEqual(E.attenduCritere({ critere_id: 'q1_calcul' }, dossier), '$\\Phi = 0{,}35 \\times 42 \\times 26$');
+  assert.strictEqual(E.attenduCritere({ critere_id: 'q2_resultat' }, dossier), '15 %');
+  assert.strictEqual(E.attenduCritere({ critere_id: 'q2_methode', attendu: 'règle' }, dossier), 'règle', 'question sans étape : attendu propre');
+  assert.strictEqual(E.attenduCritere({ critere_id: 'q3_unite' }, dossier), '', 'question absente');
+});
+test('attenduCritere : attendu propre (élément, cours, données) ; corrigé absent ; rien', () => {
+  assert.strictEqual(E.attenduCritere({ critere_id: 'pertes', attendu: 'L\'isolant augmente la résistance' }, corrigeCalcul), 'L\'isolant augmente la résistance');
+  assert.strictEqual(E.attenduCritere({ critere_id: 'q1', attendu: '• a\n• b' }, null), '• a\n• b');
+  assert.strictEqual(E.attenduCritere({ critere_id: 'methode' }, null), '');
+  assert.strictEqual(E.attenduCritere({ critere_id: 'methode', attendu: 'règle' }, undefined), 'règle');
+  assert.strictEqual(E.attenduCritere(null, null), '');
+  assert.strictEqual(E.attenduCritere({ critere_id: 'resultat' }, { etapes: [] }), '');
+});
+
 console.log('\n' + passes + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ÉCHOUENT' : ''));

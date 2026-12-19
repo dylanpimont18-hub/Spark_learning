@@ -664,6 +664,12 @@ async function suiteMvp4(test, ctx) {
     assert.strictEqual(await prof.$eval(carte + ' .dc-choix-radio[data-critere="unite"]:checked', (i) => i.value), 'valide');
     assert.strictEqual(await texte(prof, '#dc-total-' + ficheId), '5 / 5');
     assert.ok(/Il a voulu dire :/.test(await texte(prof, carte + ' .dc-critere[data-critere="methode"]')), '« Il a voulu dire » face au critère');
+    // « Attendu » lu dans le corrigé de la variante, sous chaque critère de calcul.
+    for (const id of ['methode', 'calcul', 'resultat', 'unite']) {
+      assert.ok(await prof.$(carte + ' .dc-critere[data-critere="' + id + '"] .dc-critere-attendu'), 'attendu sous « ' + id + ' »');
+    }
+    assert.ok(/^Attendu : \S/.test(await texte(prof, carte + ' .dc-critere[data-critere="resultat"] .dc-critere-attendu')));
+    assert.ok(await prof.$(carte + ' .dc-critere[data-critere="methode"] .dc-critere-attendu .katex'), 'formule littérale rendue par KaTeX');
     assert.strictEqual(await prof.$$eval('.dc-copie .dc-pas, .dc-copie .dc-points, .dc-copie .dc-commentaire, .dc-copie .dc-axes, .dc-copie .dc-demarche', (l) => l.length), 0, 'ni −/+, ni points à saisir, ni commentaire, axes ou démarche');
     assert.strictEqual(await prof.$$eval('.dc-exercice', (l) => l.length), 3);
     await capture(prof, 'mvp4-relecture');
@@ -924,7 +930,7 @@ async function suiteRedige(test, ctx) {
     await alice.page.reload({ waitUntil: 'networkidle2' });
     await alice.page.waitForSelector('#de-entree-evaluation', { timeout: ATTENTE });
     const html = (await alice.page.content()).replace(/<head[\s\S]*<\/head>/, '');
-    assert.ok(!/18|\/ ?20|note|corrig|attendu|cité/i.test(html), 'écran de l\'étudiant sans note ni correction');
+    assert.ok(!/19|\/ ?20|note|corrig|attendu|cité/i.test(html), 'écran de l\'étudiant sans note ni correction');
     const brut = await alice.page.evaluate(async (copieId) => JSON.stringify((await firebase.app('devoir').firestore().collection('devoir_copies').doc(copieId).get()).data()), copieAlice._id);
     assert.ok(!/"attendu|"elements|"criteres|"extrait|"note|"correction/.test(brut));
   });

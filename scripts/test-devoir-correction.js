@@ -309,6 +309,26 @@ test('ancienne fiche non convertie : rendu en points inchangé (champ, −/+, co
   assert.ok(h.indexOf('dc-points') !== -1 && h.indexOf('dc-pas') !== -1 && h.indexOf('dc-commentaire') !== -1);
   assert.ok(h.indexOf('role="radiogroup"') === -1);
 });
+test('fiche papier : « Attendu » des critères de calcul lu dans le corrigé de la variante (DevoirEngine.attenduCritere)', () => {
+  const pa = Object.assign({}, paPapier, { corrige: { resultat: 'phi', valeur_affichee: '382', unite: 'W', etapes: ['$\\Phi = U \\cdot S \\cdot \\Delta T = 0{,}35 \\times 42 \\times 26 = 382$ W'] } });
+  const t = htmlPapier(fichePapier, pa).replace(/<[^>]*>/g, '');
+  assert.ok(t.indexOf('Attendu : $\\Phi = U \\cdot S \\cdot \\Delta T$') !== -1, 'formule littérale');
+  assert.ok(t.indexOf('Attendu : $\\Phi = 0{,}35 \\times 42 \\times 26$') !== -1, 'application numérique');
+  assert.ok(t.indexOf('Attendu : 382 W') !== -1, 'résultat');
+  assert.ok(t.indexOf('Attendu : W') !== -1, 'unité');
+});
+test('fiche papier : en-tête « Proposition » d\'un dossier ramené sur 6', () => {
+  const f = JSON.parse(JSON.stringify(fichePapier));
+  Object.assign(f.ia, { note_proposee: 15.5, note_max: 21 });
+  Object.assign(f.finale, { note: 15.5, note_max: 21 });
+  f.plafond = 6;
+  assert.ok(/Proposition : <strong>15,5 \/ 21 → 4,4 \/ 6<\/strong>/.test(htmlPapier(f, paPapier)));
+});
+test('estFichePapier : même règle que le serveur (bareme_papier === true)', () => {
+  assert.strictEqual(C.estFichePapier(fichePapier), true);
+  assert.strictEqual(C.estFichePapier({ finale: { criteres: [{ critere_id: 'x', echelle: 'oui_non' }] } }), false);
+  assert.strictEqual(C.estFichePapier(null), false);
+});
 test('vueLe : date de la fiche vue, ou celle renvoyée par le dernier enregistrement si plus récente', () => {
   assert.strictEqual(C.vueLe(fichePapier, null), 1766140000123);
   assert.strictEqual(C.vueLe(fichePapier, 1766140009999), 1766140009999);

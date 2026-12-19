@@ -1316,6 +1316,69 @@ var DevoirEngine = (function () {
     return { bareme: sortie, plafond: plafond };
   }
 
+  // Membres d'une formule « $…$ » séparés par les « = » hors accolades (pour couper « I = P/U = 1750/230 = 7,6 »).
+  function membresEgalite(latex) {
+    var membres = [];
+    var prof = 0;
+    var debut = 0;
+    for (var i = 0; i < latex.length; i++) {
+      var ch = latex.charAt(i);
+      if (ch === '{') prof++;
+      else if (ch === '}') prof--;
+      else if (ch === '=' && prof === 0) { membres.push(latex.slice(debut, i).trim()); debut = i + 1; }
+    }
+    membres.push(latex.slice(debut).trim());
+    return membres;
+  }
+
+  // Formule littérale et application numérique lues dans une étape du corrigé de la forme
+  // « $G = formule = valeurs = résultat$ unité » ; null si l'étape n'a pas cette forme.
+  function formuleEtValeurs(etape) {
+    var m = /\$([^$]+)\$/.exec(String(etape || ''));
+    if (!m) return null;
+    var membres = membresEgalite(m[1]);
+    if (membres.length < 3 || membres.some(function (x) { return !x; })) return null;
+    // Littéral : des lettres une fois les commandes LaTeX ôtées (« \dfrac{P_u}{P_a} \times 100 ») ;
+    // numérique : des chiffres et plus aucune lettre (« \dfrac{19}{26} \times 100 »).
+    var lettres = function (x) { return /[A-Za-z]/.test(x.replace(/\\[A-Za-z]+/g, '')); };
+    if (!lettres(membres[1])) return null;   // le 2e membre doit être la formule littérale
+    var numeriques = membres.slice(2).filter(function (x) { return !lettres(x) && /\d/.test(x); });
+    // L'application numérique précède le résultat : un seul membre numérique, c'est le résultat.
+    var valeurs = numeriques.length > 1 ? numeriques[0] : '';
+    return {
+      formule: '$' + membres[0] + ' = ' + membres[1] + '$',
+      calcul: valeurs ? '$' + membres[0] + ' = ' + valeurs + '$' : ''
+    };
+  }
+
+  // Texte « Attendu » d'un critère, sous le sélecteur de la relecture (pages ordinateur et
+  // téléphone). Critère de démarche d'un calcul (methode, calcul, resultat, unite ; qN_* d'un
+  // dossier, lu dans le corrigé de la question N) : ce que le corrigé de la variante montre —
+  // formule littérale, application numérique, valeur et unité du résultat, unité — plutôt que la
+  // règle générale du barème ; sinon critere.attendu (élément rédigé, question de cours, données) ;
+  // '' si rien de fiable. Les formules restent entre « $…$ », rendues par KaTeX comme le corrigé.
+  function attenduCritere(critere, corrige) {
+    var c = critere || {};
+    var propre = typeof c.attendu === 'string' ? c.attendu : '';
+    var d = idDemarche(c.critere_id || c.id);
+    var corr = corrige || null;
+    if (!d || !corr) return propre;
+    var q = /^q(\d+)_/.exec(String(c.critere_id || c.id || ''));
+    if (q) corr = (Array.isArray(corr.questions) ? corr.questions : []).find(function (x) { return x && Number(x.numero) === Number(q[1]); }) || null;
+    if (!corr) return propre;
+    var unite = typeof corr.unite === 'string' ? corr.unite.trim() : '';
+    var etapes = Array.isArray(corr.etapes) ? corr.etapes.filter(function (x) { return typeof x === 'string' && x.trim(); }) : [];
+    var texte = '';
+    if (d === 'resultat') texte = corr.valeur_affichee ? String(corr.valeur_affichee) + (unite ? ' ' + unite : '') : '';
+    else if (d === 'unite') texte = unite;
+    else if (etapes.length) {
+      var lu = formuleEtValeurs(etapes[0]);
+      if (d === 'methode') texte = lu ? lu.formule : etapes[0];
+      else texte = lu && lu.calcul ? lu.calcul : (etapes[1] || etapes[0]);
+    }
+    return texte || propre;
+  }
+
   // Points obtenus pour le choix fait sur un critère (arrondi au centième).
   function pointsDuChoix(choix, critere) {
     var echelle = ECHELLES[critere && critere.echelle];
@@ -1466,6 +1529,7 @@ var DevoirEngine = (function () {
     estBaremePapier: estBaremePapier,
     baremePapier: baremePapier,
     pointsDuChoix: pointsDuChoix,
+    attenduCritere: attenduCritere,
     choixDepuisFraction: choixDepuisFraction,
     noteSur20Papier: noteSur20Papier,
     convertirFinalePapier: convertirFinalePapier,

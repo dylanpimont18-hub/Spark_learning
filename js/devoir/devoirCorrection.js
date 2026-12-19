@@ -718,7 +718,9 @@ var DevoirCorrection = {
     (ia.alertes || []).forEach(function (x) { signaux.push(C.LIBELLES_ALERTE[x] || x); });
     if (ia.incertains) signaux.push(ia.incertains + ' ' + o.unite + (ia.incertains > 1 ? 's' : '') + ' où la proposition est incertaine');
     // o.sansNote : proposition notée sur un autre barème (fiche convertie au barème papier).
-    return '<div class="dc-prop-meta">' + o.intitule + (o.sansNote ? '' : ' : <strong>' + e(C._fr(ia.note_proposee)) + ' / ' + e(C._fr(ia.note_max)) + '</strong>') + ' · confiance ' + Math.round(ia.confiance * 100) + ' %' +
+    // o.total : texte de la note proposée déjà formé (barème papier, dossier ramené sur 6).
+    var note = o.total || C._fr(ia.note_proposee) + ' / ' + C._fr(ia.note_max);
+    return '<div class="dc-prop-meta">' + o.intitule + (o.sansNote ? '' : ' : <strong>' + e(note) + '</strong>') + ' · confiance ' + Math.round(ia.confiance * 100) + ' %' +
       (signaux.length ? ' · ' + signaux.map(function (s) { return '<span class="dv-etat dv-etat--avert">' + e(s) + '</span>'; }).join(' ') : '') +
       '</div>' +
       ((ia.ecarts || []).length ? '<div class="dv-msg dv-msg--avert"><strong>' + o.titreEcarts + '</strong><ul>' + ia.ecarts.map(function (x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul></div>' : '');
@@ -742,6 +744,8 @@ var DevoirCorrection = {
       entete = C._htmlSignauxIa(ia, {
         intitule: autreBareme ? 'Proposition (ancien barème)' : 'Proposition',
         sansNote: autreBareme,
+        // Dossier papier : « 15,5 / 21 → 4,4 / 6 », comme le total de l'exercice.
+        total: papier && !autreBareme ? C.totalPapier(ia.note_proposee, ia.note_max, C._plafond(fiche, pa)) : null,
         unite: 'critère',
         titreEcarts: (ia.ecarts || []).every(C._ecartCitation) ? 'Citations à vérifier' : papier ? 'À vérifier' : 'Note recalculée par le serveur'
       });
@@ -842,12 +846,15 @@ var DevoirCorrection = {
     return typeof choix === 'string' && Object.prototype.hasOwnProperty.call(L, choix) ? L[choix] : '';
   },
 
-  // Pure : fiche au barème papier (marquée par le serveur, ou critères portant tous leur échelle).
+  // Pure : fiche au barème papier, même règle que le serveur (fichePapier, functions/src/correction.ts).
   estFichePapier: function (fiche) {
-    if (!fiche) return false;
-    if (fiche.bareme_papier === true) return true;
-    var criteres = (fiche.finale && fiche.finale.criteres) || [];
-    return criteres.length > 0 && criteres.every(function (c) { return !!c && !!c.echelle; });
+    return !!fiche && fiche.bareme_papier === true;
+  },
+
+  // Plafond d'une fiche papier (dossier : 6), comme le serveur et la copie à rendre ; null sinon.
+  _plafond: function (fiche, pa) {
+    var p = fiche && fiche.plafond > 0 ? fiche.plafond : fiche && fiche.finale && fiche.finale.plafond > 0 ? fiche.finale.plafond : pa && pa.plafond > 0 ? pa.plafond : null;
+    return p || null;
   },
 
   // Pure (testée) : date (ms) de la fiche telle que l'enseignant la voit, envoyée en vue_le à
@@ -907,7 +914,9 @@ var DevoirCorrection = {
         ? '<span class="dc-citation">' + (surligne ? 'Passages surlignés cités' : 'Passage cité') + ' : « ' + C._htmlCitation(p.extrait_reponse, texteCopie) + ' »</span>'
         : p && surligne ? '<span class="dc-citation dc-citation--vide">Aucun passage surligné cité.</span>'
           : p && element ? '<span class="dc-citation dc-citation--vide">Aucun passage de la copie cité pour cet élément.</span>' : '';
-      var attendu = attendus[c.critere_id];
+      // Attendu : ce que le corrigé de la variante montre pour ce critère (formule, application
+      // numérique, résultat, unité ; dossier : question N), sinon le texte du barème figé.
+      var attendu = DevoirEngine.attenduCritere({ critere_id: c.critere_id, attendu: attendus[c.critere_id] }, (pa || {}).corrige);
       return '<div class="dc-critere dc-critere--papier' + (element ? ' dc-critere--element' : '') + (surligne ? ' dc-critere--donnees' : '') + (p && p.incertain ? ' dc-critere--incertain' : '') + '" data-critere="' + e(c.critere_id) + '">' +
         '<span class="dc-critere-label" id="' + e(nom) + '-libelle">' +
           (surligne ? '<span class="dc-puce-element dc-puce-donnees">Données surlignées</span> ' : element ? '<span class="dc-puce-element">Élément attendu</span> ' : '') + e(c.label) + '</span>' +
@@ -922,7 +931,7 @@ var DevoirCorrection = {
           ? '<details class="dc-pourquoi"><summary>Pourquoi</summary>' + (p.justification ? '<p class="dc-pourquoi-texte">' + e(p.justification) + '</p>' : '') + citation + '</details>' : '') +
       '</div>';
     }).join('');
-    var plafond = fiche.plafond > 0 ? fiche.plafond : finale.plafond > 0 ? finale.plafond : (pa && pa.plafond > 0 ? pa.plafond : null);
+    var plafond = C._plafond(fiche, pa);
     return '<div class="dc-colonne-titre">Correction' + ((fiche.modifications || []).length ? ' <span class="dv-etat dv-etat--info">modifiée par vous</span>' : '') +
         (fiche.statut === 'validee' ? ' <span class="dv-etat dv-etat--ok">validée</span>' : '') + '</div>' +
       entete + criteres +
