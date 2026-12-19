@@ -504,7 +504,7 @@ Moteur de variantes du module devoir en classe (MVP-1, 2026-11-26). Pur, sans DO
 - `COURS` / `CATEGORIE_COURS` / `estQuestionCours(ex)` — questions de cours (2026-12-12, spec `docs/superpowers/specs/2026-12-12-questions-de-cours-design.md`) : `categorie: 'cours'`, `type: 'redige'`, sans paramètre, un seul bloc, sans média (contrôlé par `valider`) ; 3 par étudiant, 4 points sur 20
 - `assemblerQuestionsCours(questions, calc, opts)` — partie « Questions de cours » : énoncé (intro `.de-cours-intro`, `.de-cours-question` numérotées), blocs `q1…q3`, barème `q<N>_<élément>` avec `bloc`, chaque question sur 100
 - `noteSur20Ponderee(lignes, pas)` — lignes `{points, max, cours}` : 4 × cours + 16 × exercices (sans partie cours : 20 × points / max), arrondi au pas
-- `libelleAttribution(a, mot)` / `nouvelleQuestionCours()` — « Questions de cours » ou « Exercice N » (« Partie N » ; rang absent ou null : « Exercice »), utilisé par devoirCorrection et devoirRapport ; gabarit de l'éditeur (ch02, conductivité thermique)
+- `libelleAttribution(a, mot)` / `nouvelleQuestionCours()` — « Questions de cours » ou « Exercice N » (« Partie N » ; rang absent ou null : « Exercice »), utilisé par devoirCorrection et devoirCopiePdf ; gabarit de l'éditeur (ch02, conductivité thermique)
 - `blocsRedige(label)` / `blocsMixte(pointsElements, label)` / `nouvelExerciceRedige()` — bloc `long: true`, partage des points, gabarit
 - Tests : `node scripts/test-devoir-engine.js`
 - formaterNombre — sans `decimales`, écriture scientifique française sous 10⁻⁴ (texte « 1,2 × 10⁻⁷ », KaTeX `1{,}2 \times 10^{-7}`, selon le contexte de `rendreGabarit`)
@@ -808,7 +808,7 @@ Petites fonctions d'affichage communes au module devoir (2026-12-15) ; global `D
 - `duree(minutes)` — « 1 h 30 », « 45 min » ; valeur non numérique = 0
 - `fr(n)` — deux décimales, virgule (texte simple, pas le `fr()` KaTeX de `js/data/helpers.js`)
 - `euros(usd)` / `TAUX_EUR_PAR_USD` (0,93) / `TAUX_RELEVE_LE` (18/12/2026) — coût de l'IA en euros, taux fixe relevé à la main (seul endroit à changer)
-- Copies remplacées par une délégation : `_ms`, `_estActive`/`_active`, `_esc`, `_duree`, `_fr` de devoirEleve, devoirSessions, devoirStore, devoirTdAdmin, devoirEntrainementAdmin, devoirSuivi, devoirRapport, devoirAdmin, devoirEquation, devoirEditeurEquation, devoirCorrection, devoirEleveTd ; `AdminPanel._timeAgo`. `_fr` de devoirTdAdmin/devoirEleveTd : valeur absente → « 0 » ; `_fr` de devoirSuivi (1 décimale fixe) et `_duree` de devoirSessions (millisecondes, « 1 h 02:03 ») restent à part
+- Copies remplacées par une délégation : `_ms`, `_estActive`/`_active`, `_esc`, `_duree`, `_fr` de devoirEleve, devoirSessions, devoirStore, devoirTdAdmin, devoirEntrainementAdmin, devoirSuivi, devoirRapport (retiré le 2026-12-19), devoirAdmin, devoirEquation, devoirEditeurEquation, devoirCorrection, devoirEleveTd ; `AdminPanel._timeAgo`. `_fr` de devoirTdAdmin/devoirEleveTd : valeur absente → « 0 » ; `_fr` de devoirSuivi (1 décimale fixe) et `_duree` de devoirSessions (millisecondes, « 1 h 02:03 ») restent à part
 
 ## js/devoir/devoirEquation.js
 Mode équation, module pur (sans DOM) ; global `DevoirEquation` + `module.exports`, chargé par `devoir.html` et `index.html`. Une réponse reste une chaîne ; équations au fil du texte entre `$…$` (`\$` = dollar écrit), anciennes lignes entières `$$<latex>$$` toujours lues.
@@ -963,18 +963,18 @@ Relecture des copies : liste triée (confiance basse en tête), copie par copie,
 - `SEUIL_CONFIANCE` (0,6, comme `functions/src/ia.ts`) / `_htmlSignauxIa(ia, {intitule, unite, titreEcarts})` — en-tête d'une proposition (note proposée, confiance, signaux, écarts), commun à l'évaluation (« critère(s) ») et au TD (`DevoirCorrectionTd`, « réponse(s) », « À vérifier »)
 - `_htmlReponse(b, texte, extraits)` / `_htmlCitation(extrait, texteCopie)` / `_texteCopie(reponses)` — équations rendues par KaTeX via `DevoirEquation`, jamais de LaTeX brut ; passages cités (texte et équations) surlignés dans un bloc long seulement
 - `_enregistrer(ficheId, avecRetour)` / `_valider()` — saveCorrection, validateCorrection
-- `_rapport()` — « Télécharger le rapport (PDF) » (actif dès une copie validée) : `DevoirRapport.ouvrir`
+- `_aCopiePdf(c)` / `_htmlBoutonCopiePdf(c, id)` / `_copiePdf(copieId)` — « Copie à rendre (PDF) » sur chaque copie validée (liste et bas de la copie ; pas en TD) : `DevoirCopiePdf.ouvrir`
 - `ficheModifiee(fiche, donnees)` (pure) / `_confirmerRetraitNote(copieId)` — rien n'est envoyé sans vrai changement ; copie validée : confirmation (note retirée jusqu'à la nouvelle validation)
 - `grouperParEtudiant(copies, etatDe)` (pure) / `_htmlGroupe` / `_basculerGroupe` / `_toutDeplier` — entraînement : un groupe repliable par étudiant (« N à relire ») ; `_ordre` et `_prochaine` suivent les groupes
 - `raccourci(ev, enSaisie)` (pure) / `_surTouche` — Ctrl+Entrée valider, Alt+← / Alt+→ copie précédente / suivante (jamais dans un champ, sauf Ctrl+Entrée) ; `_boutonsValidation` réactive les deux boutons Valider après un échec ; `_htmlFicheIncomplete` : fiche sans `finale`
 - Tests : `node scripts/test-devoir-correction.js`
 
-## js/devoir/devoirRapport.js
-Rapport détaillé d'un devoir (évaluation ou TD) à enregistrer en PDF par l'enseignant, à la charte des cours BTS FED (`fiche-template.typ`) ; logos dans `images/devoir/`. Copies validées seules détaillées.
-- `construire(donnees)` — pur : page HTML complète (synthèse, réussite par exercice, détail par étudiant), pied de page en boîtes de marge `@page`
-- `ouvrir(donnees)` — nouvelle fenêtre, impression lancée après chargement des images
-- `surtitre(session)` / `parExercice(copies, fiches, prives)` — bandeau « BTS FED · … · Chapitre NN » ; taux de réussite par rang ; partie cours : « Questions de cours (4 points sur 20) », ligne « Cours »
-- Tests : `node scripts/test-devoir-rapport.js`
+## js/devoir/devoirCopiePdf.js
+Copie à rendre en PDF, une par étudiant (remplace le rapport du devoir, 2026-12-19) : page imprimable autonome à la charte des cours BTS FED (palette en variables CSS propres, logo `images/devoir/logo_lycee.jpg`, pied de page `@page`), KaTeX rendu par la page qui l'ouvre.
+- `construire({ session, classe, etudiant, copie, prive, fiches, base })` — pur : en-tête (nom, classe, date, note sur 20), exercices (cours en tête) : énoncé, réponse, critères ✓ / ½ / ✗ (paliers ✓ / ¾ / ½ / ✗) avec points, total (dossier « → x / 6 »), corrigé ; dossier question par question ; ancien barème : points seuls
+- `ouvrir(donnees)` — nouvelle fenêtre (depuis le clic), impression après images et polices
+- `nomFichier(session, etudiant)` / `symbole(choix)` / `total(finale, plafond)` / `formules(html)` — « Devoir-Titre-NOM-Prenom » ; symbole d'un choix ; « 15,5 / 21 → 4,4 / 6 » ; formules « $…$ » de la banque rendues, jamais de LaTeX brut
+- Tests : `node scripts/test-devoir-copie-pdf.js`
 
 ## js/devoir/devoirEntrainement.js
 Moteur pur de l'entraînement en continu ; global `DevoirEntrainement` + `module.exports`, copié dans `functions/vendor/`. Tests : `node scripts/test-devoir-entrainement.js`.

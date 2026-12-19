@@ -731,17 +731,20 @@ async function suiteMvp4(test, ctx) {
     const derniere = await prof.$eval('.ds-table tbody tr:last-child', (r) => r.cells[0].textContent.trim());
     assert.strictEqual(derniere, 'Farid B.', 'une copie validée passe en fin de liste');
   });
-  await test('rapport PDF : la page imprimable reprend la copie validée, sans les copies non validées', async () => {
+  await test('copie à rendre (PDF) : seule la copie validée a le bouton ; la page reprend sa note, sans mention de pré-correction', async () => {
+    const boutons = await prof.$$eval('.ds-table tbody tr', (l) => l.filter((r) => r.querySelector('.dc-copie-pdf')).map((r) => r.cells[0].textContent.trim()));
+    assert.deepStrictEqual(boutons, ['Farid B.'], 'bouton sur la seule copie validée');
     const nouvelle = new Promise((ok) => prof.browserContext().once('targetcreated', (t) => ok(t.page())));
-    await prof.click('#dc-rapport:not([disabled])');
-    const rapport = await nouvelle;
-    await rapport.waitForFunction(() => document.title.startsWith('Rapport - ') && document.querySelector('.r-etudiant'), { timeout: ATTENTE });
-    const corps = await rapport.evaluate(() => document.body.innerText);
-    assert.ok(/Synthèse de la classe/.test(corps), 'synthèse');
-    const etudiants = await rapport.$$eval('.r-etudiant .r-h2', (l) => l.map((h) => h.textContent));
-    assert.deepStrictEqual(etudiants, ['Farid B.4,5 / 20'], 'seule la copie validée est détaillée');
-    assert.ok(/10 copie\(s\) non validée\(s\)/.test(corps), corps.slice(0, 400));
-    await rapport.close();
+    await prof.click('.ds-table tbody tr:last-child .dc-copie-pdf');
+    const pdf = await nouvelle;
+    await pdf.waitForFunction(() => document.title.startsWith('Devoir-') && /Farid-B$/.test(document.title) && document.querySelector('.p-ex'), { timeout: ATTENTE });
+    const corps = await pdf.evaluate(() => document.body.innerText);
+    assert.ok(/Farid B\./.test(corps), 'nom');
+    assert.ok(/4,5 \/ 20/.test(corps), 'note sur 20 : ' + corps.slice(0, 400));
+    assert.ok(/Corrigé/.test(corps), 'corrigé');
+    assert.ok(!/pré-correction|\bIA\b/i.test(corps), 'aucune mention de pré-correction');
+    assert.ok(!/\$/.test(corps), 'aucun LaTeX brut');
+    await pdf.close();
   });
 }
 

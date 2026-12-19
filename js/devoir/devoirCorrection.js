@@ -395,7 +395,8 @@ var DevoirCorrection = {
         '<td class="dc-note-estimee" data-label="Note estimée">' + (etat.estimee == null ? '—' : '≈ ' + e(C._fr(etat.estimee)) + ' / 20') +
           (etat.avant != null && etat.estimee != null ? ' <span class="dv-carte-meta" title="Note estimée avant la dernière relance de la pré-correction">(avant : ' + e(C._fr(etat.avant)) + ')</span>' : '') + '</td>' +
         '<td class="dc-note" data-label="Note finale">' + (etat.note === null ? '—' : e(C._fr(etat.note)) + ' / 20') + '</td>' +
-        '<td class="dv-carte-actions">' + (etat.code === 'en_cours' ? '' : '<button class="ap-save-btn" onclick="DevoirCorrection._relire(\'' + e(c.id) + '\')">Relire</button>') + '</td>' +
+        '<td class="dv-carte-actions">' + (etat.code === 'en_cours' ? '' : '<button class="ap-save-btn" onclick="DevoirCorrection._relire(\'' + e(c.id) + '\')">Relire</button>') +
+          (C._aCopiePdf(c) ? ' ' + C._htmlBoutonCopiePdf(c, null) : '') + '</td>' +
       '</tr>';
     };
     // Entraînement : un groupe repliable par étudiant (replié par défaut), copies à relire comptées.
@@ -426,8 +427,6 @@ var DevoirCorrection = {
           ' title="Toutes les copies pré-corrigées et pas encore validées ; les copies en cours, non pré-corrigées ou en erreur de pré-correction ne sont pas touchées">Valider toutes les copies (' + validables.length + ')</button>' : '') +
         (C._estTd() ? '' : '<button class="dv-btn-secondaire" id="dc-relancer-consignes" onclick="DevoirCorrection._relancerConsignes()"' + (aRelancer.length && !C._enCours && !enFile ? '' : ' disabled') +
           ' title="Copies pré-corrigées pas encore validées : nouvelle pré-correction avec les consignes actuelles. Les copies ne changent pas ; l\'ancienne proposition reste dans chaque fiche ; les exercices validés ou modifiés à la main ne sont pas refaits.">Relancer avec les consignes actuelles (' + aRelancer.length + ')</button>') +
-        '<button class="dv-btn-secondaire" id="dc-rapport" onclick="DevoirCorrection._rapport()"' + (validees.length ? '' : ' disabled') +
-          ' title="Notes et commentaires des copies validées, à enregistrer en PDF">Télécharger le rapport (PDF)</button>' +
         '<span class="dv-aide" id="dc-avancement" aria-live="polite">' + e(avancement) + '</span>' +
       '</div>' +
       (groupes && groupes.length
@@ -481,10 +480,29 @@ var DevoirCorrection = {
     C._afficher();
   },
 
-  // Rapport du devoir (DevoirRapport) : copies validées seulement, page imprimable en PDF.
-  _rapport: function () {
+  // Copie à rendre (DevoirCopiePdf, 2026-12-19, remplace le rapport du devoir) : une copie
+  // validée d'évaluation ou d'entraînement, page imprimable à enregistrer en PDF et à rendre à
+  // l'étudiant. Pas pour un TD (hors du barème papier).
+  _aCopiePdf: function (c) {
     var C = DevoirCorrection;
-    DevoirRapport.ouvrir({ session: C._session, copies: C._copies, prives: C._prives, fiches: C._fiches });
+    return !C._estTd() && !!c && c.type !== 'td' && C._etat(c).code === 'validee';
+  },
+
+  _htmlBoutonCopiePdf: function (c, id) {
+    var e = DevoirCorrection._esc;
+    return '<button class="dv-btn-secondaire dc-copie-pdf"' + (id ? ' id="' + id + '"' : '') + ' onclick="DevoirCorrection._copiePdf(\'' + e(c.id) + '\')"' +
+      ' title="Copie corrigée de ' + e(c.nom) + ' : énoncé, réponses, barème et corrigé, à imprimer ou enregistrer en PDF">Copie à rendre (PDF)</button>';
+  },
+
+  // Appelée directement par le clic (sur iPhone, une fenêtre ouverte hors d'un geste est bloquée).
+  _copiePdf: function (copieId) {
+    var C = DevoirCorrection;
+    var copie = C._copies.find(function (c) { return c.id === copieId; });
+    if (!C._aCopiePdf(copie)) return;
+    DevoirCopiePdf.ouvrir({
+      session: C._session, classe: { nom: C._session.classe_nom || '' }, etudiant: { id: copie.etudiant_id, nom: copie.nom },
+      copie: copie, prive: C._prives[copie.id] || {}, fiches: C._fichesDe(copie.id)
+    });
   },
 
   // Pré-correction : les copies sont déposées dans la file d'attente du serveur, qui les traite
@@ -589,6 +607,7 @@ var DevoirCorrection = {
       var sansFiche = C._copies.filter(function (c) { var k = C._etat(c).code; return k === 'a_faire' || k === 'en_file'; }).length;
       pied = '<div class="dc-validee" id="dc-note-finale">Copie validée — note finale : <strong>' + e(C._fr(etat.note)) + ' / 20</strong>' +
         '<span class="dv-aide">Modifier une fiche annule la validation : il faudra valider de nouveau.</span></div>' +
+        (C._aCopiePdf(copie) ? '<div class="dv-boutons">' + C._htmlBoutonCopiePdf(copie, 'dc-copie-pdf') + '</div>' : '') +
         (prochaine
           ? '<div class="dv-boutons dv-boutons--fin"><button class="ap-save-btn" id="dc-prochaine" onclick="DevoirCorrection._relire(\'' + e(prochaine.id) + '\')">Copie suivante à corriger : ' + e(prochaine.nom) + ' →</button>' +
             '<span class="dv-aide">' + restantes + ' copie' + (restantes > 1 ? 's' : '') + ' pré-corrigée' + (restantes > 1 ? 's' : '') + ' encore à valider.</span></div>'
