@@ -9,6 +9,7 @@ window.SUJETS.push({
   title: 'Musée des beaux-arts',
   resume: 'Isolation, combustion, circuit d\'eau glycolée et dureté de l\'eau dans un musée rénové.',
   source: 'D\'après le sujet de BTS FED, session 2024',
+  mention: 'Pas de corrigé officiel. Correction proposée par ton enseignant.',
   presentation: 'Le musée des Beaux-Arts de Dijon a été rénové en plusieurs tranches. Les travaux portent sur l\'isolation, le chauffage par radiateurs et par plancher chauffant, et la climatisation des salles d\'exposition.<br/><br/>Tu étudies quatre points : les <strong>déperditions</strong> du bâtiment, l\'air nécessaire à la <strong>chaudière au gaz</strong>, l\'écoulement dans le <strong>circuit d\'eau glycolée</strong> et la <strong>dureté de l\'eau</strong> de remplissage.',
   documents: [
     {

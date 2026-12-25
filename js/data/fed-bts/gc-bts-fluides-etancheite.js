@@ -9,7 +9,7 @@
 window.MODULES.push({
   id: 'gc-bts-fluides-etancheite',
   level: 3, subject: 'fed',
-  programmes: ['fed', 'gcb'],
+  programmes: ['gcb'],
   title: 'Contrôle d\'étanchéité du circuit frigorifique',
   subtitle: 'Périodicité, recherche de fuite, épreuve à l\'azote et fiche d\'intervention',
   keywords: ['Contrôle d\'étanchéité', 'Recherche de fuite', 'Azote sec', 'Détecteur électronique', 'Fiche d\'intervention', 'Tonne équivalent CO₂', 'Vignette'],

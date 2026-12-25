@@ -9,6 +9,7 @@ window.SUJETS.push({
   title: 'Centre aquatique sur nappe phréatique',
   resume: 'Pompe à chaleur sur nappe phréatique, récupération de chaleur sur l\'eau des douches, centrale de traitement d\'air des vestiaires et régulation selon le CO₂.',
   source: 'D\'après le sujet de BTS FED, session 2025',
+  mention: 'Certaines valeurs de la correction diffèrent du corrigé officiel : elles ont été recalculées.',
   presentation: 'Une ville fait construire un centre aquatique : plusieurs bassins, un espace bien-être et des vestiaires. Le maître d\'ouvrage demande un bâtiment sobre en énergie.<br/><br/>La chaleur vient d\'abord d\'une pompe à chaleur eau-eau raccordée à la nappe phréatique. Une chaudière au gaz fait l\'appoint. La chaleur de l\'eau des douches est récupérée pour préchauffer l\'eau chaude sanitaire. Les vestiaires sont ventilés par une centrale double flux.<br/><br/>Un stagiaire a commencé l\'étude, puis il est parti. Tu reprends son dossier : tu dois vérifier ses choix et ses calculs. Les cinq parties sont indépendantes.<br/><br/>Pour l\'eau, on prendra partout $\\rho = 1\\,000\\ \\text{kg/m}^3$ et $c = 4{,}18\\ \\text{kJ/(kg·K)}$.',
   documents: [
     {

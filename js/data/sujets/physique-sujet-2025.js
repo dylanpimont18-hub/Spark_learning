@@ -9,6 +9,7 @@ window.SUJETS.push({
   title: 'Centre aquatique et déshumidification',
   resume: 'Filtration, batterie électrique, pompe à chaleur et réseau hydraulique d\'un centre aquatique neuf.',
   source: 'D\'après le sujet de BTS FED, session 2025',
+  mention: 'Certaines valeurs de la correction diffèrent du corrigé officiel : elles ont été recalculées.',
   presentation: 'Une ville proche de Lille construit un centre aquatique avec plusieurs bassins et un espace bien-être.<br/><br/>L\'air est traité par une <strong>centrale double flux</strong> et par une <strong>déshumidification thermodynamique</strong> : une pompe à chaleur (PAC) refroidit l\'air humide pour en retirer l\'eau, puis le réchauffe.<br/><br/>Tu étudies la centrale, la pompe à chaleur et l\'eau du réseau hydraulique.',
   documents: [
     {

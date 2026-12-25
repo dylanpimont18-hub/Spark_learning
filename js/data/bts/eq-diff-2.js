@@ -6,7 +6,7 @@
 window.MODULES.push({
   id: 'eq-diff-2',
   level: 3, subject: 'maths',
-  programmes: ['fed'],
+  programmes: ['fed', 'gcb'],
   title: 'Équations différentielles du second ordre',
   subtitle: 'Oscillations, amortissement et réponse d\'une régulation',
   keywords: ['Équation différentielle', 'Équation caractéristique', 'Discriminant', 'Amortissement', 'Oscillation', 'Régulation'],

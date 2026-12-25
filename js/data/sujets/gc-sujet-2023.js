@@ -9,6 +9,7 @@ window.SUJETS.push({
   title: 'Centre aquatique et hall de piscine',
   resume: 'Production de chaleur, préchauffage de l\'eau sanitaire, déshumidification thermodynamique et régulation du soufflage d\'un hall de piscine.',
   source: 'D\'après le sujet de BTS FED, session 2023',
+  mention: 'Certaines valeurs de la correction diffèrent du corrigé officiel : elles ont été recalculées.',
   presentation: 'Un centre aquatique comprend deux grands bassins de 375 et 250 m², une pataugeoire de 62 m² et un spa de 6 m². L\'eau est à 29 °C et le hall, de 12 464 m³, est maintenu à 27 °C.<br/><br/>La chaleur est produite par une chaudière à gaz de 650 kW et deux pompes à chaleur (PAC) de 254 kW. Elle alimente l\'eau chaude sanitaire (ECS), les bassins, un plancher chauffant, des radiateurs et des centrales de traitement d\'air (CTA).<br/><br/>L\'évaporation des bassins charge l\'air du hall en humidité. Deux centrales le traitent ensemble : la centrale thermodynamique assèche l\'air avec un groupe froid, la centrale air neuf le renouvelle et le chauffe.<br/><br/>Les cinq parties sont indépendantes.',
   documents: [
     {

@@ -57,7 +57,7 @@ window.MODULES.push({
       { term: 'Tonne équivalent CO₂', def: 'Masse de fluide, en tonnes, multipliée par son GWP. Elle permet de comparer des machines qui n\'ont pas le même fluide.' },
       { term: 'HFC et HFO', def: 'Fluides fluorés de synthèse sans chlore. Les HFC ont souvent un GWP élevé. Les HFO se dégradent vite dans l\'air, d\'où leur GWP très faible.' },
       { term: 'TEWI', def: 'Bilan des émissions d\'une machine sur toute sa vie : fuites, pertes au démontage et CO₂ de l\'électricité consommée.' },
-      { term: 'Attestation d\'aptitude', def: 'Elle concerne une <strong>personne</strong>. Elle prouve, après une évaluation, que le technicien sait manipuler les fluides de sa catégorie. Les catégories européennes (A1, A2, B, C, D, E) remplacent les anciennes catégories I à IV.' },
+      { term: 'Attestation d\'aptitude', def: 'Elle concerne une <strong>personne</strong>. Elle prouve, après une évaluation, que le technicien sait manipuler les fluides de sa catégorie. Les catégories européennes (A1, A2, B, C, D, E) remplacent les anciennes catégories I à IV. Les règles changent au 1er janvier 2027 : vérifie la version en vigueur du texte.' },
       { term: 'Attestation de capacité', def: 'Elle concerne une <strong>entreprise</strong>. Un organisme agréé la délivre si le personnel est attesté et si l\'outillage convient. Elle est valable 5 ans au plus.' },
       { term: 'Fiche d\'intervention', def: 'Document rempli à chaque manipulation de fluide : opérateur, équipement, nature de l\'opération, masses chargées et récupérées, destination du fluide récupéré.' }
     ],

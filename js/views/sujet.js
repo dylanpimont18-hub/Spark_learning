@@ -39,6 +39,7 @@ function _presentationSujet(s, adresse) {
   return `
     <h2>Présentation</h2>
     ${alSource(s.source)}
+    ${alSource(s.mention)}
     <div class="al-texte">${s.presentation}</div>
     ${alEncadre('neutre', 'Comment travailler ce sujet', '<p>Les parties sont indépendantes. Écris ta réponse à chaque question, puis affiche la correction et compare. Tes réponses restent dans ce navigateur.</p>')}
     <table class="al-bareme">

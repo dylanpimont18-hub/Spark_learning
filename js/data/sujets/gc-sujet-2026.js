@@ -9,6 +9,7 @@ window.SUJETS.push({
   title: 'Bureaux d\'un service des eaux',
   resume: 'Rénovation passive d\'un immeuble de bureaux : isolation biosourcée, réseau de chaleur, ventilation double flux, photovoltaïque et rafraîchissement nocturne.',
   source: 'D\'après le sujet de BTS FED, session 2026',
+  mention: 'Pas de corrigé officiel. Correction proposée par ton enseignant.',
   presentation: 'Une métropole rénove le bâtiment de son service des eaux : trois niveaux de bureaux et des ateliers au rez-de-chaussée. Elle vise le niveau d\'un bâtiment passif.<br/><br/>Le projet prévoit une forte isolation par l\'extérieur, une sous-station raccordée à un réseau de chaleur urbain, une ventilation double flux, des modules photovoltaïques et une ventilation naturelle la nuit en été.<br/><br/>Tu travailles pour le bureau d\'études. Tu dois expliquer le fonctionnement de ces équipements et valider les choix techniques. Les cinq parties sont indépendantes.',
   documents: [
     {

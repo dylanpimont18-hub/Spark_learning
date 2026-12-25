@@ -9,6 +9,7 @@ window.SUJETS.push({
   title: 'Cinéma multisalle',
   resume: 'Pompes à chaleur réversibles, planchers chauffants et rafraîchissants, centrales d\'air à récupération et toiture photovoltaïque d\'un cinéma.',
   source: 'D\'après le sujet de BTS FED, session 2016',
+  mention: 'Certaines valeurs de la correction diffèrent du corrigé officiel : elles ont été recalculées.',
   presentation: 'Un cinéma accueille jusqu\'à 580 personnes dans plusieurs salles de projection. Il comprend aussi un hall, une salle de convivialité et des bureaux.<br/><br/>Deux pompes à chaleur réversibles produisent l\'eau chaude et l\'eau glacée. Le hall et les bureaux ont un plancher chauffant et rafraîchissant. Les salles sont traitées par des centrales d\'air. La toiture porte des modules photovoltaïques.<br/><br/>Tu travailles pour le bureau d\'études. Tu dois expliquer le fonctionnement de ces installations et vérifier leur dimensionnement. Les quatre parties sont indépendantes.',
   documents: [
     {

@@ -10,6 +10,7 @@ window.SUJETS.push({
   title: 'Immeuble de bureaux à panneaux rayonnants',
   resume: 'Étude d\'un immeuble de bureaux chauffé et rafraîchi par des panneaux rayonnants et une pompe à chaleur réversible.',
   source: 'D\'après le sujet de BTS FED, session 2020',
+  mention: 'Certaines valeurs de la correction diffèrent du corrigé officiel : elles ont été recalculées. Ce sujet suit les règles en vigueur à l\'époque de la session.',
   presentation: 'Un immeuble de bureaux de 6 288 m² est construit dans le Rhône, avec un rez-de-chaussée et deux étages. Une pompe à chaleur air/eau réversible alimente des panneaux rayonnants au plafond et des centrales d\'air.<br/><br/>Conditions extérieures : −11 °C et 95 % d\'humidité relative en hiver, 31 °C et 35 % en été. Température des bureaux : 19 °C en hiver et 26 °C en été. L\'humidité intérieure n\'est pas réglée.<br/><br/>Tu travailles au bureau d\'études. Tu vérifies la solution retenue, sa régulation et le choix de la pompe à chaleur.',
   documents: [
     {

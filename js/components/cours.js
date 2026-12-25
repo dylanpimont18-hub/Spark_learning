@@ -37,6 +37,7 @@ function renderCours(mod) {
         <h2><span>${i + 1}</span>${titre}</h2>
         ${corps}
       </section>`).join('') + `
+      ${mod.subject === 'maths' ? '' : alSource('Les valeurs courantes de ce cours sont des ordres de grandeur : la notice du fabricant et les données de l\'énoncé passent en premier.')}
       <div class="al-suite">
         ${suivant ? alLien('module', { moduleId: suivant.id, tab: 'cours' }, `Cours suivant : ${suivant.title}`, 'al-btn') : alLien('modules', { subject: mod.subject }, 'Retour aux cours', 'al-btn')}
         ${alLien('module', { moduleId: mod.id, tab: 'quiz' }, 'Passer au quiz', 'al-btn al-btn--principal')}

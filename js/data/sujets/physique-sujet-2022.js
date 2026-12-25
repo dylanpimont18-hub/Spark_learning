@@ -9,6 +9,7 @@ window.SUJETS.push({
   title: 'Complexe industriel',
   resume: 'Chaufferie bois et gaz, réseau d\'eau chaude et centrale de traitement d\'air d\'un site de production.',
   source: 'D\'après le sujet de BTS FED, session 2022',
+  mention: 'Certaines valeurs de la correction diffèrent du corrigé officiel : elles ont été recalculées.',
   presentation: 'Un site industriel du sud-ouest de la France regroupe un siège social, trois hangars de production et un bâtiment d\'accueil avec des chambres.<br/><br/>Une <strong>chaufferie</strong> commune alimente un <strong>réseau d\'eau chaude</strong>, qui dessert les batteries des <strong>centrales de traitement d\'air</strong> (CTA) des hangars.<br/><br/>Tu fais partie de l\'équipe de maintenance. Tu vérifies le fonctionnement de ces trois ensembles.',
   documents: [
     {

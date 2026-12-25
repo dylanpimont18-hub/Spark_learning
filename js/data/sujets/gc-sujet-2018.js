@@ -10,6 +10,7 @@ window.SUJETS.push({
   title: 'Piscine municipale raccordée au chauffage urbain',
   resume: 'Sous-station, déshumidification par pompe à chaleur et centrale d\'air des vestiaires d\'une piscine municipale.',
   source: 'D\'après le sujet de BTS FED, session 2018',
+  mention: 'Certaines valeurs de la correction diffèrent du corrigé officiel : elles ont été recalculées.',
   presentation: 'Une ville du nord de la France construit une piscine avec plusieurs bassins, des vestiaires et des douches. La chaleur vient du réseau de chauffage urbain, par un échangeur de 750 kW installé en sous-station.<br/><br/>L\'eau des bassins s\'évapore en permanence. Une pompe à chaleur eau/eau déshumidifie l\'air du hall. La chaleur qu\'elle dégage sert à préchauffer l\'air neuf et à maintenir la température des bassins.<br/><br/>Tu travailles pour l\'entreprise de génie climatique. Tu vérifies les choix du bureau d\'études avant les travaux.',
   documents: [
     {

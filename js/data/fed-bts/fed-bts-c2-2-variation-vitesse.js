@@ -7,7 +7,7 @@ window.MODULES.push({
   id: 'fed-bts-c2-2-variation-vitesse',
   level: 3,
   subject: 'fed',
-  programmes: ['fed', 'gcb'],
+  programmes: ['fed'],
   title: 'Variation de vitesse',
   subtitle: 'Variateur de fréquence et lois de similitude des pompes et des ventilateurs',
   keywords: [

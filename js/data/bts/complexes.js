@@ -6,7 +6,7 @@
 window.MODULES.push({
   id: 'complexes',
   level: 3, subject: 'maths',
-  programmes: ['fed'],
+  programmes: ['fed', 'gcb'],
   title: 'Nombres complexes',
   subtitle: 'Forme algébrique, équation du second degré et impédances',
   keywords: ['Nombre complexe', 'Forme algébrique', 'Conjugué', 'Module', 'Argument', 'Impédance'],

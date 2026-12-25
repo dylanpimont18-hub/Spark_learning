@@ -10,6 +10,7 @@ window.SUJETS.push({
   title: 'Lycée à très basse consommation',
   resume: 'Bâti, pompe à chaleur géothermique, commande des pompes, traitement d\'air et eau chaude solaire d\'un lycée neuf.',
   source: 'D\'après le sujet de BTS FED, session 2017',
+  mention: 'Certaines valeurs de la correction diffèrent du corrigé officiel : elles ont été recalculées. Ce sujet suit les règles en vigueur à l\'époque de la session.',
   presentation: 'Un lycée de 1 600 élèves a été construit dans le sud de la France. Le maître d\'ouvrage voulait un bâtiment à très basse consommation : pas plus de 10 kWh/m² par an d\'énergie finale pour le chauffage.<br/><br/>Pour y arriver, le bâtiment est très isolé et la ventilation double flux récupère la chaleur de l\'air extrait. Une pompe à chaleur eau/eau réversible, reliée à des sondes géothermiques, chauffe le lycée l\'hiver et le rafraîchit l\'été. Une chaudière gaz à condensation la complète et la secourt.<br/><br/>L\'eau chaude sanitaire de l\'internat, de la cuisine et des vestiaires est préchauffée par des capteurs solaires.',
   documents: [
     {

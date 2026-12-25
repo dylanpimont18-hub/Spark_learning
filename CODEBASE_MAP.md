@@ -122,7 +122,7 @@ Rubrique « Exercices » : à valeur (indice, solution) ou à réponse libre.
 
 ## js/views/accueil.js
 - renderHome(), renderModulesList(), renderSujetsList()
-- alChoixProgramme() — bouton BTS FED / BTS GCB, filtre les listes
+- alChoixProgramme() — bouton BTS FED / BTS GCB, filtre les listes ; mentions « Nouveau », « Renforcé », « Complément »
 
 ## js/views/module.js
 - renderModuleDetail(), renderRubrique(), renderIndisponible() — retiré, fermé, introuvable, panne

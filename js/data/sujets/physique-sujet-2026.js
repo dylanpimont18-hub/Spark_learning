@@ -9,6 +9,7 @@ window.SUJETS.push({
   title: 'Bureaux d\'un service des eaux',
   resume: 'Réseau de chauffage, dureté de l\'eau, énergie solaire et bruit de la ventilation dans un immeuble rénové.',
   source: 'D\'après le sujet de BTS FED, session 2026',
+  mention: 'Pas de corrigé officiel. Correction proposée par ton enseignant.',
   presentation: 'En Normandie, un bâtiment de bureaux et d\'ateliers fait l\'objet d\'une rénovation énergétique. Il accueille le service des eaux d\'une métropole.<br/><br/>Le chauffage vient d\'un <strong>réseau de chaleur urbain</strong>, alimenté surtout par de la biomasse. Le bâtiment a aussi une production d\'<strong>eau chaude sanitaire</strong> (ECS), une <strong>ventilation</strong> double flux et, en projet, des <strong>panneaux photovoltaïques</strong>.<br/><br/>Tu vérifies quatre points du projet avant les travaux.',
   documents: [
     {

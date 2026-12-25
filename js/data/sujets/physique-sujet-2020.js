@@ -9,6 +9,7 @@ window.SUJETS.push({
   title: 'Rénovation d\'un immeuble de bureaux',
   resume: 'Gaine de ventilation, cycle d\'une pompe à chaleur, rendement du compresseur et traitement d\'eau.',
   source: 'D\'après le sujet de BTS FED, session 2020',
+  mention: 'Certaines valeurs de la correction diffèrent du corrigé officiel : elles ont été recalculées.',
   presentation: 'Un immeuble de bureaux de 6 288 m², à deux étages, est rénové dans le Rhône. Les travaux concernent le chauffage, la ventilation et la climatisation.<br/><br/>Une <strong>pompe à chaleur réversible air/eau</strong> produit l\'eau chaude en hiver et l\'eau glacée en été. Son fluide frigorigène est le R410A. L\'eau alimente des <strong>plafonds rayonnants</strong>.',
   documents: [
     {

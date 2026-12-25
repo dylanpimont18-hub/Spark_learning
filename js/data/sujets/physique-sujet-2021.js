@@ -9,6 +9,7 @@ window.SUJETS.push({
   title: 'Magasin de meubles',
   resume: 'Panneaux photovoltaïques, pompes à chaleur et chaudière à bois d\'un magasin de meubles.',
   source: 'D\'après le sujet de BTS FED, session 2021',
+  mention: 'Certaines valeurs de la correction diffèrent du corrigé officiel : elles ont été recalculées.',
   presentation: 'Un magasin de meubles de la Marne veut produire lui-même une grande partie de son énergie et réduire ses émissions de dioxyde de carbone.<br/><br/>Il est équipé de 4 321 <strong>panneaux photovoltaïques</strong>, de deux <strong>pompes à chaleur</strong> (PAC) et d\'une <strong>chaudière à bois</strong>.<br/><br/>En hiver, une seule PAC, réversible, assure le chauffage. En été, elle produit du froid et une seconde machine vient la compléter.',
   documents: [
     {

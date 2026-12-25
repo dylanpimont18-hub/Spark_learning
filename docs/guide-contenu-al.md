@@ -115,3 +115,7 @@ window.SUJETS.push({
 - Chaque question se traite avec ce qui est écrit : données dans l'énoncé ou dans un document du sujet. Une question qui repose sur un document impossible à redessiner (abaque, plan) est adaptée ou retirée.
 - Correction complète et rédigée, étape par étape, calculs refaits.
 - Aucun verdict automatique, aucune IA : l'étudiant compare.
+
+## Mention d'un sujet
+
+Champ facultatif `mention` d'un sujet : une phrase affichée sous la source (écart avec le corrigé officiel, correction sans corrigé officiel, règles de l'époque).

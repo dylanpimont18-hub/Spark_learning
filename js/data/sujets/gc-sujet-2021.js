@@ -9,6 +9,7 @@ window.SUJETS.push({
   title: 'Magasin de meubles',
   resume: 'Chaufferie bois, commande des pompes, ballon tampon, boucle d\'eau, soufflage d\'été, solaire et photovoltaïque dans un grand magasin.',
   source: 'D\'après le sujet de BTS FED, session 2021',
+  mention: 'Certaines valeurs de la correction diffèrent du corrigé officiel : elles ont été recalculées. Ce sujet suit les règles en vigueur à l\'époque de la session.',
   presentation: 'Un magasin de meubles s\'étend sur deux niveaux et 28 000 m², dont 20 000 m² de vente. Il est situé dans l\'est de la France.<br/><br/>La chaleur est produite par deux chaudières à plaquettes de bois de 500 kW chacune et par une pompe à chaleur (PAC) réversible air/eau posée en toiture. La même PAC produit l\'eau glacée en été, avec l\'aide d\'un groupe froid de 503 kW. Un ballon tampon de 3 000 L sépare la PAC du réseau.<br/><br/>Les zones de vente sont traitées par des centrales de traitement d\'air (CTA) double flux. Le chauffage des autres locaux est assuré par des radiateurs et des aérothermes. Les bureaux, le restaurant et les salles de réunion ont leurs propres pompes à chaleur, raccordées à une boucle d\'eau. L\'eau chaude sanitaire est chauffée par le soleil et l\'électricité. Le toit porte des panneaux photovoltaïques.<br/><br/>Les cinq parties sont indépendantes.',
   documents: [
     {

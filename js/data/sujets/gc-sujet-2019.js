@@ -10,6 +10,7 @@ window.SUJETS.push({
   title: 'Hôtel de ville en bord de mer',
   resume: 'Pompe à chaleur réversible, chauffe-eau solaire, centrale d\'air de la salle du conseil et ventilo-convecteurs d\'un hôtel de ville.',
   source: 'D\'après le sujet de BTS FED, session 2019',
+  mention: 'Certaines valeurs de la correction diffèrent du corrigé officiel : elles ont été recalculées.',
   presentation: 'Une commune du sud de la France équipe son hôtel de ville, situé en front de mer. Le bâtiment a quatre étages et 2 812 m² : bureaux, accueil, salles de réunion et salle du conseil municipal.<br/><br/>Une pompe à chaleur air/eau réversible, posée en toiture, produit la chaleur ou le froid. Elle alimente des radiateurs, des ventilo-convecteurs et la centrale d\'air de la salle du conseil. Un chauffe-eau solaire produit l\'eau chaude sanitaire.<br/><br/>Tu analyses les solutions du bureau d\'études pendant la consultation des entreprises.',
   documents: [
     {

@@ -56,7 +56,7 @@ function renderModulesList() {
   const s = getSubjectDef(state.subject), themes = getThemes(s.id);
   // En GCB, on signale ce qui change par rapport au FED.
   const mention = m => {
-    const gcb = state.programme !== 'gcb' ? '' : !m.programmes.includes('fed') ? 'Nouveau' : m.renforceGcb ? 'Renforcé' : '';
+    const gcb = state.programme !== 'gcb' ? '' : !m.programmes.includes('fed') ? 'Nouveau' : m.renforceGcb ? 'Renforcé' : m.complementGcb ? 'Complément' : '';
     const textes = [gcb && `<strong>${gcb}</strong>`, isVu(m.id) && 'Déjà vu'].filter(Boolean);
     return textes.length ? `<em>${textes.join(' · ')}</em>` : '';
   };
@@ -72,7 +72,7 @@ function renderModulesList() {
     <div class="al al-cadre">
       ${_enteteMatiere(s)}
       ${_ongletsMatiere(s.id, 'modules')}
-      ${state.programme === 'gcb' ? '<p class="al-note-programme">Programme du BTS GCB, à partir de septembre 2027. « Nouveau » : absent du BTS FED. « Renforcé » : déjà vu en FED, mais plus exigé.</p>' : ''}
+      ${state.programme === 'gcb' ? '<p class="al-note-programme">Programme du BTS GCB, à partir de septembre 2027. « Nouveau » : absent du BTS FED. « Renforcé » : déjà vu en FED, mais plus exigé. « Complément » : utile, mais hors programme.</p>' : ''}
       <div id="al-rubrique">${alPage({
         titreSommaire: 'Thèmes',
         resumeMobile: `Thèmes (${themes.length})`,

@@ -9,6 +9,7 @@ window.SUJETS.push({
   title: 'Complexe industriel',
   resume: 'Groupes froids à condensation par eau, récupération de chaleur, automate, centrales de traitement d\'air et sécurité d\'un site industriel rénové.',
   source: 'D\'après le sujet de BTS FED, session 2022',
+  mention: 'Certaines valeurs de la correction diffèrent du corrigé officiel : elles ont été recalculées.',
   presentation: 'Un site industriel du sud-ouest de la France comprend un siège, des hangars de production et un bâtiment de service. Son propriétaire rénove les installations.<br/><br/>Deux anciens groupes froids à condensation par air sont remplacés par deux groupes à condensation par eau, GF1 et GF2. La chaleur de leurs condenseurs est récupérée pour les batteries de deux centrales de traitement d\'air (CTA). Le surplus part à l\'extérieur par un aéroréfrigérant. Un automate pilote l\'ensemble.<br/><br/>Les cinq parties sont indépendantes.',
   documents: [
     {

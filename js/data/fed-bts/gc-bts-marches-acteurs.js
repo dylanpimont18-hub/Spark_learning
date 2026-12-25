@@ -59,7 +59,7 @@ window.MODULES.push({
     formulas: [
       { tex: 'M_{\\text{HT}} = Q_1\\, p_1 + Q_2\\, p_2 + \\dots', legende: "Marché à prix unitaires<br/>$M_{\\text{HT}}$ : montant à payer hors taxes (€)<br/>$Q_1$, $Q_2$ : quantités réellement exécutées<br/>$p_1$, $p_2$ : prix unitaires du bordereau (€)" },
       { tex: 'N_{\\text{prix}} = N_{\\text{max}} \\times \\dfrac{P_{\\text{min}}}{P}', legende: "Méthode courante pour noter le prix ; le règlement de la consultation indique celle du marché<br/>$N_{\\text{prix}}$ : note de prix de l'offre<br/>$N_{\\text{max}}$ : nombre de points prévu pour le prix<br/>$P_{\\text{min}}$ : montant de l'offre la moins chère (€)<br/>$P$ : montant de l'offre notée (€)" },
-      { tex: 'R = t \\times M_{\\text{TTC}}', legende: "$R$ : retenue de garantie (€)<br/>$t$ : taux prévu au contrat, 5 % au plus<br/>$M_{\\text{TTC}}$ : montant des travaux toutes taxes comprises (€)<br/>Dans certains marchés publics, le plafond est de 3 % pour une petite ou moyenne entreprise" }
+      { tex: 'R = t \\times M_{\\text{TTC}}', legende: "$R$ : retenue de garantie (€)<br/>$t$ : taux prévu au contrat, 5 % au plus<br/>$M_{\\text{TTC}}$ : montant des travaux toutes taxes comprises (€). Le contrat précise la base de calcul<br/>Dans certains marchés publics, le plafond est de 3 % pour une petite ou moyenne entreprise" }
     ],
     method: {
       title: "Ouvrir un dossier de consultation",

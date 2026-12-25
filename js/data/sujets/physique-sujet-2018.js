@@ -9,6 +9,7 @@ window.SUJETS.push({
   title: 'Piscine municipale',
   resume: 'Chauffage et recyclage de l\'eau d\'un bassin de natation, qualité de l\'eau et bruit de la ventilation.',
   source: 'D\'après le sujet de BTS FED, session 2018',
+  mention: 'Certaines valeurs de la correction diffèrent du corrigé officiel : elles ont été recalculées.',
   presentation: 'Une commune du Nord rénove et agrandit sa piscine, avec deux objectifs : le confort des usagers et les économies d\'énergie.<br/><br/>Le chauffage est assuré par le réseau de chauffage urbain, au moyen d\'échangeurs, et par une unité thermodynamique qui déshumidifie aussi l\'air.<br/><br/>L\'étude porte sur le <strong>bassin de natation</strong>, qui contient 650 m³ d\'eau : chauffage de l\'eau, recyclage, qualité chimique, puis bruit de la centrale de traitement d\'air.',
   documents: [
     {

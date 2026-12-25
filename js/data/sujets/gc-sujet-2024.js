@@ -9,6 +9,7 @@ window.SUJETS.push({
   title: 'Musée des beaux-arts',
   resume: 'Rénovation d\'un musée : isolation, sous-station, groupe d\'eau glacée avec récupération de chaleur, centrales de traitement d\'air et gestion technique.',
   source: 'D\'après le sujet de BTS FED, session 2024',
+  mention: 'Certaines valeurs de la correction diffèrent du corrigé officiel : elles ont été recalculées.',
   presentation: 'Un palais historique abrite un musée des beaux-arts. Sa rénovation doit réunir deux exigences : réduire la consommation d\'énergie d\'un bâtiment en pierre peu isolé, et maintenir dans les salles une température et une humidité stables pour protéger les œuvres.<br/><br/>Le bureau d\'études a retenu quatre solutions : une forte isolation par l\'intérieur, des centrales de traitement d\'air (CTA) avec récupération de chaleur, une récupération de chaleur sur le groupe d\'eau glacée pour alimenter les batteries chaudes en été, et des circulateurs à vitesse variable.<br/><br/>Tu travailles pour l\'entreprise de génie climatique. À la fin du chantier, tu vérifies ces choix. Les cinq parties sont indépendantes.',
   documents: [
     {

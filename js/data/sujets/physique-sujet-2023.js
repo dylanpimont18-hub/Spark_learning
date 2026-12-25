@@ -9,6 +9,7 @@ window.SUJETS.push({
   title: 'Centre aquatique à thermofrigopompe',
   resume: 'Pompe à chaleur, bruit, adoucissement de l\'eau et choix d\'une pompe pour un centre aquatique économe en énergie.',
   source: 'D\'après le sujet de BTS FED, session 2023',
+  mention: 'Certaines valeurs de la correction diffèrent du corrigé officiel : elles ont été recalculées.',
   presentation: 'Un centre aquatique a été conçu pour offrir un bon confort aux baigneurs en consommant peu d\'énergie.<br/><br/>Une <strong>thermofrigopompe</strong> (TFP) produit en même temps du froid, qui déshumidifie l\'air, et du chaud, qui chauffe les bassins et l\'eau chaude sanitaire. Des chaudières complètent l\'installation.<br/><br/>Tu vérifies les performances de la machine, son niveau sonore, la qualité de l\'eau et le choix d\'une pompe.',
   documents: [
     {

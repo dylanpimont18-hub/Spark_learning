@@ -191,7 +191,7 @@ function module_(m) {
 function sujet(s) {
   const ou = s.id;
   if (!['maths', 'physique', 'fed'].includes(s.subject)) dire('ERREUR', ou, 'matière inconnue');
-  texte(s.title, ou); texte(s.resume, ou); texte(s.presentation, ou); source(s.source, ou);
+  texte(s.title, ou); texte(s.resume, ou); texte(s.presentation, ou); source(s.source, ou); if (s.mention) texte(s.mention, ou);
   (s.documents || []).forEach((d, i) => { texte(d.titre, `${ou} document ${i + 1}`); texte(d.html, `${ou} document ${i + 1}`); });
   let points = 0, n = 0;
   liste(s.parties, 2, ou, 'parties').forEach((p, i) => {

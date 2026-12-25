@@ -9,6 +9,7 @@ window.SUJETS.push({
   title: 'Lycée polyvalent',
   resume: 'Alimentation électrique, chaudière à condensation, chauffe-eau solaire et détartrage d\'un ballon.',
   source: 'D\'après le sujet de BTS FED, session 2017',
+  mention: 'Certaines valeurs de la correction diffèrent du corrigé officiel : elles ont été recalculées.',
   presentation: 'Un lycée de 1 600 élèves a été construit dans l\'Hérault. L\'eau chaude est produite par une pompe à chaleur, avec une chaudière à condensation en appoint et en secours. Les logements de fonction ont un chauffe-eau solaire.<br/><br/>L\'étude porte sur l\'<strong>installation électrique</strong>, la <strong>chaudière à condensation</strong>, le <strong>chauffe-eau solaire</strong> et le <strong>nettoyage du ballon d\'eau chaude</strong>.',
   documents: [
     {
