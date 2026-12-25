@@ -1,256 +1,264 @@
 /* =========================================================
    Spark Learning – data/bts/bts-probas-discretes.js
-   Module : Probabilités Discrètes (BTS)
+   Mathématiques : loi binomiale et loi de Poisson
    ========================================================= */
 
-window.MODULES.push(
-  {
-    id: 'bts-probas-discretes',
-    level: 3, subject: 'maths',
-    icon: '🎲',
-    title: 'Lois de probabilité discrètes',
-    subtitle: 'Loi binomiale et loi de Poisson',
-    keywords: ['Loi binomiale', 'Loi de Poisson', 'Espérance', 'Variance', 'Processus aléatoire'],
-    physics: 'Fiabilité et contrôle qualité : taux de défauts, pannes machines, événements rares',
-    cours: {
-      intro: 'En BTS, les lois discrètes modélisent les défauts de production, les pannes, les demandes clients.<br/><br/>La loi binomiale $\\mathcal{B}(n,p)$ compte les succès en $n$ essais indépendants avec probabilité $p$ constante — typiquement un contrôle qualité par échantillonnage.<br/><br/>La loi de Poisson $\\mathcal{P}(\\lambda)$ modélise les événements rares dans un intervalle : pannes/heure, arrivées/minute dans un centre d\'appels, défauts/m² sur une tôle.<br/><br/>Quand $n$ est grand et $p$ petit, la Poisson approche la binomiale avec $\\lambda = np$ : un contrôle sur $500$ pièces avec $2\\%$ de défauts ($\\lambda = 10$) se calcule bien plus simplement avec Poisson. Le critère pratique d\'approximation : $n \\geq 30$ et $p \\leq 0{,}1$.<br/><br/>La propriété clé de Poisson : $E(X) = V(X) = \\lambda$ — variance égale à la moyenne, ce qui n\'est pas le cas en général.',
-      definitions: [
-        { term: 'Loi binomiale $\\mathcal{B}(n, p)$', def: 'Loi du nombre de succès en $n$ épreuves indépendantes, chacune avec probabilité de succès $p$. $E(X) = np$, $V(X) = np(1-p)$.' },
-        { term: 'Loi de Poisson $\\mathcal{P}(\\lambda)$', def: 'Loi du nombre d\'événements rares dans un intervalle donné (temps, surface, volume). Paramètre $\\lambda$ = nombre moyen d\'événements. Propriété clé : $E(X) = V(X) = \\lambda$.' },
-        { term: 'Coefficient binomial $\\binom{n}{k}$', def: 'Nombre de façons de choisir $k$ éléments parmi $n$ : $\\binom{n}{k} = \\frac{n!}{k!(n-k)!}$. Exemple : $\\binom{5}{2} = \\frac{5!}{2!3!} = 10$.' },
-        { term: 'Approximation de Poisson', def: 'Quand $n \\geq 30$ et $p \\leq 0{,}1$, on approche $\\mathcal{B}(n,p)$ par $\\mathcal{P}(\\lambda = np)$. Les calculs sont beaucoup plus simples et la précision est excellente.' }
-      ],
-      method: {
-        title: 'Choisir entre binomiale et Poisson',
-        steps: [
-          '<strong>Loi binomiale</strong> : $n$ répétitions indépendantes, probabilité $p$ constante.<br/><br/><strong>Exemple :</strong> On tire $n = 10$ pièces d\'un lot à $5\\%$ de défauts. $X \\sim \\mathcal{B}(10 ; 0{,}05)$. $P(X = 0) = 0{,}95^{10} \\approx 0{,}599$.',
-          '<strong>Loi de Poisson</strong> : événements rares ($\\lambda=np$ fixé, $n$ grand, $p$ petit).<br/><br/><strong>Exemple :</strong> Une machine a $2$ pannes/jour en moyenne. $P(X = 0) = e^{-2} \\approx 0{,}135$ (probabilité d\'aucune panne).',
-          '<strong>Formule de Poisson</strong> : $P_{\\mathcal{P}(\\lambda)}(X=k)=\\dfrac{\\lambda^k}{k!}e^{-\\lambda}$.<br/><br/><strong>Exemple :</strong> $\\lambda = 3$, $k = 2$ → $P(X=2) = \\frac{9}{2} \\times e^{-3} \\approx 4{,}5 \\times 0{,}0498 \\approx 0{,}224$.',
-          '<strong>Moments de Poisson</strong> : $E(X)=V(X)=\\lambda$.<br/><br/><strong>Exemple :</strong> Si $\\lambda = 5$ pannes/jour, l\'écart-type est $\\sigma = \\sqrt{5} \\approx 2{,}24$ pannes/jour.'
-        ]
-      },
-      example: {
-        statement: 'Un fabricant de circuits imprimés sait que $1\\%$ des composants soudés sont défectueux. Une carte contient $200$ soudures. Quelle est la probabilité d\'avoir exactement $3$ soudures défectueuses sur une carte ?',
-        steps: [
-          'Modèle : $n = 200$ essais indépendants, $p = 0{,}01$. C\'est une loi $\\mathcal{B}(200 ; 0{,}01)$.',
-          'Comme $n \\geq 30$ et $p \\leq 0{,}1$, on approche par Poisson avec $\\lambda = np = 200 \\times 0{,}01 = 2$.',
-          '$P(X = 3) = \\frac{\\lambda^3}{3!}e^{-\\lambda} = \\frac{2^3}{6} \\times e^{-2} = \\frac{8}{6} \\times 0{,}1353$.',
-          '$P(X = 3) = 1{,}333 \\times 0{,}1353 \\approx 0{,}180$.',
-          'Il y a environ $18\\%$ de chances d\'avoir exactement $3$ soudures défectueuses.'
-        ],
-        answer: '$P(X = 3) \\approx 0{,}180$ soit $18\\%$. Avec Poisson ($\\lambda = 2$), le calcul est immédiat comparé à la formule binomiale avec $\\binom{200}{3}$.'
-      },
-      formulas: [
-        '$P_{\\mathcal{B}(n,p)}(X=k)=\\binom{n}{k}p^k(1-p)^{n-k}$',
-        '$P_{\\mathcal{P}(\\lambda)}(X=k)=\\dfrac{\\lambda^k}{k!}e^{-\\lambda}$',
-        '$E_{\\mathcal{P}}(X)=V_{\\mathcal{P}}(X)=\\lambda$'
-      ],
-      diagram: {
-        theme: 'maths',
-        kicker: 'Loi de Poisson',
-        title: 'Diagramme en bâtons de $\\mathcal{P}(\\lambda = 5)$',
-        description: 'En reprenant $\\lambda = 5$ appels par minute (exemple du centre d\'appels du problème du cours), chaque bâton a une hauteur <strong>calculée</strong> avec $P(X=k) = \\dfrac{\\lambda^k}{k!}e^{-\\lambda}$ pour $k = 0$ à $10$ : la distribution est asymétrique, avec un pic autour de $\\lambda$.',
-        svg: `
-          <svg viewBox="0 0 600 320" role="img" aria-labelledby="poisson-bts-title poisson-bts-desc">
-            <title id="poisson-bts-title">Diagramme en batons de la loi de Poisson de parametre 5</title>
-            <desc id="poisson-bts-desc">Diagramme en batons montrant P(X=k) pour k de 0 a 10 pour une loi de Poisson de parametre lambda egal 5, calculee avec la formule lambda puissance k sur k factorielle fois exponentielle de moins lambda. La distribution est asymetrique avec un maximum partage entre k=4 et k=5.</desc>
-            <text class="axis-label" x="20" y="26" text-anchor="start">P(X = k)</text>
-            <line class="axis" x1="50" y1="40" x2="50" y2="260"></line>
-            <line class="axis" x1="50" y1="260" x2="560" y2="260"></line>
-            <line class="grid-line" x1="50" y1="205" x2="560" y2="205"></line>
-            <line class="grid-line" x1="50" y1="150" x2="560" y2="150"></line>
-            <line class="grid-line" x1="50" y1="95" x2="560" y2="95"></line>
-            <line class="grid-line" x1="50" y1="40" x2="560" y2="40"></line>
-            <text class="tick-label" x="42" y="264" text-anchor="end">0</text>
-            <text class="tick-label" x="42" y="209" text-anchor="end">0,05</text>
-            <text class="tick-label" x="42" y="154" text-anchor="end">0,10</text>
-            <text class="tick-label" x="42" y="99" text-anchor="end">0,15</text>
-            <text class="tick-label" x="42" y="44" text-anchor="end">0,20</text>
-            <rect x="59" y="252.59" width="30" height="7.41" fill="color-mix(in srgb, var(--diagram-accent) 30%, transparent)" stroke="none"></rect>
-            <rect x="104" y="222.94" width="30" height="37.06" fill="color-mix(in srgb, var(--diagram-accent) 30%, transparent)" stroke="none"></rect>
-            <rect x="149" y="167.35" width="30" height="92.65" fill="color-mix(in srgb, var(--diagram-accent) 30%, transparent)" stroke="none"></rect>
-            <rect x="194" y="105.59" width="30" height="154.41" fill="color-mix(in srgb, var(--diagram-accent) 30%, transparent)" stroke="none"></rect>
-            <rect x="239" y="66.99" width="30" height="193.01" fill="color-mix(in srgb, var(--diagram-accent) 58%, transparent)" stroke="none"></rect>
-            <rect x="284" y="66.99" width="30" height="193.01" fill="color-mix(in srgb, var(--diagram-accent) 58%, transparent)" stroke="none"></rect>
-            <rect x="329" y="99.15" width="30" height="160.85" fill="color-mix(in srgb, var(--diagram-accent) 30%, transparent)" stroke="none"></rect>
-            <rect x="374" y="145.11" width="30" height="114.89" fill="color-mix(in srgb, var(--diagram-accent) 30%, transparent)" stroke="none"></rect>
-            <rect x="419" y="188.19" width="30" height="71.81" fill="color-mix(in srgb, var(--diagram-accent) 30%, transparent)" stroke="none"></rect>
-            <rect x="464" y="220.11" width="30" height="39.89" fill="color-mix(in srgb, var(--diagram-accent) 30%, transparent)" stroke="none"></rect>
-            <rect x="509" y="240.05" width="30" height="19.95" fill="color-mix(in srgb, var(--diagram-accent) 30%, transparent)" stroke="none"></rect>
-            <text class="tick-label" x="74" y="244.59" text-anchor="middle">0,007</text>
-            <text class="tick-label" x="119" y="214.94" text-anchor="middle">0,034</text>
-            <text class="tick-label" x="164" y="159.35" text-anchor="middle">0,084</text>
-            <text class="tick-label" x="209" y="97.59" text-anchor="middle">0,140</text>
-            <text class="tick-label" x="254" y="58.99" text-anchor="middle">0,175</text>
-            <text class="tick-label" x="299" y="58.99" text-anchor="middle">0,175</text>
-            <text class="tick-label" x="344" y="91.15" text-anchor="middle">0,146</text>
-            <text class="tick-label" x="389" y="137.11" text-anchor="middle">0,104</text>
-            <text class="tick-label" x="434" y="180.19" text-anchor="middle">0,065</text>
-            <text class="tick-label" x="479" y="212.11" text-anchor="middle">0,036</text>
-            <text class="tick-label" x="524" y="232.05" text-anchor="middle">0,018</text>
-            <text class="annotation-label" x="276.5" y="50" text-anchor="middle">λ = 5</text>
-            <text class="tick-label" x="74" y="278" text-anchor="middle">0</text>
-            <text class="tick-label" x="119" y="278" text-anchor="middle">1</text>
-            <text class="tick-label" x="164" y="278" text-anchor="middle">2</text>
-            <text class="tick-label" x="209" y="278" text-anchor="middle">3</text>
-            <text class="tick-label" x="254" y="278" text-anchor="middle">4</text>
-            <text class="tick-label" x="299" y="278" text-anchor="middle">5</text>
-            <text class="tick-label" x="344" y="278" text-anchor="middle">6</text>
-            <text class="tick-label" x="389" y="278" text-anchor="middle">7</text>
-            <text class="tick-label" x="434" y="278" text-anchor="middle">8</text>
-            <text class="tick-label" x="479" y="278" text-anchor="middle">9</text>
-            <text class="tick-label" x="524" y="278" text-anchor="middle">10</text>
-            <text class="axis-label" x="305" y="300" text-anchor="middle">k (nombre d'appels par minute)</text>
-          </svg>
-        `,
-        notes: [
-          'Calcul $P(X=k) = \\dfrac{\\lambda^k}{k!}e^{-\\lambda}$ pour $\\lambda = 5$ : $P(X=3) \\approx 0{,}140$ (valeur du problème du cours), $P(X=4) \\approx 0{,}175$, $P(X=5) \\approx 0{,}175$ — les deux valeurs les plus probables.',
-          'Bâtons foncés : $k=4$ et $k=5$, qui se partagent exactement le maximum de probabilité — particularité de la loi de Poisson quand $\\lambda$ est un entier (les deux valeurs entières encadrant $\\lambda$ sont alors co-modales).',
-          'La distribution est asymétrique : la probabilité décroît plus lentement à droite ($P(X=10) \\approx 0{,}018$) qu\'elle ne le ferait par symétrie stricte, contrairement à la loi normale.'
-        ],
-        reading: 'Ce qu\'il faut lire : la hauteur de chaque bâton est calculée avec la vraie formule $P(X=k)=\\lambda^k e^{-\\lambda}/k!$, pas dessinée à main levée — la probabilité culmine autour de $k \\approx \\lambda$ puis décroît, plus lentement à droite qu\'à gauche.',
-        caption: 'Diagramme en bâtons de $\\mathcal{P}(\\lambda=5)$, calculé pour $k=0$ à $10$ (exemple du centre d\'appels du cours).'
-      },
-      recap: [
-        'Binomiale = $n$ essais indépendants avec $p$ constant. Poisson = événements rares dans un intervalle.',
-        'Si $n \\geq 30$ et $p \\leq 0{,}1$ : approcher $\\mathcal{B}(n,p)$ par $\\mathcal{P}(np)$ pour simplifier les calculs.',
-        'Propriété clé de Poisson : $E(X) = V(X) = \\lambda$ (moyenne = variance). Si ce n\'est pas vérifié sur les données, Poisson n\'est pas un bon modèle.',
-        '$P(X \\geq 1) = 1 - P(X = 0) = 1 - e^{-\\lambda}$ : très utilisé pour la probabilité d\'au moins un événement.'
-      ],
-      piege: 'La loi de Poisson suppose des événements rares et indépendants. Si les pannes se "groupent", la loi de Poisson n\'est plus adaptée.'
+window.MODULES.push({
+  id: 'bts-probas-discretes',
+  level: 3, subject: 'maths',
+  programmes: ['fed', 'gcb'],
+  title: 'Lois de probabilité discrètes',
+  subtitle: 'Loi binomiale et loi de Poisson, appliquées aux pannes',
+  keywords: ['Loi binomiale', 'Loi de Poisson', 'Espérance', 'Écart type', 'Panne', 'Maintenance'],
+
+  cours: {
+    intro: 'Une entreprise de maintenance surveille quarante pompes à chaleur. Chaque mois, quelques-unes tombent en panne, mais personne ne sait lesquelles.<br/><br/>Le responsable doit pourtant décider combien de techniciens prévoir et combien de pièces garder en stock. Les lois de probabilité l\'aident à prévoir le <strong>nombre</strong> de pannes.',
+    principe: 'On compte un nombre d\'événements : 0, 1, 2, 3… Deux lois répondent à deux situations.<br/><br/><strong>Loi binomiale.</strong> On connaît le nombre d\'essais. On contrôle $n$ appareils, chacun est en défaut avec la même probabilité $p$, et l\'état de l\'un ne dépend pas de celui des autres. On compte les appareils en défaut : entre 0 et $n$.<br/><br/><strong>Loi de Poisson.</strong> On ne connaît pas le nombre d\'essais, seulement un <strong>nombre moyen</strong> d\'événements pendant une durée : 2 pannes par mois, 5 appels par jour. Ces événements arrivent au hasard, un par un, indépendamment les uns des autres.<br/><br/>Quand $n$ est grand et $p$ petit, les deux lois donnent presque les mêmes résultats, avec $\\lambda = n \\times p$.',
+    diagram: {
+      title: 'Nombre de pannes en un mois',
+      svg: `
+        <svg viewBox="0 0 360 260" role="img" aria-labelledby="pd-t pd-d">
+          <title id="pd-t">Loi de Poisson de paramètre 2</title>
+          <desc id="pd-d">Diagramme en bâtons. Les probabilités de 0 à 6 pannes valent 0,14 ; 0,27 ; 0,27 ; 0,18 ; 0,09 ; 0,04 et 0,01. Les bâtons les plus hauts sont en 1 et 2.</desc>
+          <path class="axe" d="M40 24V210H350"/>
+          <path class="trait" d="M62 210V128.8"/><circle class="point" cx="62" cy="128.8" r="4"/><text class="texte" x="62" y="117.8" font-size="13" text-anchor="middle">0,14</text><text class="texte-doux" x="62" y="228" font-size="13" text-anchor="middle">0</text>
+          <path class="trait" d="M104 210V47.6"/><circle class="point" cx="104" cy="47.6" r="4"/><text class="texte" x="104" y="36.6" font-size="13" text-anchor="middle">0,27</text><text class="texte-doux" x="104" y="228" font-size="13" text-anchor="middle">1</text>
+          <path class="trait" d="M146 210V47.6"/><circle class="point" cx="146" cy="47.6" r="4"/><text class="texte" x="146" y="36.6" font-size="13" text-anchor="middle">0,27</text><text class="texte-doux" x="146" y="228" font-size="13" text-anchor="middle">2</text>
+          <path class="trait" d="M188 210V101.7"/><circle class="point" cx="188" cy="101.7" r="4"/><text class="texte" x="188" y="90.7" font-size="13" text-anchor="middle">0,18</text><text class="texte-doux" x="188" y="228" font-size="13" text-anchor="middle">3</text>
+          <path class="trait" d="M230 210V155.9"/><circle class="point" cx="230" cy="155.9" r="4"/><text class="texte" x="230" y="144.9" font-size="13" text-anchor="middle">0,09</text><text class="texte-doux" x="230" y="228" font-size="13" text-anchor="middle">4</text>
+          <path class="trait" d="M272 210V188.3"/><circle class="point" cx="272" cy="188.3" r="4"/><text class="texte" x="272" y="177.3" font-size="13" text-anchor="middle">0,04</text><text class="texte-doux" x="272" y="228" font-size="13" text-anchor="middle">5</text>
+          <path class="trait" d="M314 210V202.8"/><circle class="point" cx="314" cy="202.8" r="4"/><text class="texte" x="314" y="191.8" font-size="13" text-anchor="middle">0,01</text><text class="texte-doux" x="314" y="228" font-size="13" text-anchor="middle">6</text>
+          <text class="texte-doux" x="46" y="16" font-size="13">Probabilité</text>
+          <text class="texte-doux" x="350" y="250" font-size="13" text-anchor="end">Nombre de pannes k</text>
+        </svg>`,
+      caption: 'Loi de Poisson pour 2 pannes par mois en moyenne. Un mois sans panne arrive environ 14 fois sur 100.'
     },
-    quiz: [
-      { q: 'Un contrôleur vérifie une production où $2\\%$ des pièces sont défectueuses. Il prélève $n=500$ pièces. Un étudiant dit : "la loi binomiale s\'applique mais avec $n=500$ et $p=0{,}02$, c\'est incalculable." Quelle est son erreur ?', options: ['On approche par Poisson avec $\\lambda=np=10$ ($n\\ge30$, $p\\le0{,}1$) : les calculs deviennent simples et précis', 'Il a raison : pas d\'approximation possible dans ce cas', 'La loi normale est la seule approximation disponible ici', 'Il faut utiliser la loi hypergéométrique car on tire sans remise'], answer: 0, correction: 'Quand $n\\ge30$ et $p\\le0{,}1$ (événements rares), la loi de Poisson approche excellemment la binomiale avec $\\lambda=np=500\\times0{,}02=10$. Ainsi $P(X=k)\\approx\\frac{10^k}{k!}e^{-10}$, facilement calculable. La calculatrice donne directement ces valeurs. L\'approximation normale est aussi possible ($n$ grand), mais Poisson est plus précise ici car $p$ est petit.' },
-      { q: 'Pour $\\mathcal{P}(\\lambda=4)$, l\'espérance est :', options: ['$2$', '$4$', '$16$', '$\\sqrt{4}$'], answer: 1, correction: 'Loi de Poisson : $E(X)=\\lambda=4$.' },
-      { q: 'La loi de Poisson est une approximation de la binomiale quand :', options: ['$n$ est petit et $p$ est grand', '$n$ est grand et $p$ est petit', '$n=p$', '$np>10$'], answer: 1, correction: 'Poisson approche $\\mathcal{B}(n,p)$ quand $n\\ge30$, $p\\le0{,}1$ et $\\lambda=np$ modéré.' }
+    definitions: [
+      { term: 'Variable aléatoire', def: 'Nombre qui dépend du hasard. On la note $X$. Exemple : le nombre d\'appareils en panne ce mois-ci.' },
+      { term: 'Loi binomiale $\\mathcal{B}(n\\,;\\,p)$', def: 'Loi du nombre de succès dans $n$ essais identiques et indépendants, chacun de probabilité $p$. Un « succès » est l\'événement que l\'on compte : ce peut être une panne.' },
+      { term: 'Loi de Poisson $\\mathcal{P}(\\lambda)$', def: 'Loi du nombre d\'événements qui arrivent au hasard pendant une durée, une longueur ou une surface donnée. $\\lambda$ est le nombre moyen d\'événements.' },
+      { term: 'Coefficient binomial $\\binom{n}{k}$', def: 'Nombre de façons de choisir $k$ appareils parmi $n$. Par exemple $\\binom{5}{2} = 10$. La calculatrice le donne directement.' },
+      { term: 'Espérance $E(X)$', def: 'Valeur moyenne que l\'on obtiendrait en répétant l\'expérience un très grand nombre de fois.' },
+      { term: 'Écart type $\\sigma(X)$', def: 'Mesure de la dispersion autour de l\'espérance. C\'est la racine carrée de la variance $V(X)$.' }
     ],
-    exercice: {
-      type: 'numeric',
+    formulas: [
+      { tex: 'P(X = k) = \\dbinom{n}{k}\\,p^k\\,(1 - p)^{n-k}', legende: 'Loi binomiale<br/>$n$ : nombre d\'essais ; $p$ : probabilité d\'un succès ; $k$ : nombre de succès' },
+      { tex: 'E(X) = np \\qquad \\sigma(X) = \\sqrt{np(1 - p)}', legende: 'Loi binomiale : espérance et écart type' },
+      { tex: 'P(X = k) = \\dfrac{\\lambda^k}{k!}\\,e^{-\\lambda}', legende: 'Loi de Poisson<br/>$\\lambda$ : nombre moyen d\'événements ; $k! = 1 \\times 2 \\times \\dots \\times k$ et $0! = 1$<br/>À l\'examen, la calculatrice suffit pour les deux lois' },
+      { tex: 'E(X) = \\lambda \\qquad \\sigma(X) = \\sqrt{\\lambda}', legende: 'Loi de Poisson : l\'espérance et la variance sont égales' },
+      { tex: 'P(X \\geq 1) = 1 - P(X = 0)', legende: 'Probabilité d\'au moins un événement, pour toutes les lois de ce chapitre' }
+    ],
+    method: {
+      title: 'Choisir la loi et calculer une probabilité',
+      steps: [
+        'Définir la variable $X$ par une phrase : « $X$ est le nombre de… ».',
+        'Chercher ce que l\'on connaît : un nombre d\'essais et une probabilité (loi binomiale), ou un nombre moyen par durée (loi de Poisson).',
+        'Justifier : essais identiques et indépendants, deux issues, probabilité constante.',
+        'Adapter le paramètre à la durée demandée : 2 pannes par mois donnent 6 pannes par trimestre.',
+        'Traduire la question : « au plus 3 » s\'écrit $X \\leq 3$ ; « au moins 3 » s\'écrit $X \\geq 3$, donc $1 - P(X \\leq 2)$.'
+      ]
+    },
+    example: {
+      statement: 'Sur un chantier, 1 % des raccords sertis fuient au premier essai de pression. Un réseau compte 200 raccords.<br/><br/>Calculer la probabilité d\'avoir exactement 3 raccords qui fuient, avec la loi binomiale, puis avec la loi de Poisson.',
+      steps: [
+        '$X$ est le nombre de raccords qui fuient. Les 200 raccords sont identiques et on les suppose indépendants. Donc $X$ suit la loi $\\mathcal{B}(200\\,;\\,0{,}01)$.',
+        'Avec la loi binomiale :$$\\begin{aligned} P(X = 3) &= \\dbinom{200}{3} \\times 0{,}01^3 \\times 0{,}99^{197} \\\\[8pt] P(X = 3) &= 0{,}181 \\end{aligned}$$',
+        'Pour la loi de Poisson, on garde la même espérance :$$\\lambda = np = 200 \\times 0{,}01 = 2$$',
+        'Avec la loi de Poisson :$$\\begin{aligned} P(X = 3) &= \\dfrac{2^3}{3!}\\,e^{-2} \\\\[8pt] P(X = 3) &= \\dfrac{8}{6} \\times 0{,}1353 = 0{,}180 \\end{aligned}$$'
+      ],
+      answer: 'La probabilité d\'avoir exactement 3 fuites est d\'environ 18 %. Les deux lois donnent presque le même résultat, car $n$ est grand et $p$ est petit.'
+    },
+    piege: '<strong>Traduire « au moins » par « égal à ».</strong> La probabilité d\'au moins une panne regroupe 1, 2, 3 pannes et plus. On passe par l\'événement contraire : aucune panne.<br/><br/>Autre faute : garder $\\lambda$ quand la durée change. Avec 2 pannes par mois, le paramètre pour une année est 24, pas 2.',
+    recap: [
+      'Nombre d\'essais connu, probabilité constante, essais indépendants : loi binomiale.',
+      'Nombre moyen d\'événements par durée : loi de Poisson, avec un paramètre adapté à la durée.',
+      '« Au moins un » se calcule avec le contraire : $1 - P(X = 0)$.',
+      'Pour la loi de Poisson, la moyenne et la variance sont égales. Si un relevé montre des valeurs très différentes, ce modèle ne convient pas.',
+      'Si les pannes s\'entraînent les unes les autres, elles ne sont plus indépendantes : aucune de ces deux lois ne convient.'
+    ]
+  },
+
+  quiz: [
+    {
+      q: 'Un technicien contrôle 12 détecteurs de CO₂ identiques et indépendants. Chacun a 2 % de risque d\'être en défaut. Quelle loi suit le nombre de détecteurs en défaut ?',
+      options: ['Loi binomiale $\\mathcal{B}(2\\,;\\,0{,}12)$', 'Loi de Poisson $\\mathcal{P}(12)$', 'Loi binomiale $\\mathcal{B}(12\\,;\\,0{,}02)$', 'Loi de Poisson $\\mathcal{P}(0{,}02)$'],
+      answer: 2,
+      correction: 'On répète 12 essais identiques et indépendants avec une probabilité de 0,02 : c\'est une loi binomiale de paramètres 12 et 0,02. Une loi de Poisson approchée aurait pour paramètre $12 \\times 0{,}02 = 0{,}24$.'
+    },
+    {
+      q: 'Une astreinte reçoit en moyenne 4 appels par nuit, au hasard. Le nombre d\'appels suit une loi de Poisson. Quel est son écart type ?',
+      options: ['2 appels', '4 appels', '16 appels', '1 appel'],
+      answer: 0,
+      correction: 'Pour une loi de Poisson, la variance est égale à $\\lambda = 4$. L\'écart type est sa racine carrée : 2 appels. La valeur 4 est l\'espérance et la variance.'
+    },
+    {
+      q: 'Un groupe froid tombe en panne en moyenne 0,5 fois par mois. Quel paramètre faut-il prendre pour le nombre de pannes en une année ?',
+      options: ['0,5', '6', '12', '0,042'],
+      answer: 1,
+      correction: 'Le nombre moyen est proportionnel à la durée : $0{,}5 \\times 12 = 6$ pannes par an. Garder 0,5 revient à étudier un seul mois, et 0,042 vient d\'une division par 12.'
+    },
+    {
+      q: 'Le nombre de pannes $X$ suit une loi de Poisson de paramètre 3. Quel calcul donne la probabilité d\'avoir au moins une panne ?',
+      options: ['$e^{-3}$', '$3\\,e^{-3}$', '$1 - 3\\,e^{-3}$', '$1 - e^{-3}$'],
+      answer: 3,
+      correction: 'Le contraire de « au moins une panne » est « aucune panne », de probabilité $e^{-3}$. On obtient $1 - e^{-3} \\approx 0{,}95$. L\'expression $3\\,e^{-3}$ est la probabilité d\'exactement une panne.'
+    },
+    {
+      q: 'Dans quelle situation la loi binomiale ne convient-elle pas ?',
+      options: [
+        'On compte les filtres colmatés parmi 30 filtres indépendants',
+        'On compte les pompes arrêtées par une même coupure de courant',
+        'On compte les raccords qui fuient parmi 100 raccords identiques',
+        'On compte les sondes déréglées parmi 15 sondes indépendantes'
+      ],
+      answer: 1,
+      correction: 'Une même coupure arrête toutes les pompes ensemble : leurs arrêts ne sont pas indépendants. Dans les trois autres cas, on répète un nombre connu d\'essais identiques et indépendants.'
+    },
+    {
+      q: 'On contrôle 400 bouches d\'extraction. Chacune a 2 % de risque d\'être mal réglée. Quelle loi de Poisson remplace la loi binomiale ?',
+      options: ['$\\mathcal{P}(2)$', '$\\mathcal{P}(400)$', '$\\mathcal{P}(8)$', '$\\mathcal{P}(0{,}02)$'],
+      answer: 2,
+      correction: 'On garde la même espérance : $\\lambda = np = 400 \\times 0{,}02 = 8$. Prendre 2 revient à utiliser le pourcentage sans tenir compte du nombre de bouches.'
+    },
+    {
+      q: 'On note $X$ le nombre d\'appareils en panne. Comment calcule-t-on la probabilité d\'avoir au moins 3 pannes ?',
+      options: ['$1 - P(X \\leq 3)$', '$P(X \\leq 3)$', '$P(X = 3)$', '$1 - P(X \\leq 2)$'],
+      answer: 3,
+      correction: 'Au moins 3 veut dire 3, 4, 5 et plus. Le contraire est « 2 au plus ». Écrire $1 - P(X \\leq 3)$ retire aussi le cas de 3 pannes exactement.'
+    },
+    {
+      q: 'Un parc de 50 chaudières a, chaque semaine, une espérance de 1,5 panne. Que veut dire ce nombre ?',
+      options: [
+        'Sur beaucoup de semaines, il y a 1,5 panne en moyenne',
+        'Chaque semaine, il y a au moins une panne à traiter',
+        'Chaque chaudière a 1,5 % de risque d\'être en panne',
+        'Il ne peut pas y avoir plus de 2 pannes par semaine'
+      ],
+      answer: 0,
+      correction: 'L\'espérance est une moyenne sur un grand nombre de semaines. Une semaine donnée peut avoir 0 ou 4 pannes. Le risque par chaudière est $\\dfrac{1{,}5}{50} = 0{,}03$, soit 3 %.'
+    }
+  ],
+
+  exercices: [
+    {
+      titre: 'Au moins un appareil en défaut',
+      source: null,
       generate() {
-        const lambda = pick([2, 3, 4, 5]);
-        const ans = parseFloat((Math.exp(-lambda)).toFixed(3));
-
-        const ctx = pick([
-          {
-            build: () => `Une <strong>machine industrielle</strong> tombe en panne en moyenne $\\lambda=${lambda}$ fois par semaine (loi de Poisson).<br/><br/>Pour $X\\sim\\mathcal{P}(${lambda})$, calcule $P(X=0)$, la probabilité de <strong>ne subir aucune panne</strong> une semaine donnée. Arrondir à $0{,}001$.`
-          },
-          {
-            build: () => `Un <strong>centre d'appels</strong> reçoit en moyenne $\\lambda=${lambda}$ appels par minute (loi de Poisson).<br/><br/>Pour $X\\sim\\mathcal{P}(${lambda})$, calcule $P(X=0)$, la probabilité de <strong>ne recevoir aucun appel</strong> pendant une minute. Arrondir à $0{,}001$.`
-          },
-          {
-            build: () => `Un contrôle qualité relève en moyenne $\\lambda=${lambda}$ <strong>défauts par tôle</strong> produite (loi de Poisson).<br/><br/>Pour $X\\sim\\mathcal{P}(${lambda})$, calcule $P(X=0)$, la probabilité qu'une tôle soit <strong>sans aucun défaut</strong>. Arrondir à $0{,}001$.`
-          },
-          {
-            build: () => `Un <strong>serveur informatique</strong> reçoit en moyenne $\\lambda=${lambda}$ requêtes par seconde (loi de Poisson).<br/><br/>Pour $X\\sim\\mathcal{P}(${lambda})$, calcule $P(X=0)$, la probabilité de <strong>n'avoir aucune requête</strong> pendant une seconde. Arrondir à $0{,}001$.`
-          },
-          {
-            build: () => `Un assureur observe en moyenne $\\lambda=${lambda}$ <strong>sinistres déclarés</strong> par jour sur un portefeuille de contrats (loi de Poisson).<br/><br/>Pour $X\\sim\\mathcal{P}(${lambda})$, calcule $P(X=0)$, la probabilité de <strong>n'avoir aucun sinistre</strong> un jour donné. Arrondir à $0{,}001$.`
-          },
-          {
-            build: () => `Un magasin enregistre en moyenne $\\lambda=${lambda}$ <strong>arrivées de clients</strong> par minute aux heures creuses (loi de Poisson).<br/><br/>Pour $X\\sim\\mathcal{P}(${lambda})$, calcule $P(X=0)$, la probabilité de <strong>n'avoir aucun client</strong> pendant une minute. Arrondir à $0{,}001$.`
-          }
+        for (;;) { // nouveau tirage si un piège tombe trop près de la réponse
+        const c = pick([
+          { t: 'contrôle les disconnecteurs d\'un quartier', o: 'disconnecteurs', n: [8, 20], p: [3, 8] },
+          { t: 'vérifie les détecteurs de fuite de fluide frigorigène d\'un entrepôt', o: 'détecteurs', n: [6, 15], p: [2, 6] },
+          { t: 'teste les vannes thermostatiques d\'un internat', o: 'vannes', n: [20, 40], p: [2, 5] }
         ]);
-
+        const n = rand(c.n[0], c.n[1]), p = rand(c.p[0], c.p[1]) / 100;
+        const p0 = parseFloat(Math.pow(1 - p, n).toFixed(4)), x = parseFloat((1 - Math.pow(1 - p, n)).toFixed(3));
+        if (Math.abs(p0 - x) < 0.02 || Math.abs(n * p - x) < 0.01) continue;
         return {
-          statement: ctx.build(),
-          answer: ans,
-          tolerance: 0.002,
-          unit: '',
-          hint: `$P(X=0)=e^{-${lambda}}$`,
-          solution: [`$P(X=0)=e^{-${lambda}}\\approx${fr(ans)}$`]
+          statement: `Une technicienne ${c.t}. Les ${n} appareils sont du même modèle. D'après l'historique, chacun a une probabilité de ${nb(p, 2)} d'être en défaut, sans lien avec les autres.<br/><br/>Avant de partir, elle veut savoir si elle aura probablement une pièce à remplacer.<br/><br/><strong>Quelle est la probabilité de trouver au moins un appareil en défaut, arrondie au millième ?</strong>`,
+          answer: x, tolerance: 0.002, unit: '',
+          pieges: [p0, n * p, n * p * Math.pow(1 - p, n - 1)],
+          hint: 'Calcule d\'abord la probabilité du contraire : aucun appareil en défaut. Il faut pour cela que chacun fonctionne.',
+          solution: [
+            `Le nombre $X$ d'appareils en défaut suit la loi binomiale $\\mathcal{B}(${n}\\,;\\,${fr(p, 2)})$ : les essais sont identiques et indépendants.`,
+            `Probabilité qu'aucun ne soit en défaut :$$P(X = 0) = ${fr(1 - p, 2)}^{${n}} = ${fr(p0, 4)}$$`,
+            `Probabilité du contraire :$$\\begin{aligned} P(X \\geq 1) &= 1 - ${fr(p0, 4)} \\\\[8pt] P(X \\geq 1) &= ${fr(x, 3)} \\end{aligned}$$`
+          ]
         };
+        }
       }
     },
-    probleme: {
-      context: 'Un centre d\'appels reçoit en moyenne $\\lambda=5$ appels par minute (loi de Poisson).',
-      tasks: [
-        'Calculer la probabilité de recevoir exactement $3$ appels en une minute.',
-        'Calculer la probabilité de recevoir au moins $1$ appel.',
-        'Calculer l\'espérance et l\'écart-type du nombre d\'appels.'
-      ],
-      solutions: [
-        '$P(X=3)=\\frac{5^3}{3!}e^{-5}=\\frac{125}{6}e^{-5}\\approx0{,}1404$.',
-        '$P(X\\ge1)=1-P(X=0)=1-e^{-5}\\approx1-0{,}0067=0{,}9933$.',
-        '$E(X)=5$ ; $\\sigma=\\sqrt{V(X)}=\\sqrt{5}\\approx2{,}24$ appels/min.'
-      ],
-      finalAnswer: '$P(X=3)\\approx14\\%$ ; $P(X\\ge1)\\approx99{,}3\\%$ ; $\\sigma\\approx2{,}24$.'
-    },
-
-    evaluation: {
-      title: 'Évaluation — Lois de probabilité discrètes',
-      duration: '40 min',
-      questions: [
-        {
-          statement: 'Un lot contient $5\\%$ de pièces défectueuses. On prélève $n = 20$ pièces. Calculer $P(X = 0)$ avec la loi binomiale $\\mathcal{B}(20\\,;\\,0{,}05)$ (arrondir à $0{,}001$).',
-          type: 'numeric',
-          answer: 0.358,
-          tolerance: 0.002,
-          unit: '',
-          points: 2,
-          correction: '$P(X=0) = \\binom{20}{0} \\times 0{,}05^0 \\times 0{,}95^{20} = 0{,}95^{20} \\approx 0{,}3585$. Il y a environ $36\\%$ de chances de n\'avoir aucun défaut.'
-        },
-        {
-          statement: 'Pour une loi de Poisson $\\mathcal{P}(\\lambda)$, quelle propriété caractéristique est vraie ?',
-          type: 'multiple-choice',
-          options: ['$E(X) = \\lambda$ et $V(X) = \\lambda^2$', '$E(X) = V(X) = \\lambda$', '$E(X) = \\lambda$ et $V(X) = \\sqrt{\\lambda}$', '$E(X) = 0$ et $V(X) = \\lambda$'],
-          answer: 1,
-          points: 2,
-          correction: 'La propriété caractéristique de la loi de Poisson est $E(X) = V(X) = \\lambda$ : la moyenne et la variance sont égales. Si des données montrent des valeurs très différentes pour la moyenne et la variance, la loi de Poisson n\'est probablement pas un bon modèle.'
-        },
-        {
-          statement: 'Un serveur reçoit en moyenne $\\lambda = 3$ requêtes par seconde (loi de Poisson). Calculer $P(X = 2)$ (arrondir à $0{,}001$). On donne $e^{-3} \\approx 0{,}0498$.',
-          type: 'numeric',
-          answer: 0.224,
-          tolerance: 0.002,
-          unit: '',
-          points: 3,
-          correction: '$P(X=2) = \\dfrac{3^2}{2!}e^{-3} = \\dfrac{9}{2} \\times 0{,}0498 = 4{,}5 \\times 0{,}0498 \\approx 0{,}224$.'
-        },
-        {
-          statement: 'L\'approximation de la loi binomiale par la loi de Poisson est valable quand :',
-          type: 'multiple-choice',
-          options: ['$n$ est petit et $p$ est grand', '$n \\geq 30$ et $p \\leq 0{,}1$ (événements rares)', '$n = p$', '$np > 100$'],
-          answer: 1,
-          points: 1,
-          correction: 'L\'approximation de Poisson est pertinente quand $n$ est grand ($\\geq 30$) et $p$ est petit ($\\leq 0{,}1$), avec $\\lambda = np$ modéré. Les événements sont alors rares et la formule de Poisson est beaucoup plus simple à calculer.'
-        },
-        {
-          /* Question « chercher » (réécrite le 2026-09-17). Elle demandait
-             $P(X \geq 1) = 1 - e^{-4}$ avec la loi NOMMÉE, le paramètre
-             DONNÉ, $e^{-4}$ FOURNI et la formule du contraire ÉCRITE dans
-             l'énoncé : il ne restait qu'une soustraction, après la Q1 et la
-             Q3 qui appliquaient déjà leurs lois toutes désignées. Troisième
-             application dictée du devoir.
-
-             Elle demande désormais de TESTER une conjecture sur des données
-             brutes : quatre lois sont proposées, et il faut confronter chacune
-             au relevé avant de trancher. Essayer, comparer, écarter : c'est
-             « chercher ».
-
-             Elle vise l'erreur 1 de la fiche professeur — choisir la mauvaise
-             loi, binomiale là où il faut Poisson — que le tirage ne travaille
-             pas (`exercice: null`) et que cette fiche signalait comme
-             l'absence la plus lourde du devoir, puisque c'est le premier
-             attendu officiel du chapitre.
-
-             Le calcul reste nécessaire et il est multiple : moyenne du relevé
-             ($\bar{x} = 2$), variance ($\approx 2$), puis le critère
-             $E = V = \lambda$ qui distingue Poisson de la binomiale. */
-          statement: 'Un atelier relève le nombre de pannes par jour sur $100$ jours :<br/><br/>$0$ panne : $14$ jours — $1$ panne : $27$ jours — $2$ pannes : $27$ jours — $3$ pannes : $18$ jours — $4$ pannes ou plus : $14$ jours<br/><br/>La moyenne du relevé est $\\bar{x} \\approx 2{,}0$ et sa variance $\\approx 2{,}0$. Quelle loi modélise le mieux ces pannes, et pourquoi les autres échouent-elles ?',
-          type: 'multiple-choice',
-          options: [
-            'Une loi binomiale $\\mathcal{B}(100\\,;\\,0{,}02)$, car il y a $100$ jours de relevé.',
-            'Une loi de <strong>Poisson</strong> $\\mathcal{P}(2)$ : la moyenne et la variance sont <strong>égales</strong> ($\\approx 2$), ce qui est la signature de Poisson. Une binomiale aurait $V = np(1-p) < np = E$, et une loi uniforme donnerait cinq effectifs voisins de $20$, ce que le relevé dément.',
-            'Une loi uniforme sur $\\{0\\,;\\,1\\,;\\,2\\,;\\,3\\,;\\,4\\}$, car les cinq effectifs sont du même ordre de grandeur.',
-            'Une loi normale $\\mathcal{N}(2\\,;\\,2)$, car la moyenne vaut $2$ et le relevé est à peu près symétrique autour d\'elle.'
-          ],
-          answer: 1,
-          points: 2,
-          correction: 'Aucune loi ne se lit dans l\'énoncé : il faut la <strong>chercher</strong> en confrontant chaque candidate au relevé. Le test décisif est la comparaison de la moyenne et de la variance, car c\'est sur ce point que les lois discrètes se séparent nettement.<br/><br/>' +
-            'Test de la <strong>binomiale</strong> : pour $\\mathcal{B}(n\\,;\\,p)$ on a $E = np$ et $V = np(1-p)$, donc la variance est toujours <strong>strictement inférieure</strong> à la moyenne dès que $p > 0$. Avec $\\mathcal{B}(100\\,;\\,0{,}02)$ on aurait $E = 2$ mais $V = 2 \\times 0{,}98 = 1{,}96$ — plausible de justesse ici, mais surtout le modèle n\'a pas de sens : le « $100$ » du relevé est le nombre de <strong>jours observés</strong>, pas un nombre d\'épreuves répétées dans une journée. Test de la loi <strong>uniforme</strong> : elle prédirait cinq effectifs proches de $20$, alors que le relevé va de $14$ à $27$ avec un maximum net sur $1$ et $2$ ; et une uniforme sur $\\{0,\\ldots,4\\}$ a une moyenne de $2$ mais une variance de $2$ également — c\'est son <strong>allure</strong> qui la disqualifie, pas ses deux premiers moments. Test de la loi <strong>normale</strong> : elle est <strong>continue</strong> et s\'étend aux valeurs négatives, alors qu\'un nombre de pannes est un entier positif. Elle ne peut pas décrire un comptage.<br/><br/>' +
-            'Reste <strong>Poisson</strong>, et le relevé porte exactement sa signature : $E(X) = V(X) = \\lambda$, ici $\\lambda \\approx 2$. C\'est le test que l\'on mène en atelier avant toute modélisation d\'événements rares — si la variance mesurée s\'écarte franchement de la moyenne, Poisson est à écarter, et l\'on soupçonne des pannes <strong>corrélées</strong> plutôt qu\'indépendantes.'
+    {
+      titre: 'Un nombre exact de défauts',
+      source: null,
+      generate() {
+        for (;;) { // nouveau tirage si un piège tombe trop près de la réponse
+        const c = pick([
+          { t: 'livre des circulateurs à un chantier de logements', o: 'circulateurs', n: [8, 15], d: 'sont bruyants au démarrage' },
+          { t: 'pose des compteurs d\'énergie dans une résidence', o: 'compteurs', n: [10, 20], d: 'communiquent mal avec la centrale' },
+          { t: 'reçoit des sondes de température pour une GTB', o: 'sondes', n: [8, 16], d: 'sont hors tolérance' }
+        ]);
+        const n = rand(c.n[0], c.n[1]), pc = rand(5, 12), p = pc / 100, k = pick([2, 3]);
+        const co = k === 2 ? n * (n - 1) / 2 : n * (n - 1) * (n - 2) / 6;
+        const base = Math.pow(p, k) * Math.pow(1 - p, n - k);
+        const x = parseFloat((co * base).toFixed(3));
+        if (x < 0.03 || [base, co * Math.pow(p, k), k / n].some(v => Math.abs(v - x) < 0.004)) continue;
+        return {
+          statement: `Une entreprise ${c.t}. Le fournisseur annonce que ${pc} % des ${c.o} ${c.d}. Le lot en contient ${n}, choisis au hasard dans une très grande production.<br/><br/>Le chef de chantier veut estimer le nombre d'échanges à prévoir.<br/><br/><strong>Quelle est la probabilité d'avoir exactement ${k} appareils concernés, arrondie au millième ?</strong>`,
+          answer: x, tolerance: 0.0015, unit: '',
+          pieges: [base, co * Math.pow(p, k), k / n],
+          hint: 'C\'est une loi binomiale. N\'oublie pas le nombre de façons de choisir les appareils concernés, ni la probabilité que les autres soient bons.',
+          solution: [
+            `Le nombre $X$ d'appareils concernés suit la loi $\\mathcal{B}(${n}\\,;\\,${fr(p, 2)})$. La production est très grande : on peut supposer les essais indépendants.`,
+            `On applique la formule :$$\\begin{aligned} P(X = ${k}) &= \\dbinom{${n}}{${k}} \\times ${fr(p, 2)}^{${k}} \\times ${fr(1 - p, 2)}^{${n - k}} \\\\[8pt] P(X = ${k}) &= ${co} \\times ${fr(p, 2)}^{${k}} \\times ${fr(1 - p, 2)}^{${n - k}} \\end{aligned}$$`,
+            `Résultat :$$P(X = ${k}) = ${fr(x, 3)}$$`
+          ]
+        };
         }
+      }
+    },
+    {
+      titre: 'Une période sans panne',
+      source: null,
+      generate() {
+        for (;;) { // nouveau tirage si un piège tombe trop près de la réponse
+        const c = pick([
+          { t: 'Les groupes froids d\'un hypermarché', e: 'pannes', d: 'par mois', l: [0.3, 0.9], T: [2, 3], f: 'mois', w: 'pendant l\'été' },
+          { t: 'Les ascenseurs et la ventilation d\'un parking', e: 'pannes', d: 'par semaine', l: [0.2, 0.6], T: [3, 4], f: 'semaines', w: 'pendant les congés du technicien' },
+          { t: 'Les chaufferies d\'une commune', e: 'pannes', d: 'par semaine', l: [0.4, 0.9], T: [2, 3], f: 'semaines', w: 'pendant les vacances de Noël' }
+        ]);
+        const l = randFloat(c.l[0], c.l[1], 1), T = rand(c.T[0], c.T[1]), m = parseFloat((l * T).toFixed(1));
+        const x = parseFloat(Math.exp(-m).toFixed(3));
+        if ([Math.exp(-l), 1 - Math.exp(-m), m * Math.exp(-m)].some(v => Math.abs(v - x) < 0.01)) continue;
+        return {
+          statement: `${c.t} connaissent en moyenne ${nb(l, 1)} panne ${c.d}. Ces pannes arrivent au hasard et leur nombre suit une loi de Poisson.<br/><br/>L'exploitant prépare le planning ${c.w}, sur une durée de ${T} ${c.f}.<br/><br/><strong>Quelle est la probabilité de n'avoir aucune panne pendant ces ${T} ${c.f}, arrondie au millième ?</strong>`,
+          answer: x, tolerance: 0.002, unit: '',
+          pieges: [Math.exp(-l), 1 - Math.exp(-m), m * Math.exp(-m)],
+          hint: 'Le nombre moyen de pannes dépend de la durée : calcule-le d\'abord pour toute la période.',
+          solution: [
+            `Nombre moyen de pannes sur la période :$$\\lambda = ${fr(l, 1)} \\times ${T} = ${fr(m, 1)}$$`,
+            `Probabilité de n'avoir aucune panne :$$P(X = 0) = \\dfrac{\\lambda^0}{0!}\\,e^{-\\lambda} = e^{-${fr(m, 1)}}$$`,
+            `Résultat :$$P(X = 0) = ${fr(x, 3)}$$`
+          ]
+        };
+        }
+      }
+    },
+    {
+      titre: 'Combien de cartes électroniques en stock ?',
+      type: 'libre', source: null,
+      enonce: 'Une entreprise entretient un parc de chaudières. Elle remplace en moyenne 1,5 carte électronique par mois. Le nombre $X$ de cartes remplacées en un mois suit une loi de Poisson.<br/><br/>Le stock est complété au début de chaque mois. Le responsable veut que ce stock suffise dans au moins 95 % des mois.<br/><br/><strong>1. Donne le paramètre de la loi et son écart type.<br/>2. Calcule les probabilités d\'avoir 0, 1, 2, 3 et 4 cartes à remplacer.<br/>3. Détermine le plus petit stock qui convient.</strong>',
+      correction: [
+        '<strong>1.</strong> Le paramètre est $\\lambda = 1{,}5$. L\'écart type vaut $\\sqrt{1{,}5} = 1{,}22$ carte.',
+        '<strong>2.</strong> Avec la formule ou la calculatrice :$$\\begin{aligned} P(X = 0) &= e^{-1{,}5} = 0{,}223 \\\\[8pt] P(X = 1) &= 0{,}335 \\\\[8pt] P(X = 2) &= 0{,}251 \\\\[8pt] P(X = 3) &= 0{,}126 \\\\[8pt] P(X = 4) &= 0{,}047 \\end{aligned}$$',
+        '<strong>3.</strong> On additionne jusqu\'à dépasser 0,95 :$$\\begin{aligned} P(X \\leq 3) &= 0{,}934 \\\\[8pt] P(X \\leq 4) &= 0{,}981 \\end{aligned}$$Avec 3 cartes, le stock suffit dans 93,4 % des mois : ce n\'est pas assez. Il faut 4 cartes.<br/><br/>Prendre seulement la moyenne, soit 2 cartes, ne suffirait que dans 81 % des mois.'
+      ]
+    },
+    {
+      titre: 'Reconnaître une loi dans un relevé',
+      type: 'libre', source: null,
+      enonce: 'Pendant 100 jours, un service de dépannage a noté le nombre d\'appels urgents reçus par jour : aucun appel pendant 14 jours, 1 appel pendant 27 jours, 2 appels pendant 27 jours, 3 appels pendant 18 jours, 4 appels ou plus pendant 14 jours.<br/><br/>La moyenne du relevé est de 2,0 appels par jour et sa variance de 2,0.<br/><br/><strong>1. Pourquoi une loi binomiale avec $n = 100$ ne convient-elle pas ?<br/>2. Quel indice fait penser à une loi de Poisson ? Donne son paramètre.<br/>3. Compare le relevé avec les effectifs prévus par cette loi sur 100 jours.</strong>',
+      correction: [
+        '<strong>1.</strong> Le nombre 100 est le nombre de jours observés. Ce n\'est pas un nombre d\'essais répétés dans une journée. On compte des appels qui arrivent au hasard, sans maximum connu.',
+        '<strong>2.</strong> La moyenne et la variance sont égales : c\'est une propriété de la loi de Poisson. On choisit $\\lambda = 2$.',
+        '<strong>3.</strong> On multiplie chaque probabilité par 100 jours :$$\\begin{aligned} 100 \\times P(X = 0) &= 13{,}5 \\\\[8pt] 100 \\times P(X = 1) &= 27{,}1 \\\\[8pt] 100 \\times P(X = 2) &= 27{,}1 \\\\[8pt] 100 \\times P(X = 3) &= 18{,}0 \\\\[8pt] 100 \\times P(X \\geq 4) &= 14{,}3 \\end{aligned}$$Ces valeurs sont très proches du relevé (14, 27, 27, 18 et 14). Le modèle convient.'
       ]
     }
+  ],
+
+  probleme: {
+    context: 'Un exploitant suit 40 pompes à chaleur identiques. Pendant un mois d\'hiver, chacune a une probabilité de 0,03 de tomber en panne, indépendamment des autres. On note $X$ le nombre de machines en panne pendant ce mois.<br/><br/>Un seul technicien peut traiter une panne par mois en plus de son travail habituel. L\'exploitant veut savoir s\'il doit prévoir un renfort.',
+    tasks: [
+      'Justifier que $X$ suit une loi binomiale et donner ses paramètres.',
+      'Calculer l\'espérance et l\'écart type de $X$. Interpréter l\'espérance.',
+      'Calculer $P(X = 0)$ et $P(X = 1)$, puis la probabilité d\'avoir au moins 2 pannes.',
+      'Déterminer la loi de Poisson qui remplace cette loi binomiale, puis refaire le calcul de la question 3. Comparer.'
+    ],
+    solutions: [
+      'On répète 40 fois le même essai, une machine pendant un mois. Il y a deux issues, panne ou non, avec une probabilité constante de 0,03. Les machines sont indépendantes. Donc $X$ suit la loi $\\mathcal{B}(40\\,;\\,0{,}03)$.',
+      'Espérance :$$E(X) = 40 \\times 0{,}03 = 1{,}2$$Écart type :$$\\sigma(X) = \\sqrt{40 \\times 0{,}03 \\times 0{,}97} = 1{,}08$$Sur un grand nombre de mois comme celui-ci, il y aurait en moyenne 1,2 panne par mois.',
+      'Calculs avec la loi binomiale :$$\\begin{aligned} P(X = 0) &= 0{,}97^{40} = 0{,}2957 \\\\[8pt] P(X = 1) &= 40 \\times 0{,}03 \\times 0{,}97^{39} \\\\[8pt] P(X = 1) &= 0{,}3658 \\end{aligned}$$Au moins 2 pannes :$$\\begin{aligned} P(X \\geq 2) &= 1 - 0{,}2957 - 0{,}3658 \\\\[8pt] P(X \\geq 2) &= 0{,}3385 \\end{aligned}$$',
+      'On prend $\\lambda = np = 1{,}2$ :$$\\begin{aligned} P(X = 0) &= e^{-1{,}2} = 0{,}3012 \\\\[8pt] P(X = 1) &= 1{,}2\\,e^{-1{,}2} = 0{,}3614 \\\\[8pt] P(X \\geq 2) &= 1 - 0{,}3012 - 0{,}3614 \\\\[8pt] P(X \\geq 2) &= 0{,}3374 \\end{aligned}$$Les deux résultats ne diffèrent que d\'environ 0,001 : l\'approximation convient.'
+    ],
+    finalAnswer: 'La probabilité d\'avoir au moins 2 pannes dans le mois est d\'environ 34 %, soit une fois sur trois. Un renfort doit donc être prévu, au moins sur appel.'
   }
-);
+});

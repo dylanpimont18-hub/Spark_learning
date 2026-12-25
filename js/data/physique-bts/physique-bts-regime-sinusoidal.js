@@ -1,273 +1,318 @@
 /* =========================================================
    Spark Learning – data/physique-bts/physique-bts-regime-sinusoidal.js
+   Physique-chimie : régime sinusoïdal monophasé
    ========================================================= */
 
 window.MODULES.push({
-    id: 'physique-bts-regime-sinusoidal',
-    level: 3, subject: 'physique',
-    icon: '🔌',
-    title: 'Circuits en régime sinusoïdal (impédance)',
-    subtitle: 'Valeur efficace, impédance complexe, déphasage, circuits RLC série, résonance',
-    keywords: ['Impédance', 'Déphasage', 'RLC', 'Résonance', 'Sinusoïdal'],
-    physics: 'L\'étude des circuits en régime sinusoïdal permet de dimensionner les installations alimentées en courant alternatif (moteurs, éclairage, secteur domestique), de comprendre le rôle des condensateurs de compensation du facteur de puissance, et d\'analyser le comportement des filtres électroniques utilisés en régulation et en domotique.',
+  id: 'physique-bts-regime-sinusoidal',
+  level: 3, subject: 'physique',
+  programmes: ['fed', 'gcb'],
+  title: 'Régime sinusoïdal monophasé',
+  subtitle: 'Valeur efficace, déphasage, puissances et facteur de puissance',
+  keywords: ['Valeur efficace', 'Déphasage', 'Puissance active', 'Puissance réactive', 'Facteur de puissance', 'Compensation'],
 
-    cours: {
-      intro: 'En régime sinusoïdal, la tension et le courant oscillent tous deux à la <strong>même fréquence</strong> $f$, mais peuvent être <strong>déphasés</strong> l\'un par rapport à l\'autre. On caractérise cette oscillation par la <strong>pulsation</strong> $\\omega = 2\\pi f$ (en rad/s) et par la <strong>valeur efficace</strong> $U = \\dfrac{U_{max}}{\\sqrt{2}}$, qui généralise la notion de tension continue équivalente.<br/><br/>La loi d\'Ohm se généralise grâce à l\'<strong>impédance</strong> $Z$ (en ohms, Ω), telle que $U = Z \\times I$ (en valeurs efficaces). Chaque composant introduit sa propre impédance : une résistance $R$ ne déphase pas ($Z_R = R$), une bobine d\'inductance $L$ introduit une <strong>réactance inductive</strong> $X_L = L\\omega$, et un condensateur de capacité $C$ introduit une <strong>réactance capacitive</strong> $X_C = \\dfrac{1}{C\\omega}$.<br/><br/>Pour un circuit RLC série, l\'impédance totale se calcule par une <strong>somme quadratique</strong> : $Z = \\sqrt{R^2 + (X_L - X_C)^2}$, et le <strong>déphasage</strong> $\\varphi$ entre tension et courant vérifie $\\tan\\varphi = \\dfrac{X_L - X_C}{R}$.',
-      definitions: [
-        { term: 'Valeur efficace', def: 'Pour une grandeur sinusoïdale d\'amplitude $U_{max}$, la valeur efficace est $U = \\dfrac{U_{max}}{\\sqrt{2}}$. C\'est la valeur affichée par un multimètre en mode AC, et celle qui produit le même effet thermique qu\'une tension continue de même valeur.' },
-        { term: 'Impédance ($Z$)', def: 'Généralisation de la résistance en régime sinusoïdal : $U = Z \\times I$ (valeurs efficaces), avec $Z$ en ohms (Ω). Pour un circuit RLC série, $Z = \\sqrt{R^2 + (X_L - X_C)^2}$.' },
-        { term: 'Déphasage ($\\varphi$)', def: 'Angle représentant le décalage temporel entre la tension et le courant : $\\tan\\varphi = \\dfrac{X_L - X_C}{R}$. Si $\\varphi > 0$ (circuit inductif), le courant est en retard sur la tension ; si $\\varphi < 0$ (circuit capacitif), le courant est en avance.' },
-        { term: 'Résonance (circuit RLC série)', def: 'Pulsation particulière $\\omega_0 = \\dfrac{1}{\\sqrt{LC}}$ pour laquelle $X_L = X_C$ : les effets de la bobine et du condensateur s\'annulent, l\'impédance devient minimale ($Z = R$) et le déphasage s\'annule ($\\varphi = 0$).' }
-      ],
-      method: {
-        title: 'Analyser un circuit RLC série en régime sinusoïdal en 3 étapes',
-        steps: [
-          '<strong>Calculer la pulsation</strong> $\\omega = 2\\pi f$, puis les réactances $X_L = L\\omega$ (bobine) et $X_C = \\dfrac{1}{C\\omega}$ (condensateur).',
-          '<strong>Calculer l\'impédance totale</strong> $Z = \\sqrt{R^2 + (X_L - X_C)^2}$ (somme quadratique, jamais une simple addition de $R$, $X_L$ et $X_C$).',
-          '<strong>En déduire</strong> le courant efficace $I = \\dfrac{U}{Z}$ (loi d\'Ohm généralisée) et le déphasage $\\varphi = \\arctan\\left(\\dfrac{X_L-X_C}{R}\\right)$, qui indique le comportement inductif ($\\varphi>0$) ou capacitif ($\\varphi<0$) du circuit.'
-        ]
-      },
-      diagram: {
-        theme: 'physique',
-        kicker: 'Diagramme de Fresnel (représentation vectorielle)',
-        title: 'Déphasage courant-tension dans un circuit inductif (RL série)',
-        description: 'Le vecteur de Fresnel représentant la tension $U$ sert de référence des phases. Dans un circuit à dominante inductive, le vecteur courant $I$ accuse un <strong>retard angulaire</strong> $\\varphi$ par rapport à $U$.',
-        svg: `
-          <svg viewBox="0 0 560 300" role="img" aria-labelledby="fresnel-title fresnel-desc">
-            <title id="fresnel-title">Diagramme de Fresnel montrant le dephasage entre tension et courant</title>
-            <desc id="fresnel-desc">Un vecteur U horizontal sert de reference des phases. Un vecteur I, de meme origine, est incline vers le bas d'un angle phi par rapport a U, ce qui traduit un retard du courant sur la tension dans un circuit a dominante inductive. Un petit arc de cercle materialise l'angle phi entre les deux vecteurs.</desc>
-
-            <defs>
-              <marker id="arrow-physbts-fresnel" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
-                <path d="M0,0 L10,5 L0,10 z" fill="var(--diagram-accent)"></path>
-              </marker>
-            </defs>
-
-            <!-- axe de reference des phases -->
-            <line class="guide-line" x1="40" y1="160" x2="500" y2="160"></line>
-
-            <!-- origine -->
-            <circle class="plot-point" cx="110" cy="160" r="4"></circle>
-
-            <!-- vecteur U (reference des phases) -->
-            <line class="curve-main" x1="110" y1="160" x2="350" y2="160" marker-end="url(#arrow-physbts-fresnel)"></line>
-            <text class="annotation-label" x="360" y="147">U</text>
-
-            <!-- vecteur I (en retard de phase, circuit inductif) -->
-            <line class="curve-main" x1="110" y1="160" x2="280" y2="266" marker-end="url(#arrow-physbts-fresnel)"></line>
-            <text class="annotation-label" x="292" y="270">I</text>
-
-            <!-- arc de l'angle phi -->
-            <path class="guide-line" d="M165,160 A55,55 0 0,1 156.6,189.1" fill="none"></path>
-            <text class="annotation-label" x="176" y="196">φ</text>
-
-            <!-- etiquette axe de reference -->
-            <text class="label-soft" x="495" y="152" text-anchor="end">Référence des phases</text>
-          </svg>
-        `,
-        notes: [
-          'Le vecteur de Fresnel représentant la tension $U$ sert de <strong>référence des phases</strong> (angle nul par convention).',
-          'Dans un circuit à dominante <strong>inductive</strong> (bobine), le courant $I$ est en retard de phase par rapport à la tension : l\'angle $\\varphi$ entre $U$ et $I$ est positif.',
-          'Le déphasage $\\varphi$ est directement lié à l\'impédance complexe : $\\tan\\varphi = \\dfrac{X}{R}$, où $X = L\\omega - \\dfrac{1}{C\\omega}$ est la réactance totale du circuit.'
-        ],
-        reading: 'Repère le vecteur $U$ à l\'horizontale (référence des phases), puis suis le vecteur $I$ qui accuse un retard angulaire $\\varphi$ : c\'est la signature d\'un circuit inductif.',
-        caption: 'Diagramme de Fresnel : le courant $I$ est déphasé en retard de $\\varphi$ par rapport à la tension $U$ dans un circuit RL série.'
-      },
-      example: {
-        statement: 'Un circuit RLC série comporte une résistance $R = 50$ Ω, une bobine d\'inductance $L = 0{,}2$ H et un condensateur de capacité $C = 20$ µF, alimenté par une tension sinusoïdale de fréquence $f = 50$ Hz.<br/><br/>Calculer l\'impédance $Z$ du circuit, puis le déphasage $\\varphi$ entre tension et courant.',
-        steps: [
-          'Pulsation : $\\omega = 2\\pi f = 2\\pi \\times 50 \\approx 314{,}16$ rad/s.',
-          'Réactances : $X_L = L\\omega \\approx 0{,}2 \\times 314{,}16 \\approx 62{,}83$ Ω et $X_C = \\dfrac{1}{C\\omega} \\approx \\dfrac{1}{20\\times10^{-6} \\times 314{,}16} \\approx 159{,}15$ Ω.',
-          'Réactance totale : $X = X_L - X_C \\approx 62{,}83 - 159{,}15 \\approx -96{,}32$ Ω (négative : le circuit est à dominante <strong>capacitive</strong>).',
-          'Impédance : $Z = \\sqrt{R^2 + X^2} = \\sqrt{50^2 + (-96{,}32)^2} \\approx 108{,}53$ Ω.',
-          'Déphasage : $\\varphi = \\arctan\\left(\\dfrac{X}{R}\\right) = \\arctan\\left(\\dfrac{-96{,}32}{50}\\right) \\approx -62{,}6°$.'
-        ],
-        answer: '$Z \\approx 108{,}53$ Ω et $\\varphi \\approx -62{,}6°$. Le déphasage <strong>négatif</strong> indique que le courant est en <strong>avance</strong> sur la tension : contrairement au cas inductif du diagramme, ce circuit est ici à dominante capacitive, car $X_C > X_L$.'
-      },
-      formulas: [
-        'Valeur efficace : $U = \\dfrac{U_{max}}{\\sqrt{2}}$',
-        'Réactances : $X_L = L\\omega$ (bobine), $X_C = \\dfrac{1}{C\\omega}$ (condensateur)',
-        'Impédance (RLC série) : $Z = \\sqrt{R^2 + (X_L - X_C)^2}$',
-        'Déphasage : $\\tan\\varphi = \\dfrac{X_L - X_C}{R}$',
-        'Résonance : $\\omega_0 = \\dfrac{1}{\\sqrt{LC}}$ (à la résonance, $Z = R$ minimal et $\\varphi = 0$)'
-      ],
-      recap: [
-        'En régime sinusoïdal, tension et courant oscillent à la même fréquence mais peuvent être <strong>déphasés</strong>.',
-        'L\'impédance $Z$ généralise la loi d\'Ohm : $U = Z \\times I$ (valeurs efficaces), avec $Z$ en ohms.',
-        'Une bobine impose un courant en <strong>retard</strong> de phase ($\\varphi>0$) ; un condensateur impose un courant en <strong>avance</strong> de phase ($\\varphi<0$).',
-        'À la <strong>résonance</strong> ($L\\omega_0 = \\frac{1}{C\\omega_0}$), les effets de $L$ et $C$ s\'annulent : $Z = R$ est minimale et le courant est maximal.'
-      ],
-      piege: 'Une erreur fréquente est d\'additionner directement $R$, $X_L$ et $X_C$ comme si l\'impédance était une simple somme algébrique de résistances. Attention : seule la formule $Z=\\sqrt{R^2+(X_L-X_C)^2}$ (somme quadratique, comme dans un triangle rectangle) donne l\'impédance réelle, car la résistance et la réactance ne jouent pas le même rôle physique (l\'une dissipe de l\'énergie, l\'autre la stocke et la restitue).'
+  cours: {
+    intro: 'Un convecteur et un moteur branchés sur la même prise de 230 V peuvent consommer la même puissance et, pourtant, ne pas appeler le même courant.<br/><br/>La différence vient du <strong>facteur de puissance</strong>, noté $\\cos\\varphi$. Il permet de choisir les câbles, de lire une plaque de moteur et de comprendre pourquoi on installe des condensateurs.',
+    principe: 'En régime sinusoïdal, la tension et le courant changent sans cesse de sens. En France, le réseau effectue 50 cycles par seconde : sa fréquence est de 50 Hz.<br/><br/><strong>Valeur efficace.</strong> C\'est la valeur qu\'affiche un multimètre. Une tension efficace de 230 V chauffe une résistance autant qu\'une tension continue de 230 V.<br/><br/><strong>Déphasage.</strong> Dans une résistance, la tension et le courant varient ensemble. Dans un moteur, les bobines retardent le courant : il atteint son maximum après la tension. Ce décalage s\'exprime par un angle $\\varphi$.<br/><br/><strong>Trois puissances.</strong> La puissance active $P$ est vraiment consommée : elle devient de la chaleur ou un mouvement. La puissance réactive $Q$ fait des allers et retours entre le réseau et les bobines pour créer le champ magnétique. La puissance apparente $S$ tient compte des deux : c\'est elle qui fixe le courant dans les câbles.',
+    diagram: {
+      title: 'Le courant d\'un moteur est en retard sur la tension',
+      svg: `
+        <svg viewBox="0 0 360 240" role="img" aria-labelledby="sin-a-t sin-a-d">
+          <title id="sin-a-t">Tension et courant d'un moteur au cours du temps</title>
+          <desc id="sin-a-d">Deux courbes sinusoïdales de même période. La courbe du courant atteint son maximum un peu après celle de la tension : le courant est en retard.</desc>
+          <path class="axe" d="M40 20V210M40 115H350"/>
+          <path class="trait" d="M40 115L45 100.5L50 86.8L55 74.5L60 64.2L65 56.4L70 51.6L75 50L80 51.6L85 56.4L90 64.2L95 74.5L100 86.8L105 100.5L110 115L115 129.5L120 143.2L125 155.5L130 165.8L135 173.6L140 178.4L145 180L150 178.4L155 173.6L160 165.8L165 155.5L170 143.2L175 129.5L180 115L185 100.5L190 86.8L195 74.5L200 64.2L205 56.4L210 51.6L215 50L220 51.6L225 56.4L230 64.2L235 74.5L240 86.8L245 100.5L250 115L255 129.5L260 143.2L265 155.5L270 165.8L275 173.6L280 178.4L285 180L290 178.4L295 173.6L300 165.8L305 155.5"/>
+          <path class="froid" d="M40 143.8L45 135.4L50 126L55 116L60 106L65 96.4L70 87.7L75 80.5L80 74.9L85 71.4L90 70L95 70.9L100 74L105 79.2L110 86.2L115 94.6L120 104L125 114L130 124L135 133.6L140 142.3L145 149.5L150 155.1L155 158.6L160 160L165 159.1L170 156L175 150.8L180 143.8L185 135.4L190 126L195 116L200 106L205 96.4L210 87.7L215 80.5L220 74.9L225 71.4L230 70L235 70.9L240 74L245 79.2L250 86.2L255 94.6L260 104L265 114L270 124L275 133.6L280 142.3L285 149.5L290 155.1L295 158.6L300 160L305 159.1"/>
+          <path class="pointille" d="M75 32V50M91 60V32"/>
+          <text class="texte" x="84" y="24" font-size="13" text-anchor="middle">retard</text>
+          <text class="texte" x="118" y="70" font-size="13">tension u</text>
+          <text class="texte" x="164" y="196" font-size="13">courant i</text>
+          <text class="texte-doux" x="350" y="134" font-size="13" text-anchor="end">Temps</text>
+        </svg>`,
+      caption: 'Une période dure 20 ms à 50 Hz. Le retard correspond ici à un déphasage d\'environ 40°.'
     },
-
-    quiz: [
+    diagrams: [
       {
-        q: 'Un circuit comporte une résistance $R = 80$ Ω en série avec une réactance totale $X = 60$ Ω. Quelle est l\'impédance $Z$ du circuit ?',
-        options: [
-          '$Z = 140$ Ω',
-          '$Z = 100$ Ω',
-          '$Z = 20$ Ω',
-          '$Z = 4\\,800$ Ω'
-        ],
-        answer: 1,
-        correction: '$Z = \\sqrt{R^2+X^2} = \\sqrt{80^2+60^2} = \\sqrt{6\\,400+3\\,600} = \\sqrt{10\\,000} = 100$ Ω. L\'impédance se calcule par somme quadratique, jamais par simple addition.'
-      },
-      {
-        q: 'Pour un circuit RLC série, à la résonance ($\\omega_0 = \\frac{1}{\\sqrt{LC}}$), que peut-on dire de l\'impédance et du déphasage ?',
-        options: [
-          '$Z = R$ (minimale) et $\\varphi = 0$',
-          '$Z = 0$ et $\\varphi = 90°$',
-          '$Z$ est maximale et $\\varphi = 90°$',
-          '$Z = R$ et $\\varphi = 90°$'
-        ],
-        answer: 0,
-        correction: 'À la résonance, $X_L = X_C$ donc la réactance totale $X = 0$ : $Z = \\sqrt{R^2+0^2} = R$ (minimale), et $\\tan\\varphi = 0$ donc $\\varphi = 0$ : tension et courant sont en phase.'
-      },
-      {
-        q: 'Un condensateur de capacité $C = 10$ µF est parcouru par un courant sinusoïdal de pulsation $\\omega = 100$ rad/s. Quelle est sa réactance $X_C$ ?',
-        options: [
-          '$X_C = 0{,}001$ Ω',
-          '$X_C = 100$ Ω',
-          '$X_C = 1\\,000$ Ω',
-          '$X_C = 10\\,000$ Ω'
-        ],
-        answer: 2,
-        correction: '$X_C = \\dfrac{1}{C\\omega} = \\dfrac{1}{10\\times10^{-6}\\times100} = \\dfrac{1}{0{,}001} = 1\\,000$ Ω.'
+        title: 'Le triangle des puissances et la compensation',
+        svg: `
+        <svg viewBox="0 0 360 215" role="img" aria-labelledby="sin-b-t sin-b-d">
+          <title id="sin-b-t">Triangle des puissances avant et après compensation</title>
+          <desc id="sin-b-d">La puissance active P est horizontale et la puissance réactive Q est verticale. La puissance apparente S est l'hypoténuse. Un condensateur fournit la puissance réactive Qc : la nouvelle puissance apparente S prime est plus petite.</desc>
+          <path class="trait" d="M40 170H250V50Z"/>
+          <path class="pointille" d="M40 170L250 130"/>
+          <path class="axe" d="M86 170A46 46 0 0 0 80 147"/>
+          <path class="froid" d="M270 52V128M265 61L270 51L275 61M265 119L270 129L275 119"/>
+          <text class="texte" x="94" y="154" font-size="13">φ</text>
+          <text class="texte" x="145" y="192" font-size="13" text-anchor="middle">P (W)</text>
+          <text class="texte" x="130" y="96" font-size="13" text-anchor="end">S (VA)</text>
+          <text class="texte" x="260" y="156" font-size="13">Q (var)</text>
+          <text class="texte" x="282" y="94" font-size="13">Qc</text>
+          <text class="texte" x="206" y="160" font-size="13" text-anchor="middle">S'</text>
+        </svg>`,
+        caption: 'Le condensateur fournit Qc sur place. P ne change pas, mais la puissance apparente passe de S à S\', donc le courant diminue.'
       }
     ],
+    definitions: [
+      { term: 'Valeur efficace $U$, $I$', def: 'Valeur de la tension ou du courant continu qui produirait le même échauffement dans une résistance. C\'est la valeur des plaques et des appareils de mesure.' },
+      { term: 'Déphasage $\\varphi$', def: 'Angle qui mesure le décalage entre la tension et le courant. Il est nul pour une résistance et positif quand le courant est en retard.' },
+      { term: 'Puissance active $P$', def: 'Puissance réellement consommée, en watts (W). C\'est elle que compte le compteur d\'énergie.' },
+      { term: 'Puissance réactive $Q$', def: 'Puissance échangée avec les bobines et les condensateurs, en voltampères réactifs (var). Elle ne produit ni chaleur utile ni mouvement.' },
+      { term: 'Puissance apparente $S$', def: 'Produit de la tension et du courant efficaces, en voltampères (VA). Elle sert à choisir les câbles, les transformateurs et l\'abonnement.' },
+      { term: 'Facteur de puissance $\\cos\\varphi$', def: 'Rapport entre la puissance active et la puissance apparente. Il vaut 1 pour une résistance et reste inférieur à 1 pour un moteur.' },
+      { term: 'Impédance $Z$', def: 'Rapport entre la tension et le courant efficaces d\'un appareil, en ohms (Ω). Elle joue le rôle de la résistance en régime sinusoïdal.' }
+    ],
+    formulas: [
+      { tex: 'U = \\dfrac{U_{\\text{max}}}{\\sqrt{2}} \\qquad T = \\dfrac{1}{f}', legende: '$U$ : valeur efficace de la tension (V)<br/>$U_{\\text{max}}$ : valeur maximale (V)<br/>$T$ : période (s) ; $f$ : fréquence (Hz)' },
+      { tex: '\\begin{aligned} P &= U \\times I \\times \\cos\\varphi \\\\[4pt] Q &= U \\times I \\times \\sin\\varphi \\\\[4pt] S &= U \\times I \\end{aligned}', legende: 'Puissances en monophasé<br/>$P$ en W, $Q$ en var, $S$ en VA<br/>$U$, $I$ : valeurs efficaces' },
+      { tex: 'S^2 = P^2 + Q^2 \\qquad \\tan\\varphi = \\dfrac{Q}{P}', legende: 'Triangle des puissances. On en déduit aussi $\\cos\\varphi = \\dfrac{P}{S}$' },
+      { tex: 'P_{\\text{t}} = P_1 + P_2 \\qquad Q_{\\text{t}} = Q_1 + Q_2', legende: 'Théorème de Boucherot, pour plusieurs appareils<br/>Les puissances actives s\'ajoutent, les puissances réactives aussi. Les puissances apparentes et les courants ne s\'ajoutent pas directement.' },
+      { tex: 'C = \\dfrac{P \\times (\\tan\\varphi - \\tan\\varphi\')}{2 \\pi f \\times U^2}', legende: '$C$ : capacité du condensateur de compensation (F)<br/>$\\varphi$, $\\varphi\'$ : déphasages avant et après compensation' },
+      { tex: '\\begin{aligned} Z &= \\sqrt{R^2 + \\left(L\\omega - \\dfrac{1}{C\\omega}\\right)^2} \\\\[8pt] \\tan\\varphi &= \\dfrac{L\\omega - \\dfrac{1}{C\\omega}}{R} \\end{aligned}', legende: 'Résistance $R$ (Ω), bobine $L$ (H) et condensateur $C$ (F) en série, avec $\\omega = 2 \\pi f$<br/>Sans condensateur, on supprime le terme en $C$. Si les deux termes se compensent, $\\varphi = 0$ : c\'est la résonance.' }
+    ],
+    method: {
+      title: 'Trouver le courant total de plusieurs appareils',
+      steps: [
+        'Pour chaque appareil, noter la puissance active et le $\\cos\\varphi$. Pour un chauffage électrique, $\\cos\\varphi = 1$.',
+        'Calculer la puissance réactive de chacun : $Q = P \\times \\tan\\varphi$.',
+        'Additionner les puissances actives, puis les puissances réactives.',
+        'Calculer la puissance apparente totale avec le triangle des puissances.',
+        'Diviser par la tension pour obtenir le courant, puis le comparer au calibre de la protection.'
+      ]
+    },
+    example: {
+      statement: 'La plaque d\'un extracteur d\'air monophasé indique : 230 V, 50 Hz, 6,5 A, $\\cos\\varphi = 0{,}82$.<br/><br/>Calculer ses puissances apparente, active et réactive en fonctionnement nominal.',
+      steps: [
+        'Puissance apparente :$$\\begin{aligned} S &= U \\times I \\\\[4pt] S &= 230 \\times 6{,}5 = 1495\\ \\text{VA} \\end{aligned}$$',
+        'Puissance active :$$\\begin{aligned} P &= S \\times \\cos\\varphi \\\\[4pt] P &= 1495 \\times 0{,}82 = 1226\\ \\text{W} \\end{aligned}$$',
+        'Puissance réactive, avec le triangle des puissances :$$\\begin{aligned} Q &= \\sqrt{S^2 - P^2} \\\\[4pt] Q &= \\sqrt{1495^2 - 1226^2} \\\\[4pt] Q &= 856\\ \\text{var} \\end{aligned}$$'
+      ],
+      answer: 'L\'extracteur consomme 1 226 W. Le câble doit pourtant transporter le courant de 1 495 VA, à cause des 856 var échangés avec le réseau.'
+    },
+    piege: '<strong>Calculer le courant d\'un moteur avec $I = \\dfrac{P}{U}$.</strong> Cette relation ne vaut que pour une résistance.<br/><br/>Pour l\'extracteur de l\'exemple, elle donnerait 5,3 A au lieu de 6,5 A. Une protection choisie avec cette valeur pourrait se déclencher en fonctionnement normal.',
+    recap: [
+      'Les plaques et les multimètres donnent des valeurs efficaces. La valeur maximale est 1,41 fois plus grande.',
+      'La puissance active se consomme, la puissance réactive fait des allers et retours, la puissance apparente fixe le courant.',
+      'Le facteur de puissance est le rapport de la puissance active à la puissance apparente.',
+      'À puissance active égale, un mauvais facteur de puissance augmente le courant et les pertes dans les câbles.',
+      'Un condensateur placé près du moteur fournit la puissance réactive et réduit le courant en ligne.'
+    ]
+  },
 
-    exercice: {
-      type: 'numeric',
+  quiz: [
+    {
+      q: 'Un multimètre affiche 230 V sur une prise. Quelle est la valeur maximale de la tension ?',
+      options: ['163 V', '230 V', '325 V', '460 V'],
+      answer: 2,
+      correction: 'Le multimètre donne la valeur efficace :$$U_{\\text{max}} = 230 \\times \\sqrt{2} = 325\\ \\text{V}$$Diviser par $\\sqrt{2}$ au lieu de multiplier donne 163 V.'
+    },
+    {
+      q: 'Quelle est la durée d\'une période sur le réseau à 50 Hz ?',
+      options: ['20 ms', '50 ms', '2 ms', '20 s'],
+      answer: 0,
+      correction: '$$T = \\dfrac{1}{f} = \\dfrac{1}{50} = 0{,}020\\ \\text{s} = 20\\ \\text{ms}$$La période est l\'inverse de la fréquence : il y a 50 cycles en une seconde.'
+    },
+    {
+      q: 'Quel appareil a un facteur de puissance très proche de 1 ?',
+      options: ['Un moteur de ventilateur à vide', 'Un transformateur sans charge', 'Une bobine de contacteur', 'Un chauffe-eau à résistance'],
+      answer: 3,
+      correction: 'Dans une résistance, le courant et la tension varient ensemble : le déphasage est nul et $\\cos\\varphi = 1$. Les trois autres appareils contiennent des bobines, qui retardent le courant.'
+    },
+    {
+      q: 'Un circulateur absorbe 920 W et 5 A sous 230 V. Quel est son facteur de puissance ?',
+      options: ['0,60', '0,80', '1,25', '4,00'],
+      answer: 1,
+      correction: '$$\\cos\\varphi = \\dfrac{P}{U \\times I} = \\dfrac{920}{230 \\times 5} = 0{,}80$$La valeur 1,25 vient du rapport inversé : un facteur de puissance ne dépasse jamais 1.'
+    },
+    {
+      q: 'Dans un moteur asynchrone, comment se place le courant par rapport à la tension ?',
+      options: ['Il est en retard sur la tension', 'Il est en avance sur la tension', 'Il varie en même temps qu\'elle', 'Il a une fréquence plus faible'],
+      answer: 0,
+      correction: 'Les bobines du moteur s\'opposent aux variations du courant et le retardent. Un condensateur ferait l\'inverse : son courant est en avance. La fréquence est la même pour les deux.'
+    },
+    {
+      q: 'Deux moteurs consomment la même puissance active sous la même tension. Le premier a un $\\cos\\varphi$ de 0,9, le second de 0,6. Que peut-on dire des courants ?',
+      options: ['Le premier appelle un courant plus grand', 'Le second appelle un courant plus grand', 'Les deux courants sont égaux', 'Le second n\'appelle presque pas de courant'],
+      answer: 1,
+      correction: '$I = \\dfrac{P}{U \\times \\cos\\varphi}$ : plus le facteur de puissance est faible, plus le courant est grand. Le second moteur appelle ici 1,5 fois plus de courant que le premier.'
+    },
+    {
+      q: 'Un appareil a une puissance apparente de 500 VA et une puissance active de 400 W. Quelle est sa puissance réactive ?',
+      options: ['100 var', '640 var', '300 var', '900 var'],
+      answer: 2,
+      correction: '$$Q = \\sqrt{500^2 - 400^2} = 300\\ \\text{var}$$Soustraire directement donne 100 : les puissances forment un triangle rectangle, elles ne se soustraient pas comme des longueurs alignées.'
+    },
+    {
+      q: 'On ajoute un condensateur bien choisi aux bornes d\'un moteur. Qu\'est-ce qui diminue ?',
+      options: ['La puissance active du moteur', 'Le couple fourni par le moteur', 'La tension aux bornes du moteur', 'Le courant dans le câble d\'alimentation'],
+      answer: 3,
+      correction: 'Le condensateur fournit sur place la puissance réactive du moteur. Le câble ne la transporte plus, donc le courant en ligne baisse. Le moteur, lui, fonctionne comme avant et consomme la même puissance active.'
+    },
+    {
+      q: 'Un convecteur et un moteur fonctionnent ensemble sur le même départ. Comment calcule-t-on la puissance apparente totale ?',
+      options: ['On additionne les deux puissances apparentes', 'On additionne les P, puis les Q, puis on forme le triangle', 'On additionne les P et on divise par la moyenne des cos φ', 'On garde la plus grande des deux puissances apparentes'],
+      answer: 1,
+      correction: 'Les courants des deux appareils ne sont pas en phase, donc leurs puissances apparentes ne s\'ajoutent pas. Seules les puissances actives, entre elles, et les puissances réactives, entre elles, s\'additionnent.'
+    },
+    {
+      q: 'Une bobine a une inductance de 0,2 H. Quelle est sa réactance $L\\omega$ à 50 Hz ?',
+      options: ['10 Ω', '62,8 Ω', '31,4 Ω', '250 Ω'],
+      answer: 1,
+      correction: '$$L\\omega = 0{,}2 \\times 2 \\pi \\times 50 = 62{,}8\\ \\text{Ω}$$Oublier $2\\pi$ donne 10 Ω. La réactance d\'une bobine augmente avec la fréquence.'
+    }
+  ],
+
+  exercices: [
+    {
+      titre: 'Courant absorbé par un moteur monophasé',
+      source: null,
       generate() {
-        var typeExo = pick(['impedance', 'resonance']);
-
-        if (typeExo === 'impedance') {
-          var R = pick([40, 50, 60, 80, 100, 120, 150]);
-          var L = randFloat(0.05, 0.3, 2);
-          var Cuf = pick([5, 10, 15, 20, 22, 33, 47]);
-          var f = pick([50, 60, 100, 400]);
-          var omega = 2 * Math.PI * f;
-          var XL = parseFloat((L * omega).toFixed(2));
-          var XC = parseFloat((1 / (Cuf * 1e-6 * omega)).toFixed(2));
-          var X = parseFloat((XL - XC).toFixed(2));
-          var Z = parseFloat(Math.sqrt(R * R + X * X).toFixed(2));
-          var omegaRound = parseFloat(omega.toFixed(2));
-          var contexte = pick([
-            'un circuit d\'éclairage à ballast inductif',
-            'un moteur monophasé de petite puissance',
-            'un filtre électronique de puissance',
-            'une installation de chauffage par induction',
-            'un banc d\'essai en électrotechnique'
-          ]);
-          return {
-            statement: 'Dans ' + contexte + ', un circuit RLC série comporte une résistance $R = ' + R + '$ Ω, une bobine d\'inductance $L = ' + fr(L, 2) + '$ H et un condensateur de capacité $C = ' + Cuf + '$ µF, alimenté à la fréquence $f = ' + f + '$ Hz.<br/><br/>Calcule le module de l\'impédance $Z$ du circuit (en Ω, arrondi au centième).',
-            answer: Z,
-            tolerance: Math.max(1, parseFloat((Z * 0.03).toFixed(2))),
-            unit: 'Ω',
-            hint: 'Calcule d\'abord $X_L = L\\omega$ et $X_C = \\dfrac{1}{C\\omega}$ avec $\\omega = 2\\pi f$, puis $Z = \\sqrt{R^2 + (X_L - X_C)^2}$.',
-            solution: [
-              'Pulsation : $\\omega = 2\\pi f = 2\\pi \\times ' + f + ' \\approx ' + fr(omegaRound, 2) + '$ rad/s.',
-              'Réactances : $X_L = L\\omega \\approx ' + fr(XL, 2) + '$ Ω et $X_C = \\dfrac{1}{C\\omega} \\approx ' + fr(XC, 2) + '$ Ω.',
-              'Réactance totale : $X = X_L - X_C \\approx ' + fr(X, 2) + '$ Ω.',
-              'Impédance : $Z = \\sqrt{R^2 + X^2} \\approx ' + fr(Z, 2) + '$ Ω.'
-            ]
-          };
-        } else {
-          var Lr = randFloat(0.05, 0.5, 2);
-          var Cr = pick([1, 2.2, 4.7, 10, 22, 47, 100]);
-          var f0raw = 1 / (2 * Math.PI * Math.sqrt(Lr * Cr * 1e-6));
-          var f0 = parseFloat(f0raw.toFixed(1));
-          var contexte2 = pick([
-            'un filtre passe-bande radiofréquence',
-            'un circuit d\'accord d\'antenne',
-            'un oscillateur LC de laboratoire',
-            'un circuit de détection inductive',
-            'un module d\'accord d\'un récepteur'
-          ]);
-          return {
-            statement: 'Dans ' + contexte2 + ', un circuit RLC série comporte une bobine d\'inductance $L = ' + fr(Lr, 2) + '$ H et un condensateur de capacité $C = ' + fr(Cr, 1) + '$ µF.<br/><br/>Calcule la fréquence de résonance $f_0$ de ce circuit (en Hz, arrondie au dixième).',
-            answer: f0,
-            tolerance: Math.max(0.5, parseFloat((f0 * 0.03).toFixed(1))),
-            unit: 'Hz',
-            hint: 'À la résonance, $L\\omega_0 = \\dfrac{1}{C\\omega_0}$, donc $\\omega_0 = \\dfrac{1}{\\sqrt{LC}}$ et $f_0 = \\dfrac{\\omega_0}{2\\pi}$.',
-            solution: [
-              'À la résonance : $L\\omega_0 = \\dfrac{1}{C\\omega_0}$, donc $\\omega_0 = \\dfrac{1}{\\sqrt{LC}}$ et $f_0 = \\dfrac{1}{2\\pi\\sqrt{LC}}$.',
-              'Avec $L = ' + fr(Lr, 2) + '$ H et $C = ' + fr(Cr, 1) + '$ µF.',
-              'Résultat : $f_0 \\approx ' + fr(f0, 1) + '$ Hz.'
-            ]
-          };
-        }
+        const cas = pick([
+          { t: 'le moteur d\'un extracteur de cuisine', p: [37, 75], n: [62, 72] },
+          { t: 'la pompe de relevage des condensats d\'un immeuble', p: [37, 110], n: [65, 74] },
+          { t: 'la pompe de filtration d\'une piscine privée', p: [55, 150], n: [68, 77] }
+        ]);
+        const pu = 10 * rand(...cas.p), n = rand(...cas.n), c = randFloat(0.75, 0.9, 2);
+        const pa = Math.round(pu / (n / 100));
+        const i = parseFloat((pa / (230 * c)).toFixed(1));
+        return {
+          statement: `Avant de choisir une protection, Jade relève la plaque de ${cas.t}. Le moteur est monophasé, sous 230 V. Il fournit une puissance mécanique de ${nb(pu)} W, avec un rendement de ${n} % et un facteur de puissance de ${nb(c, 2)}.<br/><br/><strong>Quel courant le moteur absorbe-t-il en fonctionnement nominal, en ampères, arrondi au dixième ?</strong>`,
+          answer: i, tolerance: Math.max(0.06, 0.01 * i), unit: 'A',
+          pieges: [pa / 230, pu / (230 * c), pu / 230],
+          hint: 'La plaque donne la puissance mécanique. Calcule d\'abord la puissance électrique absorbée avec le rendement, puis le courant avec le facteur de puissance.',
+          solution: [
+            `Puissance active absorbée :$$P = \\dfrac{${pu}}{${fr(n / 100, 2)}} = ${pa}\\ \\text{W}$$`,
+            `Courant absorbé :$$\\begin{aligned} I &= \\dfrac{P}{U \\times \\cos\\varphi} \\\\[8pt] I &= \\dfrac{${pa}}{230 \\times ${fr(c, 2)}} \\\\[8pt] I &= ${fr(i, 1)}\\ \\text{A} \\end{aligned}$$`
+          ]
+        };
       }
     },
-
-    probleme: {
-      context: 'Un moteur électrique monophasé, modélisé par une association série d\'une résistance $R = 15$ Ω et d\'une bobine d\'inductance $L = 0{,}08$ H, est alimenté par le secteur (tension efficace $U = 230$ V, fréquence $f = 50$ Hz).',
-      tasks: [
-        'Calculer la pulsation $\\omega$ et la réactance inductive $X_L$ de la bobine.',
-        'En déduire l\'impédance $Z$ du moteur, puis le courant efficace $I$ absorbé.',
-        'Calculer le déphasage $\\varphi$ entre tension et courant, puis le facteur de puissance $\\cos\\varphi$ du moteur, et commenter sa valeur.'
-      ],
-      solutions: [
-        'Pulsation : $\\omega = 2\\pi f = 2\\pi \\times 50 \\approx 314{,}16$ rad/s. Réactance inductive : $X_L = L\\omega \\approx 0{,}08 \\times 314{,}16 \\approx 25{,}13$ Ω.',
-        'Impédance (circuit RL série, sans condensateur) : $Z = \\sqrt{R^2+X_L^2} = \\sqrt{15^2+25{,}13^2} \\approx \\sqrt{225+631{,}5} \\approx 29{,}27$ Ω. Courant efficace : $I = \\dfrac{U}{Z} = \\dfrac{230}{29{,}27} \\approx 7{,}86$ A.',
-        'Déphasage : $\\varphi = \\arctan\\left(\\dfrac{X_L}{R}\\right) = \\arctan\\left(\\dfrac{25{,}13}{15}\\right) \\approx 59{,}2°$. Facteur de puissance : $\\cos\\varphi \\approx \\cos(59{,}2°) \\approx 0{,}51$.'
-      ],
-      finalAnswer: '$Z \\approx 29{,}27$ Ω, $I \\approx 7{,}86$ A et $\\cos\\varphi \\approx 0{,}51$ ($\\varphi \\approx 59°$). Ce facteur de puissance faible, typique d\'un moteur inductif non compensé, justifie l\'installation de <strong>condensateurs de relèvement du cos$\\varphi$</strong> pour réduire le courant réactif appelé au réseau.'
+    {
+      titre: 'Mesurer un facteur de puissance',
+      source: null,
+      generate() {
+        const cas = pick([
+          { t: 'le compresseur d\'un climatiseur', i: [4, 9], c: [0.78, 0.93] },
+          { t: 'un ventilateur ancien, dans une réserve de magasin', i: [1.5, 4], c: [0.55, 0.72] },
+          { t: 'la pompe d\'une fontaine de parc', i: [3, 8], c: [0.74, 0.9] }
+        ]);
+        let i, p, c;
+        do {
+          i = randFloat(cas.i[0], cas.i[1], 1);
+          p = 5 * Math.round(230 * i * randFloat(cas.c[0], cas.c[1], 3) / 5);
+          c = parseFloat((p / (230 * i)).toFixed(2));
+        } while (Math.abs(Math.sqrt(1 - c * c) - c) < 0.05);
+        return {
+          statement: `Une technicienne branche une pince wattmétrique sur ${cas.t}. L'appareil est alimenté en monophasé sous 230 V. Elle lit un courant de ${nb(i, 1)} A et une puissance active de ${nb(p)} W.<br/><br/>Elle veut savoir si un condensateur de compensation serait utile.<br/><br/><strong>Quel est le facteur de puissance de l'appareil, sans unité, arrondi au centième ?</strong>`,
+          answer: c, tolerance: 0.01, unit: '',
+          pieges: [230 * i / p, Math.sqrt(1 - c * c)],
+          hint: 'Compare la puissance active à la puissance apparente, c\'est-à-dire au produit de la tension et du courant.',
+          solution: [
+            `Puissance apparente :$$S = 230 \\times ${fr(i, 1)} = ${Math.round(230 * i)}\\ \\text{VA}$$`,
+            `Facteur de puissance :$$\\cos\\varphi = \\dfrac{P}{S} = \\dfrac{${p}}{${Math.round(230 * i)}} = ${fr(c, 2)}$$`,
+            c < 0.75 ? 'Ce facteur est faible : une grande partie du courant ne correspond à aucune puissance consommée.' : 'Ce facteur est courant pour un moteur bien chargé.'
+          ]
+        };
+      }
     },
-
-    evaluation: {
-      title: 'Évaluation — Circuits en régime sinusoïdal (impédance)',
-      duration: '30 min',
-      questions: [
-        {
-          statement: 'Un résistor $R = 60$ Ω est en série avec une bobine de réactance $X_L = 80$ Ω. Calculer l\'impédance $Z$ du circuit (en Ω).',
-          type: 'numeric',
-          answer: 100,
-          tolerance: 2,
-          unit: 'Ω',
-          points: 2,
-          correction: '$Z = \\sqrt{R^2+X_L^2} = \\sqrt{60^2+80^2} = \\sqrt{3\\,600+6\\,400} = \\sqrt{10\\,000} = 100$ Ω.'
-        },
-        {
-          statement: 'À la résonance d\'un circuit RLC série, le déphasage $\\varphi$ entre tension et courant vaut :',
-          type: 'multiple-choice',
-          options: [
-            '$90°$',
-            '$-90°$',
-            '$0°$',
-            '$45°$'
-          ],
-          answer: 2,
-          points: 2,
-          correction: 'À la résonance, $X_L = X_C$, donc $\\tan\\varphi = 0$ : le déphasage est nul, tension et courant sont en phase.'
-        },
-        {
-          statement: 'Une bobine d\'inductance $L = 0{,}15$ H est parcourue par un courant sinusoïdal de fréquence $f = 50$ Hz. Calculer sa réactance $X_L$ (en Ω, arrondie au dixième).',
-          type: 'numeric',
-          answer: 47.1,
-          tolerance: 1,
-          unit: 'Ω',
-          points: 2,
-          correction: '$X_L = L\\omega = L \\times 2\\pi f = 0{,}15 \\times 2\\pi \\times 50 \\approx 47{,}1$ Ω.'
-        },
-        {
-          statement: 'Un condensateur $C = 22$ µF est parcouru par un courant de pulsation $\\omega = 200$ rad/s. Calculer sa réactance $X_C$ (en Ω, arrondie à l\'unité).',
-          type: 'numeric',
-          answer: 227,
-          tolerance: 5,
-          unit: 'Ω',
-          points: 2,
-          correction: '$X_C = \\dfrac{1}{C\\omega} = \\dfrac{1}{22\\times10^{-6}\\times200} = \\dfrac{1}{0{,}0044} \\approx 227$ Ω.'
-        },
-        {
-          statement: 'Un circuit RLC série ($R=40$ Ω, $X_L=90$ Ω, $X_C=30$ Ω) est alimenté sous une tension efficace $U=120$ V. Calculer le courant efficace $I$ circulant dans le circuit (en A, arrondi au centième).',
-          type: 'numeric',
-          answer: 1.66,
-          tolerance: 0.05,
-          unit: 'A',
-          points: 3,
-          correction: 'Réactance totale : $X = X_L-X_C = 60$ Ω. Impédance : $Z = \\sqrt{40^2+60^2} = \\sqrt{5\\,200} \\approx 72{,}11$ Ω. Courant : $I = \\dfrac{U}{Z} = \\dfrac{120}{72{,}11} \\approx 1{,}66$ A.'
-        }
+    {
+      titre: 'Courant total d\'un départ',
+      source: null,
+      generate() {
+        const cas = pick([
+          { t: 'le départ d\'un local de ventilation', a: 'un ventilateur', b: 'une batterie de chauffage électrique', p1: [40, 110], p2: [80, 200] },
+          { t: 'le départ d\'un petit atelier', a: 'une pompe', b: 'un convecteur', p1: [50, 140], p2: [75, 150] }
+        ]);
+        let p1, p2, c, q, s, i, somme;
+        do {
+          p1 = 10 * rand(...cas.p1); p2 = 10 * rand(...cas.p2); c = randFloat(0.6, 0.8, 2);
+          q = Math.round(p1 * Math.sqrt(1 - c * c) / c);
+          s = Math.round(Math.hypot(p1 + p2, q));
+          i = parseFloat((s / 230).toFixed(1));
+          somme = p1 / 230 / c + p2 / 230;
+        } while (Math.abs(somme - i) < 0.025 * i || Math.abs((p1 + p2) / 230 - i) < 0.025 * i);
+        const tan = Math.sqrt(1 - c * c) / c;
+        return {
+          statement: `Un électricien vérifie ${cas.t}, en monophasé 230 V. Deux appareils y fonctionnent en même temps : ${cas.a} qui absorbe ${nb(p1)} W avec un facteur de puissance de ${nb(c, 2)}, et ${cas.b} de ${nb(p2)} W.<br/><br/>Le second appareil est une simple résistance.<br/><br/><strong>Quel est le courant total dans le câble du départ, en ampères, arrondi au dixième ?</strong>`,
+          answer: i, tolerance: Math.max(0.06, 0.008 * i), unit: 'A',
+          pieges: [somme, (p1 + p2) / 230],
+          hint: 'Les deux courants ne sont pas en phase : ne les additionne pas. Additionne les puissances actives, ajoute la puissance réactive du moteur, puis forme le triangle.',
+          solution: [
+            `Puissance active totale :$$P_{\\text{t}} = ${p1} + ${p2} = ${p1 + p2}\\ \\text{W}$$`,
+            `Puissance réactive : seul le premier appareil en échange. Pour $\\cos\\varphi = ${fr(c, 2)}$, on a $\\tan\\varphi = ${fr(tan, 3)}$ :$$Q_{\\text{t}} = ${p1} \\times ${fr(tan, 3)} = ${q}\\ \\text{var}$$`,
+            `Puissance apparente totale :$$S_{\\text{t}} = \\sqrt{${p1 + p2}^2 + ${q}^2} = ${s}\\ \\text{VA}$$`,
+            `Courant dans le câble :$$I = \\dfrac{${s}}{230} = ${fr(i, 1)}\\ \\text{A}$$`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Choisir un condensateur de compensation',
+      source: null,
+      generate() {
+        const cas = pick([
+          { t: 'la pompe d\'un forage', p: [80, 220] },
+          { t: 'le compresseur d\'une chambre froide', p: [100, 260] },
+          { t: 'un gros ventilateur d\'atelier', p: [70, 180] }
+        ]);
+        const p = 10 * rand(...cas.p), c = randFloat(0.62, 0.8, 2), c2 = pick([0.93, 0.95]);
+        const tn = x => parseFloat((Math.sqrt(1 - x * x) / x).toFixed(3));
+        const t1 = tn(c), t2 = tn(c2);
+        const qc = Math.round(p * (t1 - t2)), C = Math.round(qc / (100 * Math.PI * 230 * 230) * 1e6);
+        return {
+          statement: `Le câble qui alimente ${cas.t} chauffe. Le moteur, branché directement sur le réseau monophasé 230 V à 50 Hz, absorbe ${nb(p)} W avec un facteur de puissance de ${nb(c, 2)}. L'exploitant veut le remonter à ${nb(c2, 2)} avec un condensateur placé aux bornes du moteur.<br/><br/><strong>Quelle capacité faut-il, en microfarads (µF), arrondie à l'unité ?</strong>`,
+          answer: C, tolerance: Math.max(1, 0.015 * C), unit: 'µF',
+          pieges: [p * t1 / (100 * Math.PI * 52900) * 1e6, p * (c2 - c) / (100 * Math.PI * 52900) * 1e6, qc / (50 * 52900) * 1e6],
+          hint: 'Calcule les tangentes des deux déphasages. Leur différence, multipliée par la puissance active, donne la puissance réactive que le condensateur doit fournir.',
+          solution: [
+            `Tangentes, à partir des facteurs de puissance :$$\\tan\\varphi = ${fr(t1, 3)} \\qquad \\tan\\varphi' = ${fr(t2, 3)}$$`,
+            `Puissance réactive à fournir :$$Q_c = ${p} \\times (${fr(t1, 3)} - ${fr(t2, 3)}) = ${qc}\\ \\text{var}$$`,
+            `Capacité :$$\\begin{aligned} C &= \\dfrac{Q_c}{2 \\pi f \\times U^2} \\\\[8pt] C &= \\dfrac{${qc}}{2 \\pi \\times 50 \\times 230^2} \\\\[8pt] C &= ${C} \\times 10^{-6}\\ \\text{F} = ${C}\\ \\mu\\text{F} \\end{aligned}$$`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'La batterie électrique d\'un centre aquatique',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2025',
+      enonce: 'La centrale d\'air d\'un centre aquatique contient une batterie électrique de 20 kW. Elle est faite de deux épingles identiques de 10 kW. Chaque épingle regroupe trois résistances identiques, et chaque résistance reçoit une tension efficace de 400 V.<br/><br/>La batterie fonctionne 3 h 30 par jour pendant les 89 jours d\'hiver. Le kilowattheure coûte 0,23 €.<br/><br/><strong>1. Quel est le facteur de puissance de cette batterie ? Justifie.<br/>2. Calcule la puissance d\'une résistance, puis le courant qui la traverse.<br/>3. Calcule la valeur de cette résistance.<br/>4. Calcule l\'énergie consommée pendant l\'hiver et son coût.</strong>',
+      correction: [
+        '<strong>1.</strong> La batterie ne contient que des résistances. Le courant et la tension varient ensemble : $\\varphi = 0$ et $\\cos\\varphi = 1$. Il n\'y a pas de puissance réactive.',
+        '<strong>2.</strong> Puissance d\'une résistance :$$P = \\dfrac{10\\,000}{3} = 3333\\ \\text{W}$$Courant, avec $\\cos\\varphi = 1$ :$$I = \\dfrac{P}{U} = \\dfrac{3333}{400} = 8{,}33\\ \\text{A}$$',
+        '<strong>3.</strong> Loi d\'Ohm avec les valeurs efficaces :$$R = \\dfrac{U}{I} = \\dfrac{400}{8{,}33} = 48\\ \\text{Ω}$$',
+        '<strong>4.</strong> Énergie consommée :$$E = 20 \\times 3{,}5 \\times 89 = 6230\\ \\text{kWh}$$Coût :$$6230 \\times 0{,}23 = 1433$$La batterie coûte donc environ 1 433 € pour l\'hiver.'
+      ]
+    },
+    {
+      titre: 'Modèle simple d\'un moteur : une résistance et une bobine',
+      type: 'libre',
+      source: null,
+      enonce: 'Pour étudier un petit moteur de ventilateur, un laboratoire le remplace par une résistance de 15 Ω en série avec une bobine de 80 mH. L\'ensemble est branché sur 230 V à 50 Hz.<br/><br/><strong>1. Calcule la réactance de la bobine, puis l\'impédance de l\'ensemble.<br/>2. Calcule le courant efficace.<br/>3. Calcule le facteur de puissance et la puissance active.<br/>4. Vérifie la puissance active avec l\'effet Joule.</strong>',
+      correction: [
+        '<strong>1.</strong> Réactance de la bobine :$$L\\omega = 0{,}080 \\times 2 \\pi \\times 50 = 25{,}1\\ \\text{Ω}$$Impédance :$$Z = \\sqrt{15^2 + 25{,}1^2} = 29{,}2\\ \\text{Ω}$$La somme directe, 40,1 Ω, serait inexacte : la résistance et la réactance se combinent comme les côtés d\'un triangle rectangle.',
+        '<strong>2.</strong> Courant efficace :$$I = \\dfrac{U}{Z} = \\dfrac{230}{29{,}2} = 7{,}88\\ \\text{A}$$',
+        '<strong>3.</strong> Facteur de puissance :$$\\cos\\varphi = \\dfrac{R}{Z} = \\dfrac{15}{29{,}2} = 0{,}514$$Puissance active :$$P = 230 \\times 7{,}88 \\times 0{,}514 = 932\\ \\text{W}$$',
+        '<strong>4.</strong> Dans ce modèle, seule la résistance consomme :$$P = R \\times I^2 = 15 \\times 7{,}88^2 = 931\\ \\text{W}$$Les deux résultats concordent, aux arrondis près.'
       ]
     }
-  });
+  ],
+
+  probleme: {
+    context: 'Le compresseur monophasé d\'une pompe à chaleur est installé loin du tableau électrique. Il est branché directement sur le réseau, sous 230 V à 50 Hz. Il absorbe une puissance active de 2 400 W avec un facteur de puissance de 0,70.<br/><br/>Le câble a une résistance totale de 0,50 Ω, aller et retour. L\'exploitant veut installer un condensateur aux bornes du compresseur pour obtenir un facteur de puissance de 0,95. On néglige l\'effet de la chute de tension.',
+    tasks: [
+      'Calculer le courant absorbé et la puissance réactive avant compensation.',
+      'Calculer la puissance perdue par effet Joule dans le câble.',
+      'Calculer la puissance réactive que doit fournir le condensateur, puis sa capacité.',
+      'Calculer le nouveau courant et les nouvelles pertes dans le câble.',
+      'Le compresseur fonctionne 2 500 h par an. Calculer l\'énergie économisée dans le câble et commenter.'
+    ],
+    solutions: [
+      'Courant :$$I = \\dfrac{2400}{230 \\times 0{,}70} = 14{,}9\\ \\text{A}$$Pour $\\cos\\varphi = 0{,}70$, on a $\\tan\\varphi = 1{,}020$ :$$Q = 2400 \\times 1{,}020 = 2448\\ \\text{var}$$',
+      'Pertes dans le câble :$$P_{\\text{J}} = R \\times I^2 = 0{,}50 \\times 14{,}9^2 = 111\\ \\text{W}$$',
+      'Pour $\\cos\\varphi\' = 0{,}95$, on a $\\tan\\varphi\' = 0{,}329$ :$$\\begin{aligned} Q_c &= 2400 \\times (1{,}020 - 0{,}329) \\\\[4pt] Q_c &= 1658\\ \\text{var} \\end{aligned}$$Capacité :$$\\begin{aligned} C &= \\dfrac{1658}{2 \\pi \\times 50 \\times 230^2} \\\\[8pt] C &= 1{,}00 \\times 10^{-4}\\ \\text{F} = 100\\ \\mu\\text{F} \\end{aligned}$$',
+      'Nouveau courant :$$I\' = \\dfrac{2400}{230 \\times 0{,}95} = 11{,}0\\ \\text{A}$$Nouvelles pertes :$$P\'_{\\text{J}} = 0{,}50 \\times 11{,}0^2 = 61\\ \\text{W}$$',
+      'Puissance économisée : $111 - 61 = 50\\ \\text{W}$.$$E = 0{,}050 \\times 2500 = 125\\ \\text{kWh}$$L\'économie d\'énergie est modeste, car le compresseur consomme toujours 2 400 W. Le principal intérêt est la baisse du courant, de 14,9 A à 11,0 A : le câble chauffe moins et la tension au compresseur est meilleure.'
+    ],
+    finalAnswer: 'Un condensateur de 100 µF ramène le courant de 14,9 A à 11,0 A et réduit de moitié environ les pertes du câble. On n\'installe jamais ce type de condensateur à la sortie d\'un variateur de vitesse.'
+  }
+});

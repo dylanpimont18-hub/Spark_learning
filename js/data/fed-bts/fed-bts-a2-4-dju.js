@@ -1,238 +1,288 @@
 /* =========================================================
    Spark Learning – data/fed-bts/fed-bts-a2-4-dju.js
-   BTS FED — S8-A2-4 DJU, besoin d'énergie utile
+   Génie climatique : degrés-jours unifiés et besoin de chauffage
    ========================================================= */
 
 window.MODULES.push({
-    id: 'fed-bts-a2-4-dju',
-    level: 3, subject: 'fed',
-    icon: '🗓️',
-    title: 'Degrés-jours unifiés (DJU) et besoin de chauffage',
-    subtitle: 'Estimer le besoin annuel d\'énergie utile à partir des DJU',
-    keywords: ['DJU', 'Degrés-jours', 'Besoin énergie utile', 'Base 18', 'Zone climatique'],
-    physics: 'Le bilan thermique (module précédent) donne une puissance instantanée, pour un seul jour de grand froid. Mais pour estimer une <strong>facture annuelle de chauffage</strong>, il faut cumuler cet effet sur toute une saison. La méthode des degrés-jours unifiés (DJU) permet de le faire sans avoir à simuler heure par heure toute une année.',
+  id: 'fed-bts-a2-4-dju',
+  level: 3, subject: 'fed',
+  programmes: ['fed', 'gcb'],
+  title: 'Degrés-jours unifiés (DJU)',
+  subtitle: 'Estimer le besoin annuel de chauffage et comparer deux hivers',
+  keywords: ['DJU', 'Degrés-jours', 'Besoin de chauffage', 'GV', 'Rendement', 'Correction climatique'],
 
-    cours: {
-      intro: 'Le coefficient de déperdition globale $G_v$, calculé au module précédent, caractérise le bâtiment : combien de watts il perd par degré d\'écart. Mais un hiver n\'est pas un seul jour figé — il comprend des journées plus ou moins froides, réparties sur plusieurs mois.<br/><br/>Les <strong>degrés-jours unifiés (DJU)</strong> résument tout un hiver en un seul nombre : le cumul, jour après jour, de l\'écart entre une température de base et la température moyenne extérieure réellement observée. Plus un climat est rigoureux et long, plus son DJU est élevé.<br/><br/>En multipliant ce DJU par le coefficient $G_v$ du bâtiment, on obtient une estimation du <strong>besoin annuel d\'énergie utile</strong> de chauffage, sans avoir à simuler heure par heure toute la saison.',
-      definitions: [
-        { term: 'Degrés-jours unifiés (DJU)', def: 'Cumul, sur la saison de chauffe, des écarts journaliers entre une température de base $\\theta_{\\text{base}}$ et la température moyenne extérieure du jour, uniquement pour les jours où celle-ci est inférieure à la base : $DJU = \\displaystyle\\sum_{\\theta_{\\text{moy}} < \\theta_{\\text{base}}} (\\theta_{\\text{base}} - \\theta_{\\text{moy}})$, en °C·jour.' },
-        { term: 'Température de base $\\theta_{\\text{base}}$', def: 'Seuil conventionnel en dessous duquel on considère qu\'il faut chauffer un logement : $18\\,°C$ le plus souvent en France (« base 18 »), parfois $19\\,°C$ selon la source ou le type de bâtiment.' },
-        { term: 'Zone climatique', def: 'La France est découpée en zones (H1, H2, H3) aux DJU de référence très différents : un site montagnard (H1) cumule nettement plus de DJU sur une saison qu\'un site méditerranéen (H3).' },
-        { term: 'Besoin d\'énergie utile de chauffage $E$', def: 'Énergie thermique à fournir sur la saison de chauffe pour maintenir la température de consigne, en kWh. C\'est un besoin « utile », avant prise en compte du rendement du système de chauffage.' },
-        { term: 'Coefficient de déperdition globale $G_v$', def: 'Repris tel quel du bilan thermique (module précédent), en W/K : c\'est la seule donnée « bâtiment » nécessaire ici. Le DJU apporte la donnée « climat ».' }
-      ],
-      method: {
-        title: 'Estimer le besoin annuel d\'énergie utile par la méthode des DJU',
-        steps: [
-          '<strong>Récupérer le coefficient $G_v$</strong> du bâtiment étudié, déterminé par bilan thermique (module précédent) — aucun nouveau calcul de déperdition n\'est nécessaire.',
-          '<strong>Récupérer le DJU de référence</strong> de la zone climatique du site et de la base retenue (table météorologique officielle, en °C·jour).',
-          '<strong>Appliquer la formule</strong> $E \\approx \\dfrac{DJU \\times G_v \\times 24}{1\\,000}$, en kWh (le facteur $24$ convertit des degrés-jours en degrés-heures, la division par $1\\,000$ convertit des Wh en kWh).',
-          '<strong>Interpréter</strong> : ce besoin est une énergie <strong>utile</strong>, à comparer ensuite au rendement du système de production pour estimer la consommation d\'énergie finale (facture réelle).'
-        ]
-      },
-      example: {
-        statement: 'On reprend le séjour étudié au module précédent (bilan thermique), dont le calcul avait donné un coefficient de déperdition globale $G_v = 64$ W/K. Ce logement est situé en zone climatique H1, où le cumul de degrés-jours unifiés base 18 sur la saison de chauffe est $DJU = 1\\,900$ °C·jour.<br/><br/>Calculer le besoin annuel d\'énergie utile de chauffage $E$.',
-        steps: [
-          '$E \\approx \\dfrac{DJU \\times G_v \\times 24}{1\\,000} = \\dfrac{1\\,900 \\times 64 \\times 24}{1\\,000}$.',
-          '$1\\,900 \\times 64 = 121\\,600$, puis $121\\,600 \\times 24 = 2\\,918\\,400$.',
-          '$E \\approx \\dfrac{2\\,918\\,400}{1\\,000} = 2\\,918{,}4$ kWh.'
-        ],
-        answer: '$E \\approx 2\\,918{,}4$ kWh par an, soit environ $2{,}92$ MWh — le besoin utile de chauffage de ce séjour sur une saison complète, obtenu sans avoir eu à resimuler heure par heure.'
-      },
-      formulas: [
-        '$DJU = \\displaystyle\\sum_{\\theta_{\\text{moy}} < \\theta_{\\text{base}}} (\\theta_{\\text{base}} - \\theta_{\\text{moy}})$ (degrés-jours unifiés, en °C·jour)',
-        '$E \\approx \\dfrac{DJU \\times G_v \\times 24}{1\\,000}$ (besoin annuel d\'énergie utile, en kWh)'
-      ],
-      diagram: {
-        theme: 'fed',
-        kicker: 'Répartition mensuelle des DJU (allure type)',
-        title: 'Cumul des degrés-jours sur une saison de chauffe',
-        description: 'Chaque mois de la saison de chauffe contribue au cumul de DJU, avec un pic en plein cœur de l\'hiver (janvier) et des contributions plus faibles en début et fin de saison.',
-        svg: `
-          <svg viewBox="0 0 480 260" role="img" aria-labelledby="dju-graph-title dju-graph-desc">
-            <title id="dju-graph-title">Repartition mensuelle des degres-jours unifies sur une saison de chauffe</title>
-            <desc id="dju-graph-desc">Diagramme en barres representant la contribution de chaque mois d'octobre a avril au cumul de degres-jours unifies. Les barres sont basses en octobre et avril, et atteignent leur maximum en janvier, montrant que le coeur de l'hiver concentre la majorite du besoin de chauffage.</desc>
-
-            <line class="frame-line" x1="40" y1="230" x2="430" y2="230"></line>
-
-            <!-- barres mensuelles -->
-            <rect class="frame-line" x="50" y="166" width="40" height="64" fill="color-mix(in srgb, var(--diagram-accent) 16%, var(--bg-card))"></rect>
-            <rect class="frame-line" x="105" y="110" width="40" height="120" fill="color-mix(in srgb, var(--diagram-accent) 20%, var(--bg-card))"></rect>
-            <rect class="frame-line" x="160" y="67" width="40" height="163" fill="color-mix(in srgb, var(--diagram-accent) 24%, var(--bg-card))"></rect>
-            <rect class="frame-line" x="215" y="50" width="40" height="180" fill="color-mix(in srgb, var(--diagram-accent) 34%, var(--bg-card))"></rect>
-            <rect class="frame-line" x="270" y="71" width="40" height="159" fill="color-mix(in srgb, var(--diagram-accent) 24%, var(--bg-card))"></rect>
-            <rect class="frame-line" x="325" y="131" width="40" height="99" fill="color-mix(in srgb, var(--diagram-accent) 20%, var(--bg-card))"></rect>
-            <rect class="frame-line" x="380" y="179" width="40" height="51" fill="color-mix(in srgb, var(--diagram-accent) 16%, var(--bg-card))"></rect>
-
-            <!-- etiquettes mois -->
-            <text class="tick-label" x="70" y="245" text-anchor="middle">Oct.</text>
-            <text class="tick-label" x="125" y="245" text-anchor="middle">Nov.</text>
-            <text class="tick-label" x="180" y="245" text-anchor="middle">Déc.</text>
-            <text class="tick-label" x="235" y="245" text-anchor="middle">Janv.</text>
-            <text class="tick-label" x="290" y="245" text-anchor="middle">Fév.</text>
-            <text class="tick-label" x="345" y="245" text-anchor="middle">Mars</text>
-            <text class="tick-label" x="400" y="245" text-anchor="middle">Avr.</text>
-
-            <text class="annotation-label" x="235" y="42" text-anchor="middle">Pic hivernal</text>
-            <text class="label-soft" x="235" y="18" text-anchor="middle">DJU cumulés sur la saison de chauffe</text>
-          </svg>
-        `,
-        notes: [
-          'Chaque barre représente la contribution d\'un mois au cumul total de DJU : sa hauteur est proportionnelle à l\'écart moyen entre la température de base et la température extérieure ce mois-là.',
-          'Le pic de janvier concentre la plus grande part du besoin de chauffage : c\'est cohérent avec le fait que la déperdition instantanée $D$ (module précédent) y est aussi maximale.',
-          'Le DJU total de la saison est la somme de toutes les contributions mensuelles — une seule valeur, directement utilisable dans $E \\approx DJU \\times G_v \\times 24 / 1\\,000$.'
-        ],
-        reading: 'Compare la hauteur des barres pour voir quels mois pèsent le plus dans le cumul de DJU : plus une barre est haute, plus ce mois contribue au besoin annuel de chauffage.',
-        caption: 'Allure type de la répartition mensuelle des degrés-jours unifiés sur une saison de chauffe (climat tempéré).'
-      },
-      recap: [
-        'Le DJU cumule, jour après jour, l\'écart entre une température de base $\\theta_{\\text{base}}$ (souvent $18\\,°C$) et la température moyenne extérieure réellement observée.',
-        'Le besoin annuel d\'énergie utile s\'estime par $E \\approx \\dfrac{DJU \\times G_v \\times 24}{1\\,000}$, en kWh.',
-        'Le $G_v$ utilisé est celui déterminé au bilan thermique (module précédent) : aucun nouveau calcul de déperdition n\'est nécessaire ici.',
-        'Le DJU dépend uniquement du <strong>climat</strong> du site (zone H1/H2/H3) ; $G_v$ dépend uniquement du <strong>bâtiment</strong> — les deux sont indépendants et se multiplient simplement.',
-        'Ce besoin est une énergie <strong>utile</strong> : il faudra encore la diviser par le rendement du système de chauffage pour obtenir la consommation d\'énergie finale (la facture réelle).'
-      ],
-      piege: 'Ne pas confondre le besoin d\'énergie <strong>utile</strong> $E$ (calculé ici) avec la consommation d\'énergie <strong>finale</strong> réellement facturée : cette dernière tient en plus compte du rendement du système de chauffage (une chaudière à $90\\%$ de rendement consommera plus d\'énergie finale que le besoin utile calculé). Attention aussi à toujours vérifier la <strong>base</strong> du DJU utilisé (18 ou 19 °C) : un même climat donne un DJU différent selon la base retenue, et mélanger les deux fausse le résultat.'
+  cours: {
+    intro: 'Une mairie fait isoler son école pendant l\'été. L\'hiver suivant, la facture de gaz baisse à peine. Les travaux sont-ils mal faits ?<br/><br/>Pas forcément : cet hiver a peut-être été plus froid que le précédent. Pour répondre, il faut un nombre qui mesure la rigueur d\'un hiver. Ce sont les degrés-jours unifiés, ou DJU.',
+    principe: 'Un bâtiment perd de la chaleur tant qu\'il fait plus froid dehors que dedans. Pour connaître l\'énergie perdue pendant un hiver, il faut tenir compte de deux choses : l\'écart de température et sa durée.<br/><br/>Les DJU réunissent les deux. Chaque jour, on calcule l\'écart entre <strong>18 °C</strong> et la température extérieure moyenne. On additionne ensuite tous ces écarts. Un jour à 8 °C compte pour 10 degrés-jours ; un jour à 18 °C ou plus ne compte pas.<br/><br/><strong>Pourquoi 18 °C, alors que l\'on chauffe à 19 ou 20 °C ?</strong> Le soleil, les occupants et les appareils électriques apportent de la chaleur gratuite. On considère qu\'ils couvrent les derniers degrés.<br/><br/><strong>À quoi servent les DJU ?</strong> Avec le coefficient $GV$ du bâtiment, ils donnent le besoin annuel de chauffage. Ils permettent aussi de comparer deux hivers différents. Leur valeur vient d\'une station météo proche du bâtiment.',
+    diagram: {
+      title: 'Les DJU d\'une saison de chauffage',
+      svg: `
+        <svg viewBox="0 0 360 250" role="img" aria-labelledby="dj-t dj-d">
+          <title id="dj-t">DJU de chaque mois pendant une saison de chauffage</title>
+          <desc id="dj-d">Sept barres, d'octobre à avril : 170, 310, 400, 420, 360, 290 et 200 degrés-jours. Janvier est le mois le plus froid. Le total de la saison est de 2 150 degrés-jours.</desc>
+          <path class="axe" d="M24 212H344"/>
+          <path class="trait" d="M36 212V152.500H64V212M80 212V103.500H108V212M124 212V72H152V212M168 212V65H196V212M212 212V86H240V212M256 212V110.500H284V212M300 212V142H328V212"/>
+          <text class="texte" x="50" y="145" font-size="13" text-anchor="middle">170</text>
+          <text class="texte" x="94" y="96" font-size="13" text-anchor="middle">310</text>
+          <text class="texte" x="138" y="64" font-size="13" text-anchor="middle">400</text>
+          <text class="accent" x="182" y="57" font-size="13" text-anchor="middle">420</text>
+          <text class="texte" x="226" y="78" font-size="13" text-anchor="middle">360</text>
+          <text class="texte" x="270" y="103" font-size="13" text-anchor="middle">290</text>
+          <text class="texte" x="314" y="134" font-size="13" text-anchor="middle">200</text>
+          <text class="texte-doux" x="50" y="231" font-size="13" text-anchor="middle">Oct.</text>
+          <text class="texte-doux" x="94" y="231" font-size="13" text-anchor="middle">Nov.</text>
+          <text class="texte-doux" x="138" y="231" font-size="13" text-anchor="middle">Déc.</text>
+          <text class="texte-doux" x="182" y="231" font-size="13" text-anchor="middle">Janv.</text>
+          <text class="texte-doux" x="226" y="231" font-size="13" text-anchor="middle">Févr.</text>
+          <text class="texte-doux" x="270" y="231" font-size="13" text-anchor="middle">Mars</text>
+          <text class="texte-doux" x="314" y="231" font-size="13" text-anchor="middle">Avr.</text>
+          <text class="texte-doux" x="24" y="26" font-size="13">DJU du mois (°C·j)</text>
+        </svg>`,
+      caption: 'Exemple d\'une saison de 2 150 DJU : janvier demande le plus de chauffage.'
     },
-
-    quiz: [
-      {
-        q: 'Les degrés-jours unifiés (DJU) mesurent :',
-        options: [
-          'La puissance de chauffage instantanée d\'un bâtiment un jour donné',
-          'Le cumul, sur une saison, des écarts entre une température de base et la température moyenne extérieure',
-          'Le rendement d\'une chaudière',
-          'La surface totale de l\'enveloppe d\'un bâtiment'
-        ],
-        answer: 1,
-        correction: 'Le DJU est un indicateur purement climatique : il cumule jour après jour l\'écart entre $\\theta_{\\text{base}}$ et la température moyenne extérieure, sur toute la saison de chauffe.'
-      },
-      {
-        q: 'Dans la formule $E \\approx \\dfrac{DJU \\times G_v \\times 24}{1\\,000}$, le coefficient $G_v$ provient :',
-        options: [
-          'D\'une table météorologique',
-          'Du bilan thermique du bâtiment (module précédent)',
-          'D\'une mesure directe sur site pendant l\'hiver',
-          'De la surface habitable uniquement'
-        ],
-        answer: 1,
-        correction: '$G_v$ est le coefficient de déperdition globale déterminé par bilan thermique : c\'est la donnée « bâtiment », complémentaire du DJU qui est la donnée « climat ».'
-      },
-      {
-        q: 'Le besoin d\'énergie utile $E$ calculé par la méthode des DJU correspond à :',
-        options: [
-          'La consommation d\'énergie finale exactement facturée',
-          'L\'énergie thermique à fournir pour maintenir le confort, avant prise en compte du rendement du système',
-          'La puissance maximale du générateur de chauffage',
-          'Le coût annuel du chauffage en euros'
-        ],
-        answer: 1,
-        correction: '$E$ est un besoin utile : pour obtenir la consommation d\'énergie finale réellement facturée, il faudrait encore diviser par le rendement du système de production de chaleur.'
-      }
+    definitions: [
+      { term: 'Degré-jour', def: 'Écart de 1 °C sous 18 °C, maintenu pendant une journée. Son unité s\'écrit °C·j.' },
+      { term: 'DJU', def: 'Somme des degrés-jours d\'une période, calculée avec la référence de 18 °C. Plus l\'hiver est froid ou long, plus le nombre est grand.' },
+      { term: 'Température moyenne du jour', def: 'Moyenne entre la température minimale et la température maximale de la journée.' },
+      { term: 'Température extérieure de base', def: 'Température très froide qui sert à choisir la puissance de la chaudière. Elle ne sert pas à calculer les DJU.' },
+      { term: 'Besoin de chauffage', def: 'Chaleur à fournir au bâtiment pendant la saison, en kWh. On l\'appelle aussi énergie utile.' },
+      { term: 'Consommation', def: 'Énergie achetée, en kWh : gaz, électricité ou bois. Avec une chaudière, elle est plus grande que le besoin, à cause des pertes.' },
+      { term: 'Correction climatique', def: 'Calcul qui ramène une consommation à un hiver de référence, pour comparer deux années de façon juste.' }
     ],
+    formulas: [
+      { tex: 'DJU = \\sum (18 - \\theta_{\\text{moy}})', legende: '$DJU$ en °C·j<br/>$\\theta_{\\text{moy}} = \\dfrac{\\theta_{\\text{min}} + \\theta_{\\text{max}}}{2}$ : température extérieure moyenne du jour (°C)<br/>Un jour où $\\theta_{\\text{moy}}$ atteint ou dépasse 18 °C compte pour zéro.' },
+      { tex: 'E = \\dfrac{24 \\times DJU \\times GV}{1000}', legende: '$E$ : besoin de chauffage (kWh)<br/>$GV$ : coefficient de déperdition du bâtiment (W/K)<br/>24 : nombre d\'heures dans une journée ; 1 000 : passage des Wh aux kWh' },
+      { tex: 'E_{\\text{conso}} = \\dfrac{E}{\\eta}', legende: '$E_{\\text{conso}}$ : énergie consommée (kWh)<br/>$\\eta$ : rendement de l\'installation, sous forme décimale (0,90 pour 90 %)' },
+      { tex: 'E_{\\text{corrigée}} = E_{\\text{mesurée}} \\times \\dfrac{DJU_{\\text{réf}}}{DJU_{\\text{réel}}}', legende: '$DJU_{\\text{réel}}$ : DJU de l\'année mesurée<br/>$DJU_{\\text{réf}}$ : DJU de l\'année de référence<br/>Seule la part de chauffage se corrige, pas l\'eau chaude sanitaire.' }
+    ],
+    method: {
+      title: 'Estimer la consommation annuelle de chauffage',
+      steps: [
+        'Relever les DJU de la station météo la plus proche, pour la période étudiée.',
+        'Calculer ou relever le coefficient $GV$ du bâtiment, en W/K.',
+        'Calculer le besoin de chauffage, en kWh, avec 24 heures par jour.',
+        'Diviser par le rendement de l\'installation pour obtenir la consommation.',
+        'Pour comparer deux années, ramener les consommations aux mêmes DJU.'
+      ]
+    },
+    example: {
+      statement: 'Une maison a un coefficient $GV$ de 150 W/K. La station météo voisine annonce 2 400 DJU pour la saison. La chaudière au gaz a un rendement de 90 %.<br/><br/>Calculer le besoin de chauffage, puis la consommation de gaz.',
+      steps: [
+        'Besoin de chauffage :$$\\begin{aligned} E &= \\dfrac{24 \\times 2400 \\times 150}{1000} \\\\[8pt] E &= 8640\\ \\text{kWh} \\end{aligned}$$',
+        'Consommation de gaz :$$E_{\\text{conso}} = \\dfrac{8640}{0{,}90} = 9600\\ \\text{kWh}$$'
+      ],
+      answer: 'La maison a besoin de 8 640 kWh de chaleur. La chaudière consomme 9 600 kWh de gaz, car une partie de l\'énergie part dans les fumées et dans l\'installation.'
+    },
+    piege: '<strong>Oublier le nombre 24.</strong> Les DJU comptent des jours, alors que le résultat s\'exprime en kilowattheures. Sans le 24, l\'exemple donnerait 360 kWh pour tout un hiver, une valeur bien trop faible pour une maison.<br/><br/>Ne confonds pas non plus les deux températures : 18 °C sert à calculer les DJU, la température extérieure de base sert à choisir la puissance de la chaudière.',
+    recap: [
+      'Les DJU additionnent, jour après jour, l\'écart entre 18 °C et la température extérieure moyenne.',
+      'La référence est de 18 °C, car les apports gratuits couvrent les derniers degrés.',
+      'Le besoin annuel est proportionnel aux DJU et au coefficient $GV$.',
+      'La consommation est égale au besoin divisé par le rendement.',
+      'Avant de comparer deux hivers, on ramène les consommations aux mêmes DJU.'
+    ]
+  },
 
-    exercice: {
-      type: 'numeric',
+  quiz: [
+    {
+      q: 'Que mesurent les DJU d\'une saison de chauffage ?',
+      options: [
+        'La puissance à installer pour le jour le plus froid',
+        'L\'énergie perdue par les murs du bâtiment',
+        'Le nombre de jours où le chauffage a fonctionné',
+        'La rigueur du climat pendant toute la saison'
+      ],
+      answer: 3,
+      correction: 'Les DJU réunissent l\'importance et la durée du froid. Ils décrivent le climat, pas le bâtiment. La puissance à installer se calcule avec la température extérieure de base.'
+    },
+    {
+      q: 'La température va de 2 °C le matin à 10 °C l\'après-midi. Combien de degrés-jours cette journée compte-t-elle ?',
+      options: ['6', '8', '12', '16'],
+      answer: 2,
+      correction: 'La moyenne du jour est de 6 °C :$$18 - 6 = 12\\ \\text{°C·j}$$Les valeurs 8 et 16 viennent de l\'usage du maximum seul ou du minimum seul.'
+    },
+    {
+      q: 'Au mois de mai, une journée a une température moyenne de 20 °C. Comment la compte-t-on dans les DJU ?',
+      options: [
+        'Elle compte pour zéro',
+        'Elle retire 2 degrés-jours',
+        'Elle ajoute 2 degrés-jours',
+        'Elle ajoute 20 degrés-jours'
+      ],
+      answer: 0,
+      correction: 'Au-dessus de 18 °C, on n\'a pas besoin de chauffer : le degré-jour est nul. Une journée chaude ne retire rien, car elle ne rembourse pas le chauffage des jours froids.'
+    },
+    {
+      q: 'Pourquoi calcule-t-on les DJU avec 18 °C, alors que les logements sont chauffés à 19 °C ou plus ?',
+      options: [
+        'Le chauffage est coupé pendant toute la nuit',
+        'Les apports gratuits couvrent les derniers degrés',
+        'Les thermostats mesurent un degré de trop',
+        'La loi limite la température des logements à 18 °C'
+      ],
+      answer: 1,
+      correction: 'Le soleil, les occupants et les appareils réchauffent le logement sans que le chauffage intervienne. La valeur de 18 °C est une convention commune, qui permet de comparer les lieux et les années.'
+    },
+    {
+      q: 'Un bâtiment a un coefficient $GV$ de 100 W/K. La saison compte 2 000 DJU. Quel est son besoin de chauffage ?',
+      options: ['200 kWh', '2 400 kWh', '200 000 kWh', '4 800 kWh'],
+      answer: 3,
+      correction: 'On multiplie par 24 h et on divise par 1 000 :$$\\dfrac{24 \\times 2000 \\times 100}{1000} = 4800\\ \\text{kWh}$$La valeur 200 kWh vient de l\'oubli des 24 heures.'
+    },
+    {
+      q: 'Deux maisons identiques sont chauffées de la même façon. La première est dans une ville à 1 500 DJU, la seconde dans une ville à 3 000 DJU. Que peut-on dire du besoin de chauffage de la seconde ?',
+      options: [
+        'Il est le même, car les maisons sont identiques',
+        'Il est deux fois plus grand',
+        'Il est quatre fois plus grand',
+        'Il est plus petit, car l\'hiver est plus court'
+      ],
+      answer: 1,
+      correction: 'Le besoin est proportionnel aux DJU : deux fois plus de DJU, deux fois plus d\'énergie. Un nombre de DJU élevé signale un hiver plus froid ou plus long, pas plus court.'
+    },
+    {
+      q: 'Une chaudière doit fournir 9 000 kWh avec un rendement de 90 %. Quelle énergie consomme-t-elle ?',
+      options: ['10 000 kWh', '8 100 kWh', '9 000 kWh', '9 090 kWh'],
+      answer: 0,
+      correction: 'La chaudière consomme plus qu\'elle ne fournit :$$\\dfrac{9000}{0{,}90} = 10000\\ \\text{kWh}$$La valeur 8 100 vient d\'une multiplication : la chaudière fournirait alors plus d\'énergie qu\'elle n\'en reçoit.'
+    },
+    {
+      q: 'Après des travaux, une école consomme autant de gaz qu\'avant. L\'hiver a compté 2 600 DJU, contre 2 000 l\'année précédente. Que conclure ?',
+      options: [
+        'Les travaux n\'ont eu aucun effet sur les pertes',
+        'Les travaux ont augmenté les pertes de l\'école',
+        'Le bâtiment perd moins de chaleur qu\'avant',
+        'La chaudière a un rendement plus faible qu\'avant'
+      ],
+      answer: 2,
+      correction: 'Sans travaux, un hiver à 2 600 DJU aurait demandé 30 % de gaz en plus. Une consommation stable montre donc une amélioration : c\'est le rôle de la correction climatique.'
+    },
+    {
+      q: 'Un hôtel relève sa consommation totale de gaz, pour le chauffage et l\'eau chaude des chambres. Quelle part faut-il corriger avec les DJU ?',
+      options: [
+        'Toute la consommation de gaz',
+        'La part de l\'eau chaude seulement',
+        'Aucune des deux parts',
+        'La part du chauffage seulement'
+      ],
+      answer: 3,
+      correction: 'Le chauffage dépend du froid extérieur. L\'eau chaude dépend surtout du nombre de clients : la corriger avec les DJU fausserait la comparaison.'
+    }
+  ],
+
+  exercices: [
+    {
+      titre: 'DJU d\'une semaine de printemps',
+      source: null,
       generate() {
-        const contexte = pick(['une maison individuelle', 'un immeuble collectif', 'un bureau', 'une école']);
-        const zone = pick([
-          { nom: 'zone H1 (climat continental / montagnard)', dju: rand(2200, 2800) },
-          { nom: 'zone H2 (climat océanique / tempéré)', dju: rand(1700, 2200) },
-          { nom: 'zone H3 (climat méditerranéen)', dju: rand(1000, 1600) }
+        const lieu = pick([
+          { t: 'Le gestionnaire d\'un gymnase veut savoir s\'il peut arrêter le chauffage', m: 'avril' },
+          { t: 'Une technicienne vérifie la consommation d\'une crèche', m: 'octobre' },
+          { t: 'Le syndic d\'un immeuble prépare l\'arrêt de la chaufferie', m: 'mai' }
         ]);
-        const Gv = rand(60, 250);
-        const E = Math.round((zone.dju * Gv * 24) / 1000);
+        const j = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi'];
+        let t, dju, tout;
+        do { t = j.map(() => rand(9, 21)); dju = t.reduce((s, x) => s + Math.max(0, 18 - x), 0); tout = t.reduce((s, x) => s + 18 - x, 0); } while (t.filter(x => x > 18).length < 1 || dju < 8 || dju - tout < 1);
+        const f = t.filter(x => x < 18);
         return {
-          statement: `Pour ${contexte} située en ${zone.nom}, le relevé météorologique indique un cumul $DJU = ${zone.dju}$ °C·jour (base 18) sur la saison de chauffe. Le bâtiment a un coefficient de déperdition globale $G_v = ${Gv}$ W/K, déterminé par bilan thermique.<br/><br/>Calcule le besoin annuel d'énergie utile de chauffage $E$ (en kWh, arrondi à l'unité).`,
-          answer: E,
-          tolerance: Math.max(50, Math.round(E * 0.05)),
-          unit: 'kWh',
-          hint: 'Applique directement $E \\approx \\dfrac{DJU \\times G_v \\times 24}{1\\,000}$.',
+          statement: `${lieu.t}. Du lundi au vendredi, en ${lieu.m}, la station météo voisine donne les températures extérieures moyennes suivantes : ${j.map((x, i) => `${x} ${t[i]} °C`).join(', ')}.<br/><br/>Pour estimer le besoin de chauffage, il faut d'abord calculer les degrés-jours, avec la référence de 18 °C.<br/><br/><strong>Combien de degrés-jours ces cinq jours comptent-ils, en °C·j ?</strong>`,
+          answer: dju, tolerance: 0.4, unit: '°C·j',
+          pieges: [tout, t.reduce((s, x) => s + Math.abs(18 - x), 0), t.reduce((s, x) => s + Math.max(0, 19 - x), 0)],
+          hint: 'Calcule l\'écart à 18 °C pour chaque jour. Réfléchis à ce que devient un jour plus chaud que 18 °C.',
           solution: [
-            `$E \\approx \\dfrac{${zone.dju} \\times ${Gv} \\times 24}{1\\,000}$.`,
-            `$${zone.dju} \\times ${Gv} = ${fr(zone.dju * Gv)}$, puis $\\times 24 = ${fr(zone.dju * Gv * 24)}$.`,
-            `$E \\approx \\dfrac{${fr(zone.dju * Gv * 24)}}{1\\,000} \\approx ${fr(E)}$ kWh.`
+            `Les jours où la moyenne atteint ou dépasse 18 °C comptent pour zéro : il reste ${f.length} jour${f.length > 1 ? 's' : ''}.`,
+            `Écart de chaque jour restant, en °C : ${f.map(x => 18 - x).join(' ; ')}.`,
+            `Somme des écarts :$$DJU = ${dju}\\ \\text{°C·j}$$`
           ]
         };
       }
     },
-
-    probleme: {
-      context: 'On reprend le bureau étudié au module précédent (bilan thermique), dont le calcul avait donné un coefficient de déperdition globale $G_v \\approx 122{,}7$ W/K. Ce bureau est situé en zone climatique H2, où le DJU base 18 sur la saison de chauffe est $1\\,750$ °C·jour. On envisage un renforcement de l\'isolation (mur et toiture) qui ramènerait le coefficient à $G_v = 85$ W/K, sans changer le climat du site.',
-      tasks: [
-        'Calculer le besoin annuel d\'énergie utile $E_1$ avant renforcement de l\'isolation.',
-        'Calculer le besoin annuel d\'énergie utile $E_2$ après renforcement de l\'isolation.',
-        'Calculer l\'économie d\'énergie réalisée, en kWh et en pourcentage, et commenter la pertinence de l\'investissement.'
-      ],
-      solutions: [
-        '$E_1 \\approx \\dfrac{1\\,750 \\times 122{,}7 \\times 24}{1\\,000}$. $1\\,750 \\times 122{,}7 \\approx 214\\,725$, puis $\\times 24 \\approx 5\\,153\\,400$, donc $E_1 \\approx 5\\,153{,}4$ kWh.',
-        '$E_2 \\approx \\dfrac{1\\,750 \\times 85 \\times 24}{1\\,000}$. $1\\,750 \\times 85 = 148\\,750$, puis $\\times 24 = 3\\,570\\,000$, donc $E_2 = 3\\,570$ kWh.',
-        'Économie : $E_1 - E_2 \\approx 5\\,153{,}4 - 3\\,570 \\approx 1\\,583{,}4$ kWh, soit $\\dfrac{1\\,583{,}4}{5\\,153{,}4} \\times 100 \\approx 30{,}7\\%$ de réduction du besoin utile. Une isolation qui réduit le besoin de plus d\'un tiers justifie généralement l\'investissement sur la durée de vie du bâtiment, à comparer au coût des travaux et au prix de l\'énergie.'
-      ],
-      finalAnswer: '$E_1 \\approx 5\\,153{,}4$ kWh, $E_2 = 3\\,570$ kWh, soit une économie d\'environ $30{,}7\\%$ du besoin utile de chauffage — la méthode des DJU permet de chiffrer ce gain sans avoir à refaire tourner une simulation complète.'
+    {
+      titre: 'Consommation de gaz d\'un bâtiment',
+      source: null,
+      generate() {
+        const l = pick([
+          { t: 'Une maison individuelle', g: [12, 25], c: 'sa chaudière à condensation', r: [90, 95] },
+          { t: 'Une petite école rurale', g: [35, 70], c: 'sa chaudière ancienne', r: [78, 86] },
+          { t: 'Un immeuble de huit logements', g: [60, 110], c: 'sa chaufferie au gaz', r: [82, 92] }
+        ]);
+        const GV = 10 * rand(l.g[0], l.g[1]), D = 50 * rand(32, 56), r = rand(l.r[0], l.r[1]);
+        const E = Math.round(24 * D * GV / 1000), C = Math.round(E / (r / 100));
+        return {
+          statement: `${l.t} a un coefficient de déperdition GV de ${nb(GV)} W/K. La station météo la plus proche annonce ${nb(D)} DJU pour la saison de chauffage. Avec ${l.c}, le rendement de l'installation est de ${r} %.<br/><br/>Avant de signer un contrat de gaz, le propriétaire veut estimer sa consommation pour le chauffage.<br/><br/><strong>Quelle est la consommation de gaz de la saison, en kWh, arrondie à l'unité ?</strong>`,
+          answer: C, tolerance: Math.max(2, Math.round(C * 0.005)), unit: 'kWh',
+          pieges: [E, E * r / 100, C / 24, C * 1000],
+          hint: 'Calcule d\'abord la chaleur dont le bâtiment a besoin, en comptant 24 h par jour. La chaudière consomme plus que ce qu\'elle fournit.',
+          solution: [
+            `Besoin de chauffage :$$\\begin{aligned} E &= \\dfrac{24 \\times ${D} \\times ${GV}}{1000} \\\\[8pt] E &= ${E}\\ \\text{kWh} \\end{aligned}$$`,
+            `Rendement sous forme décimale : ${nb(r / 100, 2)}.`,
+            `Consommation de gaz :$$\\dfrac{${E}}{${fr(r / 100, 2)}} = ${C}\\ \\text{kWh}$$`
+          ]
+        };
+      }
     },
-
-    evaluation: {
-      title: 'Évaluation — DJU et besoin d\'énergie utile',
-      duration: '20 min',
-      questions: [
-        {
-          statement: 'Un bâtiment a un coefficient $G_v = 100$ W/K et se trouve dans une zone où $DJU = 2\\,000$ °C·jour (base 18). Calculer le besoin annuel d\'énergie utile $E$ (en kWh).',
-          type: 'numeric',
-          answer: 4800,
-          tolerance: 150,
-          unit: 'kWh',
-          points: 3,
-          correction: '$E \\approx \\dfrac{2\\,000 \\times 100 \\times 24}{1\\,000} = \\dfrac{4\\,800\\,000}{1\\,000} = 4\\,800$ kWh.'
-        },
-        {
-          statement: 'Le DJU d\'un site dépend principalement de :',
-          type: 'multiple-choice',
-          options: [
-            'La surface habitable du bâtiment étudié',
-            'Le climat local (zone climatique, altitude, latitude)',
-            'Le rendement de la chaudière installée',
-            'Le coefficient $G_v$ du bâtiment'
-          ],
-          answer: 1,
-          points: 2,
-          correction: 'Le DJU est un indicateur purement climatique, indépendant du bâtiment étudié — c\'est $G_v$ qui apporte l\'information « bâtiment ».'
-        },
-        {
-          statement: 'Un bâtiment isolé conforme aux exigences actuelles a $G_v = 60$ W/K, un bâtiment ancien similaire a $G_v = 150$ W/K, tous deux dans une zone où $DJU = 2\\,100$ °C·jour. Calculer la différence de besoin annuel d\'énergie utile entre les deux (en kWh).',
-          type: 'numeric',
-          answer: 4536,
-          tolerance: 150,
-          unit: 'kWh',
-          points: 3,
-          correction: '$E_{\\text{isolé}} \\approx \\dfrac{2\\,100 \\times 60 \\times 24}{1\\,000} = 3\\,024$ kWh. $E_{\\text{ancien}} \\approx \\dfrac{2\\,100 \\times 150 \\times 24}{1\\,000} = 7\\,560$ kWh. Différence $\\approx 7\\,560 - 3\\,024 = 4\\,536$ kWh.'
-        },
-        {
-          statement: 'Le besoin d\'énergie utile $E$ calculé par la méthode des DJU diffère de la consommation d\'énergie finale réellement facturée car cette dernière tient compte en plus :',
-          type: 'multiple-choice',
-          options: [
-            'Du prix du kWh uniquement',
-            'Du rendement du système de production de chauffage',
-            'De la surface du terrain',
-            'Du nombre d\'occupants du logement'
-          ],
-          answer: 1,
-          points: 2,
-          correction: 'Le besoin utile $E$ doit encore être divisé par le rendement du système de chauffage pour obtenir la consommation d\'énergie finale — un système moins performant consommera plus d\'énergie finale pour le même besoin utile.'
-        },
-        {
-          statement: 'Un site en base 18 affiche $DJU = 2\\,000$ °C·jour ; en base 19, le même site affiche un DJU plus élevé. Pourquoi ?',
-          type: 'multiple-choice',
-          options: [
-            'Parce que le climat a changé entre les deux calculs',
-            'Parce qu\'une base plus haute augmente l\'écart avec la température extérieure chaque jour, donc le cumul',
-            'Parce que la base 19 ne concerne que les logements collectifs',
-            'Il n\'y a aucune raison, les deux valeurs sont toujours identiques'
-          ],
-          answer: 1,
-          points: 2,
-          correction: 'Le DJU dépend directement de la base choisie : plus $\\theta_{\\text{base}}$ est élevée, plus l\'écart $(\\theta_{\\text{base}} - \\theta_{\\text{moy}})$ est grand chaque jour, donc plus le cumul sur la saison est élevé — pour un même climat.'
-        }
+    {
+      titre: 'Comparer deux hivers',
+      source: null,
+      generate() {
+        const l = pick([
+          { t: 'un lycée', c: [300, 600] },
+          { t: 'une médiathèque', c: [60, 140] },
+          { t: 'une résidence pour personnes âgées', c: [180, 350] }
+        ]);
+        let C, Dr, D0;
+        do { C = 1000 * rand(l.c[0], l.c[1]); Dr = 10 * rand(170, 270); D0 = 50 * rand(38, 50); } while (Math.abs(Dr - D0) < 150);
+        const R = Math.round(C * D0 / Dr);
+        return {
+          statement: `Une entreprise d'exploitation suit la chaufferie d'${l.t}. Cette année, le chauffage a consommé ${nb(C)} kWh pour un hiver de ${nb(Dr)} DJU. Le contrat compare toutes les années à un hiver de référence de ${nb(D0)} DJU.<br/><br/>L'eau chaude sanitaire a déjà été retirée de cette consommation.<br/><br/><strong>Quelle aurait été la consommation pour l'hiver de référence, en kWh, arrondie à l'unité ?</strong>`,
+          answer: R, tolerance: Math.round(R * 0.005), unit: 'kWh',
+          pieges: [C, C * Dr / D0],
+          hint: 'La consommation de chauffage est proportionnelle aux DJU. Demande-toi si l\'hiver de référence est plus froid ou plus doux que celui de cette année.',
+          solution: [
+            `L'hiver de référence compte ${D0 > Dr ? 'plus' : 'moins'} de DJU que cette année : la consommation corrigée sera plus ${D0 > Dr ? 'grande' : 'petite'}.`,
+            `Consommation ramenée à l'hiver de référence :$$\\begin{aligned} E_{\\text{corrigée}} &= ${C} \\times \\dfrac{${D0}}{${Dr}} \\\\[8pt] E_{\\text{corrigée}} &= ${R}\\ \\text{kWh} \\end{aligned}$$`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Rentabilité d\'une façade isolée',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2026',
+      enonce: 'La façade d\'un immeuble de bureaux mesure 1 366 m². On l\'isole par l\'extérieur : son coefficient U passe de 0,407 à 0,096 W/(m²·K).<br/><br/>On prend 2 700 DJU pour la saison, une énergie à 0,05 € par kWh et un coût de travaux de 150 € par mètre carré. On suppose que chaque kWh perdu en moins est un kWh acheté en moins.<br/><br/><strong>1. De combien les pertes de la façade baissent-elles, en W/K ?<br/>2. Calcule l\'énergie économisée par an.<br/>3. Calcule le temps de retour des travaux. Que faut-il en penser ?</strong>',
+      correction: [
+        '<strong>1.</strong> Baisse des pertes pour 1 °C d\'écart :$$(0{,}407 - 0{,}096) \\times 1366 = 425\\ \\text{W/K}$$',
+        '<strong>2.</strong> Énergie économisée :$$\\begin{aligned} E &= \\dfrac{24 \\times 2700 \\times 425}{1000} \\\\[8pt] E &= 27540\\ \\text{kWh} \\end{aligned}$$',
+        '<strong>3.</strong> Économie annuelle :$$27540 \\times 0{,}05 = 1377\\ \\text{euros}$$Coût des travaux :$$150 \\times 1366 = 204900\\ \\text{euros}$$Temps de retour :$$\\dfrac{204900}{1377} = 149\\ \\text{ans}$$L\'économie d\'énergie seule ne rembourse pas ces travaux. D\'autres raisons peuvent les justifier : une façade à refaire, le confort d\'été, la baisse des émissions de gaz à effet de serre ou l\'arrivée d\'aides.'
+      ]
+    },
+    {
+      titre: 'Des travaux sans effet ?',
+      type: 'libre',
+      source: null,
+      enonce: 'Une commune a changé les fenêtres d\'une salle des fêtes. Avant les travaux, le chauffage consommait 48 000 kWh pour un hiver de 2 000 DJU. Après les travaux, il consomme 46 000 kWh pour un hiver de 2 500 DJU.<br/><br/>Une élue déclare que les travaux ont fait gagner 4 % seulement.<br/><br/><strong>1. Comment l\'élue a-t-elle trouvé 4 % ?<br/>2. Calcule la consommation par DJU, avant et après les travaux.<br/>3. Quel est le vrai gain ? Quelles autres vérifications proposes-tu ?</strong>',
+      correction: [
+        '<strong>1.</strong> Elle a comparé les deux consommations sans tenir compte du climat :$$\\dfrac{48000 - 46000}{48000} \\times 100 = 4\\ \\%$$',
+        '<strong>2.</strong> Consommation par DJU :$$\\begin{aligned} \\text{Avant} &: \\dfrac{48000}{2000} = 24\\ \\text{kWh} \\\\[8pt] \\text{Après} &: \\dfrac{46000}{2500} = 18{,}4\\ \\text{kWh} \\end{aligned}$$',
+        '<strong>3.</strong> À climat égal, le gain est de :$$\\dfrac{24 - 18{,}4}{24} \\times 100 = 23\\ \\%$$Le second hiver était bien plus froid : sans les travaux, la salle aurait consommé 24 × 2 500 = 60 000 kWh.<br/><br/>Il faut aussi vérifier que la salle a été utilisée autant d\'heures, avec les mêmes températures.'
       ]
     }
-  });
+  ],
+
+  probleme: {
+    context: 'Un bureau indépendant a un coefficient $GV$ de 122,7 W/K. Le propriétaire veut isoler la toiture et changer les vitres, pour descendre à 85 W/K. Les travaux coûtent 3 500 €.<br/><br/>La station météo voisine donne 1 750 DJU en année moyenne. La chaudière au gaz a un rendement de 90 %, et le gaz coûte 0,10 € par kWh.',
+    tasks: [
+      'Calculer le besoin annuel de chauffage avant, puis après les travaux.',
+      'Calculer l\'énergie utile économisée, en kWh et en pourcentage.',
+      'Calculer le gaz et l\'argent économisés chaque année, puis le temps de retour.',
+      'L\'hiver qui suit les travaux compte 1 925 DJU et la chaudière consomme 4 363 kWh. Calculer ce qu\'elle aurait consommé sans les travaux, puis conclure.'
+    ],
+    solutions: [
+      'Avant les travaux :$$\\dfrac{24 \\times 1750 \\times 122{,}7}{1000} = 5153\\ \\text{kWh}$$Après les travaux :$$\\dfrac{24 \\times 1750 \\times 85}{1000} = 3570\\ \\text{kWh}$$',
+      'Énergie utile économisée :$$5153 - 3570 = 1583\\ \\text{kWh}$$En pourcentage :$$\\dfrac{1583}{5153} \\times 100 = 30{,}7\\ \\%$$',
+      'Gaz économisé :$$\\dfrac{1583}{0{,}90} = 1759\\ \\text{kWh}$$Argent économisé :$$1759 \\times 0{,}10 = 176\\ \\text{euros}$$Temps de retour, au prix actuel du gaz :$$\\dfrac{3500}{176} = 20\\ \\text{ans}$$',
+      'Sans les travaux, pour 1 925 DJU :$$\\begin{aligned} E &= \\dfrac{24 \\times 1925 \\times 122{,}7}{1000} = 5669\\ \\text{kWh} \\\\[8pt] E_{\\text{conso}} &= \\dfrac{5669}{0{,}90} = 6299\\ \\text{kWh} \\end{aligned}$$La chaudière a consommé 4 363 kWh, soit 31 % de moins. Le gain prévu est bien obtenu, malgré un hiver plus froid que la moyenne.'
+    ],
+    finalAnswer: 'Les travaux réduisent le besoin de chauffage de 30,7 %, soit environ 1 760 kWh de gaz et 176 € par an. Ils sont remboursés en 20 ans environ. La consommation du premier hiver confirme le calcul, une fois le climat pris en compte.'
+  }
+});

@@ -1,247 +1,288 @@
 /* =========================================================
    Spark Learning – data/fed-bts/fed-bts-b2-2-climatisation.js
-   BTS FED — S8-B2-2 Climatisation — EER, architectures DRV/VRV/PAC boucle d'eau/CTA
+   Génie climatique : climatisation
    ========================================================= */
 
 window.MODULES.push({
-    id: 'fed-bts-b2-2-climatisation',
-    level: 3, subject: 'fed',
-    icon: '🧊',
-    title: 'Climatisation',
-    subtitle: 'EER, architectures DRV/VRV, PAC boucle d\'eau, CTA à batterie froide',
-    keywords: ['EER', 'DRV', 'VRV', 'PAC boucle d\'eau', 'CTA', 'Climatisation'],
-    physics: 'En climatisation, la performance d\'un équipement se résume souvent à un seul chiffre : l\'<strong>EER</strong>. Ce n\'est rien d\'autre que le $\\text{COP}_{\\text{froid}}$ déjà rencontré en thermodynamique appliquée (module « Thermodynamique appliquée ») — mais au-delà de ce calcul, le vrai enjeu d\'un projet de climatisation est de choisir la bonne <strong>architecture de distribution</strong> du froid dans le bâtiment.',
+  id: 'fed-bts-b2-2-climatisation',
+  level: 3, subject: 'fed',
+  programmes: ['fed', 'gcb'],
+  title: 'Climatisation',
+  subtitle: 'Eau glacée, DRV, pompes à chaleur sur boucle d\'eau et efficacité',
+  keywords: ['Climatisation', 'EER', 'SEER', 'Eau glacée', 'DRV', 'Boucle d\'eau', 'Charge latente'],
 
-    cours: {
-      intro: 'L\'<strong>EER</strong> (Energy Efficiency Ratio) mesure l\'efficacité d\'un équipement de climatisation : c\'est le rapport entre la puissance frigorifique fournie $Q_f$ et la puissance électrique absorbée $W$. Mathématiquement, $\\text{EER} = Q_f/W$ est exactement la même formule que le $\\text{COP}_{\\text{froid}}$ vu dans le cycle frigorifique (module « Thermodynamique appliquée ») — seul le nom change selon le contexte d\'usage : on parle d\'EER pour un équipement de climatisation, de COP pour une pompe à chaleur en mode chauffage.<br/><br/>Au-delà de ce chiffre, un projet de climatisation doit surtout choisir comment <strong>distribuer</strong> le froid produit dans le bâtiment. Trois grandes familles d\'architecture coexistent : les systèmes à <strong>débit de réfrigérant variable (DRV/VRV)</strong>, les <strong>PAC sur boucle d\'eau</strong>, et les <strong>centrales de traitement d\'air (CTA) à batterie froide</strong>.',
-      definitions: [
-        { term: 'EER (Energy Efficiency Ratio)', def: 'Rapport entre la puissance frigorifique fournie $Q_f$ et la puissance électrique absorbée $W$ : $\\text{EER} = Q_f/W$. Identique au $\\text{COP}_{\\text{froid}}$ (module « Thermodynamique appliquée »), mais mesuré dans des conditions d\'essai normalisées propres à la climatisation.' },
-        { term: 'DRV/VRV (Débit de Réfrigérant Variable)', def: 'Une unité extérieure alimente plusieurs unités intérieures via un réseau de tuyauteries frigorifiques, avec régulation indépendante du débit de réfrigérant selon les besoins propres de chaque zone.' },
-        { term: 'PAC sur boucle d\'eau', def: 'Chaque local dispose d\'une PAC individuelle raccordée à une boucle d\'eau commune tempérée : un local en demande de froid peut réinjecter sa chaleur excédentaire dans la boucle, utile à un local voisin en demande de chaud.' },
-        { term: 'CTA (Centrale de Traitement d\'Air) à batterie froide', def: 'L\'air est refroidi de façon centralisée dans une CTA équipée d\'une batterie froide (eau glacée ou détente directe), puis distribué par un réseau aéraulique — architecture souvent associée à un fort besoin de renouvellement d\'air (voir module « Traitement d\'air »).' }
-      ],
-      method: {
-        title: 'Évaluer l\'EER et choisir une architecture de climatisation',
-        steps: [
-          '<strong>Calculer l\'EER</strong> de l\'équipement envisagé : $\\text{EER} = Q_f/W$, à partir de la puissance frigorifique et de la puissance électrique absorbée.',
-          '<strong>Ne pas confondre</strong> avec le $\\text{COP}_{\\text{froid}}$ du module « Thermodynamique appliquée » : c\'est exactement le même calcul, seule l\'appellation change selon le contexte (EER en climatisation, COP en pompe à chaleur).',
-          '<strong>Comparer</strong> l\'EER obtenu aux exigences réglementaires ou à l\'étiquette énergie de l\'équipement.',
-          '<strong>Choisir l\'architecture de distribution</strong> adaptée au bâtiment : DRV/VRV pour une forte modularité multi-zones, PAC boucle d\'eau pour des besoins hétérogènes (chaud et froid simultanés selon les façades), CTA à batterie froide pour un traitement d\'air centralisé avec fort renouvellement d\'air.',
-          '<strong>Vérifier la cohérence</strong> entre l\'EER annoncé (souvent mesuré à pleine charge) et le fonctionnement réel de l\'installation, généralement à charge partielle une bonne partie de l\'année.'
-        ]
-      },
-      example: {
-        statement: 'Un climatiseur split fournit une puissance frigorifique $Q_f = 3{,}5$ kW pour une puissance électrique absorbée $W = 1$ kW.<br/><br/>Calculer l\'EER de cet appareil.',
-        steps: [
-          '$\\text{EER} = Q_f / W = 3{,}5 / 1 = 3{,}5$.'
-        ],
-        answer: '$\\text{EER} = 3{,}5$ : pour $1$ kWh électrique consommé, cet appareil fournit $3{,}5$ kWh de froid — un calcul rigoureusement identique à celui du $\\text{COP}_{\\text{froid}}$ vu en thermodynamique appliquée.'
-      },
-      formulas: [
-        '$\\text{EER} = \\dfrac{Q_f}{W}$ (Energy Efficiency Ratio, identique au $\\text{COP}_{\\text{froid}}$ du module « Thermodynamique appliquée »)',
-        '$Q_c = Q_f + W$ (rappel du cycle frigorifique, module « Thermodynamique appliquée »)'
-      ],
-      diagram: {
-        theme: 'fed',
-        kicker: 'Architecture DRV/VRV',
-        title: 'Une unité extérieure, plusieurs unités intérieures régulées indépendamment',
-        description: 'Un système DRV/VRV relie une unité extérieure à plusieurs unités intérieures via un réseau de tuyauteries frigorifiques à débit de réfrigérant variable, chaque zone étant régulée indépendamment selon son propre besoin.',
-        svg: `
-          <svg viewBox="0 0 480 260" role="img" aria-labelledby="clim-graph-title clim-graph-desc">
-            <title id="clim-graph-title">Architecture DRV VRV avec une unite exterieure et plusieurs unites interieures</title>
-            <desc id="clim-graph-desc">Une boite unite exterieure a gauche envoie trois fleches vers trois boites unite interieure zone 1, zone 2, zone 3 a droite, representant un reseau de tuyauteries frigorifiques a debit de refrigerant variable, chaque zone etant regulee independamment.</desc>
-
-            <defs>
-              <marker id="arrow-fed-clim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
-                <path d="M0,0 L10,5 L0,10 z" fill="var(--diagram-accent)"></path>
-              </marker>
-            </defs>
-
-            <!-- unite exterieure -->
-            <rect class="frame-line" x="20" y="105" width="150" height="60" fill="none"></rect>
-            <text class="label-soft" x="95" y="130" text-anchor="middle">Unité extérieure</text>
-            <text class="label-soft" x="95" y="148" text-anchor="middle">(DRV/VRV)</text>
-
-            <!-- zone 1 -->
-            <rect class="frame-line" x="320" y="25" width="140" height="55" fill="none"></rect>
-            <text class="label-soft" x="390" y="50" text-anchor="middle">Unité intérieure</text>
-            <text class="label-soft" x="390" y="66" text-anchor="middle">Zone 1</text>
-
-            <!-- zone 2 -->
-            <rect class="frame-line" x="320" y="107" width="140" height="55" fill="none"></rect>
-            <text class="label-soft" x="390" y="132" text-anchor="middle">Unité intérieure</text>
-            <text class="label-soft" x="390" y="148" text-anchor="middle">Zone 2</text>
-
-            <!-- zone 3 -->
-            <rect class="frame-line" x="320" y="190" width="140" height="55" fill="none"></rect>
-            <text class="label-soft" x="390" y="215" text-anchor="middle">Unité intérieure</text>
-            <text class="label-soft" x="390" y="231" text-anchor="middle">Zone 3</text>
-
-            <!-- fleches -->
-            <line class="curve-main" x1="170" y1="125" x2="320" y2="55" marker-end="url(#arrow-fed-clim)"></line>
-            <line class="curve-main" x1="170" y1="135" x2="320" y2="135" marker-end="url(#arrow-fed-clim)"></line>
-            <line class="curve-main" x1="170" y1="145" x2="320" y2="215" marker-end="url(#arrow-fed-clim)"></line>
-
-            <text class="label-soft" x="240" y="245" text-anchor="middle">Réseau frigorifique à débit de réfrigérant variable</text>
-          </svg>
-        `,
-        notes: [
-          'Une seule <strong>unité extérieure</strong> alimente plusieurs unités intérieures via un réseau de tuyauteries frigorifiques.',
-          'Le <strong>débit de réfrigérant</strong> envoyé à chaque unité intérieure varie indépendamment, selon le besoin propre de chaque zone.',
-          'Cette architecture offre une forte <strong>modularité</strong> : chaque zone peut être régulée séparément, contrairement à un système tout-air centralisé.'
-        ],
-        reading: 'Suis les trois flèches partant de l\'unité extérieure vers chaque unité intérieure : chacune reçoit un débit de réfrigérant ajusté indépendamment à son propre besoin.',
-        caption: 'Architecture DRV/VRV : une unité extérieure dessert plusieurs unités intérieures régulées indépendamment.'
-      },
-      recap: [
-        'L\'<strong>EER</strong> $= Q_f/W$ est mathématiquement identique au $\\text{COP}_{\\text{froid}}$ du module « Thermodynamique appliquée » : seul le contexte d\'usage change le nom.',
-        'Un système <strong>DRV/VRV</strong> relie une unité extérieure à plusieurs unités intérieures, régulées indépendamment selon un débit de réfrigérant variable.',
-        'Une <strong>PAC sur boucle d\'eau</strong> permet des transferts de chaleur entre locaux ayant des besoins opposés (chaud d\'un côté, froid de l\'autre).',
-        'Une <strong>CTA à batterie froide</strong> centralise le refroidissement de l\'air, adaptée aux bâtiments à fort besoin de renouvellement d\'air.',
-        'Le choix d\'architecture dépend du bâtiment : modularité multi-zones (DRV/VRV), besoins hétérogènes chaud/froid (boucle d\'eau), ou fort renouvellement d\'air (CTA).'
-      ],
-      piege: 'Ne pas confondre l\'<strong>EER</strong> et le $\\text{COP}_{\\text{PAC}}$ (chauffage, module « Thermodynamique appliquée ») : ce sont deux usages différents de la même machine réversible, avec $\\text{COP}_{\\text{PAC}} = \\text{EER} + 1$ si $\\text{EER}$ et $\\text{COP}_{\\text{froid}}$ désignent la même installation. Attention aussi à l\'EER annoncé sur une fiche technique, souvent mesuré à <strong>pleine charge</strong> dans des conditions normalisées : le fonctionnement réel, la majeure partie de l\'année, se fait à charge partielle, où la performance réelle peut différer sensiblement (notion d\'ESEER, non développée ici).'
+  cours: {
+    intro: 'En été, un local reçoit de la chaleur du soleil, des occupants, de l\'éclairage et des machines. Climatiser, c\'est évacuer cette chaleur vers l\'extérieur et, si besoin, retirer de l\'humidité.<br/><br/>Plusieurs systèmes le permettent. Le technicien les compare avec leur efficacité, leur souplesse et leurs contraintes de pose et d\'entretien.',
+    principe: 'Une machine frigorifique prend de la chaleur dans le local et la rejette dehors. Elle consomme pour cela de l\'électricité, qui finit elle aussi en chaleur.<br/><br/><strong>Détente directe.</strong> Le fluide frigorigène circule jusqu\'à l\'unité intérieure et refroidit l\'air sans intermédiaire. Un climatiseur split relie une unité extérieure à une unité intérieure. Un système <strong>DRV</strong> (débit de réfrigérant variable) relie une unité extérieure à de nombreuses unités intérieures.<br/><br/><strong>Eau glacée.</strong> Un groupe refroidit de l\'eau, souvent de 12 °C à 7 °C. Cette eau alimente des ventilo-convecteurs ou la batterie froide d\'une centrale d\'air. Le fluide frigorigène reste dans le groupe.<br/><br/><strong>Pompes à chaleur sur boucle d\'eau.</strong> Chaque zone a sa propre machine, reliée à une boucle d\'eau commune. Une zone que l\'on refroidit rejette sa chaleur dans la boucle ; une zone que l\'on chauffe la reprend. Ce transfert est intéressant quand les besoins sont opposés au même moment.',
+    diagram: {
+      title: 'Bilan d\'une installation à eau glacée',
+      svg: `
+        <svg viewBox="0 0 360 216" role="img" aria-labelledby="cl-t cl-d">
+          <title id="cl-t">Bilan des puissances d'une installation à eau glacée</title>
+          <desc id="cl-d">Les émetteurs prennent 45 kW de chaleur au local. L'eau revient au groupe à 12 °C et repart à 7 °C. Le groupe absorbe 15 kW électriques et rejette 60 kW dehors.</desc>
+          <rect class="trait" x="14" y="78" width="90" height="80"/>
+          <rect class="trait" x="186" y="78" width="90" height="80"/>
+          <path class="froid" d="M186 100H106M114 95.500L105 100L114 104.500"/>
+          <path class="chaud" d="M104 138H184M176 133.500L185 138L176 142.500"/>
+          <path class="axe" d="M231 30V76M226.500 68L231 77L235.500 68"/>
+          <path class="chaud" d="M276 118H350M342 113.500L351 118L342 122.500"/>
+          <path class="chaud" d="M59 206V160M54.500 168L59 159L63.500 168"/>
+          <text class="texte" x="59" y="122" font-size="13" text-anchor="middle">Émetteurs</text>
+          <text class="texte" x="231" y="122" font-size="13" text-anchor="middle">Groupe</text>
+          <text class="texte" x="145" y="91" font-size="13" text-anchor="middle">7 °C</text>
+          <text class="texte" x="145" y="129" font-size="13" text-anchor="middle">12 °C</text>
+          <text class="texte" x="220" y="50" font-size="13" text-anchor="end">15 kW électriques</text>
+          <text class="texte" x="316" y="108" font-size="13" text-anchor="middle">60 kW</text>
+          <text class="texte" x="316" y="140" font-size="13" text-anchor="middle">rejetés</text>
+          <text class="texte" x="72" y="190" font-size="13">45 kW pris au local</text>
+        </svg>`,
+      caption: 'La chaleur rejetée dehors est la somme de la chaleur prise au local et de l\'électricité absorbée.'
     },
-
-    quiz: [
-      {
-        q: 'L\'EER d\'un équipement de climatisation est :',
-        options: [
-          'Une grandeur totalement différente du COP d\'une PAC',
-          'Mathématiquement identique au $\\text{COP}_{\\text{froid}}$ vu en thermodynamique appliquée, seul le nom change selon le contexte',
-          'Toujours inférieur à $1$',
-          'Une mesure de la puissance sonore de l\'appareil'
-        ],
-        answer: 1,
-        correction: 'L\'EER $= Q_f/W$ est exactement la même formule que le $\\text{COP}_{\\text{froid}}$ (module « Thermodynamique appliquée ») : seul le nom d\'usage diffère selon qu\'on parle de climatisation ou de pompe à chaleur.'
-      },
-      {
-        q: 'Un système DRV/VRV se caractérise par :',
-        options: [
-          'Une seule unité intérieure pour tout le bâtiment',
-          'Une unité extérieure alimentant plusieurs unités intérieures, chacune régulée indépendamment via un débit de réfrigérant variable',
-          'L\'absence totale d\'unité extérieure',
-          'Un réseau exclusivement aéraulique, sans tuyauterie frigorifique'
-        ],
-        answer: 1,
-        correction: 'Le DRV/VRV relie une unité extérieure à plusieurs unités intérieures via un réseau frigorifique, avec un débit de réfrigérant ajusté indépendamment pour chaque zone.'
-      },
-      {
-        q: 'L\'intérêt principal d\'une PAC sur boucle d\'eau, par rapport à un DRV/VRV, est :',
-        options: [
-          'Un coût d\'installation toujours plus faible',
-          'La possibilité de transférer la chaleur excédentaire d\'un local en demande de froid vers un local voisin en demande de chaud',
-          'L\'absence de tout besoin en électricité',
-          'Une architecture réservée uniquement aux maisons individuelles'
-        ],
-        answer: 1,
-        correction: 'Sur une boucle d\'eau commune, un local qui rejette de la chaleur (mode froid) peut réchauffer la boucle utilisée par un local voisin en demande de chaud — un transfert impossible avec un DRV/VRV classique.'
-      }
+    definitions: [
+      { term: 'Charge sensible', def: 'Puissance de chaleur qui fait monter la température du local : soleil, éclairage, machines, occupants.' },
+      { term: 'Charge latente', def: 'Puissance liée à la vapeur d\'eau apportée dans le local par les occupants, la cuisson ou l\'air neuf. Il faut condenser cette vapeur pour l\'évacuer.' },
+      { term: 'EER', def: 'Rapport entre la puissance frigorifique produite et la puissance électrique absorbée, mesuré à pleine puissance dans des conditions normalisées.' },
+      { term: 'SEER', def: 'Efficacité moyenne sur une saison de refroidissement. Il prend en compte le fonctionnement à charge partielle, le plus fréquent. L\'ESEER, plus ancien, suit la même idée.' },
+      { term: 'DRV', def: 'Système à débit de réfrigérant variable. Le compresseur et les détendeurs adaptent le débit de fluide à la demande de chaque unité intérieure. VRV est le nom commercial donné par un fabricant.' },
+      { term: 'Ventilo-convecteur', def: 'Émetteur formé d\'un ventilateur et d\'une batterie à eau. Il chauffe ou refroidit l\'air du local selon l\'eau qu\'il reçoit.' }
     ],
+    formulas: [
+      { tex: 'EER = \\dfrac{P_{\\text{f}}}{P_{\\text{él}}}', legende: '$P_{\\text{f}}$ : puissance frigorifique (kW)<br/>$P_{\\text{él}}$ : puissance électrique absorbée, avec les auxiliaires de la machine (kW)' },
+      { tex: 'P_{\\text{rejet}} = P_{\\text{f}} + P_{\\text{él}}', legende: '$P_{\\text{rejet}}$ : puissance de chaleur évacuée vers l\'extérieur (kW)' },
+      { tex: 'P_{\\text{f}} = 1{,}16 \\times q_v \\times \\Delta\\theta', legende: '$q_v$ : débit d\'eau glacée (m³/h)<br/>$\\Delta\\theta$ : écart entre le retour et le départ d\'eau (°C)<br/>$1{,}16\\ \\text{kWh/(m}^3\\text{·K)}$ : chaleur volumique de l\'eau' },
+      { tex: 'E_{\\text{él}} = \\dfrac{E_{\\text{f}}}{SEER}', legende: '$E_{\\text{él}}$ : électricité consommée sur la saison (kWh)<br/>$E_{\\text{f}}$ : froid fourni sur la saison (kWh)' }
+    ],
+    method: {
+      title: 'Comparer deux solutions de climatisation',
+      steps: [
+        'Relever les besoins : puissance maximale, besoins simultanés de chaud et de froid, humidité à retirer.',
+        'Vérifier que chaque solution couvre la puissance, aux températures réelles d\'utilisation.',
+        'Comparer les EER à pleine puissance, puis les SEER pour la consommation d\'une saison.',
+        'Ajouter les auxiliaires : pompes, ventilateurs, régulation.',
+        'Comparer aussi le prix, la quantité de fluide frigorigène, le bruit, la place et l\'entretien, puis conclure.'
+      ]
+    },
+    example: {
+      statement: 'Un groupe d\'eau glacée fournit 45 kW de froid et absorbe 15 kW électriques. L\'eau part à 7 °C et revient à 12 °C.<br/><br/>Calculer son EER, la chaleur rejetée dehors et le débit d\'eau glacée.',
+      steps: [
+        'Efficacité du groupe :$$EER = \\dfrac{P_{\\text{f}}}{P_{\\text{él}}} = \\dfrac{45}{15} = 3$$',
+        'Chaleur rejetée dehors :$$P_{\\text{rejet}} = 45 + 15 = 60\\ \\text{kW}$$',
+        'Débit d\'eau glacée :$$\\begin{aligned} q_v &= \\dfrac{P_{\\text{f}}}{1{,}16 \\times \\Delta\\theta} \\\\[8pt] q_v &= \\dfrac{45}{1{,}16 \\times (12 - 7)} \\\\[8pt] q_v &= 7{,}8\\ \\text{m}^3\\text{/h} \\end{aligned}$$'
+      ],
+      answer: 'L\'EER vaut 3. Le groupe rejette 60 kW dehors et a besoin d\'un débit de 7,8 m³/h d\'eau glacée.'
+    },
+    piege: '<strong>Comparer deux EER mesurés dans des conditions différentes.</strong> Un groupe qui produit de l\'eau à 18 °C pour un plancher rafraîchissant a un meilleur EER que le même groupe à 7 °C, car il travaille avec un écart de température plus faible.<br/><br/>Avant de comparer, vérifie que les températures d\'eau et d\'air extérieur sont les mêmes dans les deux documentations.',
+    recap: [
+      'Climatiser, c\'est évacuer une charge sensible et une charge latente.',
+      'En détente directe, le fluide frigorigène va jusqu\'au local. Avec l\'eau glacée, il reste dans le groupe.',
+      'L\'EER compare le froid produit à l\'électricité absorbée ; le SEER fait la même chose sur une saison.',
+      'La chaleur rejetée dehors est égale au froid produit plus l\'électricité absorbée.',
+      'Une boucle d\'eau transfère la chaleur entre des zones qui ont des besoins opposés.'
+    ]
+  },
 
-    exercice: {
-      type: 'numeric',
+  quiz: [
+    {
+      q: 'Un climatiseur produit 6 kW de froid et absorbe 2 kW électriques. Que vaut son EER ?',
+      options: ['0,33', '3', '4', '12'],
+      answer: 1,
+      correction: '$$EER = \\dfrac{6}{2} = 3$$Le rapport inversé donne 0,33. La valeur 4 vient de la chaleur rejetée, 8 kW, divisée par 2 kW : c\'est le coefficient obtenu quand on utilise la chaleur du condenseur.'
+    },
+    {
+      q: 'Un climatiseur split doit fournir 7 kW de froid avec un EER de 3,5. Quelle puissance électrique absorbe-t-il ?',
+      options: ['24,5 kW', '10,5 kW', '2 kW', '0,5 kW'],
+      answer: 2,
+      correction: '$$P_{\\text{él}} = \\dfrac{7}{3{,}5} = 2\\ \\text{kW}$$Multiplier au lieu de diviser donne 24,5 kW : la machine absorberait plus qu\'elle ne produit.'
+    },
+    {
+      q: 'Dans une installation à eau glacée avec ventilo-convecteurs, où circule le fluide frigorigène ?',
+      options: [
+        'Uniquement dans le groupe de production',
+        'Dans le groupe et dans tous les ventilo-convecteurs',
+        'Dans les ventilo-convecteurs, à la place de l\'eau',
+        'Dans les gaines de ventilation des bureaux'
+      ],
+      answer: 0,
+      correction: 'Le fluide frigorigène refroidit l\'eau dans l\'évaporateur du groupe, puis c\'est l\'eau qui transporte le froid. Le fluide qui va jusqu\'aux unités intérieures, c\'est la détente directe, comme dans un split ou un DRV.'
+    },
+    {
+      q: 'Des pompes à chaleur réversibles sont reliées à la même boucle d\'eau. Une zone au sud est refroidie, une zone au nord est chauffée. Que se passe-t-il ?',
+      options: [
+        'Les deux machines rejettent leur chaleur dans la boucle',
+        'La zone nord doit attendre que la zone sud soit arrêtée',
+        'La boucle doit être refroidie et chauffée au même instant',
+        'La zone nord reprend de la chaleur rejetée par la zone sud'
+      ],
+      answer: 3,
+      correction: 'La machine de la zone sud rejette sa chaleur dans l\'eau, et celle de la zone nord y prend la sienne. La chaudière et le refroidisseur de la boucle ne compensent que la différence.'
+    },
+    {
+      q: 'Pour estimer la consommation électrique d\'un groupe froid sur tout un été, quel indicateur faut-il utiliser ?',
+      options: [
+        'La puissance frigorifique maximale',
+        'Le SEER, efficacité saisonnière',
+        'L\'EER à pleine puissance',
+        'La puissance acoustique du groupe'
+      ],
+      answer: 1,
+      correction: 'Pendant la saison, le groupe fonctionne le plus souvent à charge partielle. Le SEER en tient compte. L\'EER ne décrit qu\'un point de fonctionnement, à pleine puissance.'
+    },
+    {
+      q: 'Une salle de sport a de fortes charges latentes. Quelle conséquence pour la batterie froide ?',
+      options: [
+        'Elle doit être plus chaude que le point de rosée de l\'air',
+        'Elle peut être remplacée par une batterie chaude à eau',
+        'Elle doit être assez froide pour condenser la vapeur d\'eau',
+        'Elle n\'a pas besoin de bac de récupération des condensats'
+      ],
+      answer: 2,
+      correction: 'La charge latente vient de la vapeur d\'eau. Pour la retirer, la surface de la batterie doit passer sous le point de rosée de l\'air. L\'eau condensée doit être recueillie dans un bac et évacuée.'
+    },
+    {
+      q: 'Un groupe fournit 58 kW de froid avec de l\'eau à 7 °C au départ et 12 °C au retour. Quel débit d\'eau faut-il ?',
+      options: ['50 m³/h', '4,2 m³/h', '11,6 m³/h', '10 m³/h'],
+      answer: 3,
+      correction: '$$\\begin{aligned} q_v &= \\dfrac{58}{1{,}16 \\times (12 - 7)} \\\\[8pt] q_v &= \\dfrac{58}{5{,}8} = 10\\ \\text{m}^3\\text{/h} \\end{aligned}$$Oublier la chaleur volumique 1,16 donne 11,6 m³/h. Prendre 12 °C au lieu de l\'écart de 5 °C donne 4,2 m³/h.'
+    },
+    {
+      q: 'Que signifie « débit de réfrigérant variable » dans un système DRV ?',
+      options: [
+        'Le débit de fluide frigorigène s\'adapte à la demande des pièces',
+        'Le type de fluide frigorigène change selon la saison',
+        'Le débit d\'air neuf varie selon le nombre d\'occupants',
+        'Le débit d\'eau glacée est réglé par une vanne trois voies'
+      ],
+      answer: 0,
+      correction: 'Le compresseur à vitesse variable et les détendeurs des unités intérieures ajustent le débit de fluide. Un DRV refroidit l\'air des pièces : l\'air neuf est en général apporté par une autre installation.'
+    },
+    {
+      q: 'Un groupe d\'eau glacée absorbe 20 kW électriques avec un EER de 3,5. Quelle chaleur rejette-t-il dehors ?',
+      options: ['70 kW', '50 kW', '90 kW', '20 kW'],
+      answer: 2,
+      correction: 'Froid produit :$$3{,}5 \\times 20 = 70\\ \\text{kW}$$Chaleur rejetée :$$70 + 20 = 90\\ \\text{kW}$$L\'électricité absorbée devient de la chaleur : elle s\'ajoute au froid produit, elle ne se retranche pas.'
+    },
+    {
+      q: 'Sur un DRV, quel équipement permet de chauffer une pièce avec la chaleur prise dans une autre ?',
+      options: [
+        'Un groupe d\'eau glacée ajouté en série sur l\'unité extérieure',
+        'Un système à récupération d\'énergie, souvent à trois tubes',
+        'Un simple thermostat supplémentaire dans chacune des pièces',
+        'Une unité extérieure plus puissante, avec les deux mêmes tubes'
+      ],
+      answer: 1,
+      correction: 'Un DRV simple travaille tout entier en chaud ou tout entier en froid. Une version à récupération d\'énergie distribue du chaud et du froid en même temps et transfère la chaleur d\'une pièce à l\'autre.'
+    }
+  ],
+
+  exercices: [
+    {
+      titre: 'Puissance électrique d\'un groupe froid',
+      source: null,
       generate() {
-        const contexte = pick([
-          'un climatiseur split mural',
-          'une unité intérieure d\'un système DRV/VRV',
-          'un groupe froid alimentant une CTA à batterie froide',
-          'une PAC réversible sur boucle d\'eau'
+        const lieu = pick([
+          { t: 'd\'une clinique', r: 'L\'électricien attend cette valeur pour choisir le disjoncteur du groupe.', p: [60, 150] },
+          { t: 'd\'un supermarché', r: 'Le gérant craint de dépasser la puissance de son abonnement électrique.', p: [40, 110] },
+          { t: 'd\'une salle de spectacle', r: 'La régie doit réserver une puissance électrique pour le froid pendant les concerts.', p: [50, 130] }
         ]);
-        const W = randFloat(0.8, 2.5, 2);
-        const EER = randFloat(2.8, 4.5, 2);
-        const Qf = parseFloat((W * EER).toFixed(2));
+        const pf = rand(lieu.p[0], lieu.p[1]), eer = randFloat(2.6, 4.2, 1);
+        const pe = parseFloat((pf / eer).toFixed(1));
         return {
-          statement: `Pour ${contexte}, la puissance électrique absorbée est $W = ${fr(W, 2)}$ kW et la puissance frigorifique fournie est $Q_f = ${fr(Qf, 2)}$ kW.<br/><br/>Calcule l'EER de cet équipement (arrondi au dixième).`,
-          answer: parseFloat(EER.toFixed(1)),
-          tolerance: 0.2,
-          unit: '',
-          hint: 'Applique $\\text{EER} = Q_f / W$.',
+          statement: `Malik étudie le groupe d'eau glacée ${lieu.t}. ${lieu.r}<br/><br/>La documentation indique une puissance frigorifique de ${pf} kW et un EER de ${nb(eer, 1)}, dans les conditions prévues sur le site.<br/><br/><strong>Quelle puissance électrique le groupe absorbe-t-il à pleine puissance, en kW, arrondie au dixième ?</strong>`,
+          answer: pe, tolerance: 0.1, unit: 'kW',
+          pieges: [pf * eer, pf / (eer + 1), pf - pe],
+          hint: 'L\'EER dit combien de kilowatts de froid on obtient pour 1 kW électrique. La puissance électrique est donc plus petite que la puissance frigorifique.',
           solution: [
-            `$\\text{EER} = Q_f / W = ${fr(Qf, 2)} / ${fr(W, 2)} \\approx ${fr(parseFloat(EER.toFixed(1)), 1)}$.`
+            `On part de la définition :$$EER = \\dfrac{P_{\\text{f}}}{P_{\\text{él}}}$$`,
+            `On isole la puissance électrique :$$\\begin{aligned} P_{\\text{él}} &= \\dfrac{P_{\\text{f}}}{EER} \\\\[8pt] P_{\\text{él}} &= \\dfrac{${pf}}{${fr(eer, 1)}} = ${fr(pe, 1)}\\ \\text{kW} \\end{aligned}$$`
           ]
         };
       }
     },
-
-    probleme: {
-      context: 'Un bâtiment tertiaire de trois zones (bureaux orientés est, salle de réunion orientée sud, open space orienté nord) hésite entre deux solutions de climatisation. La solution 1 est un système DRV/VRV où chaque unité intérieure fournit une puissance frigorifique $Q_f = 4$ kW pour une puissance électrique absorbée $W = 1{,}25$ kW. La solution 2 est une CTA centralisée à batterie froide, dont le groupe froid fournit $Q_f\' = 45$ kW pour $W\' = 15$ kW.',
-      tasks: [
-        'Calculer l\'EER de la solution DRV/VRV (par unité intérieure).',
-        'Calculer l\'EER de la solution CTA centralisée.',
-        'Les trois zones ont des besoins très différents selon l\'orientation (est, sud, nord) et des horaires d\'occupation décalés. Laquelle des deux architectures est a priori la mieux adaptée à cette hétérogénéité, et pourquoi ?',
-        'Indépendamment de l\'EER, quel avantage supplémentaire une PAC sur boucle d\'eau apporterait-elle dans ce contexte de besoins hétérogènes entre zones ?'
-      ],
-      solutions: [
-        '$\\text{EER}_{\\text{DRV/VRV}} = Q_f/W = 4/1{,}25 = 3{,}2$.',
-        '$\\text{EER}_{\\text{CTA}} = Q_f\'/W\' = 45/15 = 3{,}0$.',
-        'Le DRV/VRV est a priori le mieux adapté : sa régulation indépendante par zone permet de répondre séparément aux besoins très différents des trois zones (orientation, horaires d\'occupation), alors qu\'une CTA centralisée traite l\'air de façon plus globale, avec moins de souplesse zone par zone.',
-        'Une PAC sur boucle d\'eau irait plus loin : si la salle de réunion orientée sud est en demande de froid pendant que l\'open space orienté nord est encore en demande de chauffage, la chaleur rejetée par la première pourrait directement alimenter la seconde via la boucle commune, réduisant la consommation électrique globale du bâtiment — un transfert impossible avec un DRV/VRV classique.'
-      ],
-      finalAnswer: '$\\text{EER}_{\\text{DRV/VRV}} = 3{,}2$ contre $\\text{EER}_{\\text{CTA}} = 3{,}0$ : le DRV/VRV est légèrement plus performant ici, et surtout mieux adapté à l\'hétérogénéité des zones — une PAC boucle d\'eau irait encore plus loin en valorisant les transferts de chaleur entre zones à besoins opposés.'
+    {
+      titre: 'Débit d\'eau glacée d\'un réseau',
+      source: null,
+      generate() {
+        const lieu = pick([
+          { t: 'les ventilo-convecteurs d\'un hôtel', p: [40, 120], d: [7, 12] },
+          { t: 'la batterie froide de la CTA d\'un cinéma', p: [60, 160], d: [6, 12] },
+          { t: 'les plafonds rafraîchissants d\'une maison de retraite', p: [20, 60], d: [16, 19] }
+        ]);
+        const p = rand(lieu.p[0], lieu.p[1]), [t1, t2] = lieu.d, dt = t2 - t1;
+        const q = parseFloat((p / (1.16 * dt)).toFixed(1));
+        return {
+          statement: `Chloé doit choisir la pompe du réseau d'eau glacée qui alimente ${lieu.t}. La puissance frigorifique à transporter est de ${p} kW. L'eau part à ${t1} °C et revient à ${t2} °C.<br/><br/>On prend 1,16 kWh/(m³·K) pour la chaleur volumique de l'eau.<br/><br/><strong>Quel débit d'eau la pompe doit-elle assurer, en m³/h, arrondi au dixième ?</strong>`,
+          answer: q, tolerance: 0.1, unit: 'm³/h',
+          pieges: [p / dt, p / (1.16 * t2), 1.16 * p / dt],
+          hint: 'La puissance dépend du débit et de l\'écart entre le retour et le départ. Calcule cet écart, puis isole le débit.',
+          solution: [
+            `Écart de température sur l'eau :$$${t2} - ${t1} = ${dt}\\ \\text{°C}$$`,
+            `On isole le débit dans la relation de puissance :$$q_v = \\dfrac{P_{\\text{f}}}{1{,}16 \\times \\Delta\\theta}$$`,
+            `Application numérique :$$q_v = \\dfrac{${p}}{1{,}16 \\times ${dt}} = ${fr(q, 1)}\\ \\text{m}^3\\text{/h}$$`
+          ]
+        };
+      }
     },
-
-    evaluation: {
-      title: 'Évaluation — Climatisation',
-      duration: '20 min',
-      questions: [
-        {
-          statement: 'Un climatiseur fournit $Q_f = 6$ kW pour une puissance électrique absorbée $W = 2$ kW. Calculer son EER.',
-          type: 'numeric',
-          answer: 3,
-          tolerance: 0.2,
-          unit: '',
-          points: 2,
-          correction: '$\\text{EER} = Q_f/W = 6/2 = 3$.'
-        },
-        {
-          statement: 'Un climatiseur d\'EER $= 3{,}5$ doit fournir $Q_f = 7$ kW de froid. Calculer la puissance électrique absorbée $W$ (en kW).',
-          type: 'numeric',
-          answer: 2,
-          tolerance: 0.2,
-          unit: 'kW',
-          points: 3,
-          correction: '$\\text{EER} = Q_f/W \\Rightarrow W = Q_f/\\text{EER} = 7/3{,}5 = 2$ kW.'
-        },
-        {
-          statement: 'L\'EER d\'un équipement de climatisation et le $\\text{COP}_{\\text{froid}}$ d\'une PAC (module « Thermodynamique appliquée ») sont :',
-          type: 'multiple-choice',
-          options: [
-            'Deux grandeurs physiquement différentes, sans lien entre elles',
-            'Mathématiquement identiques ($Q_f/W$), avec un nom d\'usage différent selon le contexte',
-            'Deux grandeurs qui ne s\'appliquent jamais au même équipement',
-            'Toujours égales à $1$ par convention'
-          ],
-          answer: 1,
-          points: 2,
-          correction: 'EER et $\\text{COP}_{\\text{froid}}$ désignent tous deux le rapport $Q_f/W$ : seule l\'appellation change selon qu\'on parle de climatisation (EER) ou de pompe à chaleur (COP).'
-        },
-        {
-          statement: 'Une PAC sur boucle d\'eau, comparée à un système DRV/VRV, permet en plus :',
-          type: 'multiple-choice',
-          options: [
-            'De supprimer totalement la consommation électrique du bâtiment',
-            'De transférer la chaleur d\'un local en demande de froid vers un local voisin en demande de chaud, via la boucle commune',
-            'De se passer d\'unité extérieure',
-            'De fonctionner sans aucun réfrigérant'
-          ],
-          answer: 1,
-          points: 3,
-          correction: 'La boucle d\'eau commune permet des transferts de chaleur entre locaux à besoins opposés (un local rejette de la chaleur au profit d\'un autre qui en a besoin), ce qu\'un DRV/VRV classique ne permet pas directement.'
-        },
-        {
-          statement: 'Une CTA à batterie froide est une architecture particulièrement adaptée lorsque :',
-          type: 'multiple-choice',
-          options: [
-            'Le bâtiment n\'a besoin d\'aucun renouvellement d\'air',
-            'Le bâtiment a un fort besoin de renouvellement d\'air, en plus du traitement thermique',
-            'Chaque local doit être régulé de façon totalement indépendante',
-            'Aucun réseau aéraulique n\'est disponible dans le bâtiment'
-          ],
-          answer: 1,
-          points: 2,
-          correction: 'La CTA centralise à la fois le traitement de l\'air (renouvellement, filtration) et son refroidissement via la batterie froide : elle est particulièrement adaptée aux bâtiments à fort besoin de renouvellement d\'air.'
-        }
+    {
+      titre: 'Chaleur rejetée dehors',
+      source: null,
+      generate() {
+        const lieu = pick([
+          { t: 'sur le toit d\'un centre commercial', r: 'Il doit choisir l\'aéroréfrigérant qui évacuera cette chaleur.' },
+          { t: 'dans la cour d\'un hôpital', r: 'Il étudie la récupération de cette chaleur pour préchauffer l\'eau chaude sanitaire.' },
+          { t: 'dans le local technique d\'un centre de données', r: 'Il veut vérifier que la chaleur pourra être évacuée en plein été.' }
+        ]);
+        const pe = rand(12, 60), eer = randFloat(2.8, 4.4, 1);
+        const pf = parseFloat((pe * eer).toFixed(1)), pr = Math.round(pf + pe);
+        return {
+          statement: `Hugo étudie un groupe froid installé ${lieu.t}. ${lieu.r}<br/><br/>À pleine puissance, le groupe absorbe ${pe} kW électriques et son EER est de ${nb(eer, 1)}. On admet que toute l'électricité absorbée se retrouve dans la chaleur rejetée.<br/><br/><strong>Quelle puissance de chaleur le groupe rejette-t-il, en kW, arrondie à l'unité ?</strong>`,
+          answer: pr, tolerance: 1, unit: 'kW',
+          pieges: [pf, pf - pe, pe + pe / eer],
+          hint: 'Trouve d\'abord le froid produit avec l\'EER. La chaleur rejetée réunit ensuite la chaleur prise au local et l\'électricité consommée.',
+          solution: [
+            `Puissance frigorifique :$$\\begin{aligned} P_{\\text{f}} &= EER \\times P_{\\text{él}} \\\\[4pt] P_{\\text{f}} &= ${fr(eer, 1)} \\times ${pe} = ${fr(pf, 1)}\\ \\text{kW} \\end{aligned}$$`,
+            `Puissance rejetée :$$\\begin{aligned} P_{\\text{rejet}} &= P_{\\text{f}} + P_{\\text{él}} \\\\[4pt] P_{\\text{rejet}} &= ${fr(pf, 1)} + ${pe} = ${fr(pf + pe, 1)}\\ \\text{kW} \\end{aligned}$$soit ${pr} kW à l'unité.`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Pompes à chaleur sur boucle d\'eau dans un magasin',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2021',
+      enonce: 'Un grand magasin est équipé de pompes à chaleur réversibles reliées à une boucle d\'eau. En hiver, la chaufferie maintient la boucle à 22 °C. En été, un aéroréfrigérant la limite à 38 °C. En mi-saison, sa température évolue librement entre ces deux valeurs.<br/><br/>Un matin d\'avril, la façade sud demande 12 kW de froid ; ses machines ont un EER de 4. La façade nord demande 14 kW de chaud ; ses machines ont un COP de 4.<br/><br/><strong>1. Pourquoi peut-on avoir besoin de chaud et de froid en même temps ?<br/>2. Quelle puissance la façade sud rejette-t-elle dans la boucle, et quelle puissance la façade nord y prend-elle ?<br/>3. La température de la boucle monte-t-elle ou descend-elle ? Pourquoi la mi-saison est-elle la meilleure période pour ce système ?</strong>',
+      correction: [
+        '<strong>1.</strong> Les façades ne reçoivent pas le soleil de la même façon ni aux mêmes heures. Les occupants, l\'éclairage et les machines apportent aussi de la chaleur, différente d\'une zone à l\'autre.',
+        '<strong>2.</strong> Façade sud, en froid. Électricité absorbée :$$\\dfrac{12}{4} = 3\\ \\text{kW}$$Chaleur rejetée dans la boucle :$$12 + 3 = 15\\ \\text{kW}$$Façade nord, en chaud. Électricité absorbée :$$\\dfrac{14}{4} = 3{,}5\\ \\text{kW}$$Chaleur prise dans la boucle :$$14 - 3{,}5 = 10{,}5\\ \\text{kW}$$',
+        '<strong>3.</strong> La boucle reçoit plus qu\'elle ne donne :$$15 - 10{,}5 = 4{,}5\\ \\text{kW}$$Sa température monte lentement.<br/><br/>En mi-saison, les échanges entre zones couvrent une grande partie des besoins. Tant que la boucle reste entre 22 °C et 38 °C, ni la chaufferie ni l\'aéroréfrigérant ne fonctionnent.'
+      ]
+    },
+    {
+      titre: 'Choisir un groupe d\'eau glacée pour un musée',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2024',
+      enonce: 'Un musée doit remplacer son groupe d\'eau glacée. Deux machines couvrent le besoin de froid.<br/><br/>Le groupe A coûte 107 700 €, avec un ESEER de 4,28. Son fluide frigorigène représente 135,7 tonnes équivalent CO₂. Le groupe B coûte 109 500 €, avec un ESEER de 4,40. Son fluide représente 74,4 tonnes équivalent CO₂.<br/><br/>On estime le besoin de froid à 200 000 kWh par an et le prix de l\'électricité à 0,18 € par kWh.<br/><br/><strong>1. Que mesure l\'ESEER, et pourquoi le préférer à l\'EER ici ?<br/>2. Calcule la consommation annuelle de chaque groupe, puis l\'économie annuelle du groupe B.<br/>3. Quel groupe conseilles-tu ? Donne deux arguments.</strong>',
+      correction: [
+        '<strong>1.</strong> L\'ESEER est une efficacité moyenne sur une saison, calculée à plusieurs taux de charge. Le groupe du musée fonctionne toute l\'année à charge variable : l\'EER, mesuré à pleine puissance, décrirait mal sa consommation.',
+        '<strong>2.</strong> Groupe A :$$\\dfrac{200\\,000}{4{,}28} = 46\\,729\\ \\text{kWh}$$Groupe B :$$\\dfrac{200\\,000}{4{,}40} = 45\\,455\\ \\text{kWh}$$Économie annuelle du groupe B :$$\\begin{aligned} 46\\,729 - 45\\,455 &= 1274\\ \\text{kWh} \\\\[4pt] 1274 \\times 0{,}18 &= 229\\ \\text{€} \\end{aligned}$$',
+        '<strong>3.</strong> Le groupe B est le meilleur choix. Il coûte 1 800 € de plus, un écart compensé en un peu moins de huit ans par l\'électricité économisée.<br/><br/>Son fluide aurait aussi un effet sur le climat presque deux fois plus faible en cas de fuite. C\'est l\'argument le plus fort ici.'
       ]
     }
-  });
+  ],
+
+  probleme: {
+    context: 'Un immeuble de bureaux a besoin de 45 kW de froid. Le besoin sur la saison est estimé à 40 500 kWh.<br/><br/><strong>Solution 1.</strong> Un groupe d\'eau glacée 7 °C / 12 °C et des ventilo-convecteurs : EER de 3, SEER de 4,5. Les pompes d\'eau glacée absorbent 0,6 kW pendant 1 500 h.<br/><br/><strong>Solution 2.</strong> Un DRV : EER de 3,2, SEER de 6. Il coûte 4 500 € de plus à l\'achat. Il contient plus de fluide frigorigène, et ce fluide circule dans tout le bâtiment.<br/><br/>Le prix de l\'électricité est de 0,20 € par kWh.',
+    tasks: [
+      'Calculer la puissance électrique absorbée par chaque solution à pleine puissance, sans les pompes.',
+      'Calculer le débit d\'eau glacée de la solution 1.',
+      'Calculer la consommation électrique de chaque solution sur la saison, pompes comprises.',
+      'Calculer l\'économie annuelle du DRV et le temps de retour du surcoût. Conclure en citant un avantage de la solution 1.'
+    ],
+    solutions: [
+      'Solution 1 :$$P_{\\text{él}} = \\dfrac{45}{3} = 15\\ \\text{kW}$$Solution 2 :$$P_{\\text{él}} = \\dfrac{45}{3{,}2} = 14{,}1\\ \\text{kW}$$',
+      'Débit d\'eau glacée :$$q_v = \\dfrac{45}{1{,}16 \\times (12 - 7)} = 7{,}8\\ \\text{m}^3\\text{/h}$$',
+      'Solution 1, groupe puis pompes :$$\\begin{aligned} \\dfrac{40\\,500}{4{,}5} &= 9000\\ \\text{kWh} \\\\[8pt] 0{,}6 \\times 1500 &= 900\\ \\text{kWh} \\\\[4pt] 9000 + 900 &= 9900\\ \\text{kWh} \\end{aligned}$$Solution 2 :$$\\dfrac{40\\,500}{6} = 6750\\ \\text{kWh}$$',
+      'Économie annuelle du DRV :$$\\begin{aligned} 9900 - 6750 &= 3150\\ \\text{kWh} \\\\[4pt] 3150 \\times 0{,}20 &= 630\\ \\text{€} \\end{aligned}$$Temps de retour :$$\\dfrac{4500}{630} = 7{,}1\\ \\text{ans}$$La solution 1 garde le fluide frigorigène dans le groupe. Une fuite est donc plus facile à localiser, et elle ne concerne pas les bureaux.'
+    ],
+    finalAnswer: 'À pleine puissance, les deux solutions se valent presque. Sur la saison, le DRV économise 3 150 kWh, soit 630 € par an, et son surcoût est remboursé en un peu plus de 7 ans. L\'eau glacée reste intéressante si l\'on veut limiter la quantité de fluide frigorigène dans les bureaux.'
+  }
+});

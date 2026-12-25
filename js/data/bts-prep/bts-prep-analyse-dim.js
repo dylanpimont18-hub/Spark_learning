@@ -1,600 +1,345 @@
+/* =========================================================
+   Spark Learning – data/bts-prep/bts-prep-analyse-dim.js
+   Remise à niveau : vérifier une formule avec les unités et les dimensions
+   ========================================================= */
+
 window.MODULES.push({
   id: 'bts-prep-analyse-dim',
-  level: 3,
-  subject: 'maths',
-  tag: 'prep',
-  quizShuffle: true,
-  icon: '🔬',
-  title: 'Analyse Dimensionnelle',
-  subtitle: 'Homogénéité, vérification et détection d\'erreurs',
-  keywords: ['analyse dimensionnelle', 'homogénéité', 'dimension', 'vérification', 'erreur dimensionnelle', 'adimensionnel', 'formule'],
-  physics: 'L\'analyse dimensionnelle est un outil de contrôle redoutable : si votre formule est dimensionnellement incohérente, le résultat est forcément faux. Elle permet aussi de retrouver des formules, de vérifier des calculs et de construire des nombres adimensionnels comme le Reynolds ou le COP.',
+  level: 3, subject: 'maths',
+  programmes: ['fed', 'gcb'],
+  title: 'Analyse dimensionnelle',
+  subtitle: 'Vérifier une formule avec ses unités et ses dimensions',
+  keywords: ['Analyse dimensionnelle', 'Homogénéité', 'Dimension', 'Unité', 'Vérification d\'une formule', 'Nombre sans dimension', 'Nombre de Reynolds'],
 
   cours: {
-    intro: `L'analyse dimensionnelle est fondée sur un principe simple : dans toute équation physique, les deux membres doivent avoir les <strong>mêmes dimensions</strong>. C'est ce qu'on appelle le <em>principe d'homogénéité</em>.<br/><br/>
-Cette règle permet :<br/>
-• de <strong>vérifier</strong> si une formule est cohérente (mais attention : une formule homogène n'est pas forcément juste)<br/>
-• de <strong>détecter des erreurs</strong> de calcul ou de formule<br/>
-• de <strong>retrouver des formules</strong> partiellement oubliées<br/>
-• de comprendre les <strong>nombres adimensionnels</strong> utilisés en thermique et en mécanique des fluides`,
-
+    intro: 'Avant de commander une pompe, un technicien relit une note de calcul. Il y trouve la formule $P = \\rho\\, g\\, H$ pour la puissance. Il manque quelque chose, mais quoi ?<br/><br/>Sans refaire le calcul, il compare les unités des deux côtés : à gauche des watts, à droite des pascals. La formule est donc fausse. Ce contrôle prend une minute et évite une mauvaise commande.',
+    principe: 'On ne peut égaler, additionner ou soustraire que des grandeurs de même nature. Ajouter 5 m et 3 kg n\'a pas de sens. Une formule qui respecte cette règle est dite <strong>homogène</strong>.<br/><br/><strong>Dimension et unité.</strong> La dimension dit de quelle nature est une grandeur : une longueur, une masse, un temps. L\'unité est l\'étalon choisi pour la mesurer. Une vitesse est toujours une longueur divisée par un temps, qu\'on la donne en m/s ou en km/h.<br/><br/><strong>Ce que le contrôle prouve.</strong> Une formule non homogène est forcément fausse. Une formule homogène n\'est pas forcément juste : un nombre sans unité, comme $\\dfrac{1}{2}$ ou $2\\pi$, peut manquer sans que le contrôle le voie.',
+    diagram: {
+      title: 'Contrôler la formule de la puissance hydraulique',
+      svg: `
+        <svg viewBox="0 0 360 262" role="img" aria-labelledby="pad-t pad-d">
+          <title id="pad-t">Contrôle de l'homogénéité de la puissance hydraulique</title>
+          <desc id="pad-d">Deux colonnes. À gauche, la puissance P en watts, soit des kg·m²/s³. À droite, le débit en m³/s multiplié par la pression en kg/(m·s²), soit aussi des kg·m²/s³. Les deux colonnes arrivent à la même unité : la formule est homogène.</desc>
+          <text class="texte-doux" x="86" y="18" font-size="13" text-anchor="middle">Membre de gauche</text>
+          <text class="texte-doux" x="268" y="18" font-size="13" text-anchor="middle">Membre de droite</text>
+          <text class="texte" x="86" y="48" font-size="16" text-anchor="middle">P</text>
+          <text class="texte" x="167" y="48" font-size="16" text-anchor="middle">=</text>
+          <text class="texte" x="268" y="48" font-size="16" text-anchor="middle">q<tspan dy="4" font-size="13">v</tspan><tspan dy="-4"> × Δp</tspan></text>
+          <path class="trait-doux" d="M86 58V80M82 74L86 81L90 74M268 58V80M264 74L268 81L272 74"/>
+          <text class="texte" x="86" y="102" font-size="14" text-anchor="middle">W</text>
+          <text class="texte" x="268" y="102" font-size="14" text-anchor="middle">m³/s × kg/(m·s²)</text>
+          <path class="trait-doux" d="M86 112V134M82 128L86 135L90 128M268 112V134M264 128L268 135L272 128"/>
+          <rect class="trait" x="30" y="144" width="112" height="34" rx="4"/>
+          <rect class="trait" x="212" y="144" width="112" height="34" rx="4"/>
+          <text class="texte" x="86" y="166" font-size="14" text-anchor="middle">kg·m²/s³</text>
+          <text class="texte" x="268" y="166" font-size="14" text-anchor="middle">kg·m²/s³</text>
+          <path class="pointille" d="M86 184V204H268V184"/>
+          <text class="accent" x="177" y="228" font-size="14" text-anchor="middle">Même unité des deux côtés</text>
+          <text class="texte" x="177" y="250" font-size="13" text-anchor="middle">La formule est homogène.</text>
+        </svg>`,
+      caption: 'On décompose chaque membre en unités de base, puis on compare.'
+    },
     definitions: [
-      {
-        term: 'Dimensions fondamentales',
-        def: `En analyse dimensionnelle, on utilise des symboles pour les dimensions (pas des unités) :<br/><br/>
-| Grandeur de base | Dimension |
-|-----------------|-----------|
-| Longueur | L |
-| Masse | M |
-| Temps | T |
-| Courant électrique | I |
-| Température | θ (thêta) |
-| Quantité de matière | N |<br/><br/>
-Attention : ce <strong>N</strong> désigne ici la <em>dimension</em> "quantité de matière", à ne pas confondre avec le <strong>N</strong> unité newton (force), utilisé abondamment plus loin dans ce cours.<br/><br/>
-Notation : $[x]$ désigne "la dimension de la grandeur x".<br/><br/>
-Exemples : $[v] = \\text{L·T}^{-1}$ (vitesse), $[F] = \\text{M·L·T}^{-2}$ (force), $[P] = \\text{M·L}^{-1}\\text{·T}^{-2}$ (pression), $[W] = \\text{M·L}^2\\text{·T}^{-2}$ (énergie), $[P_{\\text{élec}}] = \\text{M·L}^2\\text{·T}^{-3}$ (puissance)`
-      },
-      {
-        term: 'Principe d\'homogénéité',
-        def: `Une équation $A = B + C$ est homogène si et seulement si $[A] = [B] = [C]$.<br/><br/>
-<strong>On ne peut pas additionner des grandeurs de dimensions différentes.</strong><br/>
-$5\\;\\text{m} + 3\\;\\text{kg}$ est physiquement absurde.`
-      },
-      {
-        term: 'Nombres adimensionnels',
-        def: `Certains groupes de grandeurs forment des nombres sans dimension : ce sont des <em>nombres adimensionnels</em>. Ils ont la même valeur dans n'importe quel système d'unités.<br/>
-Exemples : nombre de Reynolds $Re = \\rho v D / \\mu$, rendement $\\eta = P_{\\text{utile}} / P_{\\text{absorbée}}$, COP.`
-      }
+      { term: 'Dimension', def: 'Nature d\'une grandeur, indépendante de l\'unité choisie. Les plus utiles sont la longueur $\\mathrm{L}$, la masse $\\mathrm{M}$, le temps $\\mathrm{T}$, la température $\\Theta$, l\'intensité électrique $\\mathrm{I}$ et la quantité de matière $\\mathrm{N}$.' },
+      { term: 'Notation $[x]$', def: 'Se lit « dimension de $x$ ». Exemple pour une vitesse : $[v] = \\mathrm{L \\cdot T^{-1}}$, c\'est-à-dire une longueur divisée par un temps.' },
+      { term: 'Unités de base', def: 'Le mètre, le kilogramme, la seconde, le kelvin, l\'ampère, la mole et la candela. Toutes les autres unités s\'écrivent avec celles-ci. Exemple : $1\\ \\text{N} = 1\\ \\text{kg} \\cdot \\text{m} \\cdot \\text{s}^{-2}$.' },
+      { term: 'Formule homogène', def: 'Formule dont les deux membres ont la même dimension, et dont tous les termes d\'une somme ont aussi la même dimension.' },
+      { term: 'Grandeur sans dimension', def: 'Rapport de deux grandeurs de même nature, ou nombre pur. Sa valeur ne dépend pas des unités choisies. Exemples : un rendement, un COP, le nombre de Reynolds, le nombre $\\pi$.' }
     ],
-
+    formulas: [
+      { tex: 'A = B + C \\ \\Rightarrow\\ [A] = [B] = [C]', legende: 'Principe d\'homogénéité : on n\'additionne et on n\'égale que des grandeurs de même dimension.' },
+      { tex: '[F] = \\mathrm{M \\cdot L \\cdot T^{-2}}', legende: '$F$ : force, en newtons (N)<br/>Elle vient de $F = m \\times a$.' },
+      { tex: '[E] = \\mathrm{M \\cdot L^2 \\cdot T^{-2}}', legende: '$E$ : énergie ou chaleur, en joules (J)<br/>Une énergie est une force multipliée par une longueur.' },
+      { tex: '[P] = \\mathrm{M \\cdot L^2 \\cdot T^{-3}}', legende: '$P$ : puissance, en watts (W)<br/>Une puissance est une énergie divisée par un temps.' },
+      { tex: '[p] = \\mathrm{M \\cdot L^{-1} \\cdot T^{-2}}', legende: '$p$ : pression, en pascals (Pa)<br/>Une pression est une force divisée par une surface.' },
+      { tex: '[U] = \\mathrm{M \\cdot L^2 \\cdot T^{-3} \\cdot I^{-1}}', legende: '$U$ : tension électrique, en volts (V)<br/>Elle vient de $U = \\dfrac{P}{I}$.' },
+      { tex: 'Re = \\dfrac{\\rho \\times v \\times D}{\\mu}', legende: '$Re$ : nombre de Reynolds, sans unité<br/>$\\rho$ : masse volumique (kg/m³)<br/>$v$ : vitesse (m/s)<br/>$D$ : diamètre intérieur (m)<br/>$\\mu$ : viscosité dynamique (Pa·s), avec $[\\mu] = \\mathrm{M \\cdot L^{-1} \\cdot T^{-1}}$' }
+    ],
     method: {
-      title: 'Méthode de vérification dimensionnelle',
+      title: 'Contrôler une formule',
       steps: [
-        'Identifier toutes les grandeurs de la formule.',
-        'Écrire la dimension de chaque grandeur en termes de M, L, T, I, θ…',
-        'Substituer dans la formule.',
-        'Simplifier et vérifier que les deux membres sont identiques.',
-        '<strong>Méthode de détermination d\'une inconnue</strong> : si une formule est de la forme $A = k \\cdot B^a \\cdot C^b$ et qu\'on connaît les dimensions de A, B et C, on peut trouver les exposants a et b en écrivant l\'équation dimensionnelle et en identifiant les puissances de chaque dimension.'
+        'Faire la liste des grandeurs de la formule, avec l\'unité de chacune.',
+        'Remplacer chaque unité composée (N, Pa, J, W, V) par des unités de base ou par sa dimension.',
+        'Simplifier : on additionne les exposants dans un produit, on les soustrait dans un quotient.',
+        'Comparer les deux membres, puis chaque terme d\'une somme.',
+        'Conclure : si les dimensions diffèrent, la formule est fausse. Si elles sont les mêmes, vérifier encore les nombres, comme $\\dfrac{1}{2}$ ou $2\\pi$, dans le cours.'
       ]
     },
-
     example: {
-      statement: 'Quatre applications de l\'analyse dimensionnelle : vérification d\'une énergie cinétique, détection d\'une erreur de formule, vérification d\'une loi électrique, et calcul du nombre de Reynolds.',
+      statement: 'Trois collègues proposent chacun une formule pour la puissance utile d\'une pompe. Le débit volumique est $q_v$ (m³/s), la hauteur est $H$ (m), la masse volumique de l\'eau est $\\rho$ (kg/m³) et la pesanteur est $g$ (m/s²).$$\\begin{aligned} (1)\\quad P &= \\rho\\, g\\, H \\\\[4pt] (2)\\quad P &= \\rho\\, g\\, q_v\\, H \\\\[4pt] (3)\\quad P &= \\dfrac{1}{2}\\, \\rho\\, g\\, q_v\\, H \\end{aligned}$$Lesquelles peut-on écarter par le contrôle des dimensions ?',
       steps: [
-        '<strong>Exemple 1 — Vérification : $E = \\frac{1}{2}mv^2$ (énergie cinétique)</strong><br/>$[m] = \\text{M}$, $[v] = \\text{L·T}^{-1}$<br/>$\\left[\\frac{1}{2}mv^2\\right] = \\text{M} \\times (\\text{L·T}^{-1})^2 = \\text{M·L}^2\\text{·T}^{-2}$<br/>$[E] = \\text{J} = \\text{M·L}^2\\text{·T}^{-2}$ ✓',
-        '<strong>Exemple 2 — Détection d\'erreur : $P = F \\times v^2$ (faux !)</strong><br/>$[F \\times v^2] = \\text{M·L·T}^{-2} \\times (\\text{L·T}^{-1})^2 = \\text{M·L}^3\\text{·T}^{-4}$<br/>$[P] = \\text{W} = \\text{M·L}^2\\text{·T}^{-3}$<br/>$\\text{M·L}^3\\text{·T}^{-4} \\neq \\text{M·L}^2\\text{·T}^{-3}$ → formule <strong>fausse</strong>. La formule correcte est $P = F \\times v$.',
-        '<strong>Exemple 3 — Électrotechnique : vérifier $U = \\sqrt{P \\times R}$</strong><br/>$[P \\times R] = \\text{M}^2\\text{·L}^4\\text{·T}^{-6}\\text{·I}^{-2}$<br/>$\\left[\\sqrt{P \\times R}\\right] = \\text{M·L}^2\\text{·T}^{-3}\\text{·I}^{-1} = [\\text{V}]$ ✓',
-        '<strong>Exemple 4 — Hydraulique : nombre de Reynolds</strong><br/>$Re = \\rho v D / \\mu$ où $[\\rho] = \\text{M·L}^{-3}$, $[v] = \\text{L·T}^{-1}$, $[D] = \\text{L}$, $[\\mu] = \\text{M·L}^{-1}\\text{·T}^{-1}$<br/>$[Re] = \\frac{\\text{M·L}^{-1}\\text{·T}^{-1}}{\\text{M·L}^{-1}\\text{·T}^{-1}} = 1$ → adimensionnel ✓'
+        'Dimension attendue, celle d\'une puissance :$$[P] = \\mathrm{M \\cdot L^2 \\cdot T^{-3}}$$',
+        'Formule (1) :$$\\begin{aligned} [\\rho\\, g\\, H] &= \\mathrm{M \\cdot L^{-3}} \\times \\mathrm{L \\cdot T^{-2}} \\times \\mathrm{L} \\\\[4pt] &= \\mathrm{M \\cdot L^{-1} \\cdot T^{-2}} \\end{aligned}$$C\'est la dimension d\'une pression. La formule (1) est à écarter.',
+        'Formule (2), avec un débit en m³/s, donc $[q_v] = \\mathrm{L^3 \\cdot T^{-1}}$ :$$\\begin{aligned} [\\rho\\, g\\, q_v\\, H] &= \\mathrm{M \\cdot L^{-1} \\cdot T^{-2}} \\times \\mathrm{L^3 \\cdot T^{-1}} \\\\[4pt] &= \\mathrm{M \\cdot L^{2} \\cdot T^{-3}} \\end{aligned}$$C\'est bien la dimension d\'une puissance.',
+        'Formule (3) : le nombre $\\dfrac{1}{2}$ n\'a pas de dimension. Elle a donc la même dimension que la formule (2), et le contrôle ne permet pas de l\'écarter.'
       ],
-      answer: 'L\'analyse dimensionnelle permet de vérifier toute formule physique, de détecter des erreurs et de construire des nombres adimensionnels universels comme le nombre de Reynolds.'
+      answer: 'Seule la formule (1) est écartée par les dimensions. Les formules (2) et (3) sont homogènes : c\'est le cours qui indique que la (2) est la bonne.'
     },
-
-    formulas: [
-      '<strong>Force</strong> : $[F] = \\text{M·L·T}^{-2}$',
-      '<strong>Énergie</strong> : $[W] = \\text{M·L}^2\\text{·T}^{-2}$',
-      '<strong>Puissance</strong> : $[P] = \\text{M·L}^2\\text{·T}^{-3}$',
-      '<strong>Pression</strong> : $[P_{\\text{press}}] = \\text{M·L}^{-1}\\text{·T}^{-2}$',
-      '<strong>Tension électrique</strong> : $[U] = \\text{M·L}^2\\text{·T}^{-3}\\text{·I}^{-1}$',
-      '<strong>Viscosité dynamique</strong> : $[\\mu] = \\text{M·L}^{-1}\\text{·T}^{-1}$',
-      '<strong>Principe d\'homogénéité</strong> : $A = B \\Rightarrow [A] = [B]$',
-    ],
-
-    diagram: {
-      theme: 'maths',
-      kicker: 'Mécanique des fluides — nombre de Reynolds',
-      title: 'Écoulement dans une tuyauterie : laminaire ou turbulent ?',
-      description: 'Le nombre de Reynolds <strong>Re = ρvD/µ</strong> compare les forces d\'inertie aux forces de viscosité dans un fluide en écoulement. Reprenons l\'exemple chiffré du cours : une conduite d\'eau de diamètre $D = 50$ mm parcourue à $v = 1{,}5$ m/s.',
-      svg: `
-        <svg viewBox="0 0 460 260" role="img" aria-labelledby="bts-analysedim-reynolds-title bts-analysedim-reynolds-desc">
-          <title id="bts-analysedim-reynolds-title">Écoulement turbulent dans une conduite d'eau</title>
-          <desc id="bts-analysedim-reynolds-desc">Coupe longitudinale d'une tuyauterie : le fluide entre à gauche avec sa vitesse v, s'écoule dans un tube de diamètre D, et les lignes de courant chaotiques à l'intérieur indiquent un régime turbulent ; le nombre de Reynolds est calculé en bas du schéma.</desc>
-          <text class="annotation-label" x="14" y="45">ρ = 1000 kg/m³</text>
-          <text class="annotation-label" x="14" y="60">µ = 1,002×10⁻³ Pa·s</text>
-          <text class="annotation-label" x="14" y="118">v = 1,5 m/s</text>
-          <line class="graph-line" x1="14" y1="130" x2="52" y2="130"></line>
-          <polygon class="plot-point" points="46,124 56,130 46,136"></polygon>
-          <line class="grid-line" x1="58" y1="80" x2="366" y2="80"></line>
-          <line class="frame-line" x1="58" y1="90" x2="366" y2="90"></line>
-          <line class="frame-line" x1="58" y1="170" x2="366" y2="170"></line>
-          <line class="grid-line" x1="58" y1="180" x2="366" y2="180"></line>
-          <line class="grid-line" x1="70" y1="80" x2="62" y2="90"></line>
-          <line class="grid-line" x1="100" y1="80" x2="92" y2="90"></line>
-          <line class="grid-line" x1="130" y1="80" x2="122" y2="90"></line>
-          <line class="grid-line" x1="160" y1="80" x2="152" y2="90"></line>
-          <line class="grid-line" x1="190" y1="80" x2="182" y2="90"></line>
-          <line class="grid-line" x1="220" y1="80" x2="212" y2="90"></line>
-          <line class="grid-line" x1="250" y1="80" x2="242" y2="90"></line>
-          <line class="grid-line" x1="280" y1="80" x2="272" y2="90"></line>
-          <line class="grid-line" x1="310" y1="80" x2="302" y2="90"></line>
-          <line class="grid-line" x1="340" y1="80" x2="332" y2="90"></line>
-          <line class="grid-line" x1="70" y1="180" x2="62" y2="170"></line>
-          <line class="grid-line" x1="100" y1="180" x2="92" y2="170"></line>
-          <line class="grid-line" x1="130" y1="180" x2="122" y2="170"></line>
-          <line class="grid-line" x1="160" y1="180" x2="152" y2="170"></line>
-          <line class="grid-line" x1="190" y1="180" x2="182" y2="170"></line>
-          <line class="grid-line" x1="220" y1="180" x2="212" y2="170"></line>
-          <line class="grid-line" x1="250" y1="180" x2="242" y2="170"></line>
-          <line class="grid-line" x1="280" y1="180" x2="272" y2="170"></line>
-          <line class="grid-line" x1="310" y1="180" x2="302" y2="170"></line>
-          <line class="grid-line" x1="340" y1="180" x2="332" y2="170"></line>
-          <path class="graph-line" d="M65,105 Q95,92 125,105 Q155,118 185,104 Q215,90 245,106 Q275,120 305,104 Q335,90 365,106" fill="none"></path>
-          <path class="graph-line" d="M65,130 Q95,142 125,130 Q155,118 185,131 Q215,144 245,129 Q275,116 305,131 Q335,144 365,129" fill="none"></path>
-          <path class="graph-line" d="M65,155 Q95,168 125,155 Q155,142 185,156 Q215,170 245,154 Q275,140 305,156 Q335,170 365,154" fill="none"></path>
-          <circle class="plot-point-alt" cx="145" cy="118" r="4"></circle>
-          <circle class="plot-point-alt" cx="225" cy="144" r="4"></circle>
-          <circle class="plot-point-alt" cx="305" cy="112" r="4"></circle>
-          <path class="grid-line" d="M141,118 q4,-6 8,0 q4,6 -8,0" fill="none"></path>
-          <path class="grid-line" d="M221,144 q4,-6 8,0 q4,6 -8,0" fill="none"></path>
-          <path class="grid-line" d="M301,112 q4,-6 8,0 q4,6 -8,0" fill="none"></path>
-          <line class="graph-line" x1="366" y1="130" x2="396" y2="130"></line>
-          <polygon class="plot-point" points="390,124 400,130 390,136"></polygon>
-          <line class="guide-line" x1="408" y1="90" x2="408" y2="170"></line>
-          <line class="axis" x1="402" y1="90" x2="414" y2="90"></line>
-          <line class="axis" x1="402" y1="170" x2="414" y2="170"></line>
-          <polygon class="plot-point" points="404,96 408,88 412,96"></polygon>
-          <polygon class="plot-point" points="404,164 408,172 412,164"></polygon>
-          <text class="axis-label" x="420" y="126">D</text>
-          <text class="tick-label" x="420" y="142">50 mm</text>
-          <text class="annotation-label" x="212" y="200" text-anchor="middle">Re = ρ·v·D / µ ≈ 74 850</text>
-          <text class="annotation-label" x="212" y="220" text-anchor="middle">Écoulement TURBULENT (Re > 4000)</text>
-        </svg>
-      `,
-      notes: [
-        'Données reprises de l\'exemple chiffré du cours : <strong>ρ = 1000 kg/m³</strong> (eau), <strong>v = 1{,}5 m/s</strong>, <strong>D = 50 mm</strong>, <strong>µ = 1{,}002 × 10⁻³ Pa·s</strong> (viscosité à 20°C).',
-        'Calcul indépendant : $Re = \\dfrac{\\rho v D}{\\mu} = \\dfrac{1000 \\times 1{,}5 \\times 0{,}050}{1{,}002 \\times 10^{-3}} \\approx 74\\,850$.',
-        'Comme <strong>Re ≈ 74 850 > 4000</strong>, l\'écoulement est <strong>turbulent</strong> : les lignes de courant se mélangent de façon chaotique au lieu de glisser en couches parallèles comme en régime laminaire.'
-      ],
-      reading: 'Un nombre de Reynolds élevé (régime turbulent) annonce des <strong>pertes de charge plus importantes</strong> dans la tuyauterie qu\'en régime laminaire — un point essentiel pour bien dimensionner une pompe.',
-      caption: 'Schéma de principe d\'une conduite d\'eau en régime turbulent (Re ≈ 74 850), avec les grandeurs du nombre de Reynolds reprises de l\'exemple chiffré du cours.'
-    },
-
+    piege: '<strong>Croire qu\'une formule homogène est forcément juste.</strong> L\'écriture $E = m\\,v^2$ est homogène, mais l\'énergie cinétique vaut $\\dfrac{1}{2}\\,m\\,v^2$. Le contrôle ne voit pas un nombre oublié.<br/><br/><strong>Mélanger les unités dans le calcul.</strong> Une formule juste donne un résultat faux si le diamètre reste en millimètres. Il faut convertir avant de remplacer les lettres par des valeurs.<br/><br/><strong>Mettre une unité dans un sinus, un logarithme ou une exponentielle.</strong> Ces fonctions ne s\'appliquent qu\'à des nombres sans dimension : dans $e^{-\\frac{t}{\\tau}}$, le rapport de deux temps convient.',
     recap: [
-      'Le principe d\'homogénéité : les deux membres d\'une équation doivent avoir les mêmes dimensions.',
-      'Notation : $[x]$ = dimension de x en termes de M, L, T, I, θ…',
-      'Une formule homogène n\'est pas forcément juste (peut manquer un facteur numérique).',
-      'Une formule non homogène est forcément fausse.',
-      'Un nombre adimensionnel a une valeur indépendante du système d\'unités.'
-    ],
-
-    piege: `<strong>Pièges fréquents</strong><br/><br/>
-• <strong>Homogène ≠ correct</strong> : $E = mv^2$ est homogène mais faux (il manque le facteur 1/2). L'analyse dimensionnelle détecte les incohérences, pas les erreurs numériques.<br/><br/>
-• <strong>Les constantes numériques sont adimensionnelles</strong> : le $\\frac{1}{2}$ dans $\\frac{1}{2}mv^2$ n'a pas de dimension.<br/><br/>
-• <strong>Confondre dimension et unité</strong> : la dimension de la vitesse est L·T⁻¹, que l'unité soit m/s, km/h ou nœuds.<br/><br/>
-• <strong>Les fonctions transcendantes (sin, ln, exp) ne s'appliquent qu'à des nombres adimensionnels</strong> : $\\sin(\\theta)$ est correct si $\\theta$ est en radians (adimensionnel). $\\sin(5\\;\\text{m})$ n'a aucun sens.`,
+      'Les deux membres d\'une formule, et tous les termes d\'une somme, ont la même dimension.',
+      'Une formule non homogène est fausse, sans exception.',
+      'Une formule homogène peut encore contenir une erreur de nombre.',
+      'La dimension ne change pas avec l\'unité : m/s et km/h mesurent la même grandeur.',
+      'Un rendement, un COP ou un nombre de Reynolds n\'a pas d\'unité.'
+    ]
   },
 
   quiz: [
     {
-      q: 'Quelle est la dimension de la vitesse ?',
-      options: ['M·L·T⁻²', 'L·T⁻¹', 'M·L⁻¹·T⁻¹', 'L²·T⁻²'],
+      q: 'Quelle est la dimension d\'une vitesse ?',
+      options: ['$\\mathrm{L \\cdot T}$', '$\\mathrm{L \\cdot T^{-1}}$', '$\\mathrm{L \\cdot T^{-2}}$', '$\\mathrm{T \\cdot L^{-1}}$'],
       answer: 1,
-      correction: '[v] = [distance/temps] = L/T = L·T⁻¹. La dimension M·L·T⁻² est celle d\'une force (newton).',
+      correction: 'Une vitesse est une longueur divisée par un temps, comme l\'indique son unité, le m/s. $\\mathrm{L \\cdot T^{-2}}$ est la dimension d\'une accélération, en m/s².'
     },
     {
-      q: 'Une équation physique est homogène si :',
-      options: ['Tous les termes ont la même valeur numérique', 'Tous les termes ont la même dimension', 'Tous les termes ont la même unité', 'Les deux membres sont positifs'],
-      answer: 1,
-      correction: 'L\'homogénéité dimensionnelle signifie que tous les termes d\'une somme, et les deux membres d\'une égalité, ont la même dimension.',
-    },
-    {
-      q: 'La formule $P = F \\times v$ (puissance = force × vitesse) est-elle homogène ?',
-      options: ['Non, les dimensions ne correspondent pas', 'Oui : [F·v] = M·L²·T⁻³ = [P]', 'Non, la puissance est en joules', 'Oui, mais seulement en SI'],
-      answer: 1,
-      correction: '[F·v] = (M·L·T⁻²)·(L·T⁻¹) = M·L²·T⁻³ = [W]. Homogène ✓. (Les dimensions sont universelles, pas les unités.)',
-    },
-    {
-      q: 'Le rendement $\\eta = P_{\\text{utile}} / P_{\\text{totale}}$ est :',
-      options: ['Exprimé en watts', 'Adimensionnel', 'Exprimé en joules', 'Exprimé en %·s'],
-      answer: 1,
-      correction: '[η] = [W]/[W] = 1 : adimensionnel. Les pourcentages sont une convention de représentation, pas une dimension.',
-    },
-    {
-      q: 'Quelle formule est dimensionnellement incorrecte pour l\'énergie potentielle ?',
-      options: ['$E_p = mgh$', '$E_p = \\frac{1}{2}mv^2$', '$E_p = F \\times v$', '$E_p = P \\times t$'],
+      q: 'Le débit volumique d\'une gaine est $q_v = v \\times S$, avec $v$ en m/s et $S$ en m². Dans quelle unité obtient-on $q_v$ ?',
+      options: ['En m²/s', 'En m³/h', 'En m³/s', 'En m/s³'],
       answer: 2,
-      correction: '[F·v] = N·m/s = W (puissance), pas J (énergie). Les autres formules donnent bien des joules : [mgh] = kg·m/s²·m = J ; [½mv²] = kg·(m/s)² = J ; [Pt] = W·s = J.',
+      correction: 'On multiplie les unités : des m/s par des m² donnent des m³/s. Le m³/h est aussi une unité de débit, mais il faut multiplier par 3 600 pour l\'obtenir.'
     },
     {
-      q: 'La viscosité dynamique μ a pour dimension M·L⁻¹·T⁻¹. Son unité SI est :',
-      options: ['m²/s', 'N/m²', 'Pa·s', 'kg/m³'],
+      q: 'Dans une note de calcul, on lit « distance = vitesse + durée ». Que peut-on dire de cette relation ?',
+      options: [
+        'Elle est juste si la vitesse est en m/s et la durée en s',
+        'Elle est fausse : on ne peut pas additionner ces grandeurs',
+        'Elle est homogène, mais il manque un nombre devant la durée',
+        'Elle est juste seulement quand la vitesse reste constante'
+      ],
+      answer: 1,
+      correction: 'Une vitesse et une durée n\'ont pas la même dimension : aucune unité ne permet de les additionner. La relation juste est un produit, $d = v \\times t$, à vitesse constante.'
+    },
+    {
+      q: 'Une pompe à chaleur a un COP de 3,5. Quelle est l\'unité du COP ?',
+      options: ['Le kilowatt', 'Le kilowattheure', 'Aucune, c\'est un nombre sans unité', 'Le kelvin, car il dépend des températures'],
       answer: 2,
-      correction: '[μ] = M·L⁻¹·T⁻¹ = kg/(m·s) = (kg·m⁻¹·s⁻²)·s = Pa·s. L\'unité Pa·s (pascal-seconde) est bien l\'unité SI de la viscosité dynamique.',
+      correction: 'Le COP est une puissance divisée par une puissance : les unités se simplifient. Il dépend bien des températures, mais cela ne lui donne pas d\'unité.'
     },
     {
-      q: 'Le nombre de Reynolds $Re = \\rho v D / \\mu$ est adimensionnel. Cela signifie que :',
-      figure: {
-        svg: `
-          <svg viewBox="0 0 360 150" role="img" aria-labelledby="qdim-re-title qdim-re-desc">
-            <title id="qdim-re-title">Simplification dimensionnelle du nombre de Reynolds</title>
-            <desc id="qdim-re-desc">Le numerateur du nombre de Reynolds, produit de la masse volumique, de la vitesse et du diametre, se decompose en masse sur longueur multipliee par temps. Le denominateur, la viscosite dynamique, a exactement la meme dimension. Le rapport vaut donc un, sans aucune unite.</desc>
-            <text class="annotation-label" x="30" y="42">[ρ·v·D]</text>
-            <text class="tick-label" x="110" y="42">= (M·L⁻³)(L·T⁻¹)(L) = M·L⁻¹·T⁻¹</text>
-            <line class="axis" x1="30" y1="58" x2="330" y2="58" stroke-width="3"></line>
-            <text class="annotation-label" x="30" y="82">[μ]</text>
-            <text class="tick-label" x="110" y="82">= M·L⁻¹·T⁻¹</text>
-            <line class="graph-line" x1="180" y1="98" x2="180" y2="112" stroke="var(--secondary)"></line>
-            <polygon points="180,122 173,105 187,105" fill="var(--secondary)"></polygon>
-            <text class="axis-label" x="180" y="142" text-anchor="middle" fill="var(--secondary)">[Re] = 1 — aucune unité</text>
-          </svg>
-        `,
-        caption: 'Numérateur et dénominateur ont la même dimension : le rapport est un nombre pur.'
-      },
-      options: ['Re n\'a pas d\'unité mais dépend du système', 'Re a la même valeur en SI et en CGS', 'Re s\'exprime en Pa', 'Re est toujours égal à 1'],
+      q: 'Quelle formule ne peut pas donner une énergie ?',
+      options: ['$E = m\\,g\\,h$', '$E = P \\times t$', '$E = \\dfrac{1}{2}\\,m\\,v^2$', '$E = F \\times v$'],
+      answer: 3,
+      correction: 'Une force multipliée par une vitesse donne des $\\text{N} \\cdot \\text{m/s}$, donc des watts : c\'est une puissance. Les trois autres expressions donnent des joules.'
+    },
+    {
+      q: 'La pression au bas d\'une colonne d\'eau est $p = \\rho\\, g\\, h$. Quelle dimension obtient-on ?',
+      options: [
+        '$\\mathrm{M \\cdot L^{-1} \\cdot T^{-2}}$',
+        '$\\mathrm{M \\cdot L \\cdot T^{-2}}$',
+        '$\\mathrm{M \\cdot L^{-2} \\cdot T^{-2}}$',
+        '$\\mathrm{M \\cdot L^{2} \\cdot T^{-2}}$'
+      ],
+      answer: 0,
+      correction: 'On additionne les exposants de $\\mathrm{L}$ :$$\\begin{aligned} [\\rho\\, g\\, h] &= \\mathrm{M \\cdot L^{-3}} \\times \\mathrm{L \\cdot T^{-2}} \\times \\mathrm{L} \\\\[4pt] &= \\mathrm{M \\cdot L^{-1} \\cdot T^{-2}} \\end{aligned}$$Oublier la hauteur $h$ laisse $\\mathrm{L^{-2}}$. Avec $\\mathrm{L}$ seul, on obtient une force.'
+    },
+    {
+      q: 'On contrôle une formule et on la trouve homogène. Que peut-on affirmer ?',
+      options: [
+        'La formule est juste, on peut calculer sans autre vérification',
+        'La formule est juste à condition d\'utiliser les unités de base',
+        'La formule est possible, mais un nombre peut encore manquer',
+        'La formule est fausse, car une formule juste n\'a pas de dimension'
+      ],
+      answer: 2,
+      correction: 'Les nombres comme $\\dfrac{1}{2}$ ou $2\\pi$ n\'ont pas de dimension : leur absence ne se voit pas. L\'homogénéité est nécessaire, elle ne suffit pas.'
+    },
+    {
+      q: 'Un étudiant écrit que la fréquence d\'un pendule vaut $f = \\sqrt{\\dfrac{g}{l}}$, avec $g$ en m/s² et $l$ en m. La formule exacte est $f = \\dfrac{1}{2\\pi}\\sqrt{\\dfrac{g}{l}}$. Pourquoi le contrôle des dimensions ne révèle-t-il rien ?',
+      options: [
+        'Parce que la racine carrée supprime toutes les dimensions',
+        'Parce que le nombre $2\\pi$ n\'a pas de dimension',
+        'Parce qu\'une fréquence n\'a pas de dimension',
+        'Parce que $g$ et $l$ ont la même dimension'
+      ],
       answer: 1,
-      correction: 'Un nombre adimensionnel a la même valeur quel que soit le système d\'unités utilisé (SI, CGS, impérial). C\'est l\'intérêt fondamental des nombres adimensionnels.',
+      correction: 'Les deux écritures donnent $\\mathrm{T^{-1}}$, la dimension d\'une fréquence. Le facteur $\\dfrac{1}{2\\pi}$ est un nombre pur. La racine ne supprime pas les dimensions : elle divise les exposants par 2.'
     },
     {
-      q: 'On veut vérifier si $U = \\frac{P}{I}$ est homogène. En dimensions :',
-      options: ['$[P/I] = \\text{M·L}^2\\text{·T}^{-3}\\text{·I}^{-1}$ = [V] ✓', '$[P/I] = \\text{M·L}^2\\text{·T}^{-3}\\text{·I}$ ≠ [V] ✗', '$[P/I] = \\text{W/A} \\neq \\text{V}$ ✗', '$[P/I] = \\text{M·L}^2\\text{·T}^{-2}$ = [J] ✓'],
+      q: 'La chaleur reçue par de l\'eau est $Q = m \\times c \\times \\Delta\\theta$, avec $Q$ en J, $m$ en kg et $\\Delta\\theta$ en K. Quelle est l\'unité de $c$ ?',
+      options: ['J·kg·K', 'J·K/kg', 'W/(kg·K)', 'J/(kg·K)'],
+      answer: 3,
+      correction: 'On isole $c$ : c\'est $Q$ divisé par $m$ et par $\\Delta\\theta$, donc des joules divisés par des kilogrammes et des kelvins. L\'unité J·K/kg vient d\'une division par la masse seule.'
+    },
+    {
+      q: 'La viscosité dynamique a pour dimension $\\mathrm{M \\cdot L^{-1} \\cdot T^{-1}}$. Quelle est son unité ?',
+      options: ['Le pascal-seconde (Pa·s)', 'Le pascal par seconde (Pa/s)', 'Le mètre carré par seconde (m²/s)', 'Le newton par mètre (N/m)'],
       answer: 0,
-      correction: '[P/I] = (M·L²·T⁻³) / I = M·L²·T⁻³·I⁻¹ = [V] ✓. Et en unités : W/A = V effectivement (c\'est la définition du volt).',
+      correction: 'Un pascal vaut $1\\ \\text{kg} \\cdot \\text{m}^{-1} \\cdot \\text{s}^{-2}$. En le multipliant par une seconde, on obtient $\\text{kg} \\cdot \\text{m}^{-1} \\cdot \\text{s}^{-1}$. Le m²/s est l\'unité de la viscosité cinématique.'
     },
     {
-      q: 'Peut-on écrire la formule $d = v + t$ (distance = vitesse + temps) ?',
-      figure: {
-        svg: `
-          <svg viewBox="0 0 340 150" role="img" aria-labelledby="qdim-somme-title qdim-somme-desc">
-            <title id="qdim-somme-title">On n'additionne que des grandeurs de meme dimension</title>
-            <desc id="qdim-somme-desc">Deux boites representent une vitesse en longueur sur temps et un temps. Un signe plus entre les deux est barre, car les deux dimensions sont differentes. Une comparaison rappelle qu'on ne peut pas plus additionner des metres par seconde et des secondes que des pommes et des litres.</desc>
-            <rect x="25" y="42" width="100" height="46" rx="8" fill="color-mix(in srgb, var(--diagram-accent) 14%, var(--bg-card))" stroke="color-mix(in srgb, var(--diagram-accent) 40%, var(--border))"></rect>
-            <text class="annotation-label" x="75" y="62" text-anchor="middle">v</text>
-            <text class="tick-label" x="75" y="80" text-anchor="middle">L·T⁻¹  (m/s)</text>
-            <rect x="185" y="42" width="100" height="46" rx="8" fill="color-mix(in srgb, var(--secondary) 14%, var(--bg-card))" stroke="color-mix(in srgb, var(--secondary) 40%, var(--border))"></rect>
-            <text class="annotation-label" x="235" y="62" text-anchor="middle" fill="var(--secondary)">t</text>
-            <text class="tick-label" x="235" y="80" text-anchor="middle">T  (s)</text>
-            <text class="axis-label" x="155" y="70" text-anchor="middle">+</text>
-            <line class="graph-line" x1="140" y1="80" x2="172" y2="52" stroke="var(--error)" stroke-width="4"></line>
-            <text class="annotation-label" x="170" y="118" text-anchor="middle" fill="var(--error)">dimensions différentes → addition impossible</text>
-            <text class="tick-label" x="170" y="138" text-anchor="middle">On ne peut additionner que des grandeurs de MÊME dimension.</text>
-          </svg>
-        `,
-        caption: 'Additionner exige l\'identité des dimensions ; multiplier, non.'
-      },
-      options: ['Oui si on utilise des unités cohérentes', 'Non, car [v] ≠ [t]', 'Oui, en choisissant les bonnes unités', 'Non, seulement si d est en mètres'],
+      q: 'Le nombre de Reynolds n\'a pas de dimension. Quelle est la conséquence pratique ?',
+      options: [
+        'Il est toujours égal à 1, quel que soit l\'écoulement',
+        'Il s\'exprime en pascals dans le système international',
+        'Il a la même valeur dans tout système d\'unités cohérent',
+        'Il se calcule sans convertir le diamètre en mètres'
+      ],
+      answer: 2,
+      correction: 'Les unités se simplifient entre le numérateur et le dénominateur, à condition d\'être cohérentes. Un diamètre laissé en millimètres avec une vitesse en m/s donne une valeur mille fois trop grande.'
+    },
+    {
+      q: 'Le flux rayonné par une surface est $\\varphi = \\sigma \\times T^4$, avec $\\varphi$ en W/m² et $T$ en K. Quelle est l\'unité de $\\sigma$ ?',
+      options: ['W/(m²·K)', 'W/(m²·K⁴)', 'W·K⁴/m²', 'W/m²'],
       answer: 1,
-      correction: 'Non. [v] = L·T⁻¹ et [t] = T. On ne peut pas additionner des grandeurs de dimensions différentes, quelle que soit l\'unité choisie. C\'est une violation du principe d\'homogénéité.',
-    },
-    {
-      q: 'La constante de temps d\'un circuit RC est $\\tau = RC$. Vérifier que $\\tau$ s\'exprime bien en secondes.',
-      options: ['[RC] = Ω·F = (V/A)·(C/V) = C/A = s ✓', '[RC] = Ω·F = V²/W ≠ s ✗', '[RC] = Ω·F = W·s² ≠ s ✗', '[RC] = Ω·F = A²·s ≠ s ✗'],
-      answer: 0,
-      correction: '[R·C] = Ω × F = (V/A) × (A·s/V) = s ✓. La constante de temps RC est bien homogène à un temps.',
-    },
-    {
-      q: 'La charge électrique stockée dans une batterie s\'écrit $Q = I \\times t$ (intensité × temps). Quelle est la dimension de $Q$ ?',
-      options: ['$\\text{I·T}$', '$\\text{I·T}^{-1}$', '$\\text{I}^2\\text{·T}$', '$\\text{M·I·T}$'],
-      answer: 0,
-      correction: '[Q] = [I]×[t] = I·T. C\'est cette dimension qui justifie l\'unité pratique de charge : l\'ampère-heure (A·h), utilisée sur les plaques signalétiques de batteries.',
-    },
-    {
-      q: 'La pression hydrostatique s\'écrit $p = \\rho g h$, avec $[\\rho] = \\text{M·L}^{-3}$, $[g] = \\text{L·T}^{-2}$ et $[h] = \\text{L}$. Quelle est la dimension de $p$ ?',
-      options: ['$\\text{M·L}^{-1}\\text{·T}^{-2}$', '$\\text{M·L}^{-2}\\text{·T}^{-2}$', '$\\text{M·L}^{-1}\\text{·T}^{-1}$', '$\\text{M·L}^2\\text{·T}^{-2}$'],
-      answer: 0,
-      correction: '[ρgh] = M·L⁻³ × L·T⁻² × L = M·L^(-3+1+1)·T⁻² = M·L⁻¹·T⁻². C\'est bien la dimension d\'une pression, cohérente avec la formule.',
-    },
-    {
-      q: 'Le débit volumique d\'une pompe s\'écrit $Q = v \\times A$ (vitesse × section). Quelle est sa dimension ?',
-      options: ['$\\text{L}^3\\text{·T}^{-1}$', '$\\text{L}^2\\text{·T}^{-1}$', '$\\text{L}^3\\text{·T}^{-2}$', '$\\text{L·T}^{-3}$'],
-      answer: 0,
-      correction: '[v×A] = (L·T⁻¹) × L² = L³·T⁻¹, cohérent avec l\'unité m³/s. C\'est la dimension d\'un volume par unité de temps.',
-    },
-    {
-      q: 'Dans un virage, la force centripète s\'écrit $F = \\dfrac{mv^2}{r}$. Quelle est sa dimension ?',
-      options: ['$\\text{M·L·T}^{-2}$', '$\\text{M·L}^2\\text{·T}^{-2}$', '$\\text{M·L}^{-1}\\text{·T}^{-2}$', '$\\text{M·L·T}^{-1}$'],
-      answer: 0,
-      correction: '[mv²/r] = M × (L·T⁻¹)² / L = M·L²·T⁻² / L = M·L·T⁻², qui est bien la dimension d\'une force. La formule est donc homogène.',
-    },
-    {
-      q: 'En chimie, la concentration molaire s\'écrit $c = n/V$ (quantité de matière / volume). Quelle est sa dimension ?',
-      options: ['$\\text{N·L}^{-3}$', '$\\text{N}^{-1}\\text{·L}^3$', '$\\text{M·L}^{-3}$', '$\\text{N·L}^3$'],
-      answer: 0,
-      correction: '[c] = [n]/[V] = N/L³ = N·L⁻³ (N étant ici la dimension "quantité de matière", pas l\'unité newton). Ne pas confondre avec la masse volumique M·L⁻³.',
-    },
-    {
-      q: 'La masse molaire d\'un composé s\'écrit $M_{\\text{molaire}} = m/n$ (masse / quantité de matière). Quelle est sa dimension ?',
-      options: ['$\\text{M·N}^{-1}$', '$\\text{N·M}^{-1}$', '$\\text{M·N}$', '$\\text{M·L}^{-3}$'],
-      answer: 0,
-      correction: '[M_molaire] = [m]/[n] = M/N = M·N⁻¹, cohérente avec l\'unité g/mol utilisée en chimie.',
-    },
-    {
-      q: 'Le COP (coefficient de performance) d\'une pompe à chaleur vaut 3,5. Quelle est sa dimension ?',
-      options: ['Adimensionnel (sans dimension)', 'Exprimé en W', 'Exprimé en J', 'Exprimé en W·s⁻¹'],
-      answer: 0,
-      correction: 'Le COP est un rapport de deux puissances (utile/absorbée), donc [COP] = [P]/[P] = 1 : il est adimensionnel, comme le rendement η.',
-    },
-    {
-      q: 'Pour calculer une vitesse à partir d\'une distance $d$ (L) et d\'un temps $t$ (T), quelle formule est dimensionnellement correcte ?',
-      options: ['$v = d/t$', '$v = d/t^2$', '$v = d^2/t$', '$v = d \\times t$'],
-      answer: 0,
-      correction: '[d/t] = L·T⁻¹ = [v] ✓. Les autres formules donnent des dimensions différentes : L·T⁻² (accélération), L²·T⁻¹, ou L·T.',
-    },
-    {
-      q: 'On suppose que la période $T$ d\'un pendule s\'écrit $T = k \\cdot l^a \\cdot g^b$, avec $[l] = \\text{L}$ et $[g] = \\text{L·T}^{-2}$. Sachant que $[T] = \\text{T}$ (un temps), quelles valeurs de $a$ et $b$ rendent la formule homogène ?',
-      options: ['$a = 1/2,\\; b = -1/2$', '$a = -1/2,\\; b = 1/2$', '$a = 1,\\; b = -1$', '$a = 1/2,\\; b = 1/2$'],
-      answer: 0,
-      correction: '$[l^a g^b] = \\text{L}^a\\,(\\text{L·T}^{-2})^b = \\text{L}^{a+b}\\text{·T}^{-2b}$. Il faut $a+b=0$ et $-2b=1$, donc $b=-1/2$ et $a=1/2$ : c\'est exactement la formule connue $T = k\\sqrt{l/g}$.',
-    },
-    {
-      q: 'Pour un système de chauffage, la chaleur échangée s\'écrit $Q_{\\text{th}} = mc\\Delta T$, avec $[Q_{\\text{th}}] = \\text{M·L}^2\\text{·T}^{-2}$ (énergie) et $[\\Delta T] = \\theta$. Quelle est la dimension de la chaleur massique $c$ ?',
-      options: ['$\\text{L}^2\\text{·T}^{-2}\\text{·θ}^{-1}$', '$\\text{M·L}^2\\text{·T}^{-2}\\text{·θ}^{-1}$', '$\\text{L}^2\\text{·T}^{-2}\\text{·θ}$', '$\\text{M·θ}^{-1}$'],
-      answer: 0,
-      correction: '[c] = [Q_th] / ([m]×[ΔT]) = (M·L²·T⁻²) / (M·θ) = L²·T⁻²·θ⁻¹, cohérente avec l\'unité J·kg⁻¹·K⁻¹.',
-    },
-    {
-      q: 'La loi d\'Ohm s\'écrit $U = R \\times I$. Sachant que $[U] = \\text{M·L}^2\\text{·T}^{-3}\\text{·I}^{-1}$ et $[R] = \\text{M·L}^2\\text{·T}^{-3}\\text{·I}^{-2}$, cette formule est-elle homogène ?',
-      options: ['Oui : [R·I] = M·L²·T⁻³·I⁻¹ = [U] ✓', 'Non : [R·I] a une dimension différente de [U]', 'Oui, mais seulement en unités SI', 'Non, R n\'a pas de dimension'],
-      answer: 0,
-      correction: '[R×I] = (M·L²·T⁻³·I⁻²) × I = M·L²·T⁻³·I⁻¹ = [U] ✓. La loi d\'Ohm est bien homogène, comme toute loi physique correctement établie.',
-    },
+      correction: 'On divise l\'unité du flux par des K⁴. Le W/(m²·K) est l\'unité d\'un coefficient d\'échange, pour une formule où la température n\'a pas d\'exposant.'
+    }
   ],
 
-  exercice: {
-    type: 'numeric',
-    generate() {
-      // Exercice de vérification numérique : calculer une puissance à partir d'une force et d'une vitesse
-      // puis vérifier l'homogénéité avec une deuxième formule
-      const type = pick(['puissance_fv', 'pression_F_sur_A', 'energie_cinetique', 'debit_volumique', 'concentration_molaire', 'puissance_thermique']);
-
-      if (type === 'puissance_fv') {
-        const F = pick([500, 800, 1200, 2000, 3000]);
-        const v_kmh = pick([3.6, 7.2, 10.8, 18]);
-        const v_ms = v_kmh / 3.6;
-        const P = F * v_ms;
-        const context = pick(['chariot élévateur', 'tapis roulant logistique', 'système de convoyage automatisé', 'courroie d\'entraînement d\'un ventilateur de centrale de traitement d\'air (CTA)']);
+  exercices: [
+    {
+      titre: 'Du débit en m³/s au débit en m³/h',
+      source: null,
+      generate() {
+        const lieu = pick([
+          { q: 'Lucie', t: 'la conduite de chauffage d\'une école', f: 'l\'eau', s: [12, 30], v: [0.5, 1.2] },
+          { q: 'Malik', t: 'la conduite d\'eau glacée d\'un hôtel', f: 'l\'eau', s: [30, 80], v: [1, 1.8] },
+          { q: 'Jeanne', t: 'la gaine de soufflage d\'un magasin', f: 'l\'air', s: [600, 1500], v: [3, 5] }
+        ]);
+        const s = rand(lieu.s[0], lieu.s[1]), v = randFloat(lieu.v[0], lieu.v[1], 1);
+        const qs = parseFloat((v * s / 10000).toFixed(5)), qh = parseFloat((qs * 3600).toFixed(1));
         return {
-          statement: `Un ${context} exerce une force motrice de $F = ${F}\\;\\text{N}$ et avance à $v = ${fr(v_kmh)}\\;\\text{km/h}$.<br/><br/>
-1. Convertir $v$ en m/s.<br/>
-2. Calculer la puissance mécanique $P = F \\times v$ (en W).`,
-          answer: parseFloat(P.toFixed(1)),
-          tolerance: 1,
-          unit: 'W',
-          hint: `Convertir d'abord : $v(\\text{m/s}) = v(\\text{km/h}) / 3{,}6$.`,
+          statement: `${lieu.q} contrôle ${lieu.t}. ${lieu.f === "l'eau" ? "L'eau" : "L'air"} y circule à ${nb(v, 1)} m/s et la section de passage est de ${nb(s)} cm².<br/><br/>La formule $q_v = v \\times S$ donne un débit en m³/s, si la vitesse est en m/s et la section en m². La fiche de mise en service demande des m³/h.<br/><br/><strong>Quel est le débit, en m³/h, arrondi au dixième ?</strong>`,
+          answer: qh, tolerance: Math.max(0.1, 0.01 * qh), unit: 'm³/h',
+          pieges: [v * s / 100 * 3600, v * s * 3600, qs, v * s],
+          hint: 'Convertis d\'abord la section : 1 m² contient 10 000 cm². Calcule ensuite le débit en m³/s, puis multiplie par le nombre de secondes dans une heure.',
           solution: [
-            `$v = ${fr(v_kmh)} / 3{,}6 = ${fr(v_ms, 2)}\\;\\text{m/s}$`,
-            `$P = ${F} \\times ${fr(v_ms, 2)} = ${fr(P, 1)}\\;\\text{W}$`,
-            `Vérification : $[F \\times v] = \\text{N·m·s}^{-1} = \\text{W}$ ✓`,
-          ],
+            `Section en m² :$$S = \\dfrac{${s}}{10\\,000} = ${fr(s / 10000, 4)}\\ \\text{m}^2$$`,
+            `Débit en m³/s :$$\\begin{aligned} q_v &= v \\times S \\\\[4pt] q_v &= ${fr(v, 1)} \\times ${fr(s / 10000, 4)} \\\\[4pt] q_v &= ${fr(qs, 5)}\\ \\text{m}^3\\text{/s} \\end{aligned}$$`,
+            `Débit en m³/h :$$q_v = ${fr(qs, 5)} \\times 3600 = ${fr(qh, 1)}\\ \\text{m}^3\\text{/h}$$`,
+            'Contrôle : des m/s multipliés par des m² donnent bien des m³/s.'
+          ]
         };
       }
-
-      if (type === 'pression_F_sur_A') {
-        const F_kN = pick([10, 15, 20, 25, 30, 50]);
-        const A_cm2 = pick([4, 8, 10, 16, 20, 25]);
-        const F_N = F_kN * 1000;
-        const A_m2 = A_cm2 * 1e-4;
-        const P_Pa = F_N / A_m2;
-        const P_MPa = P_Pa / 1e6;
-        const context = pick(['piston de vérin hydraulique', 'socle de machine-outil', 'pied de charpente métallique']);
-        return {
-          statement: `Un ${context} supporte une force $F = ${F_kN}\\;\\text{kN}$ sur une surface $A = ${A_cm2}\\;\\text{cm}^2$.<br/><br/>
-Calculer la pression $p = F/A$ en MPa (arrondi à 0,01 MPa).`,
-          answer: parseFloat(P_MPa.toFixed(2)),
-          tolerance: 0.01,
-          unit: 'MPa',
-          hint: `Convertir F en N et A en m², puis $p = F/A$ en Pa, puis en MPa ($\\div 10^6$).`,
-          solution: [
-            `$F = ${F_kN} \\times 10^3 = ${F_N}\\;\\text{N}$`,
-            `$A = ${A_cm2} \\times 10^{-4} = ${fr(A_m2)}\\;\\text{m}^2$`,
-            `$p = ${F_N} / ${fr(A_m2)} = ${P_Pa.toFixed(0)}\\;\\text{Pa} = ${fr(P_MPa, 2)}\\;\\text{MPa}$`,
-          ],
-        };
-      }
-
-      if (type === 'energie_cinetique') {
-        const m = pick([500, 800, 1000, 1200, 2000]);
-        const v_kmh = pick([36, 54, 72, 90, 108]);
-        const v_ms = v_kmh / 3.6;
-        const Ec = 0.5 * m * v_ms * v_ms;
-        const Ec_kJ = Ec / 1000;
-        const context = pick(['véhicule de livraison', 'chariot de manutention motorisé', 'nacelle élévatrice en déplacement']);
-        return {
-          statement: `Un ${context} de masse $m = ${m}\\;\\text{kg}$ se déplace à $v = ${v_kmh}\\;\\text{km/h}$.<br/><br/>
-Calculer son énergie cinétique $E_c = \\dfrac{1}{2}mv^2$ en kilojoules (kJ, arrondi à 0,1 kJ).`,
-          answer: parseFloat(Ec_kJ.toFixed(1)),
-          tolerance: 0.1,
-          unit: 'kJ',
-          hint: `Convertir $v$ en m/s, puis $E_c = \\frac{1}{2}mv^2$, résultat en J divisé par 1000.`,
-          solution: [
-            `$v = ${v_kmh}/3{,}6 = ${fr(v_ms, 2)}\\;\\text{m/s}$`,
-            `$E_c = \\frac{1}{2} \\times ${m} \\times ${fr(v_ms, 2)}^2 = \\frac{1}{2} \\times ${m} \\times ${fr(v_ms * v_ms, 2)} = ${Ec.toFixed(0)}\\;\\text{J} = ${fr(Ec_kJ, 1)}\\;\\text{kJ}$`,
-            `Vérification : $[\\frac{1}{2}mv^2] = \\text{kg·m}^2\\text{·s}^{-2} = \\text{J}$ ✓`,
-          ],
-        };
-      }
-
-      if (type === 'debit_volumique') {
-        const v = pick([0.5, 1, 1.5, 2, 2.5, 3]);
-        const A_cm2 = pick([20, 30, 50, 80, 100]);
-        const A_m2 = A_cm2 * 1e-4;
-        const Q_m3s = v * A_m2;
-        const Q_m3h = Q_m3s * 3600;
-        const context = pick(['station de pompage d\'eau potable', 'circuit de refroidissement industriel', 'réseau d\'irrigation agricole']);
-        return {
-          statement: `Dans une installation de type « ${context} », l'eau s'écoule à une vitesse $v = ${fr(v)}\\;\\text{m/s}$ dans une conduite de section $A = ${A_cm2}\\;\\text{cm}^2$.<br/><br/>
-Calculez le débit volumique $Q = v \\times A$ en m³/h (arrondi à 0,1).`,
-          answer: parseFloat(Q_m3h.toFixed(1)),
-          tolerance: 0.2,
-          unit: 'm³/h',
-          hint: `Convertir $A$ en m², calculer $Q = v \\times A$ en m³/s, puis multiplier par 3600 pour obtenir des m³/h.`,
-          solution: [
-            `$A = ${A_cm2} \\times 10^{-4} = ${fr(A_m2, 4)}\\;\\text{m}^2$`,
-            `$Q = ${fr(v)} \\times ${fr(A_m2, 4)} = ${fr(Q_m3s, 5)}\\;\\text{m}^3\\text{/s}$`,
-            `$Q = ${fr(Q_m3s, 5)} \\times 3600 \\approx ${fr(Q_m3h, 1)}\\;\\text{m}^3\\text{/h}$`,
-            `Vérification : $[v \\times A] = \\text{L·T}^{-1} \\times \\text{L}^2 = \\text{L}^3\\text{·T}^{-1}$ ✓`,
-          ],
-        };
-      }
-
-      if (type === 'concentration_molaire') {
-        const n = pick([0.2, 0.5, 1, 1.5, 2]);
-        const V_L = pick([0.5, 1, 2, 5]);
-        const c_mol_L = n / V_L;
-        const context = pick(['préparation d\'une solution de laboratoire', 'opération de dosage d\'un réactif en cuve de traitement', 'dilution d\'un acide en salle de chimie']);
-        return {
-          statement: `Lors d'une ${context}, on dissout $n = ${fr(n)}\\;\\text{mol}$ de soluté dans un volume $V = ${fr(V_L)}\\;\\text{L}$ de solution.<br/><br/>
-Calculez la concentration molaire $c = n/V$ (en mol/L, arrondie à 0,01).`,
-          answer: parseFloat(c_mol_L.toFixed(2)),
-          tolerance: 0.02,
-          unit: 'mol/L',
-          hint: `$c = \\dfrac{n}{V}$, avec $n$ en mol et $V$ en L.`,
-          solution: [`$c = \\dfrac{${fr(n)}}{${fr(V_L)}} = ${fr(c_mol_L, 2)}\\;\\text{mol/L}$`],
-        };
-      }
-
-      // puissance_thermique
-      const m = pick([2, 5, 10, 20, 50]);
-      const cMassique = 4185;
-      const deltaT = pick([10, 15, 20, 30, 40]);
-      const Q_J = m * cMassique * deltaT;
-      const Q_kJ = Q_J / 1000;
-      const context = pick(['ballon d\'eau chaude sanitaire', 'circuit de chauffage central', 'échangeur thermique d\'une CTA (centrale de traitement d\'air)']);
-      return {
-        statement: `Un ${context} chauffe $m = ${m}\\;\\text{kg}$ d'eau (chaleur massique $c = 4185\\;\\text{J·kg}^{-1}\\text{·K}^{-1}$) d'une variation de température $\\Delta T = ${deltaT}\\;\\text{K}$.<br/><br/>
-Calculez l'énergie thermique $Q = mc\\Delta T$ nécessaire (en kJ, arrondie à l'unité).`,
-        answer: Math.round(Q_kJ),
-        tolerance: 5,
-        unit: 'kJ',
-        hint: `$Q = m \\times c \\times \\Delta T$, résultat en J, à diviser par 1000 pour obtenir des kJ.`,
-        solution: [
-          `$Q = ${m} \\times 4185 \\times ${deltaT} = ${Q_J}\\;\\text{J} = ${fr(Q_kJ, 1)}\\;\\text{kJ}$`,
-          `Vérification : $[mc\\Delta T] = \\text{M}\\times(\\text{L}^2\\text{·T}^{-2}\\text{·θ}^{-1})\\times\\text{θ} = \\text{M·L}^2\\text{·T}^{-2} = \\text{J}$ ✓`,
-        ],
-      };
     },
-  },
+    {
+      titre: 'Pression sous les pieds d\'un équipement',
+      source: null,
+      generate() {
+        const e = pick([
+          { t: 'l\'unité extérieure d\'une pompe à chaleur sur une terrasse', m: [8, 16], n: 4, s: [40, 80] },
+          { t: 'un ballon d\'eau chaude rempli, dans une buanderie', m: [30, 50], n: 3, s: [20, 40] },
+          { t: 'une petite centrale de traitement d\'air, dans des combles', m: [18, 35], n: 6, s: [50, 90] }
+        ]);
+        const m = 10 * rand(e.m[0], e.m[1]), a = 5 * rand(e.s[0] / 5, e.s[1] / 5);
+        const f = Math.round(m * 9.81), s = e.n * a / 10000, p = Math.round(f / s / 1000);
+        return {
+          statement: `Nora doit poser ${e.t}. L'appareil a une masse de ${nb(m)} kg. Il repose sur ${e.n} pieds, et chaque pied appuie sur ${a} cm².<br/><br/>Le fabricant du support indique une pression maximale en kPa. Nora doit donc calculer la pression exercée par l'appareil. On prend $g = 9{,}81\\ \\text{N/kg}$.<br/><br/><strong>Quelle est la pression sous les pieds, en kPa, arrondie à l'unité ?</strong>`,
+          answer: p, tolerance: Math.max(1, Math.round(0.012 * p)), unit: 'kPa',
+          pieges: [p * e.n, p / 9.81, p * 1000, p / 10],
+          hint: 'Une pression est une force divisée par une surface. La force est le poids de l\'appareil, en newtons. La surface est celle de tous les pieds réunis, en m².',
+          solution: [
+            `Poids de l'appareil :$$P = m \\times g = ${m} \\times 9{,}81 = ${f}\\ \\text{N}$$`,
+            `Surface totale d'appui :$$S = \\dfrac{${e.n} \\times ${a}}{10\\,000} = ${fr(s, 4)}\\ \\text{m}^2$$`,
+            `Pression :$$\\begin{aligned} p &= \\dfrac{P}{S} \\\\[8pt] p &= \\dfrac{${f}}{${fr(s, 4)}} \\\\[8pt] p &\\approx ${Math.round(f / s)}\\ \\text{Pa} \\\\[4pt] p &\\approx ${p}\\ \\text{kPa} \\end{aligned}$$`,
+            'Contrôle : des newtons divisés par des m² donnent bien des pascals.'
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Chaleur nécessaire pour chauffer de l\'eau',
+      source: null,
+      generate() {
+        const b = pick([
+          { t: 'le ballon d\'eau chaude d\'un gîte', m: [10, 30], t1: [10, 15], t2: [55, 60] },
+          { t: 'le ballon tampon d\'une chaufferie', m: [50, 100], t1: [20, 30], t2: [45, 55] },
+          { t: 'le chauffe-eau d\'un vestiaire', m: [8, 20], t1: [8, 14], t2: [50, 60] }
+        ]);
+        const m = 10 * rand(b.m[0], b.m[1]), t1 = rand(b.t1[0], b.t1[1]), t2 = rand(b.t2[0], b.t2[1]);
+        const kj = parseFloat((m * 4.18 * (t2 - t1)).toFixed(0)), q = parseFloat((kj / 1000).toFixed(1));
+        return {
+          statement: `Au démarrage, ${b.t} contient ${nb(m)} kg d'eau à ${t1} °C. L'exploitant veut la porter à ${t2} °C et cherche la chaleur à fournir.<br/><br/>La capacité thermique massique de l'eau vaut 4,18 kJ/(kg·K). Cette unité indique le calcul à faire : des kJ, pour chaque kilogramme et pour chaque kelvin.<br/><br/><strong>Quelle chaleur faut-il fournir, en MJ, arrondie au dixième ?</strong>`,
+          answer: q, tolerance: Math.max(0.1, 0.01 * q), unit: 'MJ',
+          pieges: [m * 4.18 * t2 / 1000, kj, 4.18 * (t2 - t1) / 1000, m * (t2 - t1) / 1000],
+          hint: 'Pour simplifier les kg et les K, il faut multiplier par la masse et par l\'écart de température. Le résultat est en kJ : il reste à passer en MJ.',
+          solution: [
+            `Écart de température :$$\\Delta\\theta = ${t2} - ${t1} = ${t2 - t1}\\ \\text{K}$$`,
+            `Chaleur à fournir :$$\\begin{aligned} Q &= m \\times c \\times \\Delta\\theta \\\\[4pt] Q &= ${m} \\times 4{,}18 \\times ${t2 - t1} \\\\[4pt] Q &\\approx ${kj}\\ \\text{kJ} \\end{aligned}$$`,
+            `Conversion en MJ :$$Q = \\dfrac{${kj}}{1000} = ${fr(q, 1)}\\ \\text{MJ}$$`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Nombre de Reynolds d\'un écoulement',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'le retour d\'un plancher chauffant', d: [13, 16, 20], v: [0.2, 0.5], mu: 0.8 },
+          { t: 'une colonne d\'eau froide sanitaire', d: [20, 26, 33], v: [0.6, 1.5], mu: 1.2 },
+          { t: 'une conduite d\'eau glacée', d: [40, 50, 65], v: [0.8, 1.6], mu: 1.4 }
+        ]);
+        const d = pick(c.d), v = randFloat(c.v[0], c.v[1], 1);
+        const re = Math.round(1000 * v * d / 1000 / (c.mu / 1000));
+        return {
+          statement: `Pour estimer les pertes de charge dans ${c.t}, Théo a besoin du nombre de Reynolds. L'eau circule à ${nb(v, 1)} m/s dans un tube de ${d} mm de diamètre intérieur.<br/><br/>On prend une masse volumique de 1 000 kg/m³ et une viscosité dynamique de $${fr(c.mu, 1)} \\times 10^{-3}\\ \\text{Pa} \\cdot \\text{s}$. On rappelle la formule :$$Re = \\dfrac{\\rho \\times v \\times D}{\\mu}$$<strong>Quelle est la valeur du nombre de Reynolds, arrondie à l'unité ?</strong>`,
+          answer: re, tolerance: Math.max(2, 0.01 * re), unit: '',
+          pieges: [re * 1000, re / 1000, re / 2],
+          hint: 'Toutes les grandeurs doivent être en unités de base. Une seule ne l\'est pas dans l\'énoncé.',
+          solution: [
+            `Diamètre en mètres :$$D = \\dfrac{${d}}{1000} = ${fr(d / 1000, 3)}\\ \\text{m}$$`,
+            `Nombre de Reynolds :$$\\begin{aligned} Re &= \\dfrac{\\rho \\times v \\times D}{\\mu} \\\\[8pt] Re &= \\dfrac{1000 \\times ${fr(v, 1)} \\times ${fr(d / 1000, 3)}}{${fr(c.mu, 1)} \\times 10^{-3}} \\\\[8pt] Re &\\approx ${re} \\end{aligned}$$`,
+            re > 4000 ? 'Ce nombre dépasse 4 000 : l\'écoulement est turbulent.' : re < 2300 ? 'Ce nombre est inférieur à 2 300 : l\'écoulement est laminaire.' : 'Ce nombre est entre 2 300 et 4 000 : l\'écoulement est dans la zone de transition.'
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Trier quatre formules d\'électricité',
+      type: 'libre',
+      source: null,
+      enonce: 'Un stagiaire prépare une fiche d\'aide pour dépanner des résistances de batteries électriques. Il a écrit quatre formules de mémoire :$$\\begin{aligned} (1)\\quad P &= \\dfrac{U^2}{R} \\\\[6pt] (2)\\quad P &= R \\times I \\\\[6pt] (3)\\quad U &= \\sqrt{P \\times R} \\\\[6pt] (4)\\quad E &= \\dfrac{P}{t} \\end{aligned}$$On donne les dimensions de la tension et de la résistance :$$\\begin{aligned} [U] &= \\mathrm{M \\cdot L^2 \\cdot T^{-3} \\cdot I^{-1}} \\\\[4pt] [R] &= \\mathrm{M \\cdot L^2 \\cdot T^{-3} \\cdot I^{-2}} \\end{aligned}$$<strong>Pour chaque formule, contrôle l\'homogénéité. Corrige celles qui ne sont pas homogènes.</strong>',
+      correction: [
+        '<strong>Formule (1).</strong> On élève $[U]$ au carré, puis on divise par $[R]$ :$$\\begin{aligned} \\dfrac{[U]^2}{[R]} &= \\dfrac{\\mathrm{M^2 \\cdot L^4 \\cdot T^{-6} \\cdot I^{-2}}}{\\mathrm{M \\cdot L^2 \\cdot T^{-3} \\cdot I^{-2}}} \\\\[8pt] &= \\mathrm{M \\cdot L^2 \\cdot T^{-3}} \\end{aligned}$$C\'est une puissance : la formule est homogène, et elle est juste.',
+        '<strong>Formule (2).</strong>$$[R] \\times [I] = \\mathrm{M \\cdot L^2 \\cdot T^{-3} \\cdot I^{-1}}$$C\'est une tension, pas une puissance. Il manque une intensité : la bonne formule est $P = R \\times I^2$.',
+        '<strong>Formule (3).</strong> Sous la racine :$$[P] \\times [R] = \\mathrm{M^2 \\cdot L^4 \\cdot T^{-6} \\cdot I^{-2}}$$La racine divise les exposants par 2 et donne $\\mathrm{M \\cdot L^2 \\cdot T^{-3} \\cdot I^{-1}}$, la dimension d\'une tension. La formule est homogène, et elle est juste : on la retrouve en isolant $U$ dans la formule (1).',
+        '<strong>Formule (4).</strong> Des watts divisés par des secondes ne donnent pas des joules, car un joule est un watt multiplié par une seconde. La bonne formule est $E = P \\times t$.'
+      ]
+    },
+    {
+      titre: 'Retrouver une formule oubliée',
+      type: 'libre',
+      source: null,
+      enonce: 'Pour vidanger un bac d\'eau, Sofiane cherche la vitesse $v$ du jet qui sort par un trou placé en bas. Il sait qu\'elle dépend de la hauteur d\'eau $h$ (m) et de la pesanteur $g$ (m/s²). Il a oublié la formule, mais il pense qu\'elle a la forme :$$v = k \\times g^a \\times h^b$$Le nombre $k$ n\'a pas de dimension.<br/><br/><strong>1. Écris la dimension de $g^a \\times h^b$.<br/>2. Trouve $a$ et $b$ pour que la formule soit homogène.<br/>3. Le cours donne $k = \\sqrt{2}$. Calcule la vitesse pour une hauteur de 0,80 m, avec $g = 9{,}81\\ \\text{m/s}^2$.</strong>',
+      correction: [
+        '<strong>1.</strong> On a $[g] = \\mathrm{L \\cdot T^{-2}}$ et $[h] = \\mathrm{L}$, donc :$$\\begin{aligned} [g^a \\times h^b] &= \\mathrm{L}^{a} \\cdot \\mathrm{T}^{-2a} \\times \\mathrm{L}^{b} \\\\[4pt] &= \\mathrm{L}^{a+b} \\cdot \\mathrm{T}^{-2a} \\end{aligned}$$',
+        '<strong>2.</strong> Une vitesse a pour dimension $\\mathrm{L^1 \\cdot T^{-1}}$. On compare les exposants :$$\\begin{aligned} -2a &= -1 \\ \\text{ donc }\\ a = \\dfrac{1}{2} \\\\[8pt] a + b &= 1 \\ \\text{ donc }\\ b = \\dfrac{1}{2} \\end{aligned}$$Un exposant $\\dfrac{1}{2}$ est une racine carrée. La formule est donc :$$v = k \\times \\sqrt{g \\times h}$$',
+        '<strong>3.</strong> Avec $k = \\sqrt{2}$, on obtient $v = \\sqrt{2 \\times g \\times h}$ :$$\\begin{aligned} v &= \\sqrt{2 \\times 9{,}81 \\times 0{,}80} \\\\[4pt] v &= \\sqrt{15{,}7} \\approx 4{,}0\\ \\text{m/s} \\end{aligned}$$Les dimensions donnent la forme de la formule, jamais la valeur du nombre $k$.'
+      ]
+    }
+  ],
 
   probleme: {
-    context: `Un ingénieur en bureau d'études dimensionne une tuyauterie d'eau. Il doit vérifier si le régime d'écoulement est laminaire ou turbulent grâce au nombre de Reynolds :<br/><br/>
-$$Re = \\frac{\\rho \\cdot v \\cdot D}{\\mu}$$<br/><br/>
-Données :<br/>
-• Diamètre intérieur : $D = 50\\;\\text{mm}$<br/>
-• Vitesse d'écoulement : $v = 1{,}5\\;\\text{m/s}$<br/>
-• Masse volumique de l'eau : $\\rho = 1000\\;\\text{kg/m}^3$<br/>
-• Viscosité dynamique de l'eau à 20°C : $\\mu = 1{,}002 \\times 10^{-3}\\;\\text{Pa·s}$<br/><br/>
-Rappel : si $Re < 2300$ → laminaire ; si $Re > 4000$ → turbulent.`,
+    context: 'Un bureau d\'études vérifie une conduite d\'eau à 20 °C dans une chaufferie. Le technicien veut savoir si l\'écoulement est laminaire ou turbulent, car les pertes de charge en dépendent.<br/><br/>Le tube a un diamètre intérieur de 50 mm et l\'eau circule à 1,5 m/s. À 20 °C, on prend une masse volumique de 1 000 kg/m³ et une viscosité dynamique de $1{,}0 \\times 10^{-3}\\ \\text{Pa} \\cdot \\text{s}$. L\'écoulement est laminaire si $Re$ est inférieur à 2 300 et turbulent si $Re$ dépasse 4 000.',
     figure: {
       svg: `
-        <svg viewBox="0 0 440 190" role="img" aria-labelledby="pb-analysedim-title pb-analysedim-desc">
-          <title id="pb-analysedim-title">Ecoulement d'eau dans une tuyauterie de 50 millimetres</title>
-          <desc id="pb-analysedim-desc">Une conduite horizontale vue en coupe, de diametre interieur 50 millimetres, dans laquelle l'eau s'ecoule de gauche a droite a 1,5 metre par seconde. Les proprietes du fluide, masse volumique 1000 kilogrammes par metre cube et viscosite 1,002 fois 10 puissance moins 3 pascal seconde, sont rappelees a l'entree.</desc>
-
-          <line class="frame-line" x1="90" y1="62" x2="400" y2="62"></line>
-          <line class="frame-line" x1="90" y1="128" x2="400" y2="128"></line>
-          <line class="guide-line" x1="90" y1="95" x2="400" y2="95"></line>
-
-          <line class="graph-line" x1="120" y1="78" x2="220" y2="78" stroke="var(--secondary)"></line>
-          <line class="graph-line" x1="150" y1="95" x2="260" y2="95" stroke="var(--secondary)"></line>
-          <line class="graph-line" x1="120" y1="112" x2="220" y2="112" stroke="var(--secondary)"></line>
-          <polygon class="plot-point" points="220,72 236,78 220,84" fill="var(--secondary)" stroke="none"></polygon>
-          <polygon class="plot-point" points="260,89 276,95 260,101" fill="var(--secondary)" stroke="none"></polygon>
-          <polygon class="plot-point" points="220,106 236,112 220,118" fill="var(--secondary)" stroke="none"></polygon>
-
-          <line class="graph-line" x1="415" y1="62" x2="415" y2="128" stroke="var(--accent)"></line>
-          <line class="frame-line" x1="409" y1="62" x2="421" y2="62"></line>
-          <line class="frame-line" x1="409" y1="128" x2="421" y2="128"></line>
-          <text class="annotation-label" x="428" y="99" fill="var(--accent)">D</text>
-          <text class="annotation-label" x="245" y="52" text-anchor="middle">D = 50 mm</text>
-          <text class="annotation-label" x="245" y="150" text-anchor="middle" fill="var(--secondary)">v = 1,5 m/s</text>
-
-          <text class="annotation-label" x="16" y="80">Eau à 20 °C</text>
-          <text class="tick-label" x="16" y="98">ρ = 1000 kg/m³</text>
-          <text class="tick-label" x="16" y="114">μ = 1,002·10⁻³ Pa·s</text>
-
-          <text class="tick-label" x="90" y="172">Régime laminaire si Re &lt; 2300   —   turbulent si Re &gt; 4000</text>
-        </svg>
-      `,
-      caption: 'Conduite en coupe : le nombre de Reynolds compare l\'inertie du fluide (ρ, v, D) à sa viscosité (μ).'
+        <svg viewBox="0 0 360 170" role="img" aria-labelledby="padp-t padp-d">
+          <title id="padp-t">Conduite d'eau et grandeurs du nombre de Reynolds</title>
+          <desc id="padp-d">Conduite horizontale vue en coupe. Une cote donne le diamètre intérieur D égal à 50 mm. Une flèche indique la vitesse de l'eau, 1,5 m/s.</desc>
+          <path class="trait" d="M70 44H340M70 112H340"/>
+          <path class="pointille" d="M44 44H66M44 112H66"/>
+          <path class="trait-doux" d="M52 46V110M48 53L52 45L56 53M48 103L52 111L56 103"/>
+          <path class="froid" d="M130 78H270M262 73L271 78L262 83"/>
+          <text class="texte" x="200" y="66" font-size="13" text-anchor="middle">v = 1,5 m/s</text>
+          <text class="texte" x="46" y="82" font-size="13" text-anchor="end">D</text>
+          <text class="texte" x="70" y="30" font-size="13">Diamètre intérieur D = 50 mm</text>
+          <text class="texte-doux" x="70" y="138" font-size="13">Eau à 20 °C : ρ = 1 000 kg/m³</text>
+          <text class="texte-doux" x="70" y="157" font-size="13">μ = 1,0 × 10⁻³ Pa·s</text>
+        </svg>`,
+      caption: 'Les quatre grandeurs qui entrent dans le nombre de Reynolds.'
     },
     tasks: [
-      'Vérifier par analyse dimensionnelle que le nombre de Reynolds est bien adimensionnel. (Rappel : [Pa·s] = M·L⁻¹·T⁻¹)',
-      'Convertir le diamètre $D$ en mètres.',
-      'Calculer la valeur numérique de $Re$ (arrondi à la dizaine).',
-      'Déterminer le régime d\'écoulement et expliquer les conséquences pratiques sur les pertes de charge dans la canalisation.',
+      'Montrer, avec les dimensions, que le nombre de Reynolds n\'a pas d\'unité.',
+      'Convertir le diamètre en mètres, puis calculer le nombre de Reynolds.',
+      'Déterminer le régime d\'écoulement.',
+      'Le technicien envisage un tube de 65 mm pour le même débit. Calculer la nouvelle vitesse, puis dire si les pertes de charge vont augmenter ou diminuer.'
     ],
     solutions: [
-      `$[Re] = \\dfrac{[\\rho][v][D]}{[\\mu]} = \\dfrac{(\\text{M·L}^{-3})(\\text{L·T}^{-1})(\\text{L})}{\\text{M·L}^{-1}\\text{·T}^{-1}} = \\dfrac{\\text{M·L}^{-1}\\text{·T}^{-1}}{\\text{M·L}^{-1}\\text{·T}^{-1}} = 1$ → adimensionnel ✓`,
-      `$D = 50\\;\\text{mm} = 50 \\times 10^{-3}\\;\\text{m} = 0{,}050\\;\\text{m}$`,
-      `$Re = \\dfrac{1000 \\times 1{,}5 \\times 0{,}050}{1{,}002 \\times 10^{-3}} = \\dfrac{75}{1{,}002 \\times 10^{-3}} \\approx 74\\,850$`,
-      `$Re \\approx 74\\,850 > 4000$ → régime <strong>turbulent</strong>.<br/>En régime turbulent, les pertes de charge sont beaucoup plus importantes qu'en régime laminaire et varient approximativement avec $v^{1{,}75}$ à $v^2$. Il faudra donc reconsidérer la puissance de la pompe ou augmenter le diamètre de la canalisation pour réduire la vitesse.`,
+      'Au numérateur :$$\\begin{aligned} [\\rho] [v] [D] &= \\mathrm{M \\cdot L^{-3}} \\times \\mathrm{L \\cdot T^{-1}} \\times \\mathrm{L} \\\\[4pt] &= \\mathrm{M \\cdot L^{-1} \\cdot T^{-1}} \\end{aligned}$$C\'est exactement la dimension de la viscosité $\\mu$, au dénominateur. Tout se simplifie : $Re$ est un nombre sans unité.',
+      'Diamètre : $D = 0{,}050\\ \\text{m}$. Nombre de Reynolds :$$\\begin{aligned} Re &= \\dfrac{1000 \\times 1{,}5 \\times 0{,}050}{1{,}0 \\times 10^{-3}} \\\\[8pt] Re &= \\dfrac{75}{1{,}0 \\times 10^{-3}} = 75\\,000 \\end{aligned}$$',
+      '75 000 est bien supérieur à 4 000 : l\'écoulement est turbulent. C\'est le cas courant dans les réseaux de chauffage. Les pertes de charge y augmentent presque comme le carré de la vitesse.',
+      'Le débit $q_v = v \\times S$ ne change pas, et la section dépend du carré du diamètre :$$\\begin{aligned} v\' &= v \\times \\left(\\dfrac{D}{D\'}\\right)^2 \\\\[8pt] v\' &= 1{,}5 \\times \\left(\\dfrac{50}{65}\\right)^2 \\\\[8pt] v\' &\\approx 0{,}89\\ \\text{m/s} \\end{aligned}$$L\'eau va moins vite dans un tube plus large : les pertes de charge diminuent nettement.'
     ],
-    finalAnswer: '$Re \\approx 74\\,850$ → régime turbulent. Les pertes de charge seront significatives ; envisager d\'augmenter $D$ ou de réduire $v$.',
-  },
-
-  evaluation: {
-    title: 'Évaluation — Analyse Dimensionnelle',
-    duration: '25 min',
-    questions: [
-      {
-        statement: 'En décomposant en dimensions de base, à quoi est égal $[m \\times a]$ dans la deuxième loi de Newton $F = m \\times a$ ?',
-        type: 'multiple-choice',
-        options: [
-          '$\\text{M·L·T}^{-2}$, soit le newton ✓',
-          '$\\text{M·L}^2\\text{·T}^{-2}$, soit le joule',
-          '$\\text{M·L}^2\\text{·T}^{-3}$, soit le watt',
-          '$\\text{M·L}^{-1}\\text{·T}^{-2}$, soit le pascal',
-        ],
-        answer: 0,
-        points: 3,
-        correction: 'On multiplie les dimensions terme à terme :<br/><br/>$[m] = \\text{M}$ et $[a] = \\text{L·T}^{-2}$<br/><br/>$[m \\times a] = \\text{M} \\times \\text{L·T}^{-2} = \\mathbf{\\text{M·L·T}^{-2}}$<br/><br/>C\'est exactement la dimension du <strong>newton</strong> ✓ — la formule est homogène.<br/><br/>Le joule vaut $\\text{M·L}^2\\text{·T}^{-2}$ : il diffère d\'une longueur, car une énergie est une force multipliée par une distance.',
-      },
-      {
-        statement: 'La puissance électrique s\'écrit $P = U^2 / R$. Quelle est la dimension de cette expression ?',
-        type: 'multiple-choice',
-        options: [
-          '$\\text{M·L}^2\\text{·T}^{-3}$, soit le watt ✓',
-          '$\\text{M}^2\\text{·L}^4\\text{·T}^{-6}\\text{·I}^{-2}$',
-          '$\\text{M·L}^2\\text{·T}^{-2}$, soit le joule',
-          '$\\text{M·L}^2\\text{·T}^{-3}\\text{·I}^{-2}$, soit l\'ohm',
-        ],
-        answer: 0,
-        points: 4,
-        correction: 'On décompose le numérateur et le dénominateur séparément.<br/><br/>$[U] = \\text{M·L}^2\\text{·T}^{-3}\\text{·I}^{-1}$ donc $[U^2] = \\text{M}^2\\text{·L}^4\\text{·T}^{-6}\\text{·I}^{-2}$<br/><br/>$[R] = \\text{M·L}^2\\text{·T}^{-3}\\text{·I}^{-2}$<br/><br/>En divisant, les I s\'éliminent :<br/><br/>$\\left[\\dfrac{U^2}{R}\\right] = \\dfrac{\\text{M}^2\\text{·L}^4\\text{·T}^{-6}\\text{·I}^{-2}}{\\text{M·L}^2\\text{·T}^{-3}\\text{·I}^{-2}} = \\mathbf{\\text{M·L}^2\\text{·T}^{-3}}$<br/><br/>C\'est le <strong>watt</strong> ✓. L\'option B est le piège : c\'est $[U^2]$ seul, sans diviser par $[R]$.',
-      },
-      {
-        statement: 'Un étudiant écrit : « la fréquence d\'un pendule vaut $f = \\sqrt{g/l}$ ». Que peut-on conclure par analyse dimensionnelle ?',
-        type: 'multiple-choice',
-        options: [
-          'La formule est homogène, mais l\'analyse dimensionnelle ne peut pas détecter le facteur $1/2\\pi$ manquant',
-          'La formule n\'est pas homogène : le résultat est en s et non en Hz',
-          'La formule est exacte, il n\'y a rien à corriger',
-          'L\'analyse dimensionnelle est impossible ici car $g$ et $l$ sont de natures différentes',
-        ],
-        answer: 0,
-        points: 4,
-        correction: 'Vérifions :<br/><br/>$\\left[\\dfrac{g}{l}\\right] = \\dfrac{\\text{L·T}^{-2}}{\\text{L}} = \\text{T}^{-2}$<br/><br/>$\\left[\\sqrt{g/l}\\right] = \\text{T}^{-1} = [\\text{Hz}]$ ✓<br/><br/>La formule est donc bien <strong>homogène</strong>. Mais la formule exacte est $f = \\dfrac{1}{2\\pi}\\sqrt{g/l}$ : le facteur $\\dfrac{1}{2\\pi}$ étant <strong>adimensionnel</strong>, il est totalement invisible pour l\'analyse dimensionnelle.<br/><br/>À retenir : l\'homogénéité est une condition <em>nécessaire</em>, jamais <em>suffisante</em>.',
-      },
-      {
-        statement: 'La loi de Stefan-Boltzmann donne le flux surfacique rayonné $\\varphi = \\sigma T^4$, avec $\\sigma = 5{,}67 \\times 10^{-8}\\;\\text{W·m}^{-2}\\text{·K}^{-4}$. Calculer $\\varphi$ pour une paroi de four à $T = 500\\;\\text{K}$ (en W/m², arrondi à l\'unité).',
-        figure: {
-          svg: `
-            <svg viewBox="0 0 340 155" role="img" aria-labelledby="ev-dim-title ev-dim-desc">
-              <title id="ev-dim-title">Paroi de four rayonnant vers l'exterieur</title>
-              <desc id="ev-dim-desc">Une paroi de four portee a 500 kelvins emet un rayonnement thermique represente par des fleches sortantes. Le flux surfacique s'exprime en watts par metre carre. Une note rappelle que les kelvins a la puissance quatre s'eliminent avec ceux de la constante de Stefan-Boltzmann.</desc>
-              <rect x="30" y="30" width="46" height="100" fill="color-mix(in srgb, var(--error) 20%, var(--bg-card))" stroke="color-mix(in srgb, var(--error) 42%, var(--border))" stroke-width="2.5"></rect>
-              <text class="tick-label" x="53" y="146" text-anchor="middle">paroi</text>
-              <text class="annotation-label" x="30" y="22">T = 500 K</text>
-              <line class="graph-line" x1="80" y1="48" x2="140" y2="48" stroke="var(--accent)"></line>
-              <polygon points="150,48 132,41 132,55" fill="var(--accent)"></polygon>
-              <line class="graph-line" x1="80" y1="80" x2="140" y2="80" stroke="var(--accent)"></line>
-              <polygon points="150,80 132,73 132,87" fill="var(--accent)"></polygon>
-              <line class="graph-line" x1="80" y1="112" x2="140" y2="112" stroke="var(--accent)"></line>
-              <polygon points="150,112 132,105 132,119" fill="var(--accent)"></polygon>
-              <text class="annotation-label" x="168" y="52">φ = σ T⁴  (W/m²)</text>
-              <line class="grid-line" x1="168" y1="66" x2="330" y2="66"></line>
-              <text class="tick-label" x="168" y="88">[σ] = W·m⁻²·K⁻⁴</text>
-              <text class="tick-label" x="168" y="106">× [T⁴] = K⁴</text>
-              <text class="annotation-label" x="168" y="128">→ les K s\'éliminent ✓</text>
-            </svg>
-          `,
-          caption: 'Contrôle dimensionnel : les $\\text{K}^{-4}$ de σ annulent exactement les $\\text{K}^4$ de $T^4$.'
-        },
-        type: 'numeric',
-        answer: 3544,
-        tolerance: 20,
-        unit: 'W/m²',
-        points: 3,
-        correction: 'Attention : $T$ doit impérativement être en <strong>kelvin</strong> (une puissance quatrième d\'une température en °C n\'a aucun sens physique).<br/><br/>$T^4 = 500^4 = 6{,}25 \\times 10^{10}\\;\\text{K}^4$<br/><br/>$\\varphi = 5{,}67 \\times 10^{-8} \\times 6{,}25 \\times 10^{10} \\approx \\mathbf{3544\\;\\text{W/m}^2}$<br/><br/>Contrôle dimensionnel : $\\text{W·m}^{-2}\\text{·K}^{-4} \\times \\text{K}^4 = \\text{W·m}^{-2}$ ✓ — les kelvins s\'éliminent exactement.',
-      },
-    ],
-  },
+    finalAnswer: 'Le nombre de Reynolds vaut 75 000 : l\'écoulement est turbulent. Avec un tube de 65 mm, la vitesse descend à 0,89 m/s environ et les pertes de charge diminuent. L\'écoulement reste turbulent.'
+  }
 });

@@ -1,323 +1,324 @@
 /* =========================================================
    Spark Learning – data/physique-bts/physique-bts-thermodynamique.js
+   Physique-chimie : échanges de chaleur et calorimétrie
    ========================================================= */
 
 window.MODULES.push({
-    id: 'physique-bts-thermodynamique',
-    level: 3, subject: 'physique',
-    icon: '🌡️',
-    title: 'Thermodynamique appliquée',
-    subtitle: 'Chaleur sensible, chaleur latente, conduction thermique (loi de Fourier), résistance thermique',
-    keywords: ['Chaleur', 'Fourier', 'Conduction', 'Isolation', 'Bilan thermique'],
-    physics: 'La thermodynamique appliquée guide le dimensionnement des systèmes de chauffage et de climatisation, le choix des matériaux isolants du bâtiment, le calcul des déperditions thermiques, et le dimensionnement des ballons d\'eau chaude et échangeurs thermiques.',
+  id: 'physique-bts-thermodynamique',
+  level: 3, subject: 'physique',
+  programmes: ['fed', 'gcb'],
+  title: 'Échanges de chaleur et calorimétrie',
+  subtitle: 'Chauffer, mélanger, changer d\'état et traverser une paroi',
+  keywords: ['Chaleur', 'Capacité thermique', 'Changement d\'état', 'Calorimétrie', 'Flux thermique', 'Résistance thermique'],
 
-    cours: {
-      intro: 'La <strong>thermodynamique appliquée</strong> étudie les échanges de chaleur ($Q$, en joules) entre un système et son environnement, indispensable pour dimensionner un chauffage, une isolation, ou un échangeur thermique.<br/><br/>On distingue deux types de chaleur échangée : la <strong>chaleur sensible</strong>, qui fait varier la température d\'un corps sans changer son état ($Q = mc\\Delta T$), et la <strong>chaleur latente</strong>, qui provoque un changement d\'état (fusion, vaporisation…) à température constante ($Q = mL$).<br/><br/>La chaleur se propage aussi à travers les parois d\'un bâtiment par <strong>conduction</strong> : plus un matériau est isolant (faible conductivité thermique $\\lambda$), plus il limite les déperditions thermiques. C\'est ce qui guide le choix des matériaux d\'isolation.',
-      definitions: [
-        { term: 'Chaleur sensible ($Q$)', def: 'Énergie échangée qui fait varier la température d\'un corps sans changement d\'état : $Q = mc\\Delta T$, où $c$ est la <strong>capacité thermique massique</strong> (en J/(kg·K)) et $\\Delta T = T_f - T_i$.' },
-        { term: 'Chaleur latente ($Q$)', def: 'Énergie échangée lors d\'un changement d\'état, à température constante : $Q = mL$, où $L$ est la <strong>chaleur latente massique</strong> du changement d\'état considéré (en J/kg).' },
-        { term: 'Conductivité thermique ($\\lambda$)', def: 'Caractérise l\'aptitude d\'un matériau à conduire la chaleur (en W/(m·K)). Plus $\\lambda$ est faible, plus le matériau est isolant.' },
-        { term: 'Flux et résistance thermiques', def: 'Le flux thermique conductif à travers une paroi plane est $\\varphi = \\dfrac{\\lambda S \\Delta T}{e}$ (loi de Fourier simplifiée), où $S$ est la surface et $e$ l\'épaisseur. On définit la résistance thermique $R = \\dfrac{e}{\\lambda S}$, telle que $\\varphi = \\dfrac{\\Delta T}{R}$.' }
-      ],
-      method: {
-        title: 'Résoudre un problème de thermodynamique appliquée en 3 étapes',
-        steps: [
-          '<strong>Identifier le type d\'échange</strong> : chaleur sensible (variation de température) ou chaleur latente (changement d\'état) ? Parfois les deux se succèdent (exemple : chauffer de l\'eau puis la vaporiser).',
-          '<strong>Appliquer la formule adaptée</strong> : $Q = mc\\Delta T$ pour la chaleur sensible, ou $Q = mL$ pour la chaleur latente. Pour une transformation en plusieurs étapes, additionner les quantités de chaleur de chaque étape.',
-          'Pour un <strong>transfert à travers une paroi</strong> (isolation, déperditions), appliquer la loi de Fourier $\\varphi = \\dfrac{\\lambda S \\Delta T}{e}$ pour calculer le flux thermique (la puissance perdue), en veillant à convertir l\'épaisseur $e$ en mètres.'
-        ]
-      },
-      diagram: {
-        theme: 'physique',
-        kicker: 'Conduction thermique à travers une paroi',
-        title: 'Flux thermique et résistance thermique d\'une paroi plane',
-        description: 'Le flux thermique conductif à travers une paroi dépend de sa conductivité $\\lambda$, de sa surface $S$, de l\'écart de température $\\Delta T$ entre ses deux faces et de son épaisseur $e$ (loi de Fourier).',
-        svg: `
-          <svg viewBox="0 0 560 300" role="img" aria-labelledby="thermo-title thermo-desc">
-            <title id="thermo-title">Schema de la conduction thermique a travers une paroi</title>
-            <desc id="thermo-desc">Une paroi verticale d'epaisseur e separe un espace interieur chaud a gauche (temperature T1) d'un espace exterieur froid a droite (temperature T2). Trois fleches horizontales traversent la paroi de gauche a droite, representant le flux thermique qui se propage par conduction de la zone chaude vers la zone froide. La conductivite thermique du materiau, notee lambda, est indiquee en haut de la paroi.</desc>
-
-            <defs>
-              <marker id="arrow-physbts-thermo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
-                <path d="M0,0 L10,5 L0,10 z" fill="var(--diagram-accent)"></path>
-              </marker>
-            </defs>
-
-            <!-- paroi (mur) -->
-            <rect class="frame-line" x="220" y="40" width="120" height="210" fill="none"></rect>
-
-            <!-- conductivite thermique -->
-            <text class="annotation-label" x="280" y="60" text-anchor="middle">λ</text>
-
-            <!-- flux thermique traversant la paroi -->
-            <line class="curve-main" x1="170" y1="90" x2="390" y2="90" marker-end="url(#arrow-physbts-thermo)"></line>
-            <line class="curve-main" x1="170" y1="140" x2="390" y2="140" marker-end="url(#arrow-physbts-thermo)"></line>
-            <line class="curve-main" x1="170" y1="190" x2="390" y2="190" marker-end="url(#arrow-physbts-thermo)"></line>
-
-            <!-- zones interieure / exterieure -->
-            <text class="annotation-label" x="110" y="150" text-anchor="middle">T₁ (chaud)</text>
-            <text class="annotation-label" x="450" y="150" text-anchor="middle">T₂ (froid)</text>
-
-            <!-- cotation epaisseur e -->
-            <line class="guide-line" x1="220" y1="250" x2="220" y2="272"></line>
-            <line class="guide-line" x1="340" y1="250" x2="340" y2="272"></line>
-            <line class="guide-line" x1="220" y1="267" x2="340" y2="267"></line>
-            <text class="tick-label" x="280" y="290" text-anchor="middle">e</text>
-          </svg>
-        `,
-        notes: [
-          'Le flux thermique $\\varphi$ (en watts) traverse la paroi de la zone <strong>chaude</strong> ($T_1$) vers la zone <strong>froide</strong> ($T_2$), jamais l\'inverse (deuxième principe de la thermodynamique).',
-          'La loi de Fourier donne $\\varphi = \\dfrac{\\lambda S \\Delta T}{e} = \\dfrac{\\Delta T}{R}$, avec $R = \\dfrac{e}{\\lambda S}$ la <strong>résistance thermique</strong> de la paroi.',
-          'Plus la conductivité $\\lambda$ est <strong>faible</strong> (matériau isolant) ou l\'épaisseur $e$ <strong>grande</strong>, plus la résistance thermique $R$ est élevée et plus le flux (les déperditions) diminue.'
-        ],
-        reading: 'Repère la zone chaude à gauche ($T_1$) et la zone froide à droite ($T_2$), puis suis les flèches qui traversent la paroi d\'épaisseur $e$ : le flux thermique va toujours du chaud vers le froid.',
-        caption: 'Conduction thermique à travers une paroi plane : le flux thermique $\\varphi$ dépend de la conductivité $\\lambda$, de la surface $S$, de l\'écart de température $\\Delta T$ et de l\'épaisseur $e$.'
-      },
-      diagrams: [
-        {
-          theme: 'physique',
-          kicker: 'Chaleur sensible et chaleur latente',
-          title: 'Température en fonction de l\'énergie apportée : la courbe de chauffe',
-          description: 'Ce graphique représente la température d\'un corps en fonction de l\'énergie thermique qui lui est apportée : une portion en pente traduit une <strong>chaleur sensible</strong> ($Q = mc\\Delta T$), un palier horizontal traduit une <strong>chaleur latente</strong> lors d\'un changement d\'état ($Q = mL$).',
-          svg: `
-            <svg viewBox="0 0 420 210" role="img" aria-labelledby="thermo-chauffe-title thermo-chauffe-desc">
-              <title id="thermo-chauffe-title">Courbe de chauffe : temperature en fonction de l'energie apportee</title>
-              <desc id="thermo-chauffe-desc">Un graphique represente la temperature d'un corps en fonction de l'energie thermique qui lui est apportee. La courbe commence par une pente montante ou la temperature augmente avec l'energie recue (chaleur sensible), se prolonge par un palier horizontal ou la temperature reste constante pendant un changement d'etat (chaleur latente), puis reprend une pente montante pour une nouvelle phase, de nouveau en chaleur sensible. Deux points marquent le debut et la fin du palier.</desc>
-
-              <line class="axis" x1="60" y1="190" x2="392" y2="190"></line>
-              <line class="axis" x1="60" y1="190" x2="60" y2="22"></line>
-              <text class="axis-label" x="398" y="195">Q</text>
-              <text class="axis-label" x="52" y="18">T</text>
-
-              <path class="curve-main" fill="none" d="M 60 175 L 165 95 L 265 95 L 365 35"></path>
-
-              <line class="guide-line" x1="165" y1="190" x2="165" y2="95"></line>
-              <line class="guide-line" x1="60" y1="95" x2="165" y2="95"></line>
-              <line class="guide-line" x1="265" y1="190" x2="265" y2="95"></line>
-
-              <circle class="plot-point" cx="165" cy="95" r="6"></circle>
-              <circle class="plot-point" cx="265" cy="95" r="6"></circle>
-
-              <text class="annotation-label" x="70" y="55">chaleur sensible</text>
-              <text class="annotation-label" x="215" y="80" text-anchor="middle">changement d'état</text>
-              <text class="annotation-label" x="274" y="115">chaleur sensible</text>
-            </svg>
-          `,
-          notes: [
-            'Sur les portions <strong>en pente</strong>, la température varie proportionnellement à l\'énergie apportée : c\'est la <strong>chaleur sensible</strong>, $Q = mc\\Delta T$.',
-            'Sur le <strong>palier horizontal</strong>, toute l\'énergie apportée sert à changer l\'état de la matière (fusion, vaporisation…) sans faire varier la température : c\'est la <strong>chaleur latente</strong>, $Q = mL$.',
-            'Une transformation complète (par exemple chauffer de l\'eau puis la vaporiser) enchaîne plusieurs étapes : on additionne alors les quantités de chaleur $Q$ de chaque étape pour obtenir l\'énergie totale.'
-          ],
-          reading: 'Repère les portions en pente (la température varie : chaleur sensible) et le palier horizontal, entre les deux points (la température ne varie pas : chaleur latente).',
-          caption: 'Courbe de chauffe : la température d\'un corps varie pendant la chaleur sensible, mais reste constante pendant la chaleur latente d\'un changement d\'état.'
-        }
-      ],
-      example: {
-        statement: 'Une paroi de mur extérieur a une surface $S = 12$ m², une épaisseur $e = 20$ cm et une conductivité thermique $\\lambda = 0{,}04$ W/(m·K) (isolant classique). La température intérieure est $T_1 = 20°C$ et la température extérieure $T_2 = 2°C$.<br/><br/>Calculer le flux thermique $\\varphi$ (la puissance perdue) à travers cette paroi.',
-        steps: [
-          'Écart de température : $\\Delta T = T_1 - T_2 = 20 - 2 = 18°C$ (un écart de température a la même valeur en °C et en K).',
-          'Loi de Fourier : $\\varphi = \\dfrac{\\lambda S \\Delta T}{e}$.',
-          'Conversion de l\'épaisseur en mètres : $e = 20$ cm $= 0{,}2$ m.',
-          'Application numérique : $\\varphi = \\dfrac{0{,}04 \\times 12 \\times 18}{0{,}2} = \\dfrac{8{,}64}{0{,}2} = 43{,}2$ W.'
-        ],
-        answer: '$\\varphi \\approx 43{,}2$ W. Cette paroi isolée perd continuellement environ $43$ W par conduction : sur une année, cela représente une quantité d\'énergie non négligeable, d\'où l\'importance de bien choisir l\'épaisseur et la conductivité des matériaux isolants.'
-      },
-      formulas: [
-        '$Q = mc\\Delta T$ (chaleur sensible, en J)',
-        '$Q = mL$ (chaleur latente, changement d\'état, en J)',
-        'Loi de Fourier : $\\varphi = \\dfrac{\\lambda S \\Delta T}{e}$ (flux thermique conductif, en W)',
-        'Résistance thermique : $R = \\dfrac{e}{\\lambda S}$, telle que $\\varphi = \\dfrac{\\Delta T}{R}$',
-        'Puissance thermique : $P = \\dfrac{Q}{\\Delta t}$ (en W)'
-      ],
-      recap: [
-        'La chaleur sensible ($Q = mc\\Delta T$) fait varier la température, tandis que la chaleur latente ($Q = mL$) provoque un changement d\'état à température constante.',
-        'Le flux thermique conductif à travers une paroi va toujours du <strong>chaud</strong> vers le <strong>froid</strong>, jamais l\'inverse.',
-        'Une résistance thermique $R$ élevée (isolant épais et peu conducteur) limite le flux thermique, donc les déperditions.',
-        'Attention aux unités : $c$ en J/(kg·K), $\\lambda$ en W/(m·K), $S$ en m², $e$ en m — convertir systématiquement les centimètres en mètres avant de calculer.'
-      ],
-      piege: 'Ne pas confondre la <strong>capacité thermique massique</strong> $c$ (J/(kg·K), utilisée pour $Q = mc\\Delta T$) avec la <strong>conductivité thermique</strong> $\\lambda$ (W/(m·K), utilisée pour la loi de Fourier $\\varphi = \\frac{\\lambda S \\Delta T}{e}$) : ce sont deux grandeurs différentes qui interviennent dans des formules différentes. Attention également aux unités de l\'épaisseur $e$, presque toujours données en centimètres dans un énoncé mais à convertir en <strong>mètres</strong> avant tout calcul.'
+  cours: {
+    intro: 'Combien de temps faut-il pour chauffer un ballon d\'eau ? À quelle température sort l\'eau d\'un mélange ? Quelle puissance traverse un mur en hiver ?<br/><br/>Ces trois questions se résolvent avec la même idée : la chaleur est une énergie, elle passe d\'un corps chaud à un corps froid, et on peut en faire le compte.',
+    principe: '<strong>La chaleur va toujours du plus chaud vers le plus froid.</strong> Le froid n\'entre pas dans une maison : c\'est la chaleur qui en sort. L\'échange s\'arrête quand les températures sont égales.<br/><br/><strong>Trois modes de transfert.</strong> La conduction se fait à travers un matériau immobile. La convection se fait grâce au mouvement d\'un fluide, comme l\'air qui monte le long d\'un radiateur. Le rayonnement se fait à distance, même dans le vide.<br/><br/><strong>Deux effets possibles.</strong> La chaleur reçue peut augmenter la température du corps. Elle peut aussi le faire changer d\'état. Pendant le changement d\'état d\'un corps pur à pression constante, la température reste fixe : c\'est un palier.<br/><br/><strong>Le bilan.</strong> Dans une enceinte bien isolée, toute la chaleur cédée par les corps chauds est reçue par les corps froids. C\'est la base de la calorimétrie.',
+    diagram: {
+      title: 'Chauffer de la glace jusqu\'à la vapeur',
+      svg: `
+        <svg viewBox="0 0 360 240" role="img" aria-labelledby="ech-a-t ech-a-d">
+          <title id="ech-a-t">Température de l'eau chauffée à puissance constante, de la glace à la vapeur</title>
+          <desc id="ech-a-d">La température de la glace monte jusqu'à 0 °C, puis reste constante pendant la fusion. L'eau liquide se réchauffe ensuite jusqu'à 100 °C. La température reste constante pendant l'ébullition, puis celle de la vapeur augmente.</desc>
+          <path class="axe" d="M58 16V210H350"/>
+          <path class="pointille" d="M58 160H78M58 64H188"/>
+          <path class="trait" d="M58 186L78 160"/>
+          <path class="chaud" d="M78 160H132"/>
+          <path class="trait" d="M132 160L188 64"/>
+          <path class="chaud" d="M188 64H310"/>
+          <path class="trait" d="M310 64L336 36"/>
+          <text class="texte" x="52" y="164" font-size="13" text-anchor="end">0 °C</text>
+          <text class="texte" x="52" y="68" font-size="13" text-anchor="end">100 °C</text>
+          <text class="texte" x="105" y="180" font-size="13" text-anchor="middle">Fusion</text>
+          <text class="texte" x="249" y="84" font-size="13" text-anchor="middle">Ébullition</text>
+          <text class="texte" x="172" y="124" font-size="13">Eau liquide</text>
+          <text class="texte" x="322" y="30" font-size="13" text-anchor="end">Vapeur</text>
+          <text class="texte-doux" x="66" y="24" font-size="13">Température</text>
+          <text class="texte-doux" x="350" y="230" font-size="13" text-anchor="end">Énergie reçue (sans échelle)</text>
+        </svg>`,
+      caption: 'Sur les deux paliers, l\'eau reçoit de l\'énergie sans se réchauffer : cette énergie sert au changement d\'état.'
     },
-
-    quiz: [
+    diagrams: [
       {
-        q: 'On souhaite chauffer $m = 5$ kg d\'eau de $T_i = 15°C$ à $T_f = 65°C$. La capacité thermique massique de l\'eau est $c = 4\\,180$ J/(kg·K). Quelle quantité de chaleur $Q$ faut-il fournir ?',
-        options: [
-          '$Q \\approx 1\\,045\\,000$ J',
-          '$Q \\approx 20\\,900$ J',
-          '$Q \\approx 209\\,000$ J',
-          '$Q \\approx 313\\,500$ J'
-        ],
-        answer: 0,
-        correction: '$Q = mc\\Delta T = 5 \\times 4\\,180 \\times (65 - 15) = 5 \\times 4\\,180 \\times 50 = 1\\,045\\,000$ J, soit environ $1{,}045$ MJ.'
-      },
-      {
-        q: 'Une paroi sépare une pièce chauffée à $22°C$ d\'un extérieur à $5°C$. Dans quel sens circule le flux thermique par conduction à travers cette paroi ?',
-        options: [
-          'De l\'extérieur froid vers l\'intérieur chaud',
-          'De l\'intérieur chaud vers l\'extérieur froid',
-          'Il ne circule pas du tout si la paroi est isolante',
-          'Dans les deux sens simultanément'
-        ],
-        answer: 1,
-        correction: 'Le flux thermique se propage toujours de la zone la plus chaude vers la zone la plus froide (deuxième principe de la thermodynamique), jamais l\'inverse — même à travers un isolant, qui limite le flux sans jamais l\'annuler totalement.'
-      },
-      {
-        q: 'Deux parois ont la même surface, la même conductivité $\\lambda$ et le même écart de température, mais l\'une est deux fois plus épaisse que l\'autre. Comment se comparent leurs flux thermiques $\\varphi$ ?',
-        options: [
-          'Le flux est le même dans les deux cas',
-          'Le flux de la paroi épaisse est deux fois plus grand',
-          'Le flux de la paroi épaisse est deux fois plus petit',
-          'Le flux de la paroi épaisse est quatre fois plus petit'
-        ],
-        answer: 2,
-        correction: '$\\varphi = \\dfrac{\\lambda S \\Delta T}{e}$ : à $\\lambda$, $S$ et $\\Delta T$ égaux, doubler l\'épaisseur $e$ divise le flux par $2$. C\'est pourquoi une isolation plus épaisse réduit les déperditions thermiques.'
+        title: 'La chaleur traverse un mur isolé',
+        svg: `
+        <svg viewBox="0 0 360 240" role="img" aria-labelledby="ech-b-t ech-b-d">
+          <title id="ech-b-t">Température dans un mur en béton isolé par l'extérieur</title>
+          <desc id="ech-b-d">L'intérieur est à 20 °C et l'extérieur à 0 °C. La température baisse très peu dans le béton et beaucoup dans l'isolant. Le flux de chaleur va de l'intérieur vers l'extérieur.</desc>
+          <path class="axe" d="M120 24V196M196 24V196M250 24V196"/>
+          <path class="trait" d="M20 62H120L196 72L250 160H340"/>
+          <path class="chaud" d="M24 128H104M95 122L105 128L95 134"/>
+          <text class="texte" x="30" y="52" font-size="13">20 °C</text>
+          <text class="texte" x="300" y="152" font-size="13">0 °C</text>
+          <text class="texte" x="24" y="118" font-size="13">Flux φ</text>
+          <text class="texte" x="158" y="216" font-size="13" text-anchor="middle">Béton</text>
+          <text class="texte" x="223" y="216" font-size="13" text-anchor="middle">Isolant</text>
+          <text class="texte-doux" x="60" y="216" font-size="13" text-anchor="middle">Intérieur</text>
+          <text class="texte-doux" x="308" y="216" font-size="13" text-anchor="middle">Extérieur</text>
+        </svg>`,
+        caption: 'La chute de température est la plus forte dans la couche qui résiste le plus : l\'isolant. Les échanges avec l\'air ne sont pas représentés.'
       }
     ],
+    definitions: [
+      { term: 'Chaleur $Q$', def: 'Énergie échangée à cause d\'un écart de température, en joules (J). $1\\ \\text{kWh} = 3{,}6 \\times 10^6\\ \\text{J}$.' },
+      { term: 'Capacité thermique massique $c$', def: 'Énergie nécessaire pour élever de 1 °C la température de 1 kg d\'un corps. Pour l\'eau liquide, elle vaut environ 4 180 J/(kg·K).' },
+      { term: 'Enthalpie de changement d\'état $L$', def: 'Énergie nécessaire pour faire changer d\'état 1 kg d\'un corps, à température et pression constantes. On l\'appelle aussi chaleur latente. Elle vaut environ 2 260 kJ/kg pour vaporiser l\'eau à 100 °C.' },
+      { term: 'Flux thermique $\\varphi$', def: 'Énergie qui traverse une surface chaque seconde, en watts (W). C\'est donc une puissance.' },
+      { term: 'Conductivité thermique $\\lambda$', def: 'Aptitude d\'un matériau à laisser passer la chaleur, en W/(m·K). Plus elle est faible, plus le matériau est isolant.' },
+      { term: 'Résistance thermique $R$', def: 'Aptitude d\'une paroi à freiner la chaleur, pour 1 m² de surface, en m²·K/W. Les résistances des couches s\'ajoutent.' }
+    ],
+    formulas: [
+      { tex: 'Q = m \\times c \\times (\\theta_2 - \\theta_1)', legende: 'Chauffage ou refroidissement, sans changement d\'état<br/>$Q$ : énergie reçue par le corps (J), négative si le corps se refroidit<br/>$m$ : masse (kg)<br/>$\\theta_1$, $\\theta_2$ : températures avant et après (°C)' },
+      { tex: 'Q = m \\times L', legende: 'Changement d\'état<br/>$L$ : enthalpie massique de fusion ou de vaporisation (J/kg)<br/>La fusion et la vaporisation absorbent cette énergie. La solidification et la condensation la libèrent.' },
+      { tex: 'P = \\dfrac{Q}{\\Delta t}', legende: '$P$ : puissance (W)<br/>$\\Delta t$ : durée (s)<br/>Avec $Q$ en kWh et $P$ en kW, la durée est en heures.' },
+      { tex: 'Q_{\\text{cédée}} = Q_{\\text{reçue}}', legende: 'Bilan dans une enceinte isolée, sans perte. On écrit les deux énergies en valeurs positives.' },
+      { tex: '\\varphi = \\dfrac{S \\times (\\theta_{\\text{int}} - \\theta_{\\text{ext}})}{R}', legende: '$\\varphi$ : flux à travers la paroi (W)<br/>$S$ : surface de la paroi (m²)<br/>$R$ : résistance thermique totale (m²·K/W). Pour une couche d\'épaisseur $e$ en mètres : $R = \\dfrac{e}{\\lambda}$' }
+    ],
+    method: {
+      title: 'Faire un bilan de chaleur entre deux corps',
+      steps: [
+        'Lister les corps qui échangent de la chaleur et vérifier que l\'ensemble est isolé.',
+        'Noter pour chacun la masse, la capacité thermique et la température de départ.',
+        'Repérer le corps qui se refroidit et celui qui se réchauffe. Chercher un changement d\'état éventuel.',
+        'Écrire que la chaleur cédée est égale à la chaleur reçue, avec la même température finale.',
+        'Résoudre, puis vérifier que la température finale est comprise entre les deux températures de départ.'
+      ]
+    },
+    example: {
+      statement: 'Un radiateur en fonte de 40 kg est à 18 °C. Il reçoit d\'un coup 10 kg d\'eau à 70 °C, puis on ferme la vanne.<br/><br/>On prend 4 180 J/(kg·K) pour l\'eau et 500 J/(kg·K) pour la fonte. On néglige les pertes vers la pièce pendant les premières minutes.<br/><br/>Quelle est la température commune de l\'eau et de la fonte ?',
+      steps: [
+        'L\'eau se refroidit de 70 °C à $\\theta_{\\text{f}}$. Elle cède :$$\\begin{aligned} Q_{\\text{cédée}} &= 10 \\times 4180 \\times (70 - \\theta_{\\text{f}}) \\\\[4pt] Q_{\\text{cédée}} &= 41\\,800 \\times (70 - \\theta_{\\text{f}}) \\end{aligned}$$',
+        'La fonte se réchauffe de 18 °C à $\\theta_{\\text{f}}$. Elle reçoit :$$\\begin{aligned} Q_{\\text{reçue}} &= 40 \\times 500 \\times (\\theta_{\\text{f}} - 18) \\\\[4pt] Q_{\\text{reçue}} &= 20\\,000 \\times (\\theta_{\\text{f}} - 18) \\end{aligned}$$',
+        'Les deux énergies sont égales :$$\\begin{aligned} \\theta_{\\text{f}} &= \\dfrac{41\\,800 \\times 70 + 20\\,000 \\times 18}{41\\,800 + 20\\,000} \\\\[8pt] \\theta_{\\text{f}} &= \\dfrac{3\\,286\\,000}{61\\,800} = 53{,}2\\ \\text{°C} \\end{aligned}$$'
+      ],
+      answer: 'L\'eau et la fonte se stabilisent vers 53 °C. La fonte est quatre fois plus lourde que l\'eau, mais elle compte deux fois moins dans le bilan.'
+    },
+    piege: '<strong>Utiliser $m \\times c \\times \\Delta\\theta$ pendant un changement d\'état.</strong> Sur un palier, l\'écart de température est nul : cette formule donnerait zéro, alors que l\'énergie échangée est très grande.<br/><br/>Condenser 1 kg de vapeur à 100 °C libère 2 260 kJ. Refroidir ensuite ce kilogramme d\'eau de 100 °C à 45 °C n\'en libère que 230.',
+    recap: [
+      'La chaleur passe du corps chaud au corps froid, par conduction, convection ou rayonnement.',
+      'Sans changement d\'état, on utilise la masse, la capacité thermique et l\'écart de température.',
+      'Pendant un changement d\'état, la température d\'un corps pur reste fixe et l\'énergie dépend de $L$.',
+      'Dans une enceinte isolée, la chaleur cédée est égale à la chaleur reçue.',
+      'Un isolant réduit le flux de chaleur, mais il ne l\'annule jamais tant qu\'il reste un écart de température.'
+    ]
+  },
 
-    exercice: {
-      type: 'numeric',
+  quiz: [
+    {
+      q: 'De l\'eau bout dans une casserole à pression atmosphérique. On augmente la puissance de la plaque. Que se passe-t-il ?',
+      options: ['L\'eau dépasse 100 °C', 'L\'eau se vaporise plus vite', 'L\'ébullition s\'arrête un moment', 'La vapeur refroidit l\'eau'],
+      answer: 1,
+      correction: 'Pendant l\'ébullition d\'un corps pur à pression fixe, la température ne change pas. L\'énergie en plus sert à vaporiser davantage d\'eau chaque seconde.'
+    },
+    {
+      q: 'Quelle énergie faut-il pour chauffer 5 kg d\'eau de 15 °C à 65 °C ? On prend 4 180 J/(kg·K).',
+      options: ['1 045 kJ', '1 359 kJ', '209 kJ', '313 kJ'],
+      answer: 0,
+      correction: 'On utilise l\'écart de température, 50 °C :$$Q = 5 \\times 4180 \\times 50 = 1\\,045\\,000\\ \\text{J}$$La valeur 1 359 kJ vient de la température finale prise à la place de l\'écart.'
+    },
+    {
+      q: 'On vaporise complètement 2 kg d\'eau déjà à 100 °C. Avec 2 260 kJ/kg, quelle énergie faut-il ?',
+      options: ['836 kJ', '1 130 kJ', '4 520 kJ', '5 356 kJ'],
+      answer: 2,
+      correction: 'L\'eau est déjà à 100 °C, il n\'y a que le changement d\'état :$$Q = 2 \\times 2260 = 4520\\ \\text{kJ}$$La valeur 5 356 kJ ajoute un chauffage de 0 à 100 °C qui n\'a pas lieu ici.'
+    },
+    {
+      q: 'Un isolant de conductivité 0,035 W/(m·K) et de 15 cm d\'épaisseur couvre 10 m². L\'écart de température entre ses faces est de 25 °C. Quel flux le traverse ?',
+      options: ['0,6 W', '5,8 W', '13,1 W', '58 W'],
+      answer: 3,
+      correction: 'Résistance de l\'isolant, puis flux :$$\\begin{aligned} R &= \\dfrac{0{,}15}{0{,}035} = 4{,}29\\ \\text{m}^2\\text{·K/W} \\\\[8pt] \\varphi &= \\dfrac{10 \\times 25}{4{,}29} = 58\\ \\text{W} \\end{aligned}$$Laisser l\'épaisseur en centimètres donne 0,6 W.'
+    },
+    {
+      q: 'On double l\'épaisseur d\'un isolant sans changer les températures de ses deux faces. Que devient le flux de chaleur ?',
+      options: ['Il devient nul', 'Il est divisé par 4', 'Il est divisé par 2', 'Il est multiplié par 2'],
+      answer: 2,
+      correction: 'La résistance est proportionnelle à l\'épaisseur : elle double, donc le flux est divisé par 2. Aucun isolant n\'annule le flux tant qu\'il reste un écart de température.'
+    },
+    {
+      q: 'Assis sous un panneau rayonnant fixé au plafond, un spectateur sent la chaleur alors que l\'air reste frais. Quel mode de transfert domine ?',
+      options: ['La conduction', 'Le rayonnement', 'La convection', 'La condensation'],
+      answer: 1,
+      correction: 'Le panneau émet un rayonnement infrarouge que le corps absorbe directement. L\'air chaud, lui, resterait au plafond : la convection ne descendrait pas vers le spectateur.'
+    },
+    {
+      q: 'En hiver, un client dit que « le froid entre par la fenêtre fermée ». Quelle description physique est correcte ?',
+      options: ['La chaleur de la pièce sort par la vitre', 'Le froid extérieur traverse la vitre', 'La vitre produit du froid dans la pièce', 'Les deux transferts se compensent toujours'],
+      answer: 0,
+      correction: 'La chaleur va du chaud vers le froid : elle quitte la pièce par la vitre. L\'air qui touche la vitre se refroidit et descend, ce qui donne l\'impression d\'un courant froid.'
+    },
+    {
+      q: 'Dans un ballon bien isolé, on mélange 100 L d\'eau à 60 °C et 300 L d\'eau à 20 °C. Quelle est la température finale ?',
+      options: ['40 °C', '50 °C', '35 °C', '30 °C'],
+      answer: 3,
+      correction: 'On pondère par les quantités d\'eau :$$\\theta_{\\text{f}} = \\dfrac{100 \\times 60 + 300 \\times 20}{400} = 30\\ \\text{°C}$$La moyenne simple, 40 °C, ne serait juste que pour deux volumes égaux.'
+    },
+    {
+      q: 'Un ballon en acier et l\'eau qu\'il contient reçoivent chacun la même énergie, pour la même masse. Lequel s\'échauffe le plus ?',
+      options: ['L\'eau, car elle retient mieux la chaleur', 'L\'eau, car sa capacité thermique est plus grande', 'L\'acier, car sa capacité thermique est plus faible', 'Ils s\'échauffent autant, car l\'énergie est la même'],
+      answer: 2,
+      correction: 'À énergie et masse égales, l\'écart de température est d\'autant plus grand que la capacité thermique est faible. C\'est parce que l\'eau a une grande capacité thermique qu\'elle sert à stocker et à transporter la chaleur.'
+    },
+    {
+      q: 'Pourquoi une chaudière à condensation récupère-t-elle plus de chaleur qu\'une chaudière classique ?',
+      options: ['Elle brûle le gaz à une température plus haute', 'La vapeur d\'eau des fumées redevient liquide', 'Elle consomme moins d\'air pour la combustion', 'L\'eau de chauffage se vaporise dans le corps de chauffe'],
+      answer: 1,
+      correction: 'En se condensant, la vapeur d\'eau des fumées libère son énergie de changement d\'état, qui réchauffe l\'eau du retour. Dans une chaudière classique, cette vapeur part dans le conduit.'
+    }
+  ],
+
+  exercices: [
+    {
+      titre: 'Durée de chauffe d\'un volume d\'eau',
+      source: null,
       generate() {
-        var typeExo = pick(['sensible', 'fourier']);
-
-        if (typeExo === 'sensible') {
-          var materiaux = [
-            { nom: 'eau', c: 4180 },
-            { nom: 'huile de chauffage', c: 2000 },
-            { nom: 'aluminium', c: 900 },
-            { nom: 'cuivre', c: 385 }
-          ];
-          var mat = pick(materiaux);
-          var m = randFloat(1, 20, 1);
-          var Ti = rand(10, 25);
-          var Tf = rand(Ti + 10, Ti + 60);
-          var Q = Math.round(m * mat.c * (Tf - Ti));
-          var contexte = pick([
-            'un chauffe-eau domestique',
-            'une cuve industrielle de process',
-            'un ballon solaire thermique',
-            'un échangeur de chaufferie',
-            'un bain thermostaté d\'atelier'
-          ]);
-          return {
-            statement: 'Dans ' + contexte + ', on chauffe une masse $m = ' + fr(m, 1) + '$ kg de ' + mat.nom + ' (capacité thermique massique $c = ' + mat.c + '$ J/(kg·K)) d\'une température initiale $T_i = ' + Ti + '°C$ à une température finale $T_f = ' + Tf + '°C$.<br/><br/>Calcule la quantité de chaleur $Q$ nécessaire (en J, arrondie à l\'unité).',
-            answer: Q,
-            tolerance: Math.max(500, Math.round(Q * 0.03)),
-            unit: 'J',
-            hint: 'Chaleur sensible : $Q = mc\\Delta T$, avec $\\Delta T = T_f - T_i$.',
-            solution: [
-              'Chaleur sensible : $Q = mc\\Delta T$, avec $\\Delta T = T_f - T_i = ' + Tf + ' - ' + Ti + ' = ' + (Tf - Ti) + '°C$.',
-              'Application numérique : $Q = ' + fr(m, 1) + ' \\times ' + mat.c + ' \\times ' + (Tf - Ti) + '$.',
-              'Résultat : $Q \\approx ' + fr(Q) + '$ J.'
-            ]
-          };
-        } else {
-          var materiauxIso = [
-            { nom: 'laine de verre', lambda: 0.04 },
-            { nom: 'polystyrène expansé', lambda: 0.038 },
-            { nom: 'brique creuse', lambda: 0.23 },
-            { nom: 'béton', lambda: 1.75 }
-          ];
-          var iso = pick(materiauxIso);
-          var S = randFloat(5, 30, 1);
-          var e = randFloat(5, 30, 1);
-          var T1 = rand(18, 24);
-          var T2 = rand(-5, 10);
-          var phi = parseFloat((iso.lambda * S * (T1 - T2) / (e / 100)).toFixed(1));
-          var contexte = pick([
-            'un mur extérieur de bâtiment',
-            'une toiture de local technique',
-            'une cloison de chambre froide',
-            'un caisson de VMC isolé'
-          ]);
-          return {
-            statement: 'Une paroi de ' + contexte + ' en ' + iso.nom + ' ($\\lambda = ' + fr(iso.lambda) + '$ W/(m·K)) a une surface $S = ' + fr(S, 1) + '$ m² et une épaisseur $e = ' + fr(e, 1) + '$ cm. La température intérieure est $T_1 = ' + T1 + '°C$ et la température extérieure $T_2 = ' + T2 + '°C$.<br/><br/>D\'après la loi de Fourier, calcule le flux thermique $\\varphi$ à travers cette paroi (en W, arrondi au dixième).',
-            answer: phi,
-            tolerance: Math.max(0.5, parseFloat((phi * 0.05).toFixed(1))),
-            unit: 'W',
-            hint: 'Loi de Fourier : $\\varphi = \\dfrac{\\lambda S \\Delta T}{e}$, avec $e$ converti en mètres.',
-            solution: [
-              'Loi de Fourier : $\\varphi = \\dfrac{\\lambda S \\Delta T}{e}$, avec $\\Delta T = T_1 - T_2 = ' + T1 + ' - (' + T2 + ') = ' + (T1 - T2) + '°C$.',
-              'Conversion de l\'épaisseur en mètres : $e = ' + fr(e, 1) + '$ cm $\\approx ' + fr(parseFloat((e / 100).toFixed(3)), 3) + '$ m.',
-              'Application numérique : $\\varphi = \\dfrac{' + fr(iso.lambda) + ' \\times ' + fr(S, 1) + ' \\times ' + (T1 - T2) + '}{' + fr(parseFloat((e / 100).toFixed(3)), 3) + '}$.',
-              'Résultat : $\\varphi \\approx ' + fr(phi, 1) + '$ W.'
-            ]
-          };
-        }
+        const cas = pick([
+          { t: 'le ballon d\'eau chaude d\'un vestiaire de stade', u: 'L', v: [30, 100], pas: 10, k: 1, t1: [10, 15], t2: [55, 60], p: [6, 15] },
+          { t: 'le ballon d\'eau chaude d\'un appartement', u: 'L', v: [15, 30], pas: 10, k: 1, t1: [10, 15], t2: [55, 60], p: [1.8, 3] },
+          { t: 'le petit bassin d\'un centre de rééducation', u: 'm³', v: [30, 60], pas: 1, k: 1000, t1: [12, 16], t2: [30, 33], p: [25, 60] }
+        ]);
+        const v = rand(cas.v[0], cas.v[1]) * cas.pas, t1 = rand(...cas.t1), t2 = rand(...cas.t2), p = randFloat(cas.p[0], cas.p[1], 1);
+        const m = v * cas.k;
+        const e = parseFloat((m * 4.18 * (t2 - t1) / 3600).toFixed(1));
+        const t = parseFloat((e / p).toFixed(1));
+        const g = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\\,');
+        return {
+          statement: `L'exploitant veut savoir à quelle heure mettre en route le chauffage pour ${cas.t}. Il faut porter ${nb(v)} ${cas.u} d'eau de ${t1} °C à ${t2} °C. La puissance transmise à l'eau est de ${nb(p, 1)} kW et on néglige les pertes.<br/><br/>On prend 4,18 kJ/(kg·K) et 1 000 kg/m³ pour l'eau.<br/><br/><strong>Combien de temps dure la chauffe, en heures, arrondie au dixième ?</strong>`,
+          answer: t, tolerance: Math.max(0.1, 0.012 * t), unit: 'h',
+          pieges: [m * 4.18 * t2 / 3600 / p, t * 3.6, t / 3.6],
+          hint: 'Calcule d\'abord l\'énergie à apporter avec l\'écart de température, puis convertis-la en kWh : 1 kWh vaut 3 600 kJ. Divise ensuite par la puissance.',
+          solution: [
+            `Énergie à fournir pour ${nb(m)} kg d'eau :$$\\begin{aligned} Q &= m \\times c \\times (\\theta_2 - \\theta_1) \\\\[4pt] Q &= ${g(m)} \\times 4{,}18 \\times (${t2} - ${t1}) \\\\[4pt] Q &= ${g(Math.round(m * 4.18 * (t2 - t1)))}\\ \\text{kJ} \\end{aligned}$$`,
+            `Conversion en kWh :$$Q = \\dfrac{${g(Math.round(m * 4.18 * (t2 - t1)))}}{3600} = ${fr(e, 1)}\\ \\text{kWh}$$`,
+            `Durée de chauffe :$$\\Delta t = \\dfrac{${fr(e, 1)}}{${fr(p, 1)}} = ${fr(t, 1)}\\ \\text{h}$$`
+          ]
+        };
       }
     },
-
-    probleme: {
-      context: 'Un ballon d\'eau chaude sanitaire de volume $V = 200$ L doit être chauffé de $15°C$ à $60°C$. La masse volumique de l\'eau est $\\rho = 1\\,000$ kg/m³ et sa capacité thermique massique $c = 4\\,180$ J/(kg·K). L\'isolant du ballon a une épaisseur $e = 5$ cm, une conductivité thermique $\\lambda = 0{,}03$ W/(m·K), une surface $S = 3$ m², pour un écart moyen de température de $40°C$ avec l\'extérieur ($1$ kWh $= 3{,}6 \\times 10^6$ J).',
-      tasks: [
-        'Convertir le volume $V = 200$ L en masse d\'eau $m$ (en kg).',
-        'Calculer l\'énergie $Q$ nécessaire pour chauffer cette eau de $15°C$ à $60°C$ (chaleur sensible), puis la convertir en kWh.',
-        'Calculer la puissance thermique perdue par conduction à travers l\'isolant du ballon (loi de Fourier), puis en déduire l\'énergie perdue sur une journée de $24$ h (en kWh), et commenter par rapport à l\'énergie de chauffe initiale.'
-      ],
-      solutions: [
-        '$200$ L $= 0{,}2$ m³, donc $m = \\rho V = 1\\,000 \\times 0{,}2 = 200$ kg (la masse volumique de l\'eau vaut $1$ kg/L).',
-        '$Q = mc\\Delta T = 200 \\times 4\\,180 \\times (60 - 15) = 200 \\times 4\\,180 \\times 45 = 37\\,620\\,000$ J. En kWh : $Q = \\dfrac{37\\,620\\,000}{3\\,600\\,000} \\approx 10{,}45$ kWh.',
-        'Loi de Fourier : $\\varphi = \\dfrac{\\lambda S \\Delta T}{e} = \\dfrac{0{,}03 \\times 3 \\times 40}{0{,}05} = \\dfrac{3{,}6}{0{,}05} = 72$ W. Sur $24$ h : $E = \\varphi \\times t = 72 \\times 24 = 1\\,728$ Wh $\\approx 1{,}73$ kWh, soit environ $16{,}5\\%$ de l\'énergie de chauffe initiale ($10{,}45$ kWh).'
-      ],
-      finalAnswer: 'Les pertes par conduction représentent environ $1{,}73$ kWh par jour, soit près de $16{,}5\\%$ de l\'énergie nécessaire pour chauffer initialement le ballon : cela illustre pourquoi une bonne isolation du ballon d\'eau chaude est indispensable pour limiter la consommation énergétique liée aux pertes continues, jour après jour.'
+    {
+      titre: 'Température d\'un mélange d\'eau',
+      source: null,
+      generate() {
+        const cas = pick([
+          { t: 'un ballon de stockage vient de recevoir de l\'eau froide après une série de douches', m1: [100, 400], c: [55, 62], f: [10, 15] },
+          { t: 'deux retours de chauffage se rejoignent dans une bouteille isolée', m1: [80, 300], c: [58, 70], f: [30, 40] }
+        ]);
+        let a, b, t1, t2, tf;
+        do {
+          a = 10 * rand(cas.m1[0] / 10, cas.m1[1] / 10); b = 10 * rand(cas.m1[0] / 10, cas.m1[1] / 10);
+          t1 = rand(...cas.c); t2 = rand(...cas.f);
+          tf = parseFloat(((a * t1 + b * t2) / (a + b)).toFixed(1));
+        } while (Math.abs((t1 + t2) / 2 - tf) < 1);
+        return {
+          statement: `Sur une installation d'eau chaude, ${cas.t}. Le mélange réunit ${a} L d'eau à ${t1} °C et ${b} L d'eau à ${t2} °C. L'ensemble est bien isolé et les deux eaux ont la même capacité thermique.<br/><br/>Le technicien veut comparer le résultat à la valeur de la sonde.<br/><br/><strong>Quelle est la température finale du mélange, en °C, arrondie au dixième ?</strong>`,
+          answer: tf, tolerance: 0.2, unit: '°C',
+          pieges: [(t1 + t2) / 2, (b * t1 + a * t2) / (a + b)],
+          hint: 'L\'eau chaude cède autant de chaleur que l\'eau froide en reçoit. Le résultat est une moyenne des températures, pondérée par les quantités d\'eau.',
+          solution: [
+            `Bilan, après simplification par la capacité thermique :$$${a} \\times (${t1} - \\theta_{\\text{f}}) = ${b} \\times (\\theta_{\\text{f}} - ${t2})$$`,
+            `On isole la température finale :$$\\theta_{\\text{f}} = \\dfrac{${a} \\times ${t1} + ${b} \\times ${t2}}{${a} + ${b}}$$`,
+            `Résultat :$$\\theta_{\\text{f}} = ${fr(tf, 1)}\\ \\text{°C}$$`,
+            `Vérification : le résultat est compris entre ${t2} °C et ${t1} °C, plus près de l'eau la plus abondante.`
+          ]
+        };
+      }
     },
-
-    evaluation: {
-      title: 'Évaluation — Thermodynamique appliquée',
-      duration: '30 min',
-      questions: [
-        {
-          statement: 'On chauffe $m = 8$ kg d\'eau ($c = 4\\,180$ J/(kg·K)) de $20°C$ à $40°C$. Calculer la quantité de chaleur $Q$ nécessaire (en J).',
-          type: 'numeric',
-          answer: 668800,
-          tolerance: 5000,
-          unit: 'J',
-          points: 2,
-          correction: '$Q = mc\\Delta T = 8 \\times 4\\,180 \\times (40 - 20) = 8 \\times 4\\,180 \\times 20 = 668\\,800$ J.'
-        },
-        {
-          statement: 'Le flux thermique par conduction à travers une paroi circule toujours :',
-          type: 'multiple-choice',
-          options: [
-            'Du froid vers le chaud',
-            'Du chaud vers le froid',
-            'Dans le sens du gradient de pression',
-            'De façon aléatoire selon le matériau'
-          ],
-          answer: 1,
-          points: 2,
-          correction: 'D\'après le deuxième principe de la thermodynamique, la chaleur se propage spontanément de la zone chaude vers la zone froide, jamais l\'inverse.'
-        },
-        {
-          statement: 'Une paroi ($\\lambda = 0{,}035$ W/(m·K)) a une surface $S = 10$ m², une épaisseur $e = 15$ cm, pour un écart de température $\\Delta T = 25°C$. Calculer le flux thermique $\\varphi$ (en W).',
-          type: 'numeric',
-          answer: 58.3,
-          tolerance: 1.5,
-          unit: 'W',
-          points: 3,
-          correction: '$\\varphi = \\dfrac{\\lambda S \\Delta T}{e} = \\dfrac{0{,}035 \\times 10 \\times 25}{0{,}15} = \\dfrac{8{,}75}{0{,}15} \\approx 58{,}3$ W.'
-        },
-        {
-          statement: 'Calculer l\'énergie nécessaire pour vaporiser $m = 2$ kg d\'eau à $100°C$, sachant que la chaleur latente de vaporisation de l\'eau est $L = 2{,}26 \\times 10^6$ J/kg (en J).',
-          type: 'numeric',
-          answer: 4520000,
-          tolerance: 50000,
-          unit: 'J',
-          points: 2,
-          correction: 'Chaleur latente : $Q = mL = 2 \\times 2{,}26 \\times 10^6 = 4{,}52 \\times 10^6$ J $= 4\\,520\\,000$ J.'
-        },
-        {
-          statement: 'Une résistance thermique $R$ élevée pour une paroi signifie que :',
-          type: 'multiple-choice',
-          options: [
-            'Le flux thermique la traversant est important',
-            'Le flux thermique la traversant est faible (bon isolant)',
-            'Sa conductivité $\\lambda$ est élevée',
-            'Son épaisseur $e$ est faible'
-          ],
-          answer: 1,
-          points: 1,
-          correction: 'Comme $\\varphi = \\dfrac{\\Delta T}{R}$, une résistance thermique $R$ élevée réduit le flux thermique $\\varphi$ à écart de température égal : la paroi est un bon isolant. C\'est l\'objectif recherché pour limiter les déperditions.'
-        }
+    {
+      titre: 'Puissance libérée par la condensation',
+      source: null,
+      generate() {
+        const cas = pick([
+          { t: 'le déshumidificateur d\'une piscine couverte', q: [30, 90], but: 'savoir combien de chaleur il peut récupérer' },
+          { t: 'la batterie froide d\'une salle de spectacle', q: [20, 60], but: 'vérifier la puissance du groupe froid' },
+          { t: 'le déshumidificateur d\'une réserve de musée', q: [5, 15], but: 'estimer la chaleur à évacuer' }
+        ]);
+        const q = rand(cas.q[0], cas.q[1]);
+        const p = parseFloat((q * 2460 / 3600).toFixed(1));
+        return {
+          statement: `Un technicien mesure l'eau récupérée sous ${cas.t} : ${q} kg de vapeur se condensent chaque heure. Il veut ${cas.but}.<br/><br/>À cette température, l'enthalpie de vaporisation de l'eau est de 2 460 kJ/kg. On ne compte pas le refroidissement de l'air.<br/><br/><strong>Quelle puissance la condensation de cette vapeur libère-t-elle, en kW, arrondie au dixième ?</strong>`,
+          answer: p, tolerance: Math.max(0.1, 0.012 * p), unit: 'kW',
+          pieges: [q * 2460 / 60, q * 2.46, q * 4.18 * 100 / 3600],
+          hint: 'Pendant la condensation, l\'énergie dépend de la masse et de l\'enthalpie de changement d\'état. Une puissance en kW correspond à des kJ par seconde.',
+          solution: [
+            `Énergie libérée chaque heure :$$\\begin{aligned} Q &= m \\times L \\\\[4pt] Q &= ${q} \\times 2460 = ${q * 2460}\\ \\text{kJ} \\end{aligned}$$`,
+            `Une heure dure 3 600 s :$$P = \\dfrac{${q * 2460}}{3600} = ${fr(p, 1)}\\ \\text{kW}$$`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Flux de chaleur à travers un mur isolé',
+      source: null,
+      generate() {
+        const cas = pick([
+          { t: 'la façade nord d\'une école', mur: 'béton', lm: 2, em: [16, 22], s: [60, 140] },
+          { t: 'le pignon d\'une maison ancienne', mur: 'pierre', lm: 1.4, em: [40, 60], s: [30, 55] }
+        ]);
+        const em = rand(...cas.em), ei = 2 * rand(4, 8), s = rand(...cas.s), te = rand(-7, 5), li = pick([0.032, 0.035, 0.038]);
+        const r = parseFloat((em / 100 / cas.lm + ei / 100 / li + 0.17).toFixed(2));
+        const f = Math.round(s * (20 - te) / r);
+        const st = te < 0 ? `(${te})` : te;
+        return {
+          statement: `Lors d'un audit énergétique, Emma étudie ${cas.t}. Le mur est fait de ${em} cm de ${cas.mur}, de conductivité ${nb(cas.lm, 1)} W/(m·K), et de ${ei} cm d'isolant, de conductivité ${nb(li, 3)} W/(m·K). Sa surface est de ${s} m². Il fait 20 °C à l'intérieur et ${te} °C dehors.<br/><br/>Pour les échanges avec l'air sur les deux faces, on ajoute une résistance de 0,17 m²·K/W.<br/><br/><strong>Quel flux de chaleur traverse le mur, en watts, arrondi à l'unité ?</strong>`,
+          answer: f, tolerance: Math.max(2, 0.012 * f), unit: 'W',
+          pieges: [s * (20 - te) / (em / 100 / cas.lm + 0.17), s * (20 - te) * r, (20 - te) / r],
+          hint: 'Calcule la résistance de chaque couche avec son épaisseur en mètres, puis ajoute toutes les résistances. Le flux dépend ensuite de la surface et de l\'écart de température.',
+          solution: [
+            `Résistance thermique totale :$$\\begin{aligned} R &= \\dfrac{${fr(em / 100, 2)}}{${fr(cas.lm, 1)}} + \\dfrac{${fr(ei / 100, 2)}}{${fr(li, 3)}} + 0{,}17 \\\\[8pt] R &= ${fr(r, 2)}\\ \\text{m}^2\\text{·K/W} \\end{aligned}$$`,
+            `Flux à travers le mur :$$\\begin{aligned} \\varphi &= \\dfrac{S \\times (\\theta_{\\text{int}} - \\theta_{\\text{ext}})}{R} \\\\[8pt] \\varphi &= \\dfrac{${s} \\times (20 - ${st})}{${fr(r, 2)}} \\\\[8pt] \\varphi &= ${f}\\ \\text{W} \\end{aligned}$$`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Mettre en chauffe un bassin de piscine',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2018',
+      enonce: 'Une piscine publique remplit son bassin de 650 m³ avec de l\'eau à 10 °C. L\'eau doit atteindre 28 °C en 36 h. La puissance reçue par l\'eau est de 377 kW et le rendement de l\'installation de chauffage est de 82 %.<br/><br/>Données : $c = 4{,}18 \\times 10^3\\ \\text{J/(kg·K)}$ et $\\rho = 1000\\ \\text{kg/m}^3$.<br/><br/><strong>1. Calcule l\'énergie nécessaire pour chauffer l\'eau, en joules puis en kWh.<br/>2. La durée prévue est-elle respectée ?<br/>3. Calcule la puissance consommée par l\'installation, puis les pertes.<br/>4. Pourquoi la durée réelle risque-t-elle d\'être plus longue ?</strong>',
+      correction: [
+        '<strong>1.</strong> La masse d\'eau est de 650 000 kg :$$\\begin{aligned} Q &= m \\times c \\times \\Delta\\theta \\\\[4pt] Q &= 650\\,000 \\times 4180 \\times (28 - 10) \\\\[4pt] Q &= 4{,}89 \\times 10^{10}\\ \\text{J} \\end{aligned}$$En kWh :$$Q = \\dfrac{4{,}89 \\times 10^{10}}{3{,}6 \\times 10^6} = 1{,}36 \\times 10^4\\ \\text{kWh}$$',
+        '<strong>2.</strong> Durée de chauffe :$$\\Delta t = \\dfrac{4{,}89 \\times 10^{10}}{377 \\times 10^3} = 1{,}30 \\times 10^5\\ \\text{s}$$Cela correspond à 36 h : la durée prévue est respectée, sans marge.',
+        '<strong>3.</strong> Puissance consommée :$$P_{\\text{cons}} = \\dfrac{377}{0{,}82} = 460\\ \\text{kW}$$Pertes :$$P_{\\text{pertes}} = 460 - 377 = 83\\ \\text{kW}$$',
+        '<strong>4.</strong> Pendant ces 36 h, le bassin perd déjà de la chaleur : l\'eau s\'évapore à la surface et chauffe les parois. Une partie des 377 kW compense ces pertes au lieu d\'élever la température.'
+      ]
+    },
+    {
+      titre: 'Récupérer la chaleur des fumées',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2017',
+      enonce: 'Dans la chaudière à condensation d\'un lycée, la combustion de 1 kg de méthane produit 2,25 kg de vapeur d\'eau. Cette vapeur sort du corps de chauffe à 170 °C et quitte l\'échangeur à 45 °C, sous forme liquide.<br/><br/>Pour simplifier, on suppose que toute la vapeur se condense à 100 °C.<br/><br/>Données : 2,01 kJ/(kg·K) pour la vapeur, 4,20 kJ/(kg·K) pour l\'eau liquide et 2 260 kJ/kg pour la vaporisation.<br/><br/><strong>1. Calcule l\'énergie libérée à chaque étape : refroidissement de la vapeur, condensation, refroidissement de l\'eau liquide.<br/>2. Quelle part de cette énergie vient de la condensation ?<br/>3. Que se passe-t-il si l\'eau du retour de chauffage est trop chaude ?</strong>',
+      correction: [
+        '<strong>1.</strong> Refroidissement de la vapeur, de 170 °C à 100 °C :$$\\begin{aligned} Q_1 &= 2{,}25 \\times 2{,}01 \\times (170 - 100) \\\\[4pt] Q_1 &= 317\\ \\text{kJ} \\end{aligned}$$Condensation à 100 °C :$$Q_2 = 2{,}25 \\times 2260 = 5085\\ \\text{kJ}$$Refroidissement de l\'eau liquide, de 100 °C à 45 °C :$$\\begin{aligned} Q_3 &= 2{,}25 \\times 4{,}20 \\times (100 - 45) \\\\[4pt] Q_3 &= 520\\ \\text{kJ} \\end{aligned}$$',
+        '<strong>2.</strong> Énergie totale : $317 + 5085 + 520 = 5922\\ \\text{kJ}$.$$\\dfrac{5085}{5922} = 0{,}86$$La condensation fournit environ 86 % de l\'énergie récupérée sur l\'eau des fumées.',
+        '<strong>3.</strong> En réalité, dans les fumées du gaz naturel, la vapeur ne se condense qu\'en dessous de 55 °C environ. Si l\'eau du retour est plus chaude, la vapeur part dans le conduit sans se condenser et cette énergie est perdue.<br/><br/>C\'est pourquoi ces chaudières conviennent bien aux émetteurs à basse température.'
+      ]
+    },
+    {
+      titre: 'Une journée de soleil sur un ballon',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2017',
+      enonce: 'Dix capteurs solaires de 2,00 m² chacun chauffent le ballon de 500 L d\'un logement collectif. Chaque mètre carré reçoit 1,80 kWh de rayonnement par jour. Le rendement des capteurs est de 70 %.<br/><br/>Données : $c = 4{,}20\\ \\text{kJ/(kg·K)}$ et $\\rho = 1000\\ \\text{kg/m}^3$. On néglige les pertes du ballon.<br/><br/><strong>1. Calcule l\'énergie transmise à l\'eau en une journée, en kWh puis en MJ.<br/>2. De combien la température de l\'eau augmente-t-elle si personne ne tire d\'eau chaude ?<br/>3. L\'eau est à 40 °C au matin, après plusieurs jours de soleil sans soutirage. Quel est le risque et quelle protection faut-il prévoir ?</strong>',
+      correction: [
+        '<strong>1.</strong> Surface totale : $10 \\times 2{,}00 = 20\\ \\text{m}^2$.$$\\begin{aligned} Q &= 20 \\times 1{,}80 \\times 0{,}70 \\\\[4pt] Q &= 25{,}2\\ \\text{kWh} \\\\[4pt] Q &= 25{,}2 \\times 3{,}6 = 90{,}7\\ \\text{MJ} \\end{aligned}$$',
+        '<strong>2.</strong> Élévation de température :$$\\begin{aligned} \\Delta\\theta &= \\dfrac{Q}{m \\times c} \\\\[8pt] \\Delta\\theta &= \\dfrac{90\\,700}{500 \\times 4{,}20} = 43{,}2\\ \\text{°C} \\end{aligned}$$',
+        '<strong>3.</strong> L\'eau pourrait dépasser 80 °C le soir. Le liquide des capteurs risque de surchauffer, la pression monte et l\'eau distribuée peut brûler les usagers.<br/><br/>On prévoit une limite de température du ballon, une soupape de sécurité, un vase d\'expansion et un mitigeur sur le départ d\'eau chaude.'
       ]
     }
-  });
+  ],
+
+  probleme: {
+    context: 'Un ballon électrique de 200 L alimente un petit cabinet dentaire. Chaque nuit, il chauffe l\'eau de 15 °C à 60 °C. Sa résistance fournit 2,2 kW.<br/><br/>Le ballon est entouré de 5 cm d\'isolant, de conductivité 0,030 W/(m·K), sur une surface de 3 m². La pièce est à 20 °C. On suppose que l\'eau reste à 60 °C toute la journée et que l\'isolant est la seule résistance thermique.<br/><br/>On prend 4 180 J/(kg·K) et 1 000 kg/m³ pour l\'eau.',
+    tasks: [
+      'Calculer l\'énergie nécessaire pour chauffer l\'eau, en kWh.',
+      'Calculer la durée de chauffe, sans tenir compte des pertes.',
+      'Calculer le flux de chaleur perdu à travers l\'isolant, puis l\'énergie perdue en 24 h.',
+      'Comparer cette perte à l\'énergie de chauffe et indiquer l\'effet d\'un isolant deux fois plus épais.'
+    ],
+    solutions: [
+      'Énergie reçue par les 200 kg d\'eau :$$\\begin{aligned} Q &= 200 \\times 4180 \\times (60 - 15) \\\\[4pt] Q &= 3{,}762 \\times 10^7\\ \\text{J} \\\\[4pt] Q &= \\dfrac{3{,}762 \\times 10^7}{3{,}6 \\times 10^6} = 10{,}45\\ \\text{kWh} \\end{aligned}$$',
+      'Durée de chauffe :$$\\Delta t = \\dfrac{10{,}45}{2{,}2} = 4{,}75\\ \\text{h}$$Cela fait 4 h 45 min.',
+      'Résistance thermique de l\'isolant :$$R = \\dfrac{0{,}05}{0{,}030} = 1{,}67\\ \\text{m}^2\\text{·K/W}$$Flux perdu, avec un écart de 40 °C :$$\\varphi = \\dfrac{3 \\times (60 - 20)}{1{,}67} = 72\\ \\text{W}$$Énergie perdue en 24 h :$$Q_{\\text{p}} = 0{,}072 \\times 24 = 1{,}73\\ \\text{kWh}$$',
+      'Part des pertes :$$\\dfrac{1{,}73}{10{,}45} = 0{,}166$$Les pertes représentent environ 17 % de l\'énergie de chauffe.<br/><br/>Avec 10 cm d\'isolant, la résistance double. Le flux tombe à 36 W et les pertes à environ 0,86 kWh par jour, si la surface change peu.'
+    ],
+    finalAnswer: 'La chauffe demande 10,45 kWh et dure 4 h 45 min. Les pertes ajoutent environ 1,7 kWh par jour. Doubler l\'isolant les divise par deux.'
+  }
+});

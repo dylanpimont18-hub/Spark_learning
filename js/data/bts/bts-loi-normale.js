@@ -1,276 +1,269 @@
 /* =========================================================
    Spark Learning – data/bts/bts-loi-normale.js
-   Module : Loi Normale (BTS)
+   Mathématiques : loi normale, dispersion et dérive des capteurs
    ========================================================= */
 
-window.MODULES.push(
-  {
-    id: 'bts-loi-normale',
-    level: 3, subject: 'maths',
-    icon: '🔔',
-    title: 'Loi normale',
-    subtitle: 'Distribution de Gauss, intervalles de confiance, z-score',
-    keywords: ['Loi normale', 'Gauss', 'Espérance', 'Écart-type', 'z-score', 'Intervalle de confiance'],
-    physics: 'Analyse des erreurs de mesure, contrôle qualité, distribution des résultats expérimentaux',
+window.MODULES.push({
+  id: 'bts-loi-normale',
+  level: 3, subject: 'maths',
+  programmes: ['fed', 'gcb'],
+  title: 'Loi normale',
+  subtitle: 'Dispersion des mesures et dérive des capteurs',
+  keywords: ['Loi normale', 'Espérance', 'Écart type', 'Loi centrée réduite', 'Tolérance', 'Dérive d\'un capteur'],
 
-    cours: {
-      intro: 'La loi normale est omniprésente car le théorème central limite garantit que la MOYENNE d\'un grand nombre de variables indépendantes converge vers une loi normale — quelle que soit la distribution d\'origine.<br/><br/>En contrôle qualité, les cotes d\'usinage, les résistances de composants, les erreurs de pesée suivent toutes une loi normale. La règle des $68$-$95$-$99{,}7\\%$ (une, deux, trois fois $\\sigma$) est à connaître par cœur.<br/><br/>La centration-réduction $Z = (X-\\mu)/\\sigma$ ramène toute loi $\\mathcal{N}(\\mu,\\sigma^2)$ à la loi standard $\\mathcal{N}(0,1)$, dont on lit les probabilités dans une table unique.<br/><br/>Pour les petits échantillons ($n < 30$), la loi de Student remplace la loi normale : ses queues sont plus épaisses, ce qui élargit les intervalles de confiance.',
-      definitions: [
-        { term: 'Espérance $\\mu$', def: 'Centre de la distribution normale. C\'est la valeur la plus probable (mode = médiane = moyenne). La courbe de Gauss est symétrique autour de $\\mu$.' },
-        { term: 'Écart-type $\\sigma$', def: 'Largeur de la cloche de Gauss. $68\\%$ des valeurs tombent dans $[\\mu - \\sigma ; \\mu + \\sigma]$. Plus $\\sigma$ est petit, plus la distribution est concentrée.' },
-        { term: 'Centration-réduction (z-score)', def: 'Transformation $Z = (X - \\mu)/\\sigma$ qui ramène toute loi $\\mathcal{N}(\\mu, \\sigma^2)$ à la loi standard $\\mathcal{N}(0, 1)$, permettant d\'utiliser une table unique.' },
-        { term: 'Intervalle de confiance', def: 'Intervalle $[\\bar{x} - z_{\\alpha/2} \\cdot \\sigma/\\sqrt{n} ;\\ \\bar{x} + z_{\\alpha/2} \\cdot \\sigma/\\sqrt{n}]$ qui contient la vraie moyenne $\\mu$ avec une probabilité donnée (95% pour $z = 1{,}96$).' }
-      ],
-      method: {
-        title: 'Méthode',
-        steps: [
-          '<strong>Centrage-réduction</strong> : $Z = \\dfrac{X - \\mu}{\\sigma}$ suit une loi normale centrée réduite $\\mathcal{N}(0, 1)$.<br/><br/><strong>Exemple :</strong> Si $X \\sim \\mathcal{N}(80, 10^2)$ et $x = 95$ → $Z = (95 - 80)/10 = 1{,}5$.',
-          '<strong>Lecture de la table</strong> : $P(Z \\leq z) = \\Phi(z)$. La table donne les probabilités pour des valeurs positives.<br/><br/><strong>Exemple :</strong> $P(Z \\leq 1{,}5) = \\Phi(1{,}5) \\approx 0{,}9332$, donc $P(X \\leq 95) \\approx 93{,}3\\%$.',
-          '<strong>Intervalle de confiance</strong> : à 95 % : $\\left[\\bar{x} - 1{,}96\\dfrac{\\sigma}{\\sqrt{n}}\\ ;\\ \\bar{x} + 1{,}96\\dfrac{\\sigma}{\\sqrt{n}}\\right]$ (ou $\\pm 2\\sigma$ en approximation).<br/><br/><strong>Exemple :</strong> $\\bar{x} = 80$, $\\sigma = 10$, $n = 25$ → IC = $[80 - 1{,}96 \\times 2 ;\\ 80 + 1{,}96 \\times 2] = [76{,}08 ;\\ 83{,}92]$.'
-        ]
-      },
-      example: {
-        statement: 'Des résistances de $470$ Ω sont fabriquées avec une tolérance annoncée à $5\\%$. Un contrôle sur un échantillon de $n = 36$ pièces donne $\\bar{x} = 468$ Ω et $\\sigma = 12$ Ω. Calculer l\'intervalle de confiance à $95\\%$ pour la vraie moyenne $\\mu$. Les résistances sont-elles conformes ?',
-        steps: [
-          'La tolérance $5\\%$ de $470$ Ω donne l\'intervalle nominal $[446{,}5 ;\\ 493{,}5]$ Ω.',
-          'Demi-largeur de l\'IC : $1{,}96 \\times \\sigma/\\sqrt{n} = 1{,}96 \\times 12/\\sqrt{36} = 1{,}96 \\times 2 = 3{,}92$ Ω.',
-          'IC à $95\\%$ : $[468 - 3{,}92 ;\\ 468 + 3{,}92] = [464{,}08 ;\\ 471{,}92]$ Ω.',
-          'L\'IC est entièrement inclus dans l\'intervalle de tolérance $[446{,}5 ;\\ 493{,}5]$ : la production est conforme à $95\\%$.'
-        ],
-        answer: 'IC = $[464{,}08 ;\\ 471{,}92]$ Ω. La production est conforme car l\'IC est inclus dans la tolérance $\\pm 5\\%$.'
-      },
-      formulas: [
-        '$Z = \\dfrac{X - \\mu}{\\sigma}$',
-        '$P(\\mu - \\sigma \\leq X \\leq \\mu + \\sigma) \\approx 68{,}3\\%$',
-        '$P(\\mu - 2\\sigma \\leq X \\leq \\mu + 2\\sigma) \\approx 95{,}4\\%$',
-        '$\\text{IC}_{95\\%} = \\bar{x} \\pm 1{,}96 \\dfrac{\\sigma}{\\sqrt{n}}$'
-      ],
-      diagram: {
-        theme: 'maths',
-        kicker: 'Courbe de Gauss',
-        title: 'Répartition des valeurs pour $\\mathcal{N}(100\\,;\\,15^2)$',
-        description: 'Courbe de densité $f(x)=\\dfrac{1}{\\sigma\\sqrt{2\\pi}}e^{-\\frac{(x-\\mu)^2}{2\\sigma^2}}$ calculée point par point pour $\\mu = 100$ et $\\sigma = 15$ : les trois bandes montrent où se concentrent $68{,}3\\%$, $95{,}4\\%$ et $99{,}7\\%$ des valeurs autour de la moyenne.',
-        svg: `
-          <svg viewBox="0 0 470 310" role="img" aria-labelledby="loinormale-bts-title loinormale-bts-desc">
-            <title id="loinormale-bts-title">Courbe de Gauss de moyenne 100 et d'ecart-type 15</title>
-            <desc id="loinormale-bts-desc">Courbe en cloche calculee a partir de la fonction de densite normale, avec trois bandes concentriques marquant 68,3%, 95,4% et 99,7% des valeurs autour de la moyenne 100.</desc>
-            <line class="grid-line" x1="65.7" y1="40" x2="65.7" y2="224"></line>
-            <line class="grid-line" x1="117.1" y1="40" x2="117.1" y2="224"></line>
-            <line class="grid-line" x1="168.6" y1="40" x2="168.6" y2="224"></line>
-            <line class="grid-line" x1="220.0" y1="40" x2="220.0" y2="224"></line>
-            <line class="grid-line" x1="271.4" y1="40" x2="271.4" y2="224"></line>
-            <line class="grid-line" x1="322.9" y1="40" x2="322.9" y2="224"></line>
-            <line class="grid-line" x1="374.3" y1="40" x2="374.3" y2="224"></line>
-            <path d="M65.7 224.0 L65.7 222.0 L78.6 219.8 L91.4 215.9 L104.3 209.4 L117.1 199.1 L130.0 184.2 L142.9 164.3 L155.7 139.8 L168.6 112.4 L181.4 85.1 L194.3 61.6 L207.1 45.7 L220.0 40.0 L232.9 45.7 L245.7 61.6 L258.6 85.1 L271.4 112.4 L284.3 139.8 L297.1 164.3 L310.0 184.2 L322.9 199.1 L335.7 209.4 L348.6 215.9 L361.4 219.8 L374.3 222.0 L374.3 224.0 Z" fill="color-mix(in srgb, var(--diagram-accent) 12%, transparent)" stroke="none"></path>
-            <path d="M117.1 224.0 L117.1 199.1 L130.0 184.2 L142.9 164.3 L155.7 139.8 L168.6 112.4 L181.4 85.1 L194.3 61.6 L207.1 45.7 L220.0 40.0 L232.9 45.7 L245.7 61.6 L258.6 85.1 L271.4 112.4 L284.3 139.8 L297.1 164.3 L310.0 184.2 L322.9 199.1 L322.9 224.0 Z" fill="color-mix(in srgb, var(--diagram-accent) 18%, transparent)" stroke="none"></path>
-            <path d="M168.6 224.0 L168.6 112.4 L181.4 85.1 L194.3 61.6 L207.1 45.7 L220.0 40.0 L232.9 45.7 L245.7 61.6 L258.6 85.1 L271.4 112.4 L271.4 224.0 Z" fill="color-mix(in srgb, var(--diagram-accent) 26%, transparent)" stroke="none"></path>
-            <path class="curve-main" d="M40.0 223.6 L52.9 223.1 L65.7 222.0 L78.6 219.8 L91.4 215.9 L104.3 209.4 L117.1 199.1 L130.0 184.2 L142.9 164.3 L155.7 139.8 L168.6 112.4 L181.4 85.1 L194.3 61.6 L207.1 45.7 L220.0 40.0 L232.9 45.7 L245.7 61.6 L258.6 85.1 L271.4 112.4 L284.3 139.8 L297.1 164.3 L310.0 184.2 L322.9 199.1 L335.7 209.4 L348.6 215.9 L361.4 219.8 L374.3 222.0 L387.1 223.1 L400.0 223.6"></path>
-            <line class="axis" x1="30" y1="224" x2="410" y2="224"></line>
-            <line class="axis" x1="65.7" y1="224" x2="65.7" y2="230"></line>
-            <line class="axis" x1="117.1" y1="224" x2="117.1" y2="230"></line>
-            <line class="axis" x1="168.6" y1="224" x2="168.6" y2="230"></line>
-            <line class="axis" x1="220.0" y1="224" x2="220.0" y2="230"></line>
-            <line class="axis" x1="271.4" y1="224" x2="271.4" y2="230"></line>
-            <line class="axis" x1="322.9" y1="224" x2="322.9" y2="230"></line>
-            <line class="axis" x1="374.3" y1="224" x2="374.3" y2="230"></line>
-            <circle class="plot-point" cx="220.0" cy="40.0" r="4"></circle>
-            <circle class="plot-point-alt" cx="168.6" cy="112.4" r="3"></circle>
-            <circle class="plot-point-alt" cx="271.4" cy="112.4" r="3"></circle>
-            <text class="annotation-label" x="220.0" y="20" text-anchor="middle">μ = 100</text>
-            <text class="tick-label" x="65.7" y="242" text-anchor="middle">55</text>
-            <text class="tick-label" x="117.1" y="242" text-anchor="middle">70</text>
-            <text class="tick-label" x="168.6" y="242" text-anchor="middle">85</text>
-            <text class="tick-label" x="220.0" y="242" text-anchor="middle">100</text>
-            <text class="tick-label" x="271.4" y="242" text-anchor="middle">115</text>
-            <text class="tick-label" x="322.9" y="242" text-anchor="middle">130</text>
-            <text class="tick-label" x="374.3" y="242" text-anchor="middle">145</text>
-            <text class="axis-label" x="414" y="228">x</text>
-            <line class="guide-line" x1="168.6" y1="254" x2="271.4" y2="254"></line>
-            <text class="annotation-label" x="277.4" y="258">68,3 %</text>
-            <line class="guide-line" x1="117.1" y1="270" x2="322.9" y2="270"></line>
-            <text class="annotation-label" x="328.9" y="274">95,4 %</text>
-            <line class="guide-line" x1="65.7" y1="286" x2="374.3" y2="286"></line>
-            <text class="annotation-label" x="380.3" y="290">99,7 %</text>
-          </svg>
-        `,
-        notes: [
-          'Bande la plus foncée : $[85\\,;\\,115] = [\\mu-\\sigma\\,;\\,\\mu+\\sigma]$, soit $68{,}3\\%$ des valeurs.',
-          'Bande intermédiaire : $[70\\,;\\,130] = [\\mu-2\\sigma\\,;\\,\\mu+2\\sigma]$, soit $95{,}4\\%$ des valeurs — c\'est l\'intervalle du quiz ci-dessus.',
-          'Bande la plus large : $[55\\,;\\,145] = [\\mu-3\\sigma\\,;\\,\\mu+3\\sigma]$, soit $99{,}7\\%$ des valeurs : au-delà, une valeur est quasiment exclue.'
-        ],
-        reading: 'La hauteur de la courbe en chaque point $x$ est calculée avec la vraie formule de densité $f(x)$, pas dessinée à main levée : plus $x$ s\'éloigne de $\\mu=100$, plus $f(x)$ chute, ce qui traduit la rareté des valeurs extrêmes.',
-        caption: 'Courbe de densité de $\\mathcal{N}(100\\,;\\,15^2)$ avec la règle $68$-$95$-$99{,}7\\%$.'
-      },
-      recap: [
-        'La règle $68$-$95$-$99{,}7$ : $\\pm 1\\sigma$ contient $68\\%$, $\\pm 2\\sigma$ contient $95\\%$, $\\pm 3\\sigma$ contient $99{,}7\\%$ des valeurs.',
-        'La centration-réduction $Z = (X-\\mu)/\\sigma$ ramène toute loi normale à $\\mathcal{N}(0,1)$ pour utiliser une table unique.',
-        'L\'intervalle de confiance se rétrécit quand $n$ augmente (en $1/\\sqrt{n}$) ou quand $\\sigma$ diminue.',
-        'Pour $n < 30$, utiliser la loi de Student (queues plus épaisses que la loi normale).'
-      ],
-      piege: 'La loi normale est définie par $\\mu$ (espérance = centre) et $\\sigma$ (écart-type = largeur). Ne pas confondre $\\sigma$ (paramètre de la population) et $s$ (écart-type de l\'échantillon, estimateur de $\\sigma$).<br/><br/>Pour un petit échantillon ($n < 30$), on utilise la loi de Student au lieu de la loi normale.'
+  cours: {
+    intro: 'Vingt sondes de température identiques sont placées dans le même local à 21 °C. Elles n\'affichent pas toutes 21,0 °C : beaucoup sont très proches, quelques-unes s\'écartent un peu, presque aucune ne s\'écarte beaucoup.<br/><br/>La loi normale décrit cette répartition. Elle permet de prévoir la part de sondes hors tolérance, et de voir l\'effet d\'une dérive avec le temps.',
+    principe: 'Quand une grandeur dépend de nombreuses petites causes indépendantes, sa répartition prend souvent la forme d\'une <strong>cloche</strong> symétrique. C\'est la loi normale.<br/><br/>Deux nombres suffisent pour la décrire. L\'<strong>espérance</strong> $\\mu$ donne le centre de la cloche. L\'<strong>écart type</strong> $\\sigma$ donne sa largeur.<br/><br/>Une probabilité est une <strong>aire sous la courbe</strong>. L\'aire totale vaut 1. Pour une seule valeur exacte, l\'aire est nulle : on calcule donc toujours la probabilité d\'un intervalle.<br/><br/>Un capteur qui <strong>dérive</strong> voit sa cloche se décaler : $\\mu$ change. Un capteur qui devient moins fidèle voit sa cloche s\'élargir : $\\sigma$ augmente. Dans les deux cas, plus de mesures sortent de la tolérance.',
+    diagram: {
+      title: 'Mesures d\'une sonde dans un local à 21 °C',
+      svg: `
+        <svg viewBox="0 0 360 290" role="img" aria-labelledby="ln-t ln-d">
+          <title id="ln-t">Courbe de la loi normale de moyenne 21 °C et d'écart type 0,25 °C</title>
+          <desc id="ln-d">Courbe en cloche centrée sur 21. Sous l'axe, trois segments montrent les intervalles à un, deux et trois écarts types, qui contiennent 68 %, 95 % et 99,7 % des mesures.</desc>
+          <path class="axe" d="M14 180H346"/>
+          <path class="trait" d="M19.0 179.7L23.6 179.6L28.2 179.4L32.8 179.2L37.4 178.9L42.0 178.4L46.6 177.9L51.2 177.2L55.8 176.3L60.4 175.2L65.0 173.8L69.6 172.1L74.2 170.1L78.8 167.6L83.4 164.6L88.0 161.1L92.6 157.0L97.2 152.3L101.8 147.0L106.4 141.1L111.0 134.5L115.6 127.5L120.2 119.9L124.8 111.9L129.4 103.5L134.0 95.1L138.6 86.6L143.2 78.3L147.8 70.4L152.4 63.1L157.0 56.5L161.6 50.8L166.2 46.2L170.8 42.8L175.4 40.7L180.0 40.0L184.6 40.7L189.2 42.8L193.8 46.2L198.4 50.8L203.0 56.5L207.6 63.1L212.2 70.4L216.8 78.3L221.4 86.6L226.0 95.1L230.6 103.5L235.2 111.9L239.8 119.9L244.4 127.5L249.0 134.5L253.6 141.1L258.2 147.0L262.8 152.3L267.4 157.0L272.0 161.1L276.6 164.6L281.2 167.6L285.8 170.1L290.4 172.1L295.0 173.8L299.6 175.2L304.2 176.3L308.8 177.2L313.4 177.9L318.0 178.4L322.6 178.9L327.2 179.2L331.8 179.4L336.4 179.6L341.0 179.7"/>
+          <path class="pointille" d="M180 40V180M134 95.1V180M226 95.1V180M88 161.1V180M272 161.1V180"/>
+          <path class="froid" d="M134 214H226M134 209V219M226 209V219"/>
+          <path class="froid" d="M88 240H272M88 235V245M272 235V245"/>
+          <path class="froid" d="M42 266H318M42 261V271M318 261V271"/>
+          <text class="accent" x="180" y="28" font-size="13" text-anchor="middle">μ = 21 °C</text>
+          <text class="texte-doux" x="42" y="197" font-size="13" text-anchor="middle">20,25</text>
+          <text class="texte-doux" x="88" y="197" font-size="13" text-anchor="middle">20,5</text>
+          <text class="texte-doux" x="134" y="197" font-size="13" text-anchor="middle">20,75</text>
+          <text class="texte-doux" x="180" y="197" font-size="13" text-anchor="middle">21</text>
+          <text class="texte-doux" x="226" y="197" font-size="13" text-anchor="middle">21,25</text>
+          <text class="texte-doux" x="272" y="197" font-size="13" text-anchor="middle">21,5</text>
+          <text class="texte-doux" x="318" y="197" font-size="13" text-anchor="middle">21,75</text>
+          <text class="texte" x="234" y="219" font-size="13">68 %</text>
+          <text class="texte" x="280" y="245" font-size="13">95 %</text>
+          <text class="texte" x="180" y="285" font-size="13" text-anchor="middle">99,7 % des mesures</text>
+        </svg>`,
+      caption: 'Avec un écart type de 0,25 °C, environ 95 % des mesures sont entre 20,5 °C et 21,5 °C.'
     },
-
-    quiz: [
-      {
-        q: 'Une variable suit $\\mathcal{N}(100, 15^2)$. Quel est l\'intervalle contenant 95 % des valeurs ?',
-        options: ['$[85 ; 115]$', '$[70 ; 130]$', '$[55 ; 145]$', '$[100 ; 130]$'],
-        answer: 1,
-        correction: '$\\mu \\pm 2\\sigma = 100 \\pm 2 \\times 15 = 100 \\pm 30$. Intervalle $[70 ; 130]$.'
-      },
-      {
-        q: 'Pour $X \\sim \\mathcal{N}(50\\,;\\,4^2)$, un étudiant calcule $P(48 \\leq X \\leq 52)$ et écrit : "$P(-0{,}5 \\leq Z \\leq 0{,}5) = 2 \\times P(Z \\leq -0{,}5) = 2 \\times 0{,}309 = 0{,}618$." Quelle est son erreur ?',
-        options: [
-          'Il a calculé $2\\Phi(-0{,}5)$ au lieu de $\\Phi(0{,}5) - \\Phi(-0{,}5) = 0{,}691 - 0{,}309 = 0{,}382$',
-          'Il a raison : par symétrie $P(-0{,}5 \\leq Z \\leq 0{,}5) = 2 \\times 0{,}309$',
-          'Le z-score est faux : $z = (48-50)/4 = -2$, pas $-0{,}5$',
-          '$P(-0{,}5 \\leq Z \\leq 0{,}5) = 1 - 2 \\times 0{,}309 = 0{,}382$. L\'étudiant a raison sur le résultat.'
-        ],
-        answer: 0,
-        correction: '$P(a \\leq Z \\leq b) = \\Phi(b) - \\Phi(a)$. Ici : $\\Phi(0{,}5) - \\Phi(-0{,}5) = 0{,}691 - 0{,}309 = 0{,}382$. L\'erreur : l\'étudiant a écrit $2\\Phi(-0{,}5)$ en multipliant par la valeur en $-0{,}5$ (probabilité de queue gauche), alors qu\'il fallait soustraire les deux bornes. La symétrie dit $\\Phi(-z) = 1-\\Phi(z)$, donc $2\\Phi(-0{,}5) = 2\\times(1-0{,}691) \\neq \\Phi(0{,}5)-\\Phi(-0{,}5)$.'
-      },
-      {
-        q: 'Un échantillon de $n = 100$ mesures donne $\\bar{x} = 200$ et $s = 10$. Quel est l\'intervalle de confiance à 95 % pour $\\mu$ ?',
-        options: ['$[180 ; 220]$', '$[198 ; 202]$', '$[190 ; 210]$', '$[196 ; 204]$'],
-        answer: 1,
-        correction: '$\\text{IC}_{95\\%} = 200 \\pm 1{,}96 \\times \\dfrac{10}{\\sqrt{100}} = 200 \\pm 1{,}96 \\approx [198{,}04 ; 201{,}96] \\approx [198 ; 202]$.'
-      }
+    definitions: [
+      { term: 'Espérance $\\mu$', def: 'Centre de la répartition, et valeur moyenne sur un très grand nombre de mesures. La courbe est symétrique autour de $\\mu$.' },
+      { term: 'Écart type $\\sigma$', def: 'Dispersion autour de l\'espérance, dans la même unité que la mesure. Plus $\\sigma$ est petit, plus les mesures sont resserrées.' },
+      { term: 'Loi normale centrée réduite', def: 'Loi normale d\'espérance 0 et d\'écart type 1. On note $\\Phi(z)$ la probabilité $P(Z \\leq z)$.' },
+      { term: 'Tolérance', def: 'Intervalle de valeurs acceptées par le cahier des charges ou le fabricant. Elle est décidée, alors que l\'écart type est constaté.' },
+      { term: 'Dérive', def: 'Décalage progressif des mesures d\'un capteur avec le temps. L\'espérance s\'éloigne de la vraie valeur.' },
+      { term: 'Moyenne de plusieurs mesures', def: 'La moyenne de $n$ mesures indépendantes est moins dispersée qu\'une seule mesure : son écart type est divisé par $\\sqrt{n}$. Pour $n$ grand, elle suit à peu près une loi normale, même si les mesures n\'en suivent pas une.' }
     ],
+    formulas: [
+      { tex: 'Z = \\dfrac{X - \\mu}{\\sigma}', legende: '$X$ : grandeur mesurée ; $\\mu$ : espérance ; $\\sigma$ : écart type<br/>$Z$ compte le nombre d\'écarts types entre $X$ et le centre. Il n\'a pas d\'unité' },
+      { tex: '\\begin{aligned} P(\\mu - \\sigma \\leq X \\leq \\mu + \\sigma) &\\approx 0{,}68 \\\\[4pt] P(\\mu - 2\\sigma \\leq X \\leq \\mu + 2\\sigma) &\\approx 0{,}95 \\\\[4pt] P(\\mu - 3\\sigma \\leq X \\leq \\mu + 3\\sigma) &\\approx 0{,}997 \\end{aligned}', legende: 'Trois valeurs à connaître par cœur' },
+      { tex: 'P(a \\leq X \\leq b) = \\Phi(z_b) - \\Phi(z_a)', legende: '$z_a = \\dfrac{a - \\mu}{\\sigma}$ et $z_b = \\dfrac{b - \\mu}{\\sigma}$<br/>Par symétrie : $\\Phi(-z) = 1 - \\Phi(z)$' },
+      { tex: '\\sigma_{X+Y} = \\sqrt{\\sigma_X^2 + \\sigma_Y^2}', legende: 'Pour deux grandeurs indépendantes : les espérances s\'ajoutent, les variances aussi, mais pas les écarts types<br/>La même formule sert pour la différence $X - Y$' },
+      { tex: '\\mu_{aX+b} = a\\mu + b \\qquad \\sigma_{aX+b} = |a|\\,\\sigma', legende: 'Changement d\'unité ou correction d\'un capteur : ajouter une constante décale la cloche sans changer sa largeur' }
+    ],
+    method: {
+      title: 'Calculer une probabilité avec la loi normale',
+      steps: [
+        'Écrire la variable, son espérance et son écart type, dans la même unité.',
+        'Traduire la question en intervalle, puis faire un croquis de la cloche et colorier l\'aire cherchée.',
+        'Estimer le résultat avec les repères 68, 95 et 99,7 %.',
+        'Calculer avec la calculatrice : borne basse, borne haute, $\\mu$ et $\\sigma$. Pour un seul côté, prendre une borne très grande ou très petite.',
+        'Vérifier avec l\'estimation, puis conclure par une phrase.'
+      ]
+    },
+    example: {
+      statement: 'Le fabricant garantit une erreur entre −0,5 °C et +0,5 °C pour ses sondes. À la livraison, l\'erreur $X$ suit une loi normale d\'espérance 0 et d\'écart type 0,25 °C. Cinq ans plus tard, les sondes ont dérivé : l\'espérance est de 0,2 °C, avec le même écart type.<br/><br/>Calculer la part de sondes dans la tolérance à la livraison, puis cinq ans plus tard.',
+      steps: [
+        'À la livraison, les bornes sont à deux écarts types du centre :$$P(-0{,}5 \\leq X \\leq 0{,}5) \\approx 0{,}95$$',
+        'Après cinq ans, on calcule les deux bornes réduites :$$\\begin{aligned} z_a &= \\dfrac{-0{,}5 - 0{,}2}{0{,}25} = -2{,}8 \\\\[8pt] z_b &= \\dfrac{0{,}5 - 0{,}2}{0{,}25} = 1{,}2 \\end{aligned}$$',
+        'Probabilité d\'être dans la tolérance :$$\\begin{aligned} P &= \\Phi(1{,}2) - \\Phi(-2{,}8) \\\\[8pt] P &= 0{,}885 - 0{,}003 = 0{,}882 \\end{aligned}$$'
+      ],
+      answer: 'La part de sondes conformes passe d\'environ 95 % à 88 %. La dérive suffit à plus que doubler le nombre de sondes hors tolérance, alors que leur dispersion n\'a pas changé.'
+    },
+    piege: '<strong>Additionner les aires au lieu de les soustraire.</strong> $\\Phi(z)$ est toute l\'aire située à gauche de $z$. Pour un intervalle, on retire l\'aire à gauche de la borne basse : $\\Phi(z_b) - \\Phi(z_a)$.<br/><br/>Un croquis évite cette faute. Si l\'intervalle est petit et centré, une probabilité de 0,62 pour un demi-écart type de chaque côté est impossible : à un écart type, on n\'a que 0,68.',
+    recap: [
+      'La loi normale est une cloche décrite par son centre $\\mu$ et son écart type $\\sigma$.',
+      'Une probabilité est une aire : 68 % à un écart type, 95 % à deux, 99,7 % à trois.',
+      'Une dérive décale la cloche ; une perte de fidélité l\'élargit.',
+      'Les variances de grandeurs indépendantes s\'ajoutent, pas les écarts types.',
+      'La moyenne de $n$ mesures indépendantes a un écart type divisé par $\\sqrt{n}$.'
+    ]
+  },
 
-    exercice: {
-      type: 'numeric',
+  quiz: [
+    {
+      q: 'Le débit des bouches d\'extraction d\'un modèle suit une loi normale d\'espérance 60 m³/h et d\'écart type 4 m³/h. Quel intervalle contient environ 95 % des débits ?',
+      options: ['De 56 à 64 m³/h', 'De 48 à 72 m³/h', 'De 52 à 68 m³/h', 'De 60 à 68 m³/h'],
+      answer: 2,
+      correction: 'On prend deux écarts types de chaque côté : $60 - 8 = 52$ et $60 + 8 = 68$. L\'intervalle de 56 à 64 contient 68 % des débits, celui de 48 à 72 en contient 99,7 %.'
+    },
+    {
+      q: 'Une mesure suit une loi normale d\'espérance 50 et d\'écart type 8. Quelle valeur réduite $z$ correspond à $x = 66$ ?',
+      options: ['$z = 2$', '$z = 16$', '$z = 8{,}25$', '$z = 0{,}5$'],
+      answer: 0,
+      correction: 'On calcule $z = \\dfrac{66 - 50}{8} = 2$ : la mesure est à deux écarts types au-dessus du centre. S\'arrêter à la différence donne 16, et diviser 66 par 8 oublie de centrer.'
+    },
+    {
+      q: 'On a $\\Phi(0{,}5) = 0{,}691$ et $\\Phi(-0{,}5) = 0{,}309$. Que vaut $P(-0{,}5 \\leq Z \\leq 0{,}5)$ ?',
+      options: ['$0{,}618$', '$0{,}691$', '$1$', '$0{,}382$'],
+      answer: 3,
+      correction: 'On soustrait les deux aires : $0{,}691 - 0{,}309 = 0{,}382$. Doubler $\\Phi(-0{,}5)$ donne 0,618 : c\'est la probabilité d\'être en dehors de l\'intervalle.'
+    },
+    {
+      q: 'Un capteur de pression dérive : il affiche en moyenne 0,1 bar de trop, avec la même dispersion qu\'avant. Qu\'est-ce qui a changé dans la loi de ses mesures ?',
+      options: ['L\'écart type seulement', 'L\'espérance seulement', 'L\'espérance et l\'écart type', 'Ni l\'espérance, ni l\'écart type'],
+      answer: 1,
+      correction: 'Un décalage constant déplace le centre de la cloche, donc l\'espérance. La largeur ne change pas. Un écart type plus grand traduirait une perte de fidélité.'
+    },
+    {
+      q: 'Une intervention comprend un trajet (écart type 6 min) et une réparation (écart type 8 min), deux durées indépendantes. Quel est l\'écart type de la durée totale ?',
+      options: ['14 min', '7 min', '10 min', '2 min'],
+      answer: 2,
+      correction: 'Ce sont les variances qui s\'ajoutent :$$\\sigma = \\sqrt{6^2 + 8^2} = \\sqrt{100} = 10\\ \\text{min}$$Ajouter directement les écarts types donne 14 min et surestime la dispersion.'
+    },
+    {
+      q: 'Une grandeur suit une loi normale d\'espérance 21 °C. Quelle est la probabilité qu\'une mesure dépasse 21 °C ?',
+      options: ['0,5', '0,68', '0,95', 'Elle dépend de l\'écart type'],
+      answer: 0,
+      correction: 'La courbe est symétrique autour de l\'espérance : la moitié de l\'aire est à droite, quel que soit l\'écart type.'
+    },
+    {
+      q: 'Une sonde a un écart type de 0,4 °C. On installe quatre sondes identiques et indépendantes, et l\'automate utilise leur moyenne. Quel est l\'écart type de cette moyenne ?',
+      options: ['0,4 °C', '0,1 °C', '1,6 °C', '0,2 °C'],
+      answer: 3,
+      correction: 'L\'écart type est divisé par $\\sqrt{4} = 2$, et non par 4 : on obtient 0,2 °C. Pour le diviser par 4, il faudrait 16 sondes.'
+    },
+    {
+      q: 'Deux fabricants livrent des vannes de même débit moyen. L\'écart type est de 2 L/h pour le premier et de 5 L/h pour le second. Que peut-on dire ?',
+      options: [
+        'Les vannes du second ont un débit plus élevé',
+        'Les vannes du premier ont des débits plus proches',
+        'Les vannes du second dérivent avec le temps',
+        'Les vannes du premier sont toutes conformes'
+      ],
+      answer: 1,
+      correction: 'Un écart type plus petit signifie des valeurs plus resserrées autour de la même moyenne. Il ne garantit pas que toutes les vannes soient conformes : cela dépend aussi de la tolérance.'
+    }
+  ],
+
+  exercices: [
+    {
+      titre: 'Repérer une mesure anormale',
+      source: null,
       generate() {
-        const mu = rand(50, 200), sigma = rand(5, 20);
-        const k = pick([1, 2, 3]);
-        const pcts = [68.27, 95.45, 99.73];
-
-        const ctx = pick([
-          {
-            build: () => `Le <strong>diamètre de pièces usinées</strong> sur un tour à commande numérique suit une loi normale $\\mathcal{N}(${mu}, ${sigma}^2)$ (en centièmes de mm).<br/><br/>` +
-              `Quelle est la <strong>borne supérieure</strong> de l'intervalle $[\\mu - ${k}\\sigma ;\\ \\mu + ${k}\\sigma]$ ?`
-          },
-          {
-            build: () => `La <strong>durée de vie d'un composant électronique</strong> (en centaines d'heures) suit une loi normale $\\mathcal{N}(${mu}, ${sigma}^2)$.<br/><br/>` +
-              `Quelle est la <strong>borne supérieure</strong> de l'intervalle $[\\mu - ${k}\\sigma ;\\ \\mu + ${k}\\sigma]$ ?`
-          },
-          {
-            build: () => `La <strong>résistance de sortie</strong> d'une série de composants (en Ω) fabriqués en usine suit une loi normale $\\mathcal{N}(${mu}, ${sigma}^2)$.<br/><br/>` +
-              `Quelle est la <strong>borne supérieure</strong> de l'intervalle $[\\mu - ${k}\\sigma ;\\ \\mu + ${k}\\sigma]$ ?`
-          },
-          {
-            build: () => `Le <strong>poids de sachets</strong> conditionnés par une machine de remplissage (en grammes) suit une loi normale $\\mathcal{N}(${mu}, ${sigma}^2)$.<br/><br/>` +
-              `Quelle est la <strong>borne supérieure</strong> de l'intervalle $[\\mu - ${k}\\sigma ;\\ \\mu + ${k}\\sigma]$ ?`
-          },
-          {
-            build: () => `La <strong>longueur de câbles</strong> découpés automatiquement (en cm) suit une loi normale $\\mathcal{N}(${mu}, ${sigma}^2)$.<br/><br/>` +
-              `Quelle est la <strong>borne supérieure</strong> de l'intervalle $[\\mu - ${k}\\sigma ;\\ \\mu + ${k}\\sigma]$ ?`
-          },
-          {
-            build: () => `Le <strong>débit d'une pompe hydraulique</strong> (en L/min) mesuré sur banc d'essai suit une loi normale $\\mathcal{N}(${mu}, ${sigma}^2)$.<br/><br/>` +
-              `Quelle est la <strong>borne supérieure</strong> de l'intervalle $[\\mu - ${k}\\sigma ;\\ \\mu + ${k}\\sigma]$ ?`
-          }
+        const c = pick([
+          { t: 'la température de départ d\'une chaufferie', u: '°C', m: [55, 75], s: [0.8, 1.6], d: 1, sens: 1 },
+          { t: 'la pression du réseau d\'eau glacée d\'un hôpital', u: 'bar', m: [2, 3], s: [0.04, 0.09], d: 2, sens: -1 },
+          { t: 'le débit d\'air neuf d\'une salle de réunion', u: 'm³/h', m: [240, 480], s: [8, 15], d: 0, sens: -1 }
         ]);
-
+        const m = c.d === 2 ? randFloat(c.m[0], c.m[1], 1) : rand(c.m[0], c.m[1]);
+        const s = c.d === 0 ? rand(c.s[0], c.s[1]) : randFloat(c.s[0], c.s[1], c.d);
+        const k = pick([2, 3]), x = parseFloat((m + c.sens * k * s).toFixed(c.d));
+        const signe = c.sens > 0 ? '+' : '-', nom = c.sens > 0 ? 'haute' : 'basse';
+        const ar = ['à l\'unité', 'au dixième', 'au centième'][c.d];
         return {
-          statement: ctx.build(),
-          answer: mu + k * sigma,
-          tolerance: 0,
-          unit: '',
-          hint: `$\\mu + ${k}\\sigma = ${mu} + ${k} \\times ${sigma}$.`,
+          statement: `La GTB enregistre ${c.t}. En fonctionnement normal, les mesures suivent une loi normale d'espérance ${nb(m)} ${c.u} et d'écart type ${nb(s, c.d)} ${c.u}.<br/><br/>L'exploitant veut régler une alarme sur la borne ${nom} de l'intervalle centré qui contient environ ${k === 2 ? '95' : '99,7'} % des mesures normales.<br/><br/><strong>Sur quelle valeur faut-il régler l'alarme, en ${c.u}, arrondie ${ar} ?</strong>`,
+          answer: x, tolerance: 0.3 * s, unit: c.u,
+          pieges: [m + c.sens * s, m + c.sens * (5 - k) * s, m - c.sens * k * s],
+          hint: 'Souviens-toi des trois repères : 68 %, 95 % et 99,7 % correspondent à un, deux et trois écarts types de chaque côté du centre.',
           solution: [
-            `Borne supérieure : $\\mu + ${k}\\sigma = ${mu} + ${k} \\times ${sigma} = ${mu + k * sigma}$`,
-            `Cet intervalle contient environ $${fr(pcts[k-1])}\\%$ des valeurs.`
+            `Environ ${k === 2 ? '95' : '99,7'} % des mesures sont à moins de ${k} écarts types de l'espérance.`,
+            `Borne ${nom} :$$\\begin{aligned} x &= \\mu ${signe} ${k}\\sigma \\\\[8pt] x &= ${fr(m)} ${signe} ${k} \\times ${fr(s, c.d)} \\\\[8pt] x &= ${fr(x, c.d)} \\end{aligned}$$`,
+            `L'alarme se règle sur ${nb(x, c.d)} ${c.u}. Une mesure au-delà est rare en fonctionnement normal : elle mérite une vérification.`
           ]
         };
       }
     },
-
-    probleme: {
-      context: 'Une machine remplit des bouteilles avec $\\mu = 500\\,\\text{mL}$ et $\\sigma = 5\\,\\text{mL}$ (loi normale). Une bouteille est rejetée si elle contient moins de $490\\,\\text{mL}$ ou plus de $510\\,\\text{mL}$.',
-      schema: null,
-      tasks: [
-        'Calculer le z-score des bornes $490$ mL et $510$ mL.',
-        'En utilisant $P(-2 \\leq Z \\leq 2) \\approx 95{,}45\\%$, estimer le pourcentage de bouteilles conformes.',
-        'Sur $10000$ bouteilles produites, combien sont rejetées ?'
-      ],
-      solutions: [
-        '$Z_{490} = \\dfrac{490 - 500}{5} = -2$ et $Z_{510} = \\dfrac{510 - 500}{5} = +2$.',
-        '$P(490 \\leq X \\leq 510) = P(-2 \\leq Z \\leq 2) \\approx 95{,}45\\%$ de bouteilles conformes.',
-        'Rejetées : $(100 - 95{,}45)\\% \\times 10000 = 4{,}55\\% \\times 10000 \\approx 455$ bouteilles.'
-      ],
-      finalAnswer: '$\\approx 455$ bouteilles rejetées sur $10000$'
-    },
-
-    evaluation: {
-      title: 'Évaluation — Loi normale',
-      duration: '40 min',
-      questions: [
-        {
-          statement: 'Une variable suit $\\mathcal{N}(50\\,;\\,8^2)$. Calculer le z-score de la valeur $x = 66$.',
-          type: 'numeric',
-          answer: 2,
-          tolerance: 0,
-          unit: '',
-          points: 2,
-          correction: '$Z = \\dfrac{x - \\mu}{\\sigma} = \\dfrac{66 - 50}{8} = \\dfrac{16}{8} = 2$.'
-        },
-        {
-          statement: 'Pour $X \\sim \\mathcal{N}(\\mu\\,;\\,\\sigma^2)$, l\'intervalle $[\\mu - 2\\sigma\\,;\\,\\mu + 2\\sigma]$ contient environ :',
-          type: 'multiple-choice',
-          options: ['$68\\%$ des valeurs', '$95\\%$ des valeurs', '$99{,}7\\%$ des valeurs', '$50\\%$ des valeurs'],
-          answer: 1,
-          points: 2,
-          correction: 'Règle empirique $68$-$95$-$99{,}7$ : $\\pm 1\\sigma \\to 68{,}3\\%$, $\\pm 2\\sigma \\to 95{,}4\\%$, $\\pm 3\\sigma \\to 99{,}7\\%$.'
-        },
-        {
-          /* Question « communiquer » (réécrite le 2026-09-17). Elle écrivait la
-             formule $1{,}96 \times \sigma/\sqrt{n}$ DANS l'énoncé et n'en
-             demandait que l'application numérique — exactement le même type
-             d'exécution que la Q1 (z-score) du même devoir, avec une donnée
-             de plus. L'énoncé supprimait de lui-même la seule difficulté du
-             chapitre.
-
-             Elle porte désormais sur l'erreur 4 de la fiche professeur —
-             oublier le $\sqrt{n}$ de l'intervalle de confiance — qui est
-             l'une des deux erreurs du chapitre qu'AUCUN exercice du tirage ne
-             travaille (`exercice: null`), et dont la conséquence est une
-             incertitude huit fois trop large sur cet exemple.
-
-             Le calcul reste indispensable et il n'est plus dicté : il faut
-             retrouver $\sqrt{64} = 8$, mener $16/8 = 2$, puis
-             $1{,}96 \times 2 = 3{,}92$, et comparer au $31{,}36$ annoncé pour
-             voir de quel facteur l'élève se trompe. */
-          statement: 'Un échantillon de $n = 64$ mesures donne $\\bar{x} = 120$ et $\\sigma = 16$. Inès calcule l\'intervalle de confiance à $95\\%$ et écrit : « demi-largeur $= 1{,}96 \\times 16 = 31{,}36$, donc l\'intervalle est $[88{,}6\\,;\\,151{,}4]$ ». Quelle explication corrige le mieux son raisonnement ?',
-          type: 'multiple-choice',
-          options: [
-            'Elle a oublié de diviser par $\\sqrt{n}$ : la demi-largeur est $1{,}96 \\times \\dfrac{16}{\\sqrt{64}} = 1{,}96 \\times 2 = 3{,}92$, soit $[116{,}08\\,;\\,123{,}92]$. Son intervalle porte sur une <strong>mesure isolée</strong>, alors que l\'intervalle de confiance porte sur la <strong>moyenne</strong>, bien plus stable.',
-            'Elle a utilisé le mauvais quantile : à $95\\%$ il faut $2{,}58$ et non $1{,}96$, d\'où $[78{,}7\\,;\\,161{,}3]$.',
-            'Son calcul est juste : $\\sigma = 16$ est déjà l\'incertitude sur la moyenne, il n\'y a rien à diviser.',
-            'Elle aurait dû diviser par $n$ et non par $\\sqrt{n}$ : la demi-largeur vaut $1{,}96 \\times \\dfrac{16}{64} = 0{,}49$.'
-          ],
-          answer: 0,
-          points: 3,
-          correction: 'Le quantile d\'Inès est le bon : $1{,}96$ est bien celui de $95\\%$ pour la loi normale ($2{,}58$ correspond à $99\\%$, ce qui écarte la proposition 2). Ce qu\'elle a perdu en route, c\'est le $\\sqrt{n}$.<br/><br/>' +
-            'La formule complète est demi-largeur $= 1{,}96 \\times \\dfrac{\\sigma}{\\sqrt{n}}$. Ici $\\sqrt{64} = 8$, donc $\\dfrac{16}{8} = 2$ et la demi-largeur vaut $1{,}96 \\times 2 = 3{,}92$. L\'intervalle correct est $[120 - 3{,}92\\,;\\,120 + 3{,}92] = [116{,}08\\,;\\,123{,}92]$, <strong>huit fois plus étroit</strong> que celui d\'Inès.<br/><br/>' +
-            'La raison de ce $\\sqrt{n}$ mérite d\'être comprise plutôt que retenue. Le $\\sigma = 16$ décrit la dispersion d\'<strong>une</strong> mesure ; l\'intervalle de confiance, lui, encadre la <strong>moyenne de soixante-quatre</strong> mesures, et une moyenne fluctue beaucoup moins qu\'une valeur isolée. Plus l\'échantillon grandit, plus l\'intervalle rétrécit — c\'est tout l\'intérêt de mesurer plusieurs fois, et c\'est ce que la proposition 3 ignore. Attention toutefois au diviseur exact : c\'est $\\sqrt{n} = 8$, non $n = 64$, sans quoi on obtiendrait les $0{,}49$ de la proposition 4, cette fois bien trop optimistes.'
-        },
-        {
-          statement: 'La centration-réduction $Z = \\dfrac{X - \\mu}{\\sigma}$ transforme $X \\sim \\mathcal{N}(\\mu, \\sigma^2)$ en :',
-          type: 'multiple-choice',
-          options: ['$Z \\sim \\mathcal{N}(\\mu, 1)$', '$Z \\sim \\mathcal{N}(0, \\sigma^2)$', '$Z \\sim \\mathcal{N}(0, 1)$', '$Z \\sim \\mathcal{N}(1, 0)$'],
-          answer: 2,
-          points: 2,
-          correction: 'La centration-réduction ramène toute loi normale $\\mathcal{N}(\\mu, \\sigma^2)$ à la loi standard $\\mathcal{N}(0, 1)$, dont les probabilités se lisent dans une table unique.'
-        },
-        {
-          statement: 'Des pièces usinées ont un diamètre $X \\sim \\mathcal{N}(20\\,;\\,0{,}5^2)$ mm. Quel pourcentage de pièces a un diamètre compris entre $19$ mm et $21$ mm ? (Utiliser la règle $\\pm 2\\sigma \\approx 95{,}4\\%$)',
-          type: 'numeric',
-          answer: 95.4,
-          tolerance: 0.5,
-          unit: '%',
-          points: 1,
-          correction: '$19 = 20 - 2 \\times 0{,}5 = \\mu - 2\\sigma$ et $21 = 20 + 2 \\times 0{,}5 = \\mu + 2\\sigma$. Donc $P(19 \\leq X \\leq 21) = P(\\mu - 2\\sigma \\leq X \\leq \\mu + 2\\sigma) \\approx 95{,}4\\%$.'
+    {
+      titre: 'Part de capteurs dans la tolérance',
+      source: null,
+      generate() {
+        for (;;) { // nouveau tirage si un piège tombe trop près de la réponse
+        const phi = z => {
+          const x = Math.abs(z) / Math.SQRT2, t = 1 / (1 + 0.3275911 * x);
+          const e = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+          return z >= 0 ? 0.5 * (1 + e) : 0.5 * (1 - e);
+        };
+        const c = pick([
+          { t: 'les sondes de température d\'un groupe scolaire', u: '°C', tol: 0.5, s: [0.2, 0.3], m: [0.08, 0.3], d: 2 },
+          { t: 'les capteurs d\'humidité relative (HR) d\'un musée', u: '% HR', tol: 3, s: [1.2, 1.8], m: [0.5, 1.8], d: 1 },
+          { t: 'les capteurs de CO₂ d\'un lycée', u: 'ppm', tol: 50, s: [20, 30], m: [8, 30], d: 0 }
+        ]);
+        const s = c.d ? randFloat(c.s[0], c.s[1], c.d) : rand(c.s[0], c.s[1]);
+        const m = c.d ? randFloat(c.m[0], c.m[1], c.d) : rand(c.m[0], c.m[1]);
+        const za = (-c.tol - m) / s, zb = (c.tol - m) / s;
+        const x = parseFloat((100 * (phi(zb) - phi(za))).toFixed(1));
+        const pieges = [100 * (2 * phi(c.tol / s) - 1), 100 * (phi(zb) + phi(za)), 100 * (1 - phi(zb))];
+        if (pieges.some(p => Math.abs(p - x) < 0.5)) continue;
+        return {
+          statement: `Un technicien compare ${c.t} avec un appareil étalon. L'erreur de mesure suit une loi normale. À cause de la dérive, son espérance est de ${nb(m, c.d)} ${c.u}, avec un écart type de ${nb(s, c.d)} ${c.u}.<br/><br/>Un capteur est accepté si son erreur est comprise entre −${nb(c.tol)} et +${nb(c.tol)} ${c.u}.<br/><br/><strong>Quel pourcentage de capteurs est accepté, arrondi au dixième ?</strong>`,
+          answer: x, tolerance: 0.3, unit: '%',
+          pieges,
+          hint: 'Le centre de la loi n\'est pas zéro : les deux bornes ne sont pas à la même distance du centre. Utilise la calculatrice avec les deux bornes, l\'espérance et l\'écart type.',
+          solution: [
+            `On cherche $P(-${fr(c.tol)} \\leq X \\leq ${fr(c.tol)})$, avec $\\mu = ${fr(m, c.d)}$ et $\\sigma = ${fr(s, c.d)}$.`,
+            `Bornes réduites :$$\\begin{aligned} z_a &= \\dfrac{-${fr(c.tol)} - ${fr(m, c.d)}}{${fr(s, c.d)}} = ${fr(za, 2)} \\\\[8pt] z_b &= \\dfrac{${fr(c.tol)} - ${fr(m, c.d)}}{${fr(s, c.d)}} = ${fr(zb, 2)} \\end{aligned}$$`,
+            `La calculatrice donne :$$P = ${fr(x / 100, 3)}$$Environ ${nb(x, 1)} % des capteurs sont acceptés.`
+          ]
+        };
         }
+      }
+    },
+    {
+      titre: 'Choisir un débit de réglage',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'les bouches d\'extraction des cuisines d\'un immeuble', u: 'm³/h', min: [75, 135], s: [4, 8] },
+          { t: 'les vannes d\'équilibrage d\'une résidence', u: 'L/h', min: [300, 600], s: [15, 30] }
+        ]);
+        const min = 5 * rand(c.min[0] / 5, c.min[1] / 5), s = rand(c.s[0], c.s[1]);
+        const q = pick([{ z: 1.645, p: 0.95 }, { z: 1.282, p: 0.9 }, { z: 2.326, p: 0.99 }]);
+        const x = parseFloat((min + q.z * s).toFixed(1));
+        return {
+          statement: `Une équipe règle ${c.t}. Quel que soit le soin apporté, le débit obtenu suit une loi normale centrée sur la valeur de réglage, avec un écart type de ${s} ${c.u}. Le cahier des charges impose que le débit atteigne au moins ${min} ${c.u} dans ${100 * q.p} % des cas.<br/><br/>On donne $P(Z \\leq ${fr(q.z, 3)}) = ${fr(q.p)}$ pour la loi normale centrée réduite.<br/><br/><strong>Quelle valeur moyenne minimale faut-il viser, en ${c.u}, arrondie au dixième ?</strong>`,
+          answer: x, tolerance: 0.15, unit: c.u,
+          pieges: [min - q.z * s, min + s, min + q.p * s, min],
+          hint: 'Fais un croquis : la valeur imposée doit être à gauche du centre. Il reste à trouver à combien d\'écarts types.',
+          solution: [
+            `Le débit minimal doit être à $${fr(q.z, 3)}\\,\\sigma$ sous l'espérance. Par symétrie, $P(Z \\geq -${fr(q.z, 3)}) = ${fr(q.p)}$.`,
+            `On écrit la borne réduite :$$\\dfrac{${min} - \\mu}{${s}} = -${fr(q.z, 3)}$$`,
+            `On isole l'espérance :$$\\begin{aligned} \\mu &= ${min} + ${fr(q.z, 3)} \\times ${s} \\\\[8pt] \\mu &= ${fr(x, 1)} \\end{aligned}$$`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Une sonde ou quatre sondes ?',
+      type: 'libre', source: null,
+      enonce: 'Dans une grande salle d\'exposition, la température affichée par une sonde suit une loi normale. Son espérance est la vraie température de la salle et son écart type est de 0,4 °C.<br/><br/>Le conservateur veut une mesure fausse de 0,3 °C au plus. Un installateur propose de prendre la moyenne de quatre sondes indépendantes.<br/><br/><strong>1. Avec une seule sonde, quelle est la probabilité que l\'erreur soit comprise entre −0,3 °C et +0,3 °C ?<br/>2. Quel est l\'écart type de la moyenne des quatre sondes ?<br/>3. Refais le calcul de la question 1 avec la moyenne. Conclus.<br/>4. Les quatre sondes ont dérivé de 0,5 °C dans le même sens. La moyenne corrige-t-elle ce défaut ?</strong>',
+      correction: [
+        '<strong>1.</strong> La borne réduite est $\\dfrac{0{,}3}{0{,}4} = 0{,}75$ :$$\\begin{aligned} P &= \\Phi(0{,}75) - \\Phi(-0{,}75) \\\\[8pt] P &= 0{,}7734 - 0{,}2266 = 0{,}547 \\end{aligned}$$Une sonde seule ne convient qu\'une fois sur deux environ.',
+        '<strong>2.</strong> On divise par $\\sqrt{4}$ :$$\\dfrac{0{,}4}{\\sqrt{4}} = 0{,}2\\ \\text{°C}$$',
+        '<strong>3.</strong> La borne réduite devient $\\dfrac{0{,}3}{0{,}2} = 1{,}5$ :$$\\begin{aligned} P &= \\Phi(1{,}5) - \\Phi(-1{,}5) \\\\[8pt] P &= 0{,}9332 - 0{,}0668 = 0{,}866 \\end{aligned}$$La moyenne de quatre sondes est bien plus fiable : 87 % des mesures respectent la demande.',
+        '<strong>4.</strong> Non. La moyenne réduit la dispersion due au hasard, pas un décalage commun. Il faut étalonner les sondes.'
+      ]
+    },
+    {
+      titre: 'Remplacer une loi binomiale par une loi normale',
+      type: 'libre', source: null,
+      enonce: 'Un bureau de contrôle visite 200 logements. Dans ce type d\'immeuble, la VMC est mal réglée dans 10 % des logements. Le nombre $X$ de logements mal réglés suit donc la loi binomiale de paramètres 200 et 0,1.<br/><br/>Le contrôleur dispose de 25 fiches d\'anomalie. Il veut estimer le risque d\'en manquer.<br/><br/><strong>1. Calcule l\'espérance et l\'écart type de $X$.<br/>2. On remplace $X$ par une variable $Y$ qui suit une loi normale de mêmes paramètres. Calcule $P(Y \\geq 25{,}5)$.<br/>3. Pourquoi prend-on 25,5 et non 26 ?</strong>',
+      correction: [
+        '<strong>1.</strong> Pour la loi binomiale :$$\\begin{aligned} \\mu &= np = 200 \\times 0{,}1 = 20 \\\\[8pt] \\sigma &= \\sqrt{200 \\times 0{,}1 \\times 0{,}9} \\\\[8pt] \\sigma &= \\sqrt{18} = 4{,}24 \\end{aligned}$$',
+        '<strong>2.</strong> Borne réduite :$$z = \\dfrac{25{,}5 - 20}{4{,}24} = 1{,}30$$Probabilité :$$P(Y \\geq 25{,}5) = 1 - \\Phi(1{,}30) = 0{,}097$$Le risque de manquer de fiches est d\'environ 10 %. Le calcul direct avec la loi binomiale donne 0,100.',
+        '<strong>3.</strong> Il manque des fiches à partir de 26 logements. $X$ prend des valeurs entières, alors que $Y$ varie sans interruption. On donne à la valeur 26 toute la place entre 25,5 et 26,5. C\'est la correction de continuité.'
       ]
     }
+  ],
+
+  probleme: {
+    context: 'Une usine produit des bouches d\'extraction réglées pour 30 m³/h. À la sortie de l\'usine, le débit suit une loi normale d\'espérance 30 m³/h et d\'écart type 1,5 m³/h. Une bouche est conforme si son débit est compris entre 27 et 33 m³/h.<br/><br/>Après quelques années sans entretien, les bouches s\'encrassent. L\'espérance du débit descend à 28,5 m³/h, avec le même écart type.',
+    tasks: [
+      'Calculer les valeurs réduites des bornes 27 et 33 à la sortie de l\'usine.',
+      'En déduire la probabilité qu\'une bouche neuve soit conforme. Combien de bouches seront rejetées sur 1 000 ?',
+      'Calculer la probabilité qu\'une bouche encrassée soit encore conforme.',
+      'Parmi les bouches encrassées qui ne sont plus conformes, le défaut est-il plutôt un débit trop faible ou trop fort ? Justifier avec les probabilités.'
+    ],
+    solutions: [
+      'On centre et on réduit :$$\\begin{aligned} z_a &= \\dfrac{27 - 30}{1{,}5} = -2 \\\\[8pt] z_b &= \\dfrac{33 - 30}{1{,}5} = 2 \\end{aligned}$$',
+      'Les bornes sont à deux écarts types :$$P(27 \\leq X \\leq 33) = 0{,}954$$La part rejetée est $1 - 0{,}954 = 0{,}046$, soit environ 46 bouches sur 1 000.',
+      'Avec la nouvelle espérance :$$\\begin{aligned} z_a &= \\dfrac{27 - 28{,}5}{1{,}5} = -1 \\\\[8pt] z_b &= \\dfrac{33 - 28{,}5}{1{,}5} = 3 \\end{aligned}$$Probabilité :$$\\begin{aligned} P &= \\Phi(3) - \\Phi(-1) \\\\[8pt] P &= 0{,}999 - 0{,}159 = 0{,}840 \\end{aligned}$$',
+      'La probabilité d\'un débit inférieur à 27 m³/h est $\\Phi(-1) = 0{,}159$. Celle d\'un débit supérieur à 33 m³/h est $1 - \\Phi(3) = 0{,}001$. Presque tous les défauts sont donc des débits trop faibles.'
+    ],
+    finalAnswer: 'La part de bouches non conformes passe de 4,6 % à 16 %, presque toujours à cause d\'un débit trop faible. Un nettoyage régulier, qui ramène l\'espérance vers 30 m³/h, est plus utile qu\'un changement de matériel.'
   }
-);
+});

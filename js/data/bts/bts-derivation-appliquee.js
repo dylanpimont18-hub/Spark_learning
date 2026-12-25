@@ -1,241 +1,255 @@
 /* =========================================================
    Spark Learning – data/bts/bts-derivation-appliquee.js
-   Module : Dérivation Appliquée (BTS)
+   Mathématiques : dérivation appliquée au génie climatique
    ========================================================= */
 
-window.MODULES.push(
-  {
-    id: 'bts-derivation-appliquee',
-    level: 3, subject: 'maths',
-    icon: '💹',
-    title: 'Dérivation appliquée',
-    subtitle: 'Coûts marginaux, optimisation économique',
-    keywords: ['Coût marginal', 'Optimisation', 'Dérivée', 'Maximum de profit', 'Élasticité'],
-    physics: 'Gestion de production industrielle : quantité optimale, seuil de rentabilité, coût marginal',
-    cours: {
-      intro: 'En économie et gestion, chaque dérivée porte un nom métier : $C\'(x)$ est le coût marginal (coût supplémentaire de la $x$-ième unité), $R\'(x)$ est la recette marginale.<br/><br/>Le profit $\\Pi = R - C$ est maximisé quand $R\'(x) = C\'(x)$ — c\'est-à-dire quand il n\'est plus rentable de produire une unité supplémentaire.<br/><br/>ATTENTION : $R(x) = C(x)$ est le SEUIL DE RENTABILITÉ (profit nul), pas la condition de maximum — confondre les deux est une erreur classique en gestion.<br/><br/>La dérivée seconde $\\Pi\'\'(x_0) < 0$ confirme que l\'extremum est bien un maximum (et non un minimum).<br/><br/>En pratique, la quantité optimale doit toujours être entière et positive : si $x^* = 4{,}7$, on compare $\\Pi(4)$ et $\\Pi(5)$.',
-      definitions: [
-        { term: 'Coût marginal $C_m(x) = C\'(x)$', def: 'Coût supplémentaire engendré par la production d\'une unité de plus. C\'est la dérivée de la fonction de coût total.' },
-        { term: 'Recette marginale $R_m(x) = R\'(x)$', def: 'Recette supplémentaire apportée par la vente d\'une unité de plus. C\'est la dérivée de la fonction de recette totale.' },
-        { term: 'Seuil de rentabilité', def: 'Quantité $x$ telle que $R(x) = C(x)$, soit $\\Pi(x) = 0$. En dessous : perte ; au-dessus : bénéfice. Ne pas confondre avec le maximum de profit.' },
-        { term: 'Profit maximal', def: 'Atteint quand $\\Pi\'(x) = R\'(x) - C\'(x) = 0$, c\'est-à-dire quand la recette marginale égale le coût marginal. Vérifier $\\Pi\'\'(x) < 0$ pour confirmer le maximum.' }
-      ],
-      method: {
-        title: 'Optimiser une fonction économique',
-        steps: [
-          '<strong>Optimisation économique</strong> : définir la fonction à optimiser (profit, coût, recette) sur son domaine.<br/><br/><strong>Exemple :</strong> $R(x) = 20x$ (prix unitaire $20$ €), $C(x) = x^2 + 4x + 30$. Profit : $\\Pi(x) = -x^2 + 16x - 30$.',
-          '<strong>Dérivée et points critiques</strong> : calculer la dérivée et résoudre $f\'(x)=0$.<br/><br/><strong>Exemple :</strong> $\\Pi\'(x) = -2x + 16 = 0 \\Rightarrow x^* = 8$ unités.',
-          '<strong>Vérification du maximum</strong> : vérifier le signe de $f\'$ ou $f\'\'$ de part et d\'autre du point critique.<br/><br/><strong>Exemple :</strong> $\\Pi\'\'(x) = -2 < 0$ : c\'est bien un maximum.',
-          '<strong>Interprétation économique</strong> : traduire le résultat en unités concrètes (quantité, profit).<br/><br/><strong>Exemple :</strong> $\\Pi(8) = -64 + 128 - 30 = 34$ €. Produire $8$ unités maximise le profit à $34$ €.'
-        ]
-      },
-      example: {
-        statement: 'Une PME fabrique des capteurs. Le coût total est $C(x) = 0{,}5x^2 + 3x + 100$ € et le prix de vente unitaire est $p = 25$ € ($x$ = nombre de capteurs). Déterminer la quantité optimale et le profit maximal.',
-        steps: [
-          'Recette : $R(x) = 25x$.',
-          'Profit : $\\Pi(x) = R(x) - C(x) = 25x - 0{,}5x^2 - 3x - 100 = -0{,}5x^2 + 22x - 100$.',
-          'Dérivée : $\\Pi\'(x) = -x + 22 = 0 \\Rightarrow x^* = 22$ capteurs.',
-          'Vérification : $\\Pi\'\'(x) = -1 < 0$ → maximum confirmé.',
-          'Profit maximal : $\\Pi(22) = -0{,}5 \\times 484 + 22 \\times 22 - 100 = -242 + 484 - 100 = 142$ €.'
-        ],
-        answer: 'Produire $22$ capteurs pour un profit maximal de $142$ €. Le coût marginal au point optimal vaut $C\'(22) = 22 + 3 = 25$ €/unité, qui est bien égal au prix de vente.'
-      },
-      formulas: [
-        'Coût marginal : $C_m(x)=C\'(x)$',
-        'Recette marginale : $R_m(x)=R\'(x)$',
-        'Profit maximal : $R\'(x)=C\'(x)$',
-        'Profit : $\\Pi(x)=R(x)-C(x)$'
-      ],
-      diagram: {
-        theme: 'maths',
-        kicker: 'Parabole de profit',
-        title: 'Profit $\\Pi(x) = -0{,}5x^2+22x-100$ : sommet et seuils de rentabilité',
-        description: 'Reprise de l\'exemple chiffré du cours : une PME vend des capteurs à $25$ € l\'unité, pour un coût total $C(x)=0{,}5x^2+3x+100$.<br/><br/>Le profit $\\Pi(x) = -0{,}5x^2+22x-100$ trace une parabole tournée vers le bas.<br/><br/>Le <strong>marqueur plein</strong> repère le <strong>sommet</strong> ($\\Pi\'(x)=0$) : maximum de profit en $x^{*}=22$, avec $\\Pi(22)=142$ €.<br/><br/>Les <strong>marqueurs creux</strong> repèrent les <strong>seuils de rentabilité</strong> ($\\Pi(x)=0$), recalculés à partir de l\'équation $x^2-44x+200=0$ : $x_1\\approx5{,}15$ et $x_2\\approx38{,}85$ unités.',
-        svg: `
-          <svg viewBox="0 0 420 300" role="img" aria-labelledby="deriv-profit-title deriv-profit-desc">
-            <title id="deriv-profit-title">Parabole de profit avec sommet et seuils de rentabilite</title>
-            <desc id="deriv-profit-desc">Courbe de Pi(x) = -0,5x^2 + 22x - 100. Sommet (maximum, marqueur plein) en x=22, Pi=142. Racines (seuils de rentabilite, marqueurs creux) en x=5,15 et x=38,85.</desc>
+window.MODULES.push({
+  id: 'bts-derivation-appliquee',
+  level: 3, subject: 'maths',
+  programmes: ['fed', 'gcb'],
+  title: 'Dérivation appliquée',
+  subtitle: 'Variations, optimisation et vitesse d\'évolution',
+  keywords: ['Dérivée', 'Tableau de variations', 'Optimisation', 'Extremum', 'COP', 'Épaisseur d\'isolant'],
 
-            <!-- grille verticale (x = 10, 20, 30, 40) -->
-            <line class="grid-line" x1="138.6" y1="30" x2="138.6" y2="260"></line>
-            <line class="grid-line" x1="217.1" y1="30" x2="217.1" y2="260"></line>
-            <line class="grid-line" x1="295.7" y1="30" x2="295.7" y2="260"></line>
-            <line class="grid-line" x1="374.3" y1="30" x2="374.3" y2="260"></line>
-
-            <!-- grille horizontale (Pi = -100, 0, 50, 100) -->
-            <line class="grid-line" x1="55" y1="251.3" x2="400" y2="251.3"></line>
-            <line class="grid-line" x1="55" y1="121.1" x2="400" y2="121.1"></line>
-            <line class="grid-line" x1="55" y1="77.7" x2="400" y2="77.7"></line>
-
-            <!-- axes : Pi(x)=0 en y=164.5, x=0 en x=60 -->
-            <line class="axis" x1="50" y1="164.5" x2="400" y2="164.5"></line>
-            <line class="axis" x1="60" y1="25" x2="60" y2="270"></line>
-
-            <!-- courbe de profit Pi(x) = -0,5x^2 + 22x - 100, x de 0 a 42 -->
-            <polyline class="curve-main" points="60.0,251.3 83.6,197.9 107.1,152.4 130.7,114.6 154.3,84.7 177.9,62.5 201.4,48.2 225.0,41.7 232.9,41.3 248.6,43.0 272.1,52.1 295.7,69.1 319.3,93.8 342.9,126.3 366.4,166.6 390.0,214.9"></polyline>
-
-            <!-- guides vers le sommet -->
-            <line class="guide-line" x1="232.9" y1="41.3" x2="232.9" y2="164.5"></line>
-            <line class="guide-line" x1="60" y1="41.3" x2="232.9" y2="41.3"></line>
-
-            <!-- marqueurs creux des racines (seuils de rentabilite) -->
-            <circle class="plot-point-alt" cx="100.5" cy="164.5" r="6"></circle>
-            <circle class="plot-point-alt" cx="365.2" cy="164.5" r="6"></circle>
-
-            <!-- marqueur plein du sommet (maximum de profit) -->
-            <circle class="plot-point" cx="232.9" cy="41.3" r="7"></circle>
-
-            <!-- etiquettes des points cles -->
-            <text class="annotation-label" x="180" y="20" text-anchor="middle">Sommet : maximum de profit</text>
-            <text class="label-soft" x="180" y="33" text-anchor="middle">x* = 22 ; Pi(22) = 142 €</text>
-            <text class="annotation-label" x="100.5" y="182" text-anchor="middle">x1 ≈ 5,15</text>
-            <text class="label-soft" x="100.5" y="195" text-anchor="middle">seuil de rentabilite</text>
-            <text class="annotation-label" x="365.2" y="182" text-anchor="middle">x2 ≈ 38,85</text>
-            <text class="label-soft" x="365.2" y="195" text-anchor="middle">seuil de rentabilite</text>
-
-            <!-- etiquettes de zones -->
-            <text class="label-soft" x="75" y="235" text-anchor="middle">Perte</text>
-            <text class="label-soft" x="230" y="130" text-anchor="middle">Profit</text>
-            <text class="label-soft" x="385" y="210" text-anchor="middle">Perte</text>
-
-            <!-- axes et graduations -->
-            <text class="axis-label" x="400" y="285" text-anchor="end">x (unités)</text>
-            <text class="axis-label" x="65" y="18">Pi(x) (€)</text>
-
-            <text class="tick-label" x="60" y="278" text-anchor="middle">0</text>
-            <text class="tick-label" x="138.6" y="278" text-anchor="middle">10</text>
-            <text class="tick-label" x="217.1" y="278" text-anchor="middle">20</text>
-            <text class="tick-label" x="295.7" y="278" text-anchor="middle">30</text>
-            <text class="tick-label" x="374.3" y="278" text-anchor="middle">40</text>
-
-            <text class="tick-label" x="40" y="255" text-anchor="end">-100</text>
-            <text class="tick-label" x="40" y="125" text-anchor="end">50</text>
-            <text class="tick-label" x="40" y="81" text-anchor="end">100</text>
-          </svg>
-        `,
-        notes: [
-          'Le <strong>marqueur plein</strong> est le sommet de la parabole, où $\\Pi\'(x)=-x+22=0$, soit $x^{*}=22$. C\'est le <strong>maximum de profit</strong> ($\\Pi\'\'(x)=-1<0$ confirme un maximum) : $\\Pi(22)=142$ €.',
-          'Les <strong>deux marqueurs creux</strong> sur l\'axe horizontal sont les <strong>seuils de rentabilité</strong> ($\\Pi(x)=0$) : en résolvant $x^2-44x+200=0$, on trouve $x_1\\approx5{,}15$ et $x_2\\approx38{,}85$. Entre ces deux valeurs, l\'entreprise est bénéficiaire ; en dehors, elle est en perte.',
-          'Ne jamais confondre les deux notions : le sommet donne le <strong>meilleur</strong> profit possible ; les racines donnent seulement un profit <strong>nul</strong> (ni gain, ni perte).'
-        ],
-        reading: 'Un marqueur plein signale un extremum (ici un maximum) ; des marqueurs creux signalent des zéros de la fonction. Sur une courbe de profit, ne jamais confondre les deux : le sommet est le meilleur résultat, les racines ne sont que le seuil de rentabilité (profit nul).',
-        caption: 'Profit $\\Pi(x)=-0{,}5x^2+22x-100$ : maximum en $(22\\,;\\,142)$, seuils de rentabilité en $x\\approx5{,}15$ et $x\\approx38{,}85$ (exemple chiffré du cours).'
-      },
-      recap: [
-        'Le profit est maximal quand $R\'(x) = C\'(x)$ (recette marginale = coût marginal), pas quand $R(x) = C(x)$ (seuil de rentabilité).',
-        'Toujours vérifier la nature de l\'extremum : $\\Pi\'\'(x^*) < 0$ confirme un maximum, $> 0$ un minimum.',
-        'Au point optimal, le coût marginal est exactement égal au prix de vente (si prix constant).',
-        'La quantité optimale doit être un entier positif : si $x^* = 4{,}7$, comparer $\\Pi(4)$ et $\\Pi(5)$.'
-      ],
-      piege: 'Vérifier toujours le domaine de validité : une quantité ne peut pas être négative. Un extremum hors du domaine physique est sans intérêt économique.'
+  cours: {
+    intro: 'Un bureau d\'études hésite sur l\'épaisseur d\'isolant d\'un mur. Trop mince, le mur laisse passer beaucoup de chaleur. Trop épais, l\'isolant a demandé beaucoup d\'énergie à fabriquer.<br/><br/>Entre les deux, une épaisseur donne le total le plus faible. La dérivée permet de la trouver par le calcul, sans essayer toutes les valeurs.',
+    principe: 'La dérivée $f\'(x)$ mesure la <strong>vitesse de variation</strong> de $f$ : de combien $f$ change quand $x$ augmente un peu. Sur la courbe, c\'est la pente de la tangente.<br/><br/><strong>Le signe de la dérivée donne le sens de variation.</strong> Si $f\'(x) > 0$, la fonction augmente. Si $f\'(x) < 0$, elle diminue.<br/><br/><strong>Un extremum se trouve là où la dérivée s\'annule en changeant de signe.</strong> De négative à positive : c\'est un minimum. De positive à négative : c\'est un maximum. La tangente y est horizontale.<br/><br/>Une grandeur technique n\'existe que sur un intervalle : une épaisseur est positive, un débit est limité par la pompe. Il faut donc toujours vérifier que la valeur trouvée est dans cet intervalle, et regarder aussi ses bornes.',
+    diagram: {
+      title: 'Une épaisseur optimale d\'isolant',
+      svg: `
+        <svg viewBox="0 0 360 270" role="img" aria-labelledby="der-t der-d">
+          <title id="der-t">Énergie totale en fonction de l'épaisseur d'isolant</title>
+          <desc id="der-d">En abscisse l'épaisseur d'isolant de 0 à 50 cm, en ordonnée l'énergie par mètre carré de mur. L'énergie de fabrication monte en ligne droite, les pertes diminuent. Leur somme passe par un minimum de 420 kWh à 30 cm, où la tangente est horizontale.</desc>
+          <path class="axe" d="M44 24V220H350"/>
+          <path class="froid" d="M44.0 220.0L344.0 132.5"/>
+          <path class="chaud" d="M95.6 36.9L101.8 56.5L108.0 72.4L114.2 85.4L120.4 96.4L126.6 105.7L132.9 113.7L139.1 120.6L145.3 126.7L151.5 132.1L157.7 136.9L163.9 141.2L170.1 145.1L176.3 148.6L182.5 151.8L188.8 154.7L195.0 157.4L201.2 159.9L207.4 162.2L213.6 164.3L219.8 166.2L226.0 168.1L232.2 169.8L238.4 171.4L244.6 172.9L250.9 174.3L257.1 175.6L263.3 176.9L269.5 178.1L275.7 179.2L281.9 180.3L288.1 181.3L294.3 182.2L300.5 183.2L306.7 184.0L313.0 184.9L319.2 185.7L325.4 186.4L331.6 187.1L337.8 187.8L344.0 188.5"/>
+          <path class="trait" d="M101.0 37.6L107.1 51.8L113.2 63.2L119.2 72.4L125.3 80.1L131.4 86.4L137.4 91.6L143.5 96.0L149.6 99.7L155.7 102.8L161.8 105.4L167.8 107.6L173.9 109.4L180.0 110.8L186.1 112.0L192.1 113.0L198.2 113.7L204.3 114.3L210.4 114.7L216.4 114.9L222.5 115.0L228.6 115.0L234.6 114.8L240.7 114.6L246.8 114.3L252.9 113.8L259.0 113.3L265.0 112.8L271.1 112.2L277.2 111.5L283.3 110.7L289.3 109.9L295.4 109.1L301.5 108.2L307.5 107.3L313.6 106.3L319.7 105.3L325.8 104.3L331.9 103.2L337.9 102.1L344.0 101.0"/>
+          <path class="pointille" d="M224 115V220M44 115H290"/>
+          <circle class="point" cx="224" cy="115" r="5"/>
+          <text class="texte" x="224" y="84" font-size="13" text-anchor="middle">Minimum : 420 kWh/m²</text>
+          <text class="accent" x="118" y="52" font-size="13">Total f(x)</text>
+          <text class="texte" x="52" y="192" font-size="13">Fabrication</text>
+          <text class="texte" x="282" y="206" font-size="13">Pertes</text>
+          <text class="texte-doux" x="38" y="120" font-size="13" text-anchor="end">420</text>
+          <text class="texte-doux" x="38" y="224" font-size="13" text-anchor="end">0</text>
+          <text class="texte-doux" x="224" y="238" font-size="13" text-anchor="middle">30</text>
+          <text class="texte-doux" x="344" y="238" font-size="13" text-anchor="middle">50</text>
+          <text class="texte-doux" x="50" y="16" font-size="13">Énergie (kWh/m²)</text>
+          <text class="texte-doux" x="350" y="260" font-size="13" text-anchor="end">Épaisseur x (cm)</text>
+        </svg>`,
+      caption: 'Le total diminue, passe par un minimum à 30 cm, puis augmente. La tangente au minimum est horizontale.'
     },
-    quiz: [
-      { q: 'Une entreprise a recette $R(x)$ et coût $C(x)$. Un étudiant dit : "Le profit est maximal quand $R(x) = C(x)$." Quelle est son erreur ?', options: ['$R(x)=C(x)$ est le SEUIL DE RENTABILITÉ (profit nul). Le maximum est quand $R\'(x)=C\'(x)$ (recette marginale = coût marginal)', 'L\'étudiant a raison : $R=C$ annule le profit, donc le maximise', 'Le maximum est quand $R\'(x)=0$ et $C\'(x)=0$ séparément', '$R(x)=C(x)$ donne le minimum du profit, pas le maximum'], answer: 0, correction: '$\\Pi(x)=R(x)-C(x)$. Le profit est NUL (pas maximum) quand $R=C$. Le maximum est où $\\Pi\'=0$, soit $R\'(x)=C\'(x)$ : la recette marginale égale le coût marginal. L\'intuition : tant que produire une unité de plus rapporte plus qu\'elle ne coûte ($R\'(x)>C\'(x)$), on continue. On s\'arrête quand les deux sont égaux.' },
-      { q: 'Le profit est maximal quand :', options: ['$C(x)$ est minimal', '$R(x)$ est maximal', '$R\'(x)=C\'(x)$', '$R(x)=C(x)$'], answer: 2, correction: 'Le profit $\\Pi=R-C$ est stationnaire quand $\\Pi\'=R\'-C\'=0$, soit $R\'=C\'$.' },
-      { q: 'Si $\\Pi\'(x)>0$ pour $x<5$ et $\\Pi\'(x)<0$ pour $x>5$, le profit est maximisé en :', options: ['$x=0$', '$x=5$', '$x=+\\infty$', 'Aucun maximum'], answer: 1, correction: '$\\Pi\'$ change de signe de $+$ à $-$ en $x=5$ : maximum en $x=5$.' }
+    definitions: [
+      { term: 'Nombre dérivé $f\'(a)$', def: 'Pente de la tangente à la courbe au point d\'abscisse $a$. Son unité est celle de $f$ divisée par celle de $x$ : pour une température en fonction du temps, des °C par heure.' },
+      { term: 'Extremum', def: 'Valeur la plus grande (maximum) ou la plus petite (minimum) de $f$ autour d\'un point. La dérivée s\'y annule en changeant de signe.' },
+      { term: 'Tableau de variations', def: 'Tableau qui donne le signe de $f\'(x)$, le sens de variation de $f$ et les valeurs aux points importants, bornes comprises.' },
+      { term: 'Effet d\'une unité de plus', def: 'Pour une petite variation, $f(x + 1) - f(x) \\approx f\'(x)$. La dérivée donne donc à peu près le gain apporté par un centimètre ou un degré de plus.' },
+      { term: 'Dérivée seconde $f\'\'$', def: 'Dérivée de $f\'$. Si $f\'(a) = 0$ et $f\'\'(a) > 0$, $f$ a un minimum en $a$. Si $f\'\'(a) < 0$, c\'est un maximum.' }
     ],
-    exercice: {
-      type: 'numeric',
+    formulas: [
+      { tex: '(x^n)\' = n\\,x^{n-1} \\qquad \\left(\\dfrac{1}{x}\\right)\' = -\\dfrac{1}{x^2}', legende: '$n$ : exposant entier<br/>Pour $\\dfrac{1}{x}$, il faut $x \\neq 0$' },
+      { tex: '\\left(e^{ax}\\right)\' = a\\,e^{ax} \\qquad (\\ln x)\' = \\dfrac{1}{x}', legende: '$a$ : nombre réel constant<br/>Pour $\\ln x$, il faut $x > 0$' },
+      { tex: '(uv)\' = u\'v + uv\' \\qquad \\left(\\dfrac{u}{v}\\right)\' = \\dfrac{u\'v - uv\'}{v^2}', legende: '$u$ et $v$ : fonctions de $x$, avec $v(x) \\neq 0$ pour le quotient' },
+      { tex: 'f(a + h) \\approx f(a) + f\'(a) \\times h', legende: '$h$ : petite variation autour de $a$<br/>La courbe est remplacée par sa tangente' }
+    ],
+    method: {
+      title: 'Trouver la valeur optimale d\'une grandeur',
+      steps: [
+        'Écrire la fonction à étudier et l\'intervalle des valeurs possibles.',
+        'Calculer la dérivée.',
+        'Résoudre $f\'(x) = 0$ et garder les solutions qui sont dans l\'intervalle.',
+        'Étudier le signe de $f\'(x)$ de chaque côté, puis dresser le tableau de variations.',
+        'Comparer avec les valeurs aux bornes, puis conclure avec une unité et une phrase.'
+      ]
+    },
+    example: {
+      statement: 'Pour 1 m² de mur, un bureau d\'études additionne l\'énergie de fabrication de l\'isolant et les pertes de chaleur sur 30 ans. Il obtient $f(x) = 7x + \\dfrac{6300}{x}$, en kWh, où $x$ est l\'épaisseur d\'isolant en cm, entre 10 et 50.<br/><br/>Déterminer l\'épaisseur qui donne l\'énergie totale la plus faible.',
+      steps: [
+        'Dérivée :$$\\begin{aligned} f\'(x) &= 7 - \\dfrac{6300}{x^2} \\end{aligned}$$',
+        'Valeur qui annule la dérivée, avec $x > 0$ :$$\\begin{aligned} x^2 &= \\dfrac{6300}{7} = 900 \\\\[8pt] x &= 30 \\end{aligned}$$',
+        'Signe : pour $x < 30$, $\\dfrac{6300}{x^2}$ est plus grand que 7, donc $f\'(x) < 0$. Pour $x > 30$, $f\'(x) > 0$. La fonction diminue puis augmente : c\'est un minimum.',
+        'Valeurs utiles :$$\\begin{aligned} f(10) &= 70 + 630 = 700 \\\\[8pt] f(30) &= 210 + 210 = 420 \\\\[8pt] f(50) &= 350 + 126 = 476 \\end{aligned}$$'
+      ],
+      answer: 'L\'épaisseur optimale est de 30 cm, pour une énergie totale de 420 kWh par mètre carré de mur.'
+    },
+    piege: '<strong>S\'arrêter à $f\'(x) = 0$.</strong> Cette équation donne un candidat, pas une conclusion.<br/><br/>Il faut encore vérifier que la dérivée change de signe, que la valeur est dans l\'intervalle réel, et ce qui se passe aux bornes. Si la valeur trouvée est hors de l\'intervalle, la meilleure solution est à une borne.',
+    recap: [
+      'La dérivée est une vitesse de variation, et la pente de la tangente.',
+      'Dérivée positive : la fonction augmente. Dérivée négative : elle diminue.',
+      'Un extremum à l\'intérieur de l\'intervalle se trouve là où la dérivée s\'annule en changeant de signe.',
+      'On compare toujours avec les bornes de l\'intervalle, puis on choisit une valeur réalisable : une épaisseur vendue, un nombre entier d\'appareils.'
+    ]
+  },
+
+  quiz: [
+    {
+      q: 'Le COP d\'une pompe à chaleur air/eau est modélisé par une fonction de la température extérieure $\\theta$. À 7 °C, sa dérivée vaut 0,08. Que signifie ce nombre ?',
+      options: ['Le COP vaut 0,08 quand il fait 7 °C dehors', 'Le COP gagne environ 0,08 par degré de plus', 'Le COP augmente de 8 % à chaque degré', 'Le COP est maximal quand il fait 7 °C'],
+      answer: 1,
+      correction: 'La dérivée est une vitesse de variation : autour de 7 °C, un degré de plus apporte environ 0,08 point de COP. Ce n\'est ni la valeur du COP, ni un pourcentage.'
+    },
+    {
+      q: 'Quelle est la dérivée de $f(x) = 5x + \\dfrac{200}{x}$ ?',
+      options: ['$5 + \\dfrac{200}{x^2}$', '$5 - \\dfrac{200}{x}$', '$5 - \\dfrac{200}{x^2}$', '$5x - \\dfrac{200}{x^2}$'],
+      answer: 2,
+      correction: 'La dérivée de $5x$ est 5 et celle de $\\dfrac{1}{x}$ est $-\\dfrac{1}{x^2}$. L\'oubli le plus fréquent est le signe moins, qui empêche de trouver un minimum.'
+    },
+    {
+      q: 'Le rendement d\'un ventilateur a une dérivée positive pour un débit inférieur à 5 000 m³/h et négative au-delà. Que se passe-t-il à 5 000 m³/h ?',
+      options: ['Le rendement est maximal', 'Le rendement est minimal', 'Le rendement est nul', 'Le rendement change de signe'],
+      answer: 0,
+      correction: 'Le rendement augmente avant 5 000 m³/h et diminue après : il passe par un maximum. C\'est la dérivée qui s\'annule et change de signe, pas le rendement.'
+    },
+    {
+      q: 'Une étude donne une épaisseur optimale d\'isolant de 14,7 cm. Le fournisseur propose 12, 14, 16 et 18 cm. Que faut-il faire ?',
+      options: [
+        'Prendre 14 cm, car c\'est la valeur la plus proche',
+        'Comparer les valeurs de la fonction en 14 et en 16',
+        'Prendre 18 cm, car plus d\'isolant est toujours mieux',
+        'Refaire l\'étude, car 14,7 cm n\'est pas un entier'
+      ],
+      answer: 1,
+      correction: 'La fonction diminue jusqu\'à 14,7 puis augmente. La meilleure épaisseur du commerce est donc 14 ou 16 cm : il faut calculer les deux totaux. La plus proche n\'est pas forcément la meilleure, car la courbe n\'est pas symétrique.'
+    },
+    {
+      q: 'La température d\'un ballon d\'eau chaude, en °C, suit $\\theta(t) = 20 + 40e^{-0{,}01t}$, avec $t$ en heures. Quelle est sa vitesse de variation à l\'instant $t = 0$ ?',
+      options: ['$-0{,}01$ °C/h', '$+0{,}4$ °C/h', '$-40$ °C/h', '$-0{,}4$ °C/h'],
+      answer: 3,
+      correction: 'La dérivée est $\\theta\'(t) = 40 \\times (-0{,}01)\\,e^{-0{,}01t}$, donc $\\theta\'(0) = -0{,}4$ °C/h. Le signe moins indique un refroidissement. Oublier de multiplier par le coefficient $-0{,}01$ donne $-40$ °C/h.'
+    },
+    {
+      q: 'Une fonction $f$ vérifie $f\'(x) = -2x + 24$ sur l\'intervalle $[0\\,;\\,10]$. Où se trouve son maximum sur cet intervalle ?',
+      options: ['En $x = 12$', 'En $x = 0$', 'En $x = 10$', 'Elle n\'en a pas'],
+      answer: 2,
+      correction: 'La dérivée s\'annule en $x = 12$, mais cette valeur est hors de l\'intervalle. Sur $[0\\,;\\,10]$, la dérivée est toujours positive : la fonction augmente et son maximum est à la borne $x = 10$.'
+    },
+    {
+      q: 'La puissance d\'une pompe est donnée par $f(q) = 0{,}1q^3 - 1{,}5q^2 + 10q + 20$, en watts, avec $q$ en m³/h. Combien vaut $f\'(5)$ ?',
+      options: ['2,5 W par m³/h', '10 W par m³/h', '45 W par m³/h', '7,5 W par m³/h'],
+      answer: 0,
+      correction: 'On dérive puis on remplace :$$\\begin{aligned} f\'(q) &= 0{,}3q^2 - 3q + 10 \\\\[8pt] f\'(5) &= 7{,}5 - 15 + 10 = 2{,}5 \\end{aligned}$$La valeur 45 est celle de $f(5)$ : c\'est la puissance elle-même, pas sa vitesse de variation.'
+    },
+    {
+      q: 'En un point $a$ à l\'intérieur de l\'intervalle, on a $f\'(a) = 0$ et $f\'\'(a) > 0$. Que peut-on conclure ?',
+      options: ['$f$ a un maximum en $a$', '$f$ a un minimum en $a$', '$f$ est croissante autour de $a$', '$f(a)$ est égal à zéro'],
+      answer: 1,
+      correction: 'Une dérivée seconde positive signifie que $f\'$ augmente : elle passe de négative à positive en $a$. La fonction diminue puis augmente, c\'est un minimum. La confusion avec le maximum vient du signe « plus ».'
+    }
+  ],
+
+  exercices: [
+    {
+      titre: 'Point de meilleur rendement',
+      source: null,
       generate() {
-        const a = rand(2, 5), b = rand(3, 8);
-
-        const ctx = pick([
-          {
-            build: () => `Une <strong>PME fabricant des capteurs électroniques</strong> a un profit modélisé par $\\Pi(x)=-${a}x^2+${2*a*b}x-10$ (en k€), $x$ étant le nombre de capteurs produits.<br/><br/>Trouve la <strong>quantité $x^*$</strong> qui maximise le profit.`
-          },
-          {
-            build: () => `Un <strong>atelier de menuiserie</strong> fabriquant des meubles sur mesure a un profit $\\Pi(x)=-${a}x^2+${2*a*b}x-10$ (en k€), $x$ étant le nombre de meubles vendus.<br/><br/>Trouve la <strong>quantité $x^*$</strong> qui maximise le profit.`
-          },
-          {
-            build: () => `Une <strong>exploitation maraîchère</strong> vendant des paniers de légumes en circuit court a un profit $\\Pi(x)=-${a}x^2+${2*a*b}x-10$ (en k€), $x$ étant le nombre de paniers vendus par semaine.<br/><br/>Trouve la <strong>quantité $x^*$</strong> qui maximise le profit.`
-          },
-          {
-            build: () => `Un <strong>atelier d'assemblage de panneaux solaires</strong> a un profit $\\Pi(x)=-${a}x^2+${2*a*b}x-10$ (en k€), $x$ étant le nombre de panneaux produits.<br/><br/>Trouve la <strong>quantité $x^*$</strong> qui maximise le profit.`
-          },
-          {
-            build: () => `Une <strong>imprimerie</strong> produisant des catalogues pour des clients professionnels a un profit $\\Pi(x)=-${a}x^2+${2*a*b}x-10$ (en k€), $x$ étant le nombre de lots de catalogues imprimés.<br/><br/>Trouve la <strong>quantité $x^*$</strong> qui maximise le profit.`
-          },
-          {
-            build: () => `Une <strong>société de maintenance industrielle</strong> vendant des contrats annuels a un profit $\\Pi(x)=-${a}x^2+${2*a*b}x-10$ (en k€), $x$ étant le nombre de contrats signés.<br/><br/>Trouve la <strong>quantité $x^*$</strong> qui maximise le profit.`
-          },
-          {
-            build: () => `Un <strong>atelier de mécanique</strong> usinant des pièces à la demande a un profit $\\Pi(x)=-${a}x^2+${2*a*b}x-10$ (en k€), $x$ étant le nombre de lots de pièces usinées.<br/><br/>Trouve la <strong>quantité $x^*$</strong> qui maximise le profit.`
-          }
+        const c = pick([
+          { t: 'le ventilateur de soufflage d\'une salle de spectacle', u: 'milliers de m³/h', q: [4, 9] },
+          { t: 'la pompe de chauffage d\'une résidence', u: 'm³/h', q: [10, 20] },
+          { t: 'la pompe du circuit d\'eau glacée d\'une clinique', u: 'm³/h', q: [25, 45] }
         ]);
-
+        const q0 = randFloat(c.q[0], c.q[1], 1), rmax = rand(55, 72);
+        const a = parseFloat((rmax / (q0 * q0)).toFixed(3)), b = parseFloat((2 * rmax / q0).toFixed(1));
+        const x = parseFloat((b / (2 * a)).toFixed(1));
+        const r = parseFloat((b * b / (4 * a)).toFixed(0));
         return {
-          statement: ctx.build(),
-          answer: b,
-          tolerance: 0,
-          unit: 'unités',
-          hint: `Résoudre $\\Pi'(x)=0$ : $-${2*a}x+${2*a*b}=0$.`,
-          solution: [`$\\Pi'(x)=-${2*a}x+${2*a*b}=0 \\Rightarrow x=${b}$`]
+          statement: `Nadia choisit ${c.t}. D'après les essais, son rendement, en %, est proche de :$$r(q) = -${fr(a, 3)}\\,q^2 + ${fr(b, 1)}\\,q$$où $q$ est le débit, en ${c.u}. Elle veut que l'appareil travaille au débit où son rendement est maximal.<br/><br/><strong>Quel est ce débit, en ${c.u}, arrondi au dixième ?</strong>`,
+          answer: x, tolerance: Math.max(0.06, 0.006 * x), unit: c.u,
+          pieges: [b / a, r, b / (4 * a)],
+          hint: 'Au maximum, la dérivée du rendement est nulle. Dérive chaque terme, puis résous l\'équation obtenue.',
+          solution: [
+            `Dérivée du rendement :$$r'(q) = -2 \\times ${fr(a, 3)}\\,q + ${fr(b, 1)}$$`,
+            `On cherche où elle s'annule :$$\\begin{aligned} q &= \\dfrac{${fr(b, 1)}}{2 \\times ${fr(a, 3)}} \\\\[8pt] q &= ${fr(x, 1)} \\end{aligned}$$`,
+            `Avant ce débit, la dérivée est positive ; après, elle est négative. C'est bien un maximum, avec un rendement d'environ ${r} %.`
+          ]
         };
       }
     },
-    probleme: {
-      context: 'Une entreprise a pour coût total $C(x)=0{,}5x^2+2x+50$ et vend à prix unitaire $p=10-0{,}2x$ (en €, $x\\ge0$).',
-      tasks: [
-        'Exprimer la recette totale $R(x)$ et le profit $\\Pi(x)$.',
-        'Calculer $\\Pi\'(x)$ et la quantité optimale.',
-        'Calculer le profit maximum.'
-      ],
-      solutions: [
-        '$R(x)=x\\cdot p=(10-0{,}2x)x=10x-0{,}2x^2$. $\\Pi(x)=R-C=10x-0{,}2x^2-0{,}5x^2-2x-50=-0{,}7x^2+8x-50$.',
-        '$\\Pi\'(x)=-1{,}4x+8=0 \\Rightarrow x=\\frac{8}{1{,}4}\\approx5{,}71$.',
-        '$\\Pi(5{,}71)\\approx-0{,}7\\times32{,}6+8\\times5{,}71-50\\approx-22{,}8+45{,}7-50=-27{,}1$. Perte : ce modèle n\'est pas rentable !'
-      ],
-      finalAnswer: 'Optimum $x\\approx5{,}7$ unités, mais $\\Pi_{max}\\approx-27$ € : production non rentable à ces coûts.'
+    {
+      titre: 'Gain de COP par degré',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'la pompe à chaleur air/eau d\'un pavillon', th: [5, 12], quand: 'en mi-saison' },
+          { t: 'la pompe à chaleur d\'une mairie de montagne', th: [-10, -4], quand: 'en plein hiver' }
+        ]);
+        const a = pick([0.0004, 0.0005, 0.0006, 0.0008]), b = randFloat(0.06, 0.08, 2), k = randFloat(2.7, 3.2, 1);
+        const th = rand(c.th[0], c.th[1]);
+        const d = parseFloat((2 * a * th + b).toFixed(4));
+        const s = th < 0 ? '(' + th + ')' : th;
+        return {
+          statement: `Le fabricant fournit le COP de ${c.t} pour une même température de départ. Un technicien l'a modélisé par :$$C(\\theta) = ${fr(a, 4)}\\,\\theta^2 + ${fr(b, 2)}\\,\\theta + ${fr(k, 1)}$$où $\\theta$ est la température extérieure, en °C. Il veut savoir ce qu'un degré de plus apporte ${c.quand}, quand il fait ${th} °C.<br/><br/><strong>Calcule le nombre dérivé $C'(${th})$, avec quatre décimales.</strong>`,
+          answer: d, tolerance: 0.0002, unit: 'par °C',
+          pieges: [a * th + b, a * th * th + b * th + k, 2 * a * th],
+          hint: 'Dérive d\'abord la fonction, terme par terme. Remplace la température seulement à la fin.',
+          solution: [
+            `Dérivée :$$C'(\\theta) = 2 \\times ${fr(a, 4)}\\,\\theta + ${fr(b, 2)}$$`,
+            `Valeur demandée :$$\\begin{aligned} C'(${th}) &= 2 \\times ${fr(a, 4)} \\times ${s} + ${fr(b, 2)} \\\\[8pt] C'(${th}) &= ${fr(d, 4)} \\end{aligned}$$`,
+            `Autour de ${th} °C, un degré de plus augmente le COP d'environ ${nb(d, 2)}.`
+          ]
+        };
+      }
     },
-
-    evaluation: {
-      title: 'Évaluation — Dérivation appliquée',
-      duration: '40 min',
-      questions: [
-        {
-          statement: 'Le profit d\'une entreprise est $\\Pi(x) = -2x^2 + 24x - 50$ (en k€). Calculer la quantité $x^*$ qui maximise le profit.',
-          type: 'numeric',
-          answer: 6,
-          tolerance: 0,
-          unit: 'unités',
-          points: 2,
-          correction: '$\\Pi\'(x) = -4x + 24 = 0 \\Rightarrow x^* = 6$. On vérifie : $\\Pi\'\'(x) = -4 < 0$ donc c\'est bien un maximum.'
-        },
-        {
-          statement: 'Le profit est maximal quand :',
-          type: 'multiple-choice',
-          options: ['La recette est maximale', 'Le coût est minimal', 'La recette marginale égale le coût marginal : $R\'(x) = C\'(x)$', 'La recette égale le coût : $R(x) = C(x)$'],
-          answer: 2,
-          points: 2,
-          correction: '$\\Pi(x) = R(x) - C(x)$. Le profit est stationnaire quand $\\Pi\'(x) = R\'(x) - C\'(x) = 0$, soit $R\'(x) = C\'(x)$. Attention : $R(x) = C(x)$ est le seuil de rentabilité (profit nul), pas la condition de maximum.'
-        },
-        {
-          statement: 'Le coût total est $C(x) = 0{,}1x^3 - 1{,}5x^2 + 10x + 20$. Calculer le coût marginal $C\'(x)$ pour $x = 5$ (en €/unité).',
-          type: 'numeric',
-          answer: 2.5,
-          tolerance: 0.01,
-          unit: '€/unité',
-          points: 3,
-          correction: '$C\'(x) = 0{,}3x^2 - 3x + 10$. Pour $x = 5$ : $C\'(5) = 0{,}3 \\times 25 - 3 \\times 5 + 10 = 7{,}5 - 15 + 10 = 2{,}5$ €/unité.'
-        },
-        {
-          statement: 'Si $\\Pi\'(x) > 0$ pour $x < 10$ et $\\Pi\'(x) < 0$ pour $x > 10$, alors $x = 10$ est :',
-          type: 'multiple-choice',
-          options: ['Un minimum de profit', 'Un maximum de profit', 'Un point d\'inflexion', 'Le seuil de rentabilité'],
-          answer: 1,
-          points: 1,
-          correction: '$\\Pi\'$ passe du positif au négatif en $x = 10$ : le profit croît avant et décroît après. C\'est donc un maximum.'
-        },
-        {
-          statement: 'Une entreprise vend au prix unitaire $p = 30$ € et a un coût total $C(x) = x^2 + 10x + 20$. Calculer le profit maximal (en €).',
-          type: 'numeric',
-          answer: 80,
-          tolerance: 0.1,
-          unit: '€',
-          points: 2,
-          correction: '$R(x) = 30x$. $\\Pi(x) = 30x - x^2 - 10x - 20 = -x^2 + 20x - 20$. $\\Pi\'(x) = -2x + 20 = 0 \\Rightarrow x = 10$. $\\Pi(10) = -100 + 200 - 20 = 80$ €.'
-        }
+    {
+      titre: 'Épaisseur optimale d\'isolant',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'les murs d\'une école', x: [16, 28], a: [6, 9] },
+          { t: 'la toiture d\'un gymnase', x: [26, 38], a: [4, 7] },
+          { t: 'le plancher bas d\'un immeuble', x: [12, 20], a: [9, 13] }
+        ]);
+        const a = rand(c.a[0], c.a[1]), x0 = randFloat(c.x[0], c.x[1], 1);
+        const b = 50 * Math.round(a * x0 * x0 / 50);
+        const x = parseFloat(Math.sqrt(b / a).toFixed(1));
+        return {
+          statement: `Un bureau d'études choisit l'isolant pour ${c.t}. Pour chaque mètre carré, il additionne l'énergie de fabrication de l'isolant et les pertes de chaleur sur la durée de vie du bâtiment. Le total, en kWh, est :$$f(x) = ${a}x + \\dfrac{${b}}{x}$$où $x$ est l'épaisseur, en cm, entre 5 et 50.<br/><br/><strong>Quelle épaisseur donne le total le plus faible, en cm, arrondie au dixième ?</strong>`,
+          answer: x, tolerance: 0.1, unit: 'cm',
+          pieges: [b / a, Math.sqrt(a / b), Math.sqrt(b) / a],
+          hint: 'La dérivée d\'une somme est la somme des dérivées, et celle de l\'inverse de x porte un signe moins. Cherche ensuite la valeur positive qui annule la dérivée.',
+          solution: [
+            `Dérivée :$$f'(x) = ${a} - \\dfrac{${b}}{x^2}$$`,
+            `Elle s'annule pour une seule valeur positive :$$\\begin{aligned} x^2 &= \\dfrac{${b}}{${a}} \\\\[8pt] x &= \\sqrt{\\dfrac{${b}}{${a}}} = ${fr(x, 1)}\\ \\text{cm} \\end{aligned}$$`,
+            'La dérivée est négative avant cette épaisseur et positive après : le total passe bien par un minimum.'
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Le débit de puissance maximale d\'une pompe',
+      type: 'libre', source: null,
+      enonce: 'Une pompe de relevage fournit une hauteur manométrique $H(q) = 24 - 0{,}02q^2$, en mètres d\'eau, pour un débit $q$ compris entre 0 et 30 m³/h. La puissance donnée à l\'eau est proportionnelle au produit $f(q) = q \\times H(q)$.<br/><br/>Le responsable veut savoir à quel débit cette puissance est la plus grande.<br/><br/><strong>1. Développe $f(q)$ et calcule sa dérivée.<br/>2. Étudie le signe de la dérivée sur $[0\\,;\\,30]$ et dresse le tableau de variations.<br/>3. Donne le débit cherché, puis la puissance hydraulique en watts, avec $P = \\rho \\times g \\times q_v \\times H$, $\\rho = 1\\,000$ kg/m³, $g = 9{,}81$ N/kg et $q_v$ en m³/s.</strong>',
+      correction: [
+        '<strong>1.</strong> On développe, puis on dérive :$$\\begin{aligned} f(q) &= 24q - 0{,}02q^3 \\\\[8pt] f\'(q) &= 24 - 0{,}06q^2 \\end{aligned}$$',
+        '<strong>2.</strong> La dérivée s\'annule pour :$$\\begin{aligned} q^2 &= \\dfrac{24}{0{,}06} = 400 \\\\[8pt] q &= 20 \\end{aligned}$$Elle est positive entre 0 et 20, négative entre 20 et 30. La fonction augmente de $f(0) = 0$ à $f(20) = 320$, puis diminue jusqu\'à $f(30) = 180$.',
+        '<strong>3.</strong> La puissance est maximale à 20 m³/h. La hauteur vaut alors :$$H(20) = 24 - 0{,}02 \\times 400 = 16\\ \\text{m}$$Puissance hydraulique :$$\\begin{aligned} P &= 1000 \\times 9{,}81 \\times \\dfrac{20}{3600} \\times 16 \\\\[8pt] P &= 872\\ \\text{W} \\end{aligned}$$'
+      ]
+    },
+    {
+      titre: 'Vitesse de refroidissement d\'un ballon',
+      type: 'libre', source: null,
+      enonce: 'Un ancien ballon d\'eau chaude est coupé un vendredi soir. Sa température, en °C, suit $\\theta(t) = 20 + 40e^{-0{,}01t}$, où $t$ est le temps en heures depuis la coupure.<br/><br/>L\'exploitant veut décrire ce refroidissement dans son rapport.<br/><br/><strong>1. Calcule $\\theta\'(t)$ et justifie le sens de variation.<br/>2. Calcule la vitesse de refroidissement à la coupure, puis 24 heures plus tard.<br/>3. À l\'aide de la tangente en $t = 0$, estime la température après 1 heure. Compare avec la valeur donnée par la formule.</strong>',
+      correction: [
+        '<strong>1.</strong> On utilise la dérivée de $e^{at}$ :$$\\begin{aligned} \\theta\'(t) &= 40 \\times (-0{,}01)\\,e^{-0{,}01t} \\\\[8pt] \\theta\'(t) &= -0{,}4\\,e^{-0{,}01t} \\end{aligned}$$Une exponentielle est toujours positive, donc $\\theta\'(t) < 0$ : la température diminue sans cesse.',
+        '<strong>2.</strong> À la coupure, $\\theta\'(0) = -0{,}4$ °C/h. Après 24 heures :$$\\theta\'(24) = -0{,}4 \\times e^{-0{,}24} = -0{,}31\\ \\text{°C/h}$$Le ballon refroidit moins vite, car l\'écart avec le local a diminué.',
+        '<strong>3.</strong> Avec la tangente :$$\\theta(1) \\approx 60 - 0{,}4 \\times 1 = 59{,}6\\ \\text{°C}$$La formule donne $20 + 40e^{-0{,}01} = 59{,}60$ °C. Les deux valeurs sont presque égales, car une heure est une durée courte pour ce ballon.'
       ]
     }
+  ],
+
+  probleme: {
+    context: 'Une gaine de soufflage rectangulaire doit avoir une section de 0,24 m². On note $x$ sa largeur, en mètres. Sa hauteur vaut donc $\\dfrac{0{,}24}{x}$.<br/><br/>Plus le périmètre est grand, plus il faut de tôle et plus l\'air frotte. L\'entreprise veut donc le périmètre le plus petit possible. Mais le faux plafond ne laisse que 0,30 m de hauteur pour la gaine.',
+    tasks: [
+      'Montrer que le périmètre de la gaine est $p(x) = 2x + \\dfrac{0{,}48}{x}$.',
+      'Calculer $p\'(x)$, puis déterminer la largeur qui donne le périmètre minimal sans tenir compte du faux plafond. Quelle est la forme de cette gaine ?',
+      'Cette gaine passe-t-elle dans le faux plafond ? Quelles largeurs sont possibles ?',
+      'Déterminer la meilleure largeur possible sous le faux plafond et l\'augmentation du périmètre, en %.'
+    ],
+    solutions: [
+      'Le périmètre d\'un rectangle est deux fois la somme de la largeur et de la hauteur :$$\\begin{aligned} p(x) &= 2\\left(x + \\dfrac{0{,}24}{x}\\right) \\\\[8pt] p(x) &= 2x + \\dfrac{0{,}48}{x} \\end{aligned}$$',
+      'Dérivée :$$p\'(x) = 2 - \\dfrac{0{,}48}{x^2}$$Elle s\'annule pour :$$\\begin{aligned} x^2 &= \\dfrac{0{,}48}{2} = 0{,}24 \\\\[8pt] x &= 0{,}49\\ \\text{m} \\end{aligned}$$Elle est négative avant et positive après : c\'est un minimum. La hauteur vaut aussi 0,49 m. La gaine est carrée, avec un périmètre de 1,96 m.',
+      'Non : elle mesure 0,49 m de haut pour 0,30 m disponibles. Il faut :$$\\begin{aligned} \\dfrac{0{,}24}{x} &\\leq 0{,}30 \\\\[8pt] x &\\geq \\dfrac{0{,}24}{0{,}30} = 0{,}80\\ \\text{m} \\end{aligned}$$',
+      'Pour $x \\geq 0{,}80$, la dérivée est positive : le périmètre augmente avec la largeur. Le minimum est donc à la borne, $x = 0{,}80$ m :$$p(0{,}80) = 1{,}60 + 0{,}60 = 2{,}20\\ \\text{m}$$Augmentation :$$\\dfrac{2{,}20 - 1{,}96}{1{,}96} = 0{,}12$$Le périmètre augmente de 12 %.'
+    ],
+    finalAnswer: 'La gaine carrée serait la meilleure, mais elle est trop haute. Sous le faux plafond, on choisit 0,80 m sur 0,30 m, avec un périmètre de 2,20 m, soit 12 % de plus que la gaine carrée.'
   }
-);
+});

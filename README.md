@@ -1,10 +1,10 @@
 # Spark Learning
 
-Plateforme pédagogique (Maths, Physique-Chimie, Sciences de l'Ingénieur — Collège, Lycée, BTS) : cours, quiz, exercices générés, évaluations. Accès élève gratuit, sans création de compte obligatoire.
+Site de révision en génie climatique, physique-chimie et mathématiques pour le BTS : cours, quiz, exercices, problèmes et sujets d'entraînement corrigés. Accès gratuit, sans compte. Les anciens cours du collège et du lycée sont conservés dans [`archives/`](archives/) et restaurables (`node scripts/restaurer-module.js <id>`).
 
 ## Stack
 
-SPA en **Vanilla JS** : aucun bundler, aucune dépendance npm. Tout le chargement des scripts est déclaré dans [`index.html`](index.html), dans un ordre précis (Firebase → auth → vues → data → engines → components → app). Voir [`CLAUDE.md`](CLAUDE.md) pour les règles d'architecture détaillées.
+SPA en **Vanilla JS** : aucun bundler, aucune dépendance npm. Tout le chargement des scripts est déclaré dans [`index.html`](index.html), dans un ordre précis (Firebase → auth → index du catalogue → vues → moteurs → composants → app). Voir [`CLAUDE.md`](CLAUDE.md) pour les règles d'architecture détaillées.
 
 ## Lancer le projet en local
 

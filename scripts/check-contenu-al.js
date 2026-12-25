@@ -38,6 +38,7 @@ function rendre(tex, bloc, ou) {
   try {
     katex.renderToString(tex, { displayMode: bloc, throwOnError: true, strict: 'ignore', macros: { '\\cdotp': '⋅' } });
   } catch (e) { dire('ERREUR', ou, 'formule illisible : ' + e.message.slice(0, 90), tex); }
+  if (/(?<!\\)\\\\(sin|cos|tan|text|times|d?frac|ln|exp|sqrt|theta|Delta|approx|mathrm|eta|rho|lambda|pi|cdot|left|right)\b/.test(tex)) dire('ERREUR', ou, 'barre oblique en trop devant une commande', tex);
   const nu = tex.replace(/\\text(bf|rm|it)?\{[^{}]*\}/g, '');
   if (/\d\.\d/.test(tex)) dire('ERREUR', ou, 'décimale anglaise dans une formule', tex);
   if (/\d,\d/.test(nu.replace(/\{,\}/g, ''))) dire('ERREUR', ou, 'virgule sans accolades dans une formule', tex);

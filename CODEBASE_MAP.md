@@ -13,14 +13,6 @@ Point d'entrée unique. Déclare l'ordre de chargement de tous les scripts.
 - Barre du haut (2026-11-23) : `#nav-parcours` renommé « Modules pré-bac » (bouton, vers `/subjects`) et `#nav-btsfed` « Génie climatique » (renommé le 2026-12-10, ex-« BTS FED » ; vrai lien `<a href="/bts-fed">`, crawlable, navigation SPA au clic) ; sous 600 px, libellés courts en texte (`.nav-short-text`) : « Pré-bac » / « Génie clim. », tient à 360 px
 - `<head>` — meta SEO statiques par défaut (description, canonical, robots, OG, Twitter Card, `manifest.json`) ; réécrites dynamiquement par vue via `updatePageMeta()` (`js/app.js`)
 
-## js/hero3d.js
-Couche 3D décorative de l'accueil. Aucun impact fonctionnel : si le fichier ne charge pas, la page reste identique en tout point.
-- `initHero3D()` (exposé sur `window`) — seul point d'entrée, appelé par `render()` dans `js/app.js` après chaque rendu de vue. **Doit rester ré-exécutable** : la SPA recrée le DOM à chaque navigation, donc la fonction coupe le timer précédent et les écouteurs globaux ne sont posés qu'une fois (ils ne font rien tant qu'on n'est pas sur l'accueil)
-- Bannière rotative (`#promoDrum`, markup dans `renderHome()`) — prisme à 3 faces, rotation toutes les 4 s ; se met en pause au survol, au focus clavier et quand l'onglet passe en arrière-plan
-- Profondeur des `.math-float` du hero — parallaxe souris (5° max) et scroll, lissée en `requestAnimationFrame`
-- Inclinaison des `.feature-card` au survol — la classe `.is-tilting` coupe la transition de `.card-base` pendant le geste, sinon l'inclinaison traîne de 250 ms
-- Neutralisé sous `prefers-reduced-motion` et sur pointeur grossier (`pointer: coarse`) ; styles associés en fin de `css/styles.css` (section « COUCHE 3D DE L'ACCUEIL »)
-
 ## docs/charte-graphique.md
 Charte graphique du site, extraite du code le 2026-08-21 (elle n'existait pas avant). Décrit l'existant — `css/styles.css` reste la source de vérité.
 - Couleurs (clair + `[data-theme="dark"]`), rôle réel de chaque token (`--accent` = couleur d'action, `--primary` = autorité, `--secondary` = accent ponctuel)
@@ -87,11 +79,58 @@ Système de design complet : variables CSS (`--primary`, `--secondary`, `--accen
 - `.stats-levels-details` / `.stats-levels-summary` — replie le détail de progression par niveau (accueil, `renderStatsSection()`) dans un `<details>` pour laisser les widgets d'action en haut de page
 - Module devoir (2026-12-15) : `.dc-barre-mobile` aussi sur ordinateur (`scroll-padding-bottom` pour qu'un champ n'arrive pas dessous), `.dc-barre-raccourcis`, groupes `.dc-groupe*`, `.dv-recherche`, `.de-eq-inline--choisie`
 
-## images/modules/{niveau}/{slug}.jpg
-Photos réelles utilisées en complément d'un schéma SVG dans `cours.diagram` (jamais en remplacement), référencées via `<img src="images/modules/...">` dans le champ `diagram.svg`/`html`. Uniquement des images sous licence libre (domaine public, CC) car le site est public — contrairement aux fiches BTS FED internes, aucune tolérance "tous droits réservés" ici. Premier exemple : `si-bts/verin-hydraulique-coupe.jpg` (domaine public, Hotdogcartman/Hyco, Wikimedia Commons). Téléchargées par le skill `generer-image` (étape de repli, licence libre uniquement) — jamais par génération IA.
+## css/al.css
+Styles de l'accès libre (cours, quiz, exercices, sujets), chargés par index.html seulement ; variables `--al-…` clair et sombre.
 
-## images/modules/sources.json
-Registre de provenance des images de repli téléchargées par le skill `generer-image` (module, fichier, url_source, auteur, licence, date_ajout). Les diagrammes construits par code n'y figurent pas — leur provenance est le calcul/gabarit lui-même.
+## js/data/index-al.js
+Index généré (thèmes, cours, sujets, cours retirés) : jamais modifié à la main.
+
+## scripts/generer-index-al.js + scripts/lib/catalogue-al.js
+Le premier écrit l'index ; le second fixe l'ordre des thèmes et des cours. `--verifier` compare sans écrire.
+
+## scripts/check-contenu-al.js
+Contrôle des contenus (`[id …]`) : forme, KaTeX, quiz, tirages, schémas.
+
+## scripts/voir-schemas.js
+Image des schémas à la largeur d'un téléphone : `<dossier> <id>…`.
+
+## scripts/test-al.js
+Tests des moteurs, de l'état et de l'index.
+
+## scripts/restaurer-module.js + archives/
+161 cours retirés, à l'identique, et leur inventaire. `<id>` restaure, `<id> --ranger` remet en archive, `--verifier` compare les empreintes.
+
+## js/components/commun.js
+Briques des pages de l'accès libre.
+- alPage({…}) — sommaire à gauche, dépliable au téléphone
+- alLien, alFigure, alEncadre, alEtapes, alCorrection, alSource
+- AL_ACTIONS — table des actions `[data-al]`
+- alActualiser(cible) — redessine la rubrique et place le focus
+- alApresRendu(zone) — KaTeX, espaces insécables, réponses, sommaire
+
+## js/components/reponse.js
+Réponse libre : texte et équations (MathLive à la demande), gardée dans le navigateur, jamais corrigée.
+- Reponse.html(cle, etiquette), Reponse.monter(zone)
+
+## js/components/cours.js
+Rubrique « Cours » en huit parties ; suivi du sommaire à la lecture.
+- renderCours(mod), suivreSommaire(zone)
+
+## js/components/exercice.js
+Rubrique « Exercices » : à valeur (indice, solution) ou à réponse libre.
+- renderExercice(mod)
+
+## js/views/accueil.js
+- renderHome(), renderModulesList(), renderSujetsList()
+
+## js/views/module.js
+- renderModuleDetail(), renderRubrique(), renderIndisponible() — retiré, fermé, introuvable, panne
+
+## js/views/sujet.js
+- renderSujet(), renderSujetRubrique() — présentation et documents, puis une page par partie
+
+## js/data/{fed-bts,physique-bts,bts,bts-prep,si-bts}/*.js, js/data/sujets/*.js
+Un contenu par fichier (cours ou sujet d'entraînement). Règles : docs/guide-contenu-al.md.
 
 ## firestore.rules
 Règles de sécurité Firestore.
@@ -114,58 +153,36 @@ Règles Firebase Storage (rubrique TD du module devoir) ; le hook post-commit ne
 ---
 
 ## js/state.js
-État global de la SPA, constantes, lookup modules, recherche.
-- `state` — objet global unique (subject, level, moduleId, tab, quizState, exerciceState, companionState…)
-- `LEVEL_DEFS`, `LEVEL_NAMES` — définitions des niveaux (Collège/Lycée/BTS)
-- `MODULE_THEME_RULES` — règles regex pour catégoriser les modules par thème
-- `getModuleThemes(mod)` — retourne les thèmes d'un module ; si la matière a des `themeGroups` (Génie climatique : blocs du référentiel par préfixe d'identifiant `fed-bts-a`…`d`, libellés sans code), ils remplacent les règles regex
-- `getThemeLabel(themeId)` — libellé d'un thème (règles regex ou `themeGroups`)
-- `SUBJECT_DEFS` — matières ; `fed` (libellé « Génie climatique » depuis le 2026-12-10 ; décision de Dylan : aucun nom de diplôme ni code de référentiel affiché ; identifiant, vue et adresses inchangés ; `themeGroups` libellés sans code S8 : « Connaissances fondamentales », « Systèmes et technologies »…) porte `section: 'btsfed'` (rattachée à la page de la section, absente des modules pré-bac) et `themeGroups`
-- `isSectionSubject(id)` — vrai pour une matière à section (BTS FED)
-- `getModuleSearchKeywords(mod)` — mots-clés pour la recherche
-- `defaultQuizState()` — inclut `correctStreak` (compteur de bonnes réponses consécutives dans le quiz courant, remis à 0 sur erreur, déclenche `celebrate('streak')` à 5 dans `js/engines/quizEngine.js`)
-- `defaultExerciceState()` — inclut `startedAt: Date.now()` (horodatage de début de tentative, réinitialisé à chaque nouvel exercice) utilisé pour mesurer `durationMs` dans `Storage.trackAttempt()`
+État unique de l'application et accès au catalogue.
+- SUBJECT_DEFS — trois matières : fed, physique, maths
+- getModuleInfo(id) / getSujetInfo(id) — fiche dans l'index, sans chargement
+- getModule(id) / getSujet(id) — contenu chargé
+- getThemes(subject), getModuleSuivant(id) — thèmes ordonnés, cours suivant
+- isModuleRetire(id), isModuleUnavailable(id) — cours archivé ; fermé par l'admin
+- marquerVu(id), isVu(id) — repère « Déjà vu »
+- defaultQuizState / ExerciceState / ProblemeState / SujetState — états de départ
+- applyTheme(t), toggleTheme() — thème clair ou sombre
 
 ## js/app.js
-Routeur SPA (pushState), init, KaTeX, confetti.
-- Matière à section (BTS FED, 2026-11-24) : `navigate('levels', {subject:'fed'})` redirige vers `btsfed` (adresse comprise) ; le sommaire `btsfed` charge aussi `ensureLevelData('fed', 3)`, même en maintenance ; `updateNavActive()` allume « BTS FED » sur les listes et modules `fed` ; titre « Cours — Génie climatique » pour `/modules/fed/3` ; `BTS_FED_SUFFIX` = « Génie climatique » dans les titres des pages `/bts-fed` ; descriptions sans nom de diplôme
-- `buildPath(view, data)` — construit (data obligatoire, `{}` au minimum) un chemin d'URL réel `/view/data` (pushState)
-- `parsePath(pathname)` / `parseLegacyHash(hash)` — parsent respectivement une URL réelle et un ancien lien `#hash` (rétrocompat), partagent `_parseRouteParts(parts)`
-- `navigate(view, data)` — change la vue active via `history.pushState` (plus de hash routing) ; branche à chargement asynchrone (`module`/`modules`/`flashcards`/`chrono`/`companion`/`admin`/`btsfed`) : appelle `updatePageMeta()` une fois avant le chargement (titre générique) puis **de nouveau après** `render()` une fois `loadPromise` résolu — sans ce second appel (bug corrigé le 2026-08-09), le `<title>`/meta restent génériques sur toute première navigation directe vers une page module malgré un contenu réel déjà affiché ; met aussi `window.__sparkRouteReady` à `false` en entrée puis appelle `_markRouteReady(view)` juste après `render()`+`updatePageMeta()` dans les deux branches (guardé par `_navSequence !== seq` côté async) — signal de disponibilité consommé par `scripts/prerender.js` (`renderRoute()`), voir cette entrée
-- Vue `btsfed` (2026-11-23) : routes `/bts-fed` et `/bts-fed/:td` (`buildPath`/`_parseRouteParts`, `state.btsTd`) ; `navigate()` charge `ensureBtsFedData()` (échec absorbé → message d'indisponibilité) ; `updatePageMeta()` titre/description par TD, `noindex` sur un TD inconnu ; `_markRouteReady()` retient le signal tant que `window.BTS_FED` manque
-- `_markRouteReady(view)` / `DATA_DEPENDENT_VIEWS` (`home`/`subjects`/`levels`) / `window.__sparkCatalogReady` — ces trois vues lisent `window.MODULES` **synchronement** dans leur `render()` et n'ont pas de `loadPromise` dans `navigate()` : leur premier rendu est complet mais vide (0 carte matière, "0 modules"). Le signal n'est donc levé pour elles qu'une fois `ensureAllData()` résolu et le re-render fait dans `_setupStudentApp()` — sans ce verrou (bug corrigé le 2026-08-09), le pré-rendu capturait `/`, `/subjects` et `/levels/*` avec un catalogue vide, et `/` sert de page de repli pour tout le site via le rewrite `**`
-- `_setupStudentApp()` — restaure la route depuis l'URL puis précharge tout le catalogue (`ensureAllData()`) ; immédiat sur `home`/`subjects`/`levels` (`DATA_DEPENDENT_VIEWS`, requis pour leur propre rendu et pour le pré-rendu SEO), différé via `requestIdleCallback` sur les autres routes (mesuré : sinon un lien direct vers un seul module télécharge quand même les 248 fichiers `js/data/*`, ~4,85 Mio). Le `.then()` pose `window.__sparkCatalogReady = true`, re-rend les vues catalogue et lève le signal retenu. Le `.catch()` laisse volontairement le signal à `false` (un pré-rendu de la home sans catalogue doit échouer bruyamment)
-- `updatePageMeta()` — remplace l'ancien `updatePageTitle()` : en plus du `document.title`, met à jour dynamiquement description, `<link rel="canonical">`, OG/Twitter Card et `meta name="robots"` (`noindex` sur les vues privées listées dans `NOINDEX_VIEWS`) ; `_updateJsonLd(mod)` injecte/retire un bloc `schema.org/LearningResource` sur les pages module
-- `renderMath()` — déclenche KaTeX sur `#app` ; macro `\cdotp` redirigée vers le glyphe unicode ⋅ car le caractère « · » tapé dans le contenu (`\text{M·L}`) plante KaTeX (`\cdotp` indéfini en mode texte)
-- Appelle `trackPageView()` (voir `js/analytics.js`) après chaque rendu de vue dans le dispatcher `render()` — sauf les branches `admin` et `connexion` (return anticipé, hors suivi)
-- `createConfetti()` — animation confetti de succès
-- `showToast(msg, type)` — notification toast
-- `_checkMaintenance()` — lit `config/settings.maintenanceMode`, affiche la page maintenance si actif (invités + comptes non-admin) ; fail-open assumé si Firestore inaccessible
-- `_syncModuleAccess()` — lit `config/moduleAccess.statuses` (Firestore, source de vérité) et remplace `state.moduleAccess` + le cache local `Storage`, pour que le verrouillage/maintenance décidé par un admin s'applique à tous les utilisateurs
-- `_setupCommonListeners()` — bind nav globale ; recalcule à chaque appel la visibilité `nav-teacher` (bouton « Admin », admins seulement) et `nav-signout` selon `AuthGuard`, et la classe `header--connecte` de `#site-header` (≤ 480 px : nom du site masqué, connecté seulement)
-- `filterModules(query)` / `sortModules(criterion)` / `_applyModuleFilters()` — filtre/trie les cartes de `#modules-grid` côté client
-- Mode invité : `onAuthStateChanged` sans `firebaseUser` → `AuthGuard.reset()` + `_checkMaintenance()` + `_syncModuleAccess()` + `_setupStudentApp()` (accès direct au contenu sans connexion)
+Routeur, métadonnées, raccourcis clavier, démarrage.
+- buildPath(view, data), parsePath(p) — adresse ↔ vue ; anciennes adresses acceptées
+- navigate(view, data, options) — change de vue, charge le contenu au besoin
+- render() — appelle la vue, puis alApresRendu()
+- updatePageMeta() — titre, description, canonique, JSON-LD, noindex
+- renderMath(zone) — KaTeX (utilisé aussi par le module devoir)
+- showToast(msg) — notification (utilisé aussi par le module devoir)
+- _markRouteReady(view) — signal `__sparkRouteReady` pour le pré-rendu
+- clics : `a[data-nav]` = lien interne ; `[data-al]` = action (components/commun.js)
 
 ## js/loader.js
-Lazy loading des fichiers de données par niveau/matière.
-- `DATA_FILES` — map `'matière-niveau' → [chemins fichiers]`
-- `ensureLevelData(subject, level)` — charge dynamiquement les scripts d'un niveau
-- `ensureBtsFedData()` — charge `js/data/bts-fed.js` une fois (pas chargé du tout tant que la page est fermée au visiteur) (promesse mémorisée, remise à zéro en cas d'échec) ; hors `ensureAllData()`
+Chargement à la demande, une seule fois, versionné par empreinte (`AL_INDEX`).
+- ensureModuleData(id), ensureSujetData(id), ensureBtsFedData()
 
 ## js/storage.js
-Centralise toute la persistance localStorage.
-- Progression, thème et modules récents : clés `KEYS` seulement, lues/écrites par `js/state.js` (`saveProgress`, `trackRecentModule`) et `js/app.js`
-- `Storage.getTracking(moduleId)` / `trackAttempt(moduleId, section, isCorrect, durationMs)` / `trackQuizScore(...)` / `trackEvaluationScore(...)` — tentatives, temps cumulé, meilleur score par module/section (clé `sparkTracking`) ; consommé par `detectLacunes()` (`js/engines/companionEngine.js`) pour le score de lacune pondéré
-- `Storage.trackHintUsed(moduleId, section)` / `Storage.trackSolutionRevealed(moduleId, section)` — incrémentent `hintCount`/`solutionCount` sur l'entrée de tracking existante (créée si absente) ; appelés depuis `js/engines/exerciceEngine.js` (`showHint`/`showSolution`), alimentent la pondération 15%/10% du score de lacune
-- `Storage.getStreak()` / `updateStreak()` — suivi des séries journalières (streak affichée dès 1 jour, voir `js/views/home.js:renderStreakBadge()`)
-- `Storage.getExerciceStreak()` / `updateExerciceStreak(firstTry)` — série de réussites du premier coup en exercice, toast tous les 3
-- `Storage.getFlashcardState(moduleId)` / `saveFlashcardKnown(moduleId, knownIndices)` — état des flashcards
-- `Storage.getModuleStatuses()` — cache local verrouillage/maintenance par module
-- `Storage.setAllModuleStatuses(all)` — remplace tout le cache local par la carte reçue de Firestore (`config/moduleAccess`)
-- `Storage.getBtsFedSeen()` / `setBtsFedSeen(videoId, seen)` — vidéos BTS FED cochées « Vue » (clé `sparkBtsFedSeen`)
-- `Storage.getConsent(category)` / `setConsent(category, granted)` — consentement RGPD par catégorie (expire après 6 mois)
-
----
+Seul accès à localStorage.
+- getVus / setVus — cours et sujets vus (`sparkProgress`)
+- getReponse(cle) / setReponse(cle, blocs) — réponses libres (`sparkReponses`)
+- consentement, accès aux modules, réglages divers
 
 ## js/data/helpers.js
 Initialise `window.MODULES = []`, utilitaires aléatoires.
@@ -220,110 +237,15 @@ Mesure le corpus mathématiques (9 niveaux, 112 modules) sans lecture manuelle :
 - Réutilise `scripts/lib/extract.js` (`chargerModule`, `squeletteEnonce`), sinon un chargeur interne équivalent.
 - Pièges calibrés le 2026-10-13 : lookarounds Unicode obligatoires (`\w` ne voit pas « è » et « mètres » faisait remonter un faux « tres ») ; les `<desc>` des SVG sont systématiquement non accentués (convention d'écriture, lecteurs d'écran seulement) donc pesés à 0,1 ; un écart d'ordre de grandeur n'est pas un distracteur aberrant quand la question porte sur une échelle, une puissance de dix ou une conversion.
 
-## js/data/6e/6e-*.js *(10 modules)*
-Modules pédagogiques Maths 6e : `6e-addition-soustraction`, `6e-angles`, `6e-division`, `6e-figures-geometriques`, `6e-fractions`, `6e-multiplication`, `6e-nombres-decimaux`, `6e-perimetres-aires`, `6e-symetrie-axiale`, `6e-volumes`.
-
-## js/data/5e/5e-*.js + reperage-graphique.js *(14 modules)*
-Modules Maths 5e : relatifs, fractions, proportionnalité, expressions littérales, probabilités, statistiques, géométrie, volumes. (`proportionnalite.js`, doublon de moindre qualité de `5e-proportionnalite.js`, supprimé le 2026-07-31 — retiré de `js/loader.js` DATA_FILES/MODULE_INDEX et de `sitemap.xml`.)
-
-## js/data/4e/*.js *(12 modules)*
-Modules Maths 4e : puissances, calcul algébrique, pythagore, cosinus, translations, volumes, statistiques, probabilités, etc.
-
-## js/data/3e/*.js *(13 modules)*
-Modules Maths 3e : trigonométrie, systèmes, Thalès, arithmétique, identités remarquables, équations-inéquations, fonctions, **fonctions affines et linéaires**, homothéties, sections solides, volumes, stats-probas, algorithmique.
-- `3e-fonctions-affines.js` — écrit le 2026-08-16. Le croisement programme × `js/data` × chapitres composés avait montré que la notion (centrale au brevet : coefficient directeur, ordonnée à l'origine, droite, lien avec la proportionnalité) n'existait **nulle part** dans le corpus, alors que `docs/programmes-maths.md` la donnait pour faite. Déclaré dans `js/loader.js` (`DATA_FILES` + `MODULE_INDEX`), `contenu.md`.
-
-## js/data/lycee-2nde/*.js *(14 modules)*
-Modules Maths 2nde : vecteurs, fonctions affines, ensembles de nombres, calcul algébrique, équations-inéquations, fonctions (généralités, référence), repérage plan, droites-systèmes, géométrie plane, statistiques, probabilités, échantillonnage, algorithmique.
-
-## js/data/lycee-1re/1re-*.js *(10 modules)*
-Modules Maths 1re : second degré, dérivation, suites, trigonométrie, produit scalaire, géométrie repérée, polynômes, probas conditionnelles, variables aléatoires, info chiffrée.
-
-## js/data/lycee-tle/tle-*.js *(12 modules)*
-Modules Maths Tle : exponentielle-logarithme, limites, dérivation compléments, convexité, primitives-intégrales, équations différentielles, suites compléments, géométrie espace, orthogonalité, dénombrement, lois continues, logarithme.
-
-## js/data/bts/*.js *(13 modules)*
-Modules Maths BTS : fonctions réelles, dérivation, intégrales, matrices, complexes, suites, probas discrètes, stats deux variables, loi normale, Laplace, Fourier, équations diff 2.
-
-## js/data/si-2nde/si-2nde-*.js *(5 modules)*
-Modules SI 2nde : analyse fonctionnelle, chaînes énergie-info, capteurs-actionneurs, mécanique de base, programmation.
-
-## js/data/si-1re/si-1re-*.js *(8 modules)*
-Modules SI 1re : SysML, cinématique, statique PFS, logique booléenne, asservissement, énergie-rendement, RDM, POO.
-
-## js/data/si-tle/si-tle-*.js *(7 modules)*
-Modules SI Tle : dynamique PFD, énergie cinétique, asservis PID, Bode, GRAFCET, réseaux, transmission.
-
-## js/data/si-bts/si-bts-*.js *(8 modules)*
-Modules SI BTS : mécanique des solides, RDM avancée, hydraulique, électrotechnique, automatique, capteurs industriels, CAO, gestion de l'énergie.
-
-## js/data/physique-4e/physique-4e-*.js *(6 modules, complet)*
-Modules Physique-Chimie 4e : atomes et molécules, transformations chimiques, vitesse (distance/temps/mouvement), intensité et tension électrique, lois des circuits (série/dérivation), lumière (propagation, couleur).
-
-## js/data/physique-3e/physique-3e-*.js *(6 modules, complet)*
-Modules Physique-Chimie 3e : structure de l'atome et ions, réactions chimiques (équilibrage), énergie cinétique et potentielle, résistance électrique et loi d'Ohm, puissance et énergie électrique, gravitation universelle.
-
-## js/data/physique-2nde/physique-2nde-*.js *(10 modules, complet)*
-Modules Physique-Chimie 2nde : description d'un mouvement, forces (action mécanique), principe d'inertie, corps purs et mélanges, solutions aqueuses (concentration), transformation physique/chimique, modèle de l'atome, signaux et capteurs, émission/perception du son, lumière (réfraction, spectre).
-
-## js/data/physique-1re/physique-1re-*.js *(11 modules, complet)*
-Modules Physique-Chimie 1re : champ gravitationnel, champ électrostatique, cinématique, lois de Newton, travail d'une force et énergie, réaction chimique (avancement/stœchiométrie), titrage, structure des entités chimiques (Lewis), ondes mécaniques, lumière (modèle ondulatoire), circuits électriques (lois de Kirchhoff).
-
-## js/data/physique-tle/physique-tle-*.js *(11 modules, complet)*
-Modules Physique-Chimie Tle : mouvement dans un champ uniforme, satellites et planètes, dynamique newtonienne, énergie mécanique et conservation, thermodynamique (1er principe), évolution spontanée d'un système chimique, acides et bases (pH, Ka), oxydoréduction et piles, ondes et signaux (interférences/diffraction), physique quantique (dualité, niveaux d'énergie), radioactivité et réactions nucléaires.
-
-## js/data/physique-bts/physique-bts-*.js *(10 modules, complet)*
-Modules Physique-Chimie BTS : mécanique du point, statique/dynamique des fluides, thermodynamique, circuits en régime continu/sinusoïdal, optique géométrique, chimie des solutions (pH/tampons/titrages), cinétique chimique, électromagnétisme (champs, induction).
-
-## js/data/physique-4e/*.js + physique-3e/*.js *(12 modules, complet)*
-Modules Physique-Chimie collège (`level: 1`), dossiers séparés des dossiers maths `4e/`/`3e/` de même grade. 4e : atomes/molécules, transformations chimiques, vitesse, intensité/tension, lois des circuits, lumière. 3e : structure de l'atome/ions, réactions chimiques, énergie cinétique/potentielle, résistance/loi d'Ohm, puissance électrique, gravitation.
-
-## js/data/physique-2nde/*.js + physique-1re/*.js + physique-tle/*.js *(32 modules, complet)*
-Modules Physique-Chimie lycée (`level: 2`), dossiers séparés des dossiers maths `lycee-2nde/`/`lycee-1re/`/`lycee-tle/`. Seconde (10) : mouvement, forces, inertie, corps purs/mélanges, solutions, transformations, modèle de l'atome, signaux/capteurs, son, lumière. Première spé (11) : champ gravitationnel, champ électrostatique, cinématique, lois de Newton, travail/énergie, avancement de réaction, titrage, Lewis, ondes mécaniques, lumière ondulatoire, Kirchhoff. Terminale spé (11) : mouvement en champ uniforme, satellites/planètes, dynamique newtonienne, énergie mécanique, thermodynamique, évolution chimique, acides/bases, oxydoréduction, ondes/signaux, physique quantique, radioactivité. Généré le 2026-08-19 via 8 agents parallèles (un par grade, deux lots pour 2nde/1re/Tle) ; intégré dans `js/loader.js` (`DATA_FILES['physique-1']`/`['physique-2']`, `MODULE_INDEX`) depuis un worktree isolé pour ne pas perturber une session concurrente active sur `manuels-spark`.
-
----
-
-## js/engines/shared.js
-Utilitaires partagés entre tous les moteurs.
-- `_setEngineTimeout(fn, delay)` — setTimeout tracé pour nettoyage
-- `clearEngineTimers()` — vide tous les timers actifs
-- `_checkModuleComplete(moduleId)` — vérifie et notifie la complétion d'un module ; déclenche `celebrate('level-complete')` (`js/components/celebration.js`) en plus du toast et du badge `addBadge('niveau-complete-{subject}-{level}', ...)` (`js/engines/companionEngine.js`) quand tous les modules d'un niveau sont complétés
-- `_readNumericInput(inputEl)` — parse la saisie, applique le style d'erreur (bordure + placeholder) et retourne `null` si invalide ; factorisé depuis `exerciceEngine.js`/`evaluationEngine.js` (audit 2026-08-19, code dupliqué identique dans les deux)
-
 ## js/engines/quizEngine.js
-Moteur de quiz.
-- `submitQuizAnswer(moduleId, questionIndex, optionIndex)` — traite une réponse quiz ; incrémente `state.quizState.correctStreak` sur bonne réponse (remis à 0 sur erreur) et déclenche `celebrate('streak')` à la 5e bonne réponse consécutive
-- `nextQuizQuestion(moduleId)` — passe à la question suivante
-- `resetQuiz(moduleId)` — remet à zéro le quiz
+Quiz, sans DOM.
+- tirerQuiz(mod) — mélange questions et réponses
+- scoreQuiz(pool, reponses) — nombre de réponses justes
 
 ## js/engines/exerciceEngine.js
-Moteur d'exercice dynamique.
-- `submitExerciceAnswer(moduleId)` — valide la réponse saisie (via `_readNumericInput`, `js/engines/shared.js`) ; mesure la durée depuis `state.exerciceState.startedAt` et l'envoie à `Storage.trackAttempt(..., durationMs)`, alimente le poids "temps anormal" du score de lacune
-- `getErrorFeedback(mod, attempts)` — génère un message d'erreur adapté
-- `showHint(moduleId)` / `showSolution(moduleId)` — affichent indice/solution et appellent `Storage.trackHintUsed`/`Storage.trackSolutionRevealed` (voir `js/storage.js`)
-- `generateNewExercice(moduleId)` — génère un nouvel exercice aléatoire, réinitialise `state.exerciceState` (dont `startedAt`)
-
-## js/engines/problemeEngine.js
-Moteur de problème multi-étapes.
-- `revealSolution(moduleId, taskIndex)` — dévoile la solution d'une étape
-
-## js/engines/evaluationEngine.js
-Moteur d'évaluation (questions numériques).
-- `submitEvaluationAnswer(moduleId)` — valide une réponse d'évaluation (via `_readNumericInput`, `js/engines/shared.js`)
-
-## js/engines/companionEngine.js
-Moteur Spark Companion : remédiation, rattrapage, badges, répétition espacée (granularité module).
-- `detectLacunes(moduleId)` — calcule un score de lacune pondéré par section (`quiz`/`exercice`/`probleme`) à partir de `Storage.getTracking()` : taux d'erreur 45%, score faible 20%, indice utilisé 15%, solution révélée 10%, temps anormal 10% (constantes `LACUNE_SEVERITY_THRESHOLD`, `LACUNE_SLOW_ATTEMPT_MS`) ; retourne `{ section, label, severity, reasons }[]`, une section jamais tentée obtenant une sévérité maximale
-- `getRemediationRecommendations(subject, level)` — modules du sujet/niveau ayant au moins une lacune, triés par sévérité décroissante ; expose `severity`, `reasons`, `weakestSection` par module, consommé par `renderCompanionHome()` (`js/components/companion.js`)
-- `generateRemedialExercise(moduleId, topic)` — génère un exercice de remédiation (quiz/exercice/problème) pour une session Companion
-- `validateRemedialAnswer(moduleId, exerciseType, answer, expectedAnswer)` — valide une réponse (égalité stricte après `parseFloat`, pas de tolérance) ; appelée par `submitCompanionQuiz`/`submitCompanionExercise` (`js/components/companion.js`) qui retrouvent l'exercice via `state.companionState.remediation.currentExercises` (corrigé le 2026-08-19 : ces deux fonctions ignoraient la vraie réponse et validaient sur un raccourci codé en dur — cf. commentaires "Simplifié" retirés)
-- `addBadge(badgeId, label)` — ajoute un badge (dédupliqué par id) et déclenche `celebrate('badge')` uniquement à l'ajout effectif d'un nouveau badge. Déclencheurs câblés le 2026-08-19 : `niveau-complete-{subject}-{level}` dans `_checkModuleComplete()` (`js/engines/shared.js`, quand tous les modules d'un niveau/matière sont complétés) et `rattrapage-complet` dans `_checkRemediationSessionComplete()` (`js/components/companion.js`, quand tous les exercices générés d'une session ont été tentés au moins une fois)
-- `addCompanionPoints(amount)` / `initRemediationContext(moduleId)` / `trackRemediationAttempt(...)` — points, contexte de session Companion
-- `completeObjective(objectiveId)` — déplace un objectif CCF de `inProgress` vers `completed`. **Toujours jamais appelée nulle part** (audit 2026-08-19, non résolu) : `state.companionState.objectives.inProgress` n'est alimenté par AUCUN code — il n'existe nulle part de liste d'objectifs CCF réels à pousser dedans. Cabler `completeObjective()` nécessite d'abord une vraie source de contenu (liste d'objectifs CCF par spécialité BTS), pas juste un appel de fonction ; non fait pour éviter d'inventer du contenu pédagogique
-- `scheduleReview(moduleId, isCorrect)` — réplanifie la révision espacée d'un **module entier** sur l'échelle `SRS_LADDER_DAYS = [1,3,7,16,35]` (retour à l'échelon 0 en cas d'échec, bonus de 15 points Companion si une révision en retard est réussie) ; appelée depuis `quizEngine.js`/`exerciceEngine.js`/`evaluationEngine.js` à chaque tentative validée
-- `getDueReviews()` — modules dus/en retard (triés, hors modules verrouillés/introuvables), consommé par `renderSrsReviewWidget()` (`js/views/home.js`)
-
----
+Exercices à valeur, sans DOM.
+- lireNombre(texte, unite) — lit « 12,5 kW »
+- nouvelEssai(exercice), validerEssai(essai, saisie) — illisible, juste ou faux
 
 ## js/consent.js
 Bannière de consentement cookies (RGPD/CNIL) ; un seul consentement global couvre pub ET mesure d'audience.
@@ -342,38 +264,14 @@ Chargement différé de gtag.js (GA4) et suivi des pages vues (SPA pushState, pa
 - `trackEvent(name, params)` — événement GA4 personnalisé, mêmes garde-fous (activé + consentement) ; utilisé par `js/views/btsFed.js`
 - `trackPageView()` — envoie un événement `page_view` (path/title/location courants) ; appelée depuis `js/app.js` (dispatcher `render()`) et `Consent.accept()`
 
-## js/components/renderCours.js
-Rendu HTML de l'onglet Cours d'un module (écran, pas impression).
-- `renderCours(mod)` — intro, définitions, méthode, exemple, formules, illustration(s), piège, récap, application
-- `coursDiagramList(c)` — liste normalisée des schémas d'un cours : `cours.diagram` (un seul, format historique) et/ou `cours.diagrams: []` (plusieurs) ; le titre de section bascule en "Illustrations" au pluriel dès qu'il y en a plus d'un ; utilisée aussi par `renderFicheCours()` pour l'impression
-- `renderCoursDiagram(diagram, subjectId)` — rend une illustration au format legacy (string HTML) ou riche (objet `{svg, title, kicker, description, notes, reading, caption, theme}`) ; réutilisée par `renderFicheCours()` (`js/utils/ui-helpers.js`) pour l'impression
-
-## js/components/moduleTabs.js
-Rendu des onglets d'un module (cours / quiz / exercice / problème / évaluation / flashcards).
-- `renderTabContent()` — après avoir marqué l'onglet actif, le fait défiler au centre de `.tab-bar` quand la barre déborde (mobile : six onglets pour ~350 px, « Évaluation » et « Remédiation » étaient hors écran sans indice) et rafraîchit le fondu de bord via `initScrollFades()`
-- `renderTabContent()` — sélectionne et rend l'onglet actif ; passe le HTML par `convertMarkdownTables()` avant `innerHTML` pour transformer les tableaux markdown éventuels en `<table>`
-
 ## js/components/quiz.js
-Rendu HTML du quiz.
-- `renderQuiz(mod)` — rendu question ou résultats selon état
-- `renderQuizQuestion(mod)` — HTML d'une question ; rend `q.figure` via `renderQuestionFigure()` (`js/utils/ui-helpers.js`) entre l'énoncé et les options
-- `renderQuizResults(mod)` — écran de résultats
+Rubrique « Quiz » : une question à la fois, explication, bilan.
+- renderQuiz(mod)
 
 ## js/components/probleme.js
-Rendu HTML d'un problème.
-- `renderProbleme(mod)` — rendu des étapes et boutons révéler ; `probleme.figure` (objet `{svg, caption}`) est rendu dans un `.question-figure.probleme-figure`, l'ancien `probleme.schema` (texte/ASCII) ne sert plus que de repli si `figure` est absent
-
-## js/components/evaluation.js
-Rendu HTML de l'évaluation.
-- `renderEvaluation(mod)` — rendu des questions numériques ou QCM ; les questions DOIVENT suivre le schéma `{statement, type:'numeric'|'multiple-choice', answer, tolerance, unit, points, correction, figure?}` — un ancien format `{q, answer:texte}` fait planter `renderEvaluationQuestion()` sur `q.options.map` (corrigé en août 2026 sur les 5 modules `bts-prep` concernés) ; `q.figure` est rendu sous l'énoncé et dans le bloc de correction
-
-## js/components/companion.js
-Interface Spark Companion.
-- `renderCompanionSession()` — l'en-tête `.session-header` (styles inline dans le composant, pas dans `css/styles.css`) est en `flex-wrap: wrap` depuis le 2026-10-13 : sur mobile, « N lacune(s) détectée(s) » débordait à droite et faisait défiler toute la page de 34 px
-- `renderCompanionHome()` — accueil companion (badges, objectifs CCF) ; section "💡 À retravailler en priorité" alimentée par `getRemediationRecommendations()` (`js/engines/companionEngine.js`) : top 3 modules par sévérité, raison concrète affichée (`rec.reasons`), CTA contextuel selon `rec.weakestSection` (Revoir le cours / Refaire le quiz / Lancer un exercice ciblé / Revoir le problème)
-- `renderCompanionSession(moduleId)` — session de remédiation active ; la liste des lacunes (`ctx.lacunes`) est un array d'objets `{ section, label, severity, reasons }` (pas des tuples `[topic, count]`) ; persiste les 3 exercices générés dans `state.companionState.remediation.currentExercises` pour que `submitCompanionQuiz`/`submitCompanionExercise` (ci-dessous) puissent retrouver la vraie réponse attendue
-- `submitCompanionQuiz(moduleId, exerciseId, optionIndex)` / `submitCompanionExercise(moduleId, exerciseId)` — retrouvent l'exercice dans `currentExercises` et appellent `validateRemedialAnswer()` (`js/engines/companionEngine.js`), puis `_checkRemediationSessionComplete()`
-- `_checkRemediationSessionComplete()` — décerne le badge `rattrapage-complet` la première fois que tous les exercices de `currentExercises` ont été tentés au moins une fois (`state.companionState.remediation.attempts`)
+Rubrique « Problème » et question à réponse libre.
+- alQuestionLibre({…}) — énoncé, réponse, correction (aussi pour les sujets)
+- renderProbleme(mod)
 
 ## js/components/contactPanel.js
 Panneau de contact flottant (extrait de `js/app.js`), envoie vers Formspree.
@@ -383,28 +281,8 @@ Panneau de contact flottant (extrait de `js/app.js`), envoie vers Formspree.
 - Le panneau inclut un lien de pont (`.contact-panel-bridge-link` dans `index.html`) vers la page dédiée `/contact` (`js/views/contact.js`) pour les demandes pro (proposition/partenariat) ; bouton `#contact-toggle` avec icône SVG (plus de `?` texte)
 
 ## js/components/globalSearch.js
-Recherche globale de modules (Ctrl/Cmd+K), extrait de `js/app.js`.
-- `openGlobalSearchPanel()` / `closeGlobalSearchPanel()` / `toggleGlobalSearchPanel()` — ouvre/ferme le panneau
-- `_findGlobalModules(query)` — cherche dans `window.MODULES` (titre/sous-titre/mots-clés), scoring léger, limite à 8 résultats
-- `openModuleFromGlobalSearch(moduleId)` — ferme le panneau et navigue vers le module
-
-## js/views/home.js
-Vues globales : accueil, liste matières, niveaux, modules, détail module.
-- `renderModulesList()` / `renderModuleDetail()` — `.level-switch-tabs`, `.theme-switch-tabs` et `.tab-bar` portent la classe `scroll-fade` (défilement horizontal + fondu de bord). Piège : `.level-switch-tabs` est un **frère** de `.level-switcher`, pas un enfant — le `overflow-x: auto` du switcher ne le couvrait pas et, sur mobile, la liste des modules faisait défiler toute la page de 24 px
-- Cartes de navigation (matière/niveau/module/reprise/breadcrumb/prev-next) rendues en `<a href="${buildPath(...)}">` (pas des `<div onclick>`) — 2026-08-18, fix indexation Search Console : Google ne trouvait aucun lien interne crawlable, seulement 3/220 pages indexées
-- `renderContinueSection()` — section "Reprendre ton parcours"
-- `renderStreakBadge()` — badge streak 🔥 factorisé (utilisé par `renderHome()`, indépendamment de `renderStatsSection()`) ; affiché dès le jour 1 ("Tu démarres ta série aujourd'hui") pour renforcer l'habitude dès la première visite, message différent à partir de 2 jours
-- `renderStatsSection()` — "Mes statistiques" : total global toujours visible, détail par niveau replié dans un `<details class="stats-levels-details">` pour ne pas noyer les blocs d'action au-dessus
-- `renderNextStepWidget()` — widget "Prochaine étape : …" basé sur `getRecommendations()` (`js/recommendations.js`) ancré sur le dernier module visité (`getRecentModules()[0]`) ; ne s'affiche que si aucune révision n'est due (`getDueReviews()`), pour n'exposer qu'une seule action prioritaire à la fois sur l'accueil
-- `renderHome()` — page d'accueil ; empile dans l'ordre `renderStreakBadge()` → `renderSrsReviewWidget()` → `renderNextStepWidget()` → `renderContinueSection()` → `renderStatsSection()` ; dernière section = CTA "Nos cahiers de révision" vers la boutique Shopify
-- `renderSubjects()` — liste des matières pré-bac (exclut les matières à `section`, donc BTS FED)
-- `renderLevels()` — niveaux d'une matière
-- `renderModulesList()` — grille des modules d'un niveau ; matière à section : parcours par thème seul, retour vers la section
-- `renderModuleDetail()` — page détail d'un module ; matière à section : fil d'Ariane « 🌡️ BTS FED › Cours › module »
-- `renderSubjects()` — filtre les matières à 0 module (plus de badge "Bientôt disponible" public), affiche un court texte éditorial (`.hub-intro-text`) au-dessus de la grille ; plus d'emplacement pub sur cette page (retiré 2026-07-30)
-- `renderLevels()` — affiche `subjectDef.description` en texte éditorial (`.hub-intro-text`) sous le titre
-- `renderHome()` — page d'accueil, volontairement sans bloc pub (page à contenu essentiellement promotionnel, retiré suite à un rejet AdSense "contenu à faible valeur informative") ; jamais de pub non plus dans les onglets d'apprentissage actif (`module`)
-- `renderSrsReviewWidget()` — encart "À réviser aujourd'hui" alimenté par `getDueReviews()` (`js/engines/companionEngine.js`), priorité la plus haute des widgets d'action de l'accueil
+Recherche dans les cours et les sujets, à partir de l'index.
+- _findGlobal(q), openGlobalSearchPanel(), closeGlobalSearchPanel()
 
 ## js/views/confidentialite.js
 Politique de confidentialité (RGPD). Section publicité retirée le 2026-11-22.
@@ -571,28 +449,6 @@ Onglet « Devoirs » du panneau admin (`AdminPanel._loadTab('devoirs')`). Charge
 - Téléphone (≤ 700 px, 2026-12-19) : `.ap-tabs`/`.dv-subtabs` en `touch-action: pan-x` + `overscroll-behavior-x: contain` (glisser la barre n'entraîne pas la page) ; `.ap-container` en `overflow-x: clip` (la page du panneau ne se décale jamais de côté)
 - `normaliserRecherche(s)` / `correspondRecherche(ex, recherche)` (pures) / `_surRecherche` / `_surFiltre` / `_majListeBanque` — champ `#dv-recherche` de la banque (titre, id, étiquettes, chapitre ; sans casse ni accents ; tous les mots requis), combiné aux filtres, seule `#dv-banque-liste` reconstruite, sans relecture Firestore ; tests : `node scripts/test-devoir-admin.js`
 - Dossiers (2026-12-17) : `libelleType` « Dossier d'examen », genre `dossier` dans le filtre de la banque, aperçu de deux variantes complètes dans `_previsualiser`
-
-## js/flashcards.js
-Flashcards générées automatiquement depuis les données cours.
-- `buildFlashcardDeck(mod)` — construit le deck depuis `definitions[]`, `formulas[]`, `recap[]`
-- `renderFlashcard(mod)` — rendu de la carte active
-- `flipCard()` — retourne la carte
-
-## js/chrono.js
-Défi Chrono : exercices en 3 minutes.
-- `initChrono(moduleId)` — démarre le défi
-- `renderChrono(mod)` — rendu du chronomètre et exercice
-- `submitChronoAnswer(moduleId)` — valide la réponse en mode chrono
-
-## js/data/bts-prep/
-14 modules de remise à niveau BTS (`tag: 'prep'`, `level: 3`). Chaque module : `cours` (+ `diagram` et/ou `diagrams[]`), `quiz`, `exercice.generate()`, `probleme` (avec `figure`), `evaluation`.
-- Les figures sont des SVG inline utilisant EXCLUSIVEMENT les classes du thème (`frame-line`, `axis`, `grid-line`, `curve-main`, `graph-line`, `guide-line`, `plot-point`, `plot-point-alt`, `axis-label`, `annotation-label`, `tick-label`, `label-soft`) et les variables CSS (`var(--primary)`, `var(--secondary)`, `var(--accent)`, `var(--error)`) — jamais de couleur codée en dur, sinon l'illustration casse en thème sombre et à l'impression
-- `exercice.generate()` renvoie `solution` en **tableau d'étapes**, jamais en chaîne : `renderSolutionSteps()` (`js/components/exercice.js`) appelle `steps.map()`, une chaîne fait planter la correction et l'écran de réussite. Neuf modules bts-prep étaient touchés, corrigés le 2026-10-13 (5c742b5).
-- Gotcha récurrent : un `<text>` trop long déborde du `viewBox` et est **coupé** (pas de retour à la ligne en SVG). Garder les phrases courtes dans le SVG et déporter les explications longues dans `caption`/`notes`, qui sont du HTML et passent à la ligne
-
-## js/recommendations.js
-Recommandations adaptatives basées sur la progression.
-- `getRecommendations(moduleId)` — retourne des modules suggérés
 
 ## js/utils/ui-helpers.js
 Helpers de rendu et utilitaires UI partagés.

@@ -1,240 +1,306 @@
 /* =========================================================
    Spark Learning – data/fed-bts/fed-bts-c1-1-distribution-bt.js
-   BTS FED — S8-C1-1 Distribution BT (TGBT, courant d'emploi Ib)
+   Génie climatique : distribution basse tension
    ========================================================= */
 
 window.MODULES.push({
-    id: 'fed-bts-c1-1-distribution-bt',
-    level: 3, subject: 'fed',
-    icon: '🔀',
-    title: 'Distribution BT',
-    subtitle: 'Architecture de distribution, TGBT, courant d\'emploi d\'un départ',
-    keywords: ['TGBT', 'Distribution basse tension', 'Disjoncteur de branchement', 'Courant d\'emploi', 'Triphasé', 'Monophasé'],
-    physics: 'Chaque équipement d\'une installation de génie climatique — PAC, CTA, ballon ECS, pompe — doit être alimenté par un départ électrique correctement dimensionné. Avant même de choisir la protection, il faut savoir évaluer le <strong>courant d\'emploi</strong> réel de ce départ : c\'est la première étape, incontournable, de tout dimensionnement électrique.',
-
-    cours: {
-      intro: 'L\'énergie électrique arrive au bâtiment via un <strong>disjoncteur de branchement</strong>, posé en aval du compteur par le gestionnaire de réseau, qui protège l\'ensemble de l\'installation et limite la puissance souscrite. En aval de ce disjoncteur, le <strong>tableau général basse tension (TGBT)</strong> centralise l\'arrivée générale et distribue l\'énergie vers des <strong>tableaux divisionnaires</strong>, eux-mêmes reliés aux différents <strong>départs</strong> qui alimentent chaque équipement (PAC, CTA, pompes, éclairage...).<br/><br/>Le TGBT ne fait pas que répartir le courant : il assure aussi la <strong>gestion des sources</strong> (bascule entre réseau normal et un éventuel groupe électrogène ou une source photovoltaïque), le <strong>comptage</strong> des énergies (lien avec le module « Comptage des énergies »), et souvent la <strong>supervision</strong> de l\'installation électrique (lien avec les modules « Architecture des systèmes centralisés » et « Domaines d\'applications (GTB) »).<br/><br/>Chaque départ peut être <strong>monophasé</strong> (deux fils actifs, phase + neutre, $U=230$ V entre phase et neutre) ou <strong>triphasé</strong> (trois phases, avec ou sans neutre selon les besoins, $U=400$ V entre phases) : le choix dépend de la puissance de l\'équipement à alimenter — les gros équipements (PAC de forte puissance, compresseurs) sont presque toujours en triphasé.<br/><br/>Avant de choisir la protection d\'un départ, il faut d\'abord évaluer le <strong>courant d\'emploi</strong> $I_b$ que ce départ devra transporter en fonctionnement normal : c\'est ce courant qui conditionne ensuite le calibre du disjoncteur divisionnaire et la section du câble.',
-      definitions: [
-        { term: 'Disjoncteur de branchement', def: 'Disjoncteur posé en amont de l\'installation, en aval du compteur, qui protège l\'ensemble du réseau intérieur et limite la puissance souscrite auprès du fournisseur d\'énergie.' },
-        { term: 'TGBT (Tableau Général Basse Tension)', def: 'Tableau électrique centralisant l\'arrivée générale de l\'installation, qui distribue l\'énergie vers les tableaux divisionnaires. Il assure aussi la gestion des sources (réseau, groupe électrogène, photovoltaïque), le comptage des énergies et souvent la supervision de l\'installation.' },
-        { term: 'Distribution monophasée', def: 'Distribution utilisant une phase et un neutre, sous une tension $U=230$ V (entre phase et neutre). Adaptée aux équipements de faible et moyenne puissance.' },
-        { term: 'Distribution triphasée (avec ou sans neutre)', def: 'Distribution utilisant trois phases, sous une tension $U=400$ V (entre phases). Le neutre est présent si l\'installation doit aussi alimenter des charges monophasées réparties sur les trois phases ; il peut être absent pour une charge triphasée équilibrée pure (moteur, résistance triphasée).' },
-        { term: 'Courant d\'emploi $I_b$', def: 'Courant que doit transporter un départ électrique en fonctionnement normal, calculé à partir de la puissance active de l\'équipement alimenté. C\'est la première donnée à connaître avant de dimensionner la protection (disjoncteur divisionnaire) de ce départ.' }
-      ],
-      method: {
-        title: 'Calculer le courant d\'emploi $I_b$ d\'un départ électrique',
-        steps: [
-          '<strong>Identifier la puissance active</strong> $P$ (W ou kW) de l\'équipement à alimenter (PAC, CTA, ballon ECS...), donnée constructeur ou de bilan.',
-          '<strong>Relever le facteur de puissance</strong> $\\cos\\varphi$ de l\'équipement (souvent entre $0{,}8$ et $0{,}95$ pour un moteur ou une PAC).',
-          '<strong>Identifier le type de distribution</strong> : monophasé ($U=230$ V) ou triphasé ($U=400$ V entre phases).',
-          '<strong>Appliquer la formule adaptée</strong> : $I_b = \\dfrac{P}{U \\times \\cos\\varphi}$ en monophasé, $I_b = \\dfrac{P}{\\sqrt{3} \\times U \\times \\cos\\varphi}$ en triphasé.',
-          '<strong>Utiliser ce courant d\'emploi</strong> comme donnée de base pour choisir ensuite le calibre du disjoncteur divisionnaire de ce départ (le calibre choisi doit être au moins égal à $I_b$).'
-        ]
-      },
-      example: {
-        statement: 'Une pompe à chaleur triphasée a une puissance active $P=15$ kW et un facteur de puissance $\\cos\\varphi=0{,}85$. Elle est alimentée en triphasé $400$ V.<br/><br/>Calculer le courant d\'emploi $I_b$ de son départ électrique.',
-        steps: [
-          'Distribution triphasée : $I_b = \\dfrac{P}{\\sqrt{3} \\times U \\times \\cos\\varphi}$.',
-          'Application numérique : $I_b = \\dfrac{15\\,000}{\\sqrt{3} \\times 400 \\times 0{,}85} \\approx \\dfrac{15\\,000}{588{,}9} \\approx 25{,}5$ A.'
-        ],
-        answer: 'Le départ de cette PAC doit transporter un courant d\'emploi d\'environ $25{,}5$ A : c\'est cette valeur qui servira de base pour choisir un disjoncteur divisionnaire de calibre immédiatement supérieur (par exemple $32$ A).'
-      },
-      formulas: [
-        '$I_b = \\dfrac{P}{U \\times \\cos\\varphi}$ (courant d\'emploi en monophasé, $U=230$ V)',
-        '$I_b = \\dfrac{P}{\\sqrt{3} \\times U \\times \\cos\\varphi}$ (courant d\'emploi en triphasé, $U=400$ V entre phases)'
-      ],
-      diagram: {
-        theme: 'fed',
-        kicker: 'Architecture d\'une distribution BT',
-        title: 'Du disjoncteur de branchement aux départs terminaux',
-        description: 'L\'énergie descend du disjoncteur de branchement vers le TGBT, puis vers les tableaux divisionnaires, avant d\'alimenter chaque départ terminal (PAC, CTA, ballon ECS).',
-        svg: `
-          <svg viewBox="0 0 480 260" role="img" aria-labelledby="c11-graph-title c11-graph-desc">
-            <title id="c11-graph-title">Architecture arborescente d'une distribution basse tension</title>
-            <desc id="c11-graph-desc">Schema arborescent descendant : disjoncteur de branchement en haut, relie au TGBT juste en dessous, lui-meme relie a deux tableaux divisionnaires, chacun relie a des departs terminaux representant PAC, CTA et ballon ECS.</desc>
-
-            <defs>
-              <marker id="arrow-fed-c11" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
-                <path d="M0,0 L10,5 L0,10 z" fill="var(--diagram-accent)"></path>
-              </marker>
-            </defs>
-
-            <!-- disjoncteur de branchement -->
-            <rect class="frame-line" x="170" y="10" width="140" height="40" fill="none"></rect>
-            <text class="label-soft" x="240" y="35" text-anchor="middle">Disjoncteur de branchement</text>
-
-            <!-- TGBT -->
-            <rect class="frame-line" x="170" y="80" width="140" height="40" fill="none"></rect>
-            <text class="label-soft" x="240" y="105" text-anchor="middle">TGBT</text>
-
-            <!-- tableaux divisionnaires -->
-            <rect class="frame-line" x="60" y="150" width="130" height="40" fill="none"></rect>
-            <text class="label-soft" x="125" y="175" text-anchor="middle">Tableau divisionnaire 1</text>
-
-            <rect class="frame-line" x="290" y="150" width="130" height="40" fill="none"></rect>
-            <text class="label-soft" x="355" y="175" text-anchor="middle">Tableau divisionnaire 2</text>
-
-            <!-- departs terminaux -->
-            <text class="tick-label" x="125" y="225" text-anchor="middle">Départs : PAC, CTA</text>
-            <text class="tick-label" x="355" y="225" text-anchor="middle">Départs : ballon ECS, pompes</text>
-
-            <!-- liaisons -->
-            <line class="curve-main" x1="240" y1="50" x2="240" y2="80" marker-end="url(#arrow-fed-c11)"></line>
-            <line class="curve-main" x1="240" y1="120" x2="125" y2="150" marker-end="url(#arrow-fed-c11)"></line>
-            <line class="curve-main" x1="240" y1="120" x2="355" y2="150" marker-end="url(#arrow-fed-c11)"></line>
-            <line class="guide-line" x1="125" y1="190" x2="125" y2="210"></line>
-            <line class="guide-line" x1="355" y1="190" x2="355" y2="210"></line>
-          </svg>
-        `,
-        notes: [
-          'Le <strong>disjoncteur de branchement</strong>, en amont, protège l\'ensemble de l\'installation et limite la puissance souscrite.',
-          'Le <strong>TGBT</strong> centralise l\'arrivée générale et assure gestion des sources, comptage et supervision, avant de distribuer vers les tableaux divisionnaires.',
-          'Chaque <strong>départ terminal</strong> alimente un équipement précis : c\'est son courant d\'emploi $I_b$ qui doit être calculé pour dimensionner sa protection.'
-        ],
-        reading: 'Suis l\'arborescence de haut en bas : disjoncteur de branchement → TGBT → tableaux divisionnaires → départs terminaux vers chaque équipement.',
-        caption: 'Architecture arborescente d\'une distribution BT : chaque niveau réduit progressivement le périmètre protégé, jusqu\'au départ individuel de chaque équipement.'
-      },
-      recap: [
-        'Le <strong>disjoncteur de branchement</strong> protège l\'ensemble de l\'installation ; le <strong>TGBT</strong> centralise, gère les sources, le comptage et la supervision.',
-        'Distribution <strong>monophasée</strong> ($U=230$ V) pour les charges de faible puissance ; <strong>triphasée</strong> ($U=400$ V, avec ou sans neutre) pour les charges plus importantes.',
-        'Courant d\'emploi monophasé : $I_b = P/(U\\times\\cos\\varphi)$. Courant d\'emploi triphasé : $I_b = P/(\\sqrt{3}\\times U\\times\\cos\\varphi)$.',
-        'Le courant d\'emploi $I_b$ est la première donnée à calculer avant de choisir le calibre d\'un disjoncteur divisionnaire, qui doit toujours être au moins égal à $I_b$.',
-        'Le neutre en triphasé n\'est nécessaire que si des charges monophasées sont réparties sur les trois phases — une charge triphasée équilibrée pure peut s\'en passer.'
-      ],
-      piege: 'Ne pas oublier le facteur $\\sqrt{3}$ en triphasé : c\'est l\'erreur la plus fréquente, qui conduit à <strong>surestimer</strong> le courant d\'emploi d\'un gros équipement d\'un facteur $\\sqrt{3}\\approx 1{,}73$ si l\'on applique par erreur la formule monophasée. Attention aussi à ne pas confondre la tension $U=230$ V (monophasé, entre phase et neutre) avec $U=400$ V (triphasé, entre phases) : utiliser la mauvaise tension dans la formule fausse également le résultat, indépendamment de l\'erreur sur $\\sqrt{3}$.'
+  id: 'fed-bts-c1-1-distribution-bt',
+  level: 3,
+  subject: 'fed',
+  programmes: ['fed'],
+  title: 'Distribution basse tension',
+  subtitle: 'Du disjoncteur de branchement aux départs, courant d\'emploi et calibre',
+  keywords: ['TGBT', 'Distribution basse tension', 'Disjoncteur de branchement', 'Courant d\'emploi', 'Triphasé', 'Monophasé', 'Schéma unifilaire'],
+  cours: {
+    intro: 'Une pompe à chaleur, une CTA et un ballon électrique arrivent sur le chantier d\'une chaufferie. Chaque appareil doit recevoir son propre départ électrique, protégé par un disjoncteur.<br/><br/>Avant de choisir ce disjoncteur, le technicien doit savoir par où passe l\'énergie et quel courant chaque appareil va appeler.',
+    principe: 'L\'installation se lit comme un arbre. L\'énergie passe par le <strong>disjoncteur de branchement</strong>, arrive au <strong>tableau général basse tension (TGBT)</strong>, puis se partage entre les tableaux divisionnaires et les départs.<br/><br/><strong>Une protection par départ.</strong> Si un départ a un défaut, son disjoncteur s\'ouvre et le reste du bâtiment continue de fonctionner.<br/><br/><strong>Monophasé ou triphasé.</strong> Un appareil monophasé est branché entre une phase et le neutre, sous 230 V. Un appareil triphasé utilise les trois phases, avec 400 V entre deux phases. La puissance est partagée entre trois conducteurs : le courant dans chacun est plus faible.<br/><br/><strong>Le neutre.</strong> Il est indispensable aux appareils monophasés. Un moteur triphasé, équilibré, s\'en passe.<br/><br/>Le TGBT sert aussi à compter les énergies, à basculer d\'une source à une autre (réseau, groupe électrogène) et souvent à transmettre des informations à la supervision.',
+    diagram: {
+      title: 'Schéma unifilaire d\'une petite installation',
+      svg: `
+        <svg viewBox="0 0 360 336" role="img" aria-labelledby="c11-t c11-d">
+        <title id="c11-t">Schéma unifilaire, du réseau public aux départs</title>
+        <desc id="c11-d">Une ligne verticale part du réseau 230/400 V, traverse le compteur et le disjoncteur de branchement, puis arrive sur le jeu de barres du TGBT. Trois départs protégés chacun par un disjoncteur en partent : la pompe à chaleur en triphasé, le ballon en monophasé et un tableau divisionnaire.</desc>
+        <text class="texte" x="180" y="16" text-anchor="middle">Réseau public 230/400 V</text>
+        <path class="trait" d="M180 24V38M180 62V84"/>
+        <rect class="trait-doux" x="158" y="38" width="44" height="24"/>
+        <text class="texte" x="180" y="55" text-anchor="middle">kWh</text>
+        <text class="texte-doux" x="212" y="55">Compteur</text>
+        <path class="trait" d="M176 80L184 88M184 80L176 88M180 110L167 88M180 110V160"/>
+        <text class="texte" x="198" y="94">Disjoncteur</text>
+        <text class="texte" x="198" y="111">de branchement</text>
+        <rect class="pointille" x="14" y="130" width="332" height="100"/>
+        <text class="accent" x="24" y="147">TGBT</text>
+        <path class="trait" d="M50 160H310" style="stroke-width:3"/>
+        <path class="trait" d="M70 160V180M66 176L74 184M74 176L66 184M70 206L57 184M70 206V256"/>
+        <path class="trait" d="M180 160V180M176 176L184 184M184 176L176 184M180 206L167 184M180 206V256"/>
+        <path class="trait" d="M290 160V180M286 176L294 184M294 176L286 184M290 206L277 184M290 206V256"/>
+        <text class="texte-doux" x="80" y="200">32 A</text>
+        <text class="texte-doux" x="190" y="200">16 A</text>
+        <text class="texte-doux" x="300" y="200">40 A</text>
+        <circle class="point" cx="70" cy="272" r="16"/>
+        <text class="texte" x="70" y="277" text-anchor="middle">M</text>
+        <rect class="trait" x="164" y="256" width="32" height="32"/>
+        <path class="trait-doux" d="M170 272H190"/>
+        <rect class="trait" x="262" y="256" width="56" height="32"/>
+        <text class="texte" x="290" y="277" text-anchor="middle">TD</text>
+        <text class="texte" x="70" y="308" text-anchor="middle">Pompe à chaleur</text>
+        <text class="texte-doux" x="70" y="325" text-anchor="middle">3 phases</text>
+        <text class="texte" x="180" y="308" text-anchor="middle">Ballon</text>
+        <text class="texte-doux" x="180" y="325" text-anchor="middle">1 phase + N</text>
+        <text class="texte" x="290" y="308" text-anchor="middle">Bureaux</text>
+        <text class="texte-doux" x="290" y="325" text-anchor="middle">3 phases + N</text>
+        </svg>`,
+      caption: 'Schéma unifilaire : un seul trait représente tous les conducteurs d\'un circuit. TD : tableau divisionnaire.'
     },
-
-    quiz: [
-      {
-        q: 'Le TGBT (Tableau Général Basse Tension) assure notamment :',
-        options: [
-          'Uniquement la distribution vers un seul départ terminal',
-          'La gestion des sources, le comptage des énergies et souvent la supervision de l\'installation',
-          'Le remplacement du disjoncteur de branchement',
-          'La production d\'énergie électrique du bâtiment'
-        ],
-        answer: 1,
-        correction: 'Au-delà de la simple distribution, le TGBT centralise la gestion des sources (réseau, groupe électrogène, photovoltaïque), le comptage des énergies (lien avec le module « Comptage des énergies ») et souvent la supervision de l\'installation électrique.'
-      },
-      {
-        q: 'Le courant d\'emploi $I_b$ d\'un départ triphasé, de puissance $P$ et de facteur de puissance $\\cos\\varphi$, sous $U=400$ V, se calcule par :',
-        options: [
-          '$I_b = P/(U\\times\\cos\\varphi)$',
-          '$I_b = P/(\\sqrt{3}\\times U\\times\\cos\\varphi)$',
-          '$I_b = U\\times\\cos\\varphi/P$',
-          '$I_b = \\sqrt{3}\\times P\\times U\\times\\cos\\varphi$'
-        ],
-        answer: 1,
-        correction: 'En triphasé, $I_b = P/(\\sqrt{3}\\times U\\times\\cos\\varphi)$, avec $U=400$ V la tension entre phases — à ne pas confondre avec la formule monophasée.'
-      },
-      {
-        q: 'Un départ triphasé sans neutre convient typiquement à :',
-        options: [
-          'Une charge triphasée équilibrée pure, comme un moteur',
-          'Un éclairage monophasé isolé',
-          'Une prise de courant domestique standard',
-          'Un ballon d\'ECS monophasé'
-        ],
-        answer: 0,
-        correction: 'Le neutre n\'est nécessaire que si des charges monophasées sont réparties sur les trois phases ; une charge triphasée équilibrée pure (moteur, résistance triphasée) peut fonctionner sans neutre.'
-      }
+    definitions: [
+      { term: 'Disjoncteur de branchement', def: 'Disjoncteur placé après le compteur. Il marque la limite entre le réseau public et l\'installation privée, et protège l\'ensemble de l\'installation. Avec un compteur communicant, c\'est le compteur qui coupe si la puissance souscrite est dépassée.' },
+      { term: 'TGBT', def: 'Tableau général basse tension : il reçoit l\'arrivée générale et distribue l\'énergie vers les tableaux divisionnaires et les gros départs.' },
+      { term: 'Départ', def: 'Circuit qui part d\'un tableau vers un appareil ou un autre tableau, avec sa protection et son câble.' },
+      { term: 'Distribution monophasée', def: 'Une phase et le neutre, sous 230 V, plus le conducteur de protection. Elle convient aux petites et moyennes puissances.' },
+      { term: 'Distribution triphasée', def: 'Trois phases, avec 400 V entre deux phases, avec ou sans neutre, plus le conducteur de protection.' },
+      { term: 'Courant d\'emploi $I_b$', def: 'Courant que le départ transporte en fonctionnement normal, en ampères.' },
+      { term: 'Calibre $I_n$', def: 'Courant que le disjoncteur laisse passer en permanence sans s\'ouvrir, en ampères.' }
     ],
-
-    exercice: {
-      type: 'numeric',
-      generate() {
-        const equipement = pick([
-          { nom: 'une pompe à chaleur triphasée', tri: true },
-          { nom: 'une centrale de traitement d\'air (CTA) triphasée', tri: true },
-          { nom: 'un ballon d\'eau chaude sanitaire monophasé', tri: false },
-          { nom: 'une pompe de circulation monophasée', tri: false }
+    formulas: [
+      { tex: 'I_b = \\dfrac{P}{U \\times \\cos\\varphi}', legende: 'En monophasé.<br/>$I_b$ : courant d\'emploi (A)<br/>$P$ : puissance active absorbée (W)<br/>$U$ = 230 V, entre phase et neutre<br/>$\\cos\\varphi$ : facteur de puissance (sans unité)' },
+      { tex: 'I_b = \\dfrac{P}{\\sqrt{3} \\times U \\times \\cos\\varphi}', legende: 'En triphasé.<br/>$U$ = 400 V, entre deux phases' },
+      { tex: 'I_b \\leq I_n \\leq I_z', legende: '$I_n$ : calibre du disjoncteur (A)<br/>$I_z$ : courant admissible par le câble (A), qui dépend de sa section et de sa pose' }
+    ],
+    method: {
+      title: 'Du besoin au calibre du disjoncteur',
+      steps: [
+        'Relever la puissance absorbée $P$ de l\'appareil et la convertir en watts.',
+        'Relever le facteur de puissance $\\cos\\varphi$. Il vaut 1 pour une résistance, moins de 1 pour un moteur.',
+        'Repérer l\'alimentation : monophasé 230 V ou triphasé 400 V.',
+        'Calculer le courant d\'emploi avec la formule qui correspond.',
+        'Choisir le calibre normalisé égal ou juste supérieur, puis vérifier que le câble supporte ce calibre.'
+      ]
+    },
+    example: {
+      statement: 'Une pompe à chaleur triphasée absorbe 15 kW, avec un facteur de puissance de 0,85. Elle est alimentée en 400 V.<br/><br/>Calculer le courant d\'emploi de son départ, puis choisir un calibre parmi 16, 20, 25, 32 et 40 A.',
+      steps: [
+        'Courant d\'emploi en triphasé :$$\\begin{aligned} I_b &= \\dfrac{P}{\\sqrt{3} \\times U \\times \\cos\\varphi} \\\\[8pt] I_b &= \\dfrac{15000}{\\sqrt{3} \\times 400 \\times 0{,}85} \\\\[8pt] I_b &= 25{,}5\\ \\text{A} \\end{aligned}$$',
+        'Un calibre de 25 A est trop petit, car il est inférieur à 25,5 A. Le calibre suivant est 32 A.'
+      ],
+      answer: 'Le départ transporte 25,5 A. On choisit un disjoncteur de 32 A, avec un câble capable de transporter au moins 32 A.'
+    },
+    piege: '<strong>Oublier $\\sqrt{3}$ en triphasé.</strong> Dans l\'exemple, on trouverait 44 A au lieu de 25,5 A : le courant est surestimé de 73 %.<br/><br/>L\'autre confusion porte sur la tension. En triphasé, on prend 400 V, la tension entre deux phases. En monophasé, on prend 230 V, la tension entre phase et neutre.',
+    recap: [
+      'L\'énergie va du disjoncteur de branchement au TGBT, puis aux tableaux divisionnaires et aux départs.',
+      'Un appareil monophasé est alimenté en 230 V, un appareil triphasé en 400 V entre phases.',
+      'En triphasé, le courant d\'emploi se calcule avec $\\sqrt{3}$ au dénominateur.',
+      'Le calibre du disjoncteur est au moins égal au courant d\'emploi, et le câble supporte au moins ce calibre.',
+      'Le neutre est inutile pour un moteur triphasé équilibré, indispensable pour les appareils monophasés.'
+    ]
+  },
+  quiz: [
+    {
+      q: 'Dans un bâtiment tertiaire, quel rôle joue le TGBT ?',
+      options: [
+        'Il abaisse la tension du réseau public à 230 V',
+        'Il reçoit l\'arrivée générale et alimente les départs',
+        'Il remplace le disjoncteur de branchement',
+        'Il compense les variations de tension du réseau'
+      ],
+      answer: 1,
+      correction: 'Le TGBT reçoit l\'énergie et la distribue vers les tableaux divisionnaires et les gros départs. Abaisser la tension est le rôle d\'un transformateur, placé en amont.'
+    },
+    {
+      q: 'Une résistance monophasée absorbe 4,6 kW sous 230 V. Quel est son courant d\'emploi ?',
+      options: ['11,5 A', '6,6 A', '20 A', '34,6 A'],
+      answer: 2,
+      correction: 'Une résistance a un facteur de puissance de 1 :$$I_b = \\dfrac{4600}{230 \\times 1} = 20\\ \\text{A}$$La valeur 11,5 A vient de l\'emploi de 400 V au lieu de 230 V.'
+    },
+    {
+      q: 'Une CTA triphasée absorbe 20 kW sous 400 V, avec un facteur de puissance de 0,87. Quel est son courant d\'emploi ?',
+      options: ['33,2 A', '57,5 A', '28,9 A', '50 A'],
+      answer: 0,
+      correction: 'En triphasé :$$I_b = \\dfrac{20000}{\\sqrt{3} \\times 400 \\times 0{,}87} = 33{,}2\\ \\text{A}$$57,5 A correspond à l\'oubli de $\\sqrt{3}$, et 28,9 A à l\'oubli du facteur de puissance.'
+    },
+    {
+      q: 'Lequel de ces appareils peut être alimenté en triphasé sans neutre ?',
+      options: [
+        'Un éclairage réparti sur les trois phases',
+        'Un tableau de prises de courant 230 V',
+        'Un ballon électrique de 230 V',
+        'Un moteur de pompe triphasé'
+      ],
+      answer: 3,
+      correction: 'Les trois enroulements du moteur appellent le même courant : la somme des trois courants est nulle, le neutre ne sert pas. Les appareils prévus pour 230 V se branchent entre une phase et le neutre.'
+    },
+    {
+      q: 'Le courant d\'emploi d\'un départ vaut 21 A. Quel calibre choisir parmi 16, 20, 25 et 32 A ?',
+      options: ['16 A', '20 A', '25 A', '32 A'],
+      answer: 2,
+      correction: 'Le calibre doit être au moins égal au courant d\'emploi : 25 A est le premier qui convient. Avec 20 A, le plus proche, le disjoncteur finirait par s\'ouvrir en fonctionnement normal.'
+    },
+    {
+      q: 'Un technicien remplace un disjoncteur de 16 A par un 32 A, sans changer le câble prévu pour 20 A. Quel est le danger ?',
+      options: [
+        'Le disjoncteur s\'ouvrira à chaque démarrage',
+        'Le câble peut chauffer sans que rien ne coupe',
+        'L\'appareil recevra une tension trop élevée',
+        'Le courant d\'emploi de l\'appareil va doubler'
+      ],
+      answer: 1,
+      correction: 'Entre 20 A et 32 A, le câble dépasse ce qu\'il supporte alors que le disjoncteur laisse passer. Le calibre ne change ni la tension ni le courant appelé par l\'appareil.'
+    },
+    {
+      q: 'À puissance et facteur de puissance égaux, pourquoi un départ triphasé 400 V a-t-il un courant plus faible qu\'un départ monophasé 230 V ?',
+      options: [
+        'La puissance est partagée entre trois phases',
+        'L\'appareil triphasé absorbe moins d\'énergie',
+        'Le neutre transporte une partie du courant',
+        'La fréquence du réseau est plus élevée'
+      ],
+      answer: 0,
+      correction: 'Chaque phase transporte un tiers de la puissance, donc environ un tiers du courant. L\'énergie consommée par l\'appareil, elle, est la même.'
+    },
+    {
+      q: 'Un court-circuit se produit sur le départ de l\'éclairage d\'un bureau. Quel disjoncteur doit s\'ouvrir ?',
+      options: [
+        'Le disjoncteur de branchement seulement',
+        'Le disjoncteur général du TGBT',
+        'Le disjoncteur de ce départ d\'éclairage',
+        'Tous les disjoncteurs du tableau'
+      ],
+      answer: 2,
+      correction: 'La protection la plus proche du défaut doit couper seule : c\'est la sélectivité. Si le disjoncteur général s\'ouvrait, tout le bâtiment serait privé d\'énergie.'
+    },
+    {
+      q: 'Un ballon électrique a un $\\cos\\varphi$ de 1, une pompe a un $\\cos\\varphi$ de 0,8. D\'où vient cette différence ?',
+      options: [
+        'La pompe est branchée sur un câble plus long',
+        'Le ballon fonctionne sous une tension plus basse',
+        'La pompe perd une partie de l\'eau transportée',
+        'Le moteur de la pompe crée un champ magnétique'
+      ],
+      answer: 3,
+      correction: 'Un moteur a besoin d\'un champ magnétique : le courant se décale par rapport à la tension et le facteur de puissance baisse. Une résistance ne crée pas ce décalage.'
+    }
+  ],
+  exercices: [
+    {
+      titre: 'Courant d\'emploi d\'un départ',
+      source: null,
+      generate(){
+        const cas = pick([
+          { qui: 'Lina prépare le départ', a: 'd\'une pompe à chaleur de chaufferie', tri: true, p: [80, 250], c: [0.8, 0.9] },
+          { qui: 'Hugo prépare le départ', a: 'd\'un compresseur de chambre froide', tri: true, p: [40, 120], c: [0.78, 0.88] },
+          { qui: 'Samir prépare le départ', a: 'd\'une pompe de relevage', tri: false, p: [8, 22], c: [0.75, 0.88] }
         ]);
-        const P = equipement.tri ? rand(8, 25) : rand(2, 9);
-        const cosPhi = randFloat(0.8, 0.95, 2);
-        let Ib, formule;
-        if (equipement.tri) {
-          Ib = parseFloat(((P * 1000) / (Math.sqrt(3) * 400 * cosPhi)).toFixed(1));
-          formule = `$I_b = \\dfrac{P}{\\sqrt{3} \\times U \\times \\cos\\varphi} = \\dfrac{${P}\\,000}{\\sqrt{3} \\times 400 \\times ${fr(cosPhi, 2)}} \\approx ${fr(Ib, 1)}$ A.`;
-        } else {
-          Ib = parseFloat(((P * 1000) / (230 * cosPhi)).toFixed(1));
-          formule = `$I_b = \\dfrac{P}{U \\times \\cos\\varphi} = \\dfrac{${P}\\,000}{230 \\times ${fr(cosPhi, 2)}} \\approx ${fr(Ib, 1)}$ A.`;
-        }
+        const P = 100 * rand(cas.p[0], cas.p[1]);
+        const c = randFloat(cas.c[0], cas.c[1], 2);
+        const U = cas.tri ? 400 : 230;
+        const k = cas.tri ? Math.sqrt(3) : 1;
+        const I = parseFloat((P / (k * U * c)).toFixed(1));
+        const r = cas.tri ? '\\sqrt{3} \\times ' : '';
         return {
-          statement: `Pour ${equipement.nom} de puissance active $P=${P}$ kW et de facteur de puissance $\\cos\\varphi=${fr(cosPhi, 2)}$, alimenté(e) en ${equipement.tri ? 'triphasé (U=400 V)' : 'monophasé (U=230 V)'}.<br/><br/>Calcule le courant d'emploi $I_b$ de ce départ électrique (en A, arrondi au dixième).`,
-          answer: Ib,
-          tolerance: Math.max(0.5, Ib * 0.03),
-          unit: 'A',
-          hint: equipement.tri ? 'Utilise $I_b = P/(\\sqrt{3}\\times U\\times\\cos\\varphi)$.' : 'Utilise $I_b = P/(U\\times\\cos\\varphi)$.',
-          solution: [formule]
+          statement: `${cas.qui} ${cas.a}. La plaque annonce une puissance absorbée de ${nb(P / 1000, 1)} kW et un facteur de puissance de ${nb(c, 2)}. L'appareil est alimenté en ${cas.tri ? 'triphasé, 400 V entre phases' : 'monophasé, 230 V'}.<br/><br/>Ce courant servira à choisir le disjoncteur et le câble.<br/><br/><strong>Quel est le courant d'emploi de ce départ, en A, arrondi au dixième ?</strong>`,
+          answer: I, tolerance: Math.max(0.1, 0.01 * I), unit: 'A',
+          pieges: cas.tri ? [P / (U * c), P / (k * U), P * c / (k * U)] : [P / (400 * c), P / U, P / (Math.sqrt(3) * U * c)],
+          hint: cas.tri ? 'En triphasé, la tension entre phases est multipliée par la racine carrée de 3. Pense à convertir les kilowatts en watts.' : 'En monophasé, il n\'y a pas de racine carrée de 3. Pense à convertir les kilowatts en watts.',
+          solution: [
+            `L'alimentation est en ${cas.tri ? 'triphasé' : 'monophasé'} :$$I_b = \\dfrac{P}{${r}U \\times \\cos\\varphi}$$`,
+            `Application numérique :$$\\begin{aligned} I_b &= \\dfrac{${P}}{${r}${U} \\times ${fr(c, 2)}} \\\\[8pt] I_b &= ${fr(I, 1)}\\ \\text{A} \\end{aligned}$$`
+          ]
         };
       }
     },
-
-    probleme: {
-      context: 'Un tableau divisionnaire alimente deux équipements distincts d\'une chaufferie : une pompe à chaleur triphasée de puissance $P_1=18$ kW, $\\cos\\varphi_1=0{,}88$, alimentée sous $U=400$ V ; et un ballon d\'ECS monophasé de puissance $P_2=3$ kW, $\\cos\\varphi_2=1$ (charge purement résistive), alimenté sous $U=230$ V.',
-      tasks: [
-        'Calculer le courant d\'emploi $I_{b1}$ du départ de la pompe à chaleur.',
-        'Calculer le courant d\'emploi $I_{b2}$ du départ du ballon d\'ECS.',
-        'Pourquoi le facteur de puissance du ballon d\'ECS est-il pris égal à $1$, contrairement à celui de la pompe à chaleur ?',
-        'Pourquoi la pompe à chaleur, malgré une puissance six fois supérieure à celle du ballon, n\'a-t-elle pas un courant d\'emploi six fois plus élevé ?'
-      ],
-      solutions: [
-        '$I_{b1} = \\dfrac{P_1}{\\sqrt{3}\\times U\\times\\cos\\varphi_1} = \\dfrac{18\\,000}{\\sqrt{3}\\times 400\\times 0{,}88} \\approx \\dfrac{18\\,000}{610{,}0} \\approx 29{,}5$ A.',
-        '$I_{b2} = \\dfrac{P_2}{U\\times\\cos\\varphi_2} = \\dfrac{3\\,000}{230\\times 1} \\approx 13{,}0$ A.',
-        'Le ballon d\'ECS est une <strong>résistance électrique pure</strong> (effet Joule) : elle ne consomme que de la puissance active, sans déphasage entre tension et courant, donc $\\cos\\varphi=1$. La pompe à chaleur, elle, comporte un moteur (compresseur) qui consomme aussi de la puissance réactive pour créer son champ magnétique, d\'où un $\\cos\\varphi<1$.',
-        'Le courant d\'emploi triphasé bénéficie du facteur $\\sqrt{3}$ au dénominateur et d\'une tension plus élevée ($400$ V contre $230$ V) : à puissance égale, un départ triphasé transporte un courant bien plus faible qu\'un départ monophasé équivalent. C\'est précisément pour cette raison que les équipements de forte puissance sont alimentés en triphasé.'
-      ],
-      finalAnswer: '$I_{b1} \\approx 29{,}5$ A (PAC triphasée) et $I_{b2} \\approx 13{,}0$ A (ballon ECS monophasé) : malgré un rapport de puissance de $6$, le rapport de courant n\'est que d\'environ $2{,}3$, grâce à l\'avantage du triphasé (facteur $\\sqrt{3}$ et tension plus élevée).'
+    {
+      titre: 'Calibre d\'un disjoncteur',
+      source: null,
+      generate(){
+        const cas = pick([
+          { t: 'Nora équipe le tableau d\'une école. Le départ alimente un ventilateur d\'extraction triphasé', p: [30, 75], c: [0.78, 0.86] },
+          { t: 'Paul refait le tableau d\'une blanchisserie. Le départ alimente une pompe triphasée', p: [55, 140], c: [0.8, 0.88] },
+          { t: 'Yanis équipe un local technique d\'hôtel. Le départ alimente un petit groupe froid triphasé', p: [90, 260], c: [0.8, 0.9] }
+        ]);
+        const serie = [6, 10, 16, 20, 25, 32, 40, 50, 63];
+        let P, c, I, i;
+        do {
+          P = 100 * rand(cas.p[0], cas.p[1]); c = randFloat(cas.c[0], cas.c[1], 2);
+          I = parseFloat((P / (Math.sqrt(3) * 400 * c)).toFixed(1));
+          i = serie.findIndex(s => s >= I);
+        } while (i < 1 || serie[i] - I < 0.6 || I - serie[i - 1] < 0.3);
+        const In = serie[i];
+        return {
+          statement: `${cas.t} de ${nb(P / 1000, 1)} kW absorbés, avec un facteur de puissance de ${nb(c, 2)}, sous 400 V.<br/><br/>Le magasin propose des disjoncteurs de 6, 10, 16, 20, 25, 32, 40, 50 et 63 A. On retient le plus petit calibre qui convient.<br/><br/><strong>Quel calibre faut-il choisir, en A ?</strong>`,
+          answer: In, tolerance: 0.5, unit: 'A',
+          pieges: [serie[i - 1], I],
+          hint: 'Calcule d\'abord le courant d\'emploi en triphasé. Le calibre doit être égal ou supérieur à ce courant.',
+          solution: [
+            `Courant d'emploi :$$\\begin{aligned} I_b &= \\dfrac{P}{\\sqrt{3} \\times U \\times \\cos\\varphi} \\\\[8pt] I_b &= \\dfrac{${P}}{\\sqrt{3} \\times 400 \\times ${fr(c, 2)}} \\\\[8pt] I_b &= ${fr(I, 1)}\\ \\text{A} \\end{aligned}$$`,
+            `Le calibre de ${serie[i - 1]} A est inférieur à ce courant : il ne convient pas. Le premier calibre supérieur est :$$I_n = ${In}\\ \\text{A}$$`,
+            `Il reste à vérifier que le câble supporte au moins ${In} A.`
+          ]
+        };
+      }
     },
-
-    evaluation: {
-      title: 'Évaluation — Distribution BT',
-      duration: '20 min',
-      questions: [
-        {
-          statement: 'Un équipement monophasé de puissance $P=4{,}6$ kW, $\\cos\\varphi=1$, est alimenté sous $U=230$ V. Calculer son courant d\'emploi $I_b$ (en A).',
-          type: 'numeric',
-          answer: 20,
-          tolerance: 0.5,
-          unit: 'A',
-          points: 3,
-          correction: '$I_b = P/(U\\times\\cos\\varphi) = 4\\,600/(230\\times 1) = 20$ A.'
-        },
-        {
-          statement: 'Un équipement triphasé de puissance $P=20$ kW, $\\cos\\varphi=0{,}87$, est alimenté sous $U=400$ V. Calculer son courant d\'emploi $I_b$ (en A, arrondi au dixième).',
-          type: 'numeric',
-          answer: 33.2,
-          tolerance: 1,
-          unit: 'A',
-          points: 3,
-          correction: '$I_b = P/(\\sqrt{3}\\times U\\times\\cos\\varphi) = 20\\,000/(\\sqrt{3}\\times 400\\times 0{,}87) \\approx 33{,}2$ A.'
-        },
-        {
-          statement: 'Le disjoncteur de branchement, posé en amont de l\'installation, a pour rôle de :',
-          type: 'multiple-choice',
-          options: [
-            'Alimenter directement chaque équipement terminal sans tableau intermédiaire',
-            'Protéger l\'ensemble de l\'installation et limiter la puissance souscrite',
-            'Réguler la température des équipements de chauffage',
-            'Compenser l\'énergie réactive de l\'installation'
-          ],
-          answer: 1,
-          points: 2,
-          correction: 'Le disjoncteur de branchement, en amont de l\'installation, protège l\'ensemble du réseau intérieur et limite la puissance souscrite auprès du fournisseur d\'énergie.'
-        },
-        {
-          statement: 'Le calibre du disjoncteur divisionnaire d\'un départ doit être :',
-          type: 'multiple-choice',
-          options: [
-            'Toujours inférieur au courant d\'emploi $I_b$ du départ',
-            'Au moins égal au courant d\'emploi $I_b$ du départ',
-            'Indépendant du courant d\'emploi $I_b$',
-            'Toujours égal à $I_b\\times\\sqrt{3}$, quel que soit le type de distribution'
-          ],
-          answer: 1,
-          points: 2,
-          correction: 'Le calibre du disjoncteur divisionnaire doit être choisi au moins égal au courant d\'emploi $I_b$ calculé pour ce départ, afin qu\'il puisse transporter le courant réel sans déclencher intempestivement.'
-        }
+    {
+      titre: 'Arrivée d\'un tableau divisionnaire',
+      source: null,
+      generate(){
+        const cas = pick([
+          { t: 'd\'une chaufferie', a: ['la pompe à chaleur', 'les pompes', 'le ballon électrique'], p: [[120, 220], [15, 35], [30, 60]] },
+          { t: 'd\'un atelier', a: ['le compresseur d\'air', 'la ventilation', 'l\'éclairage'], p: [[70, 150], [30, 60], [20, 40]] },
+          { t: 'd\'une cuisine collective', a: ['les fours', 'la hotte et sa CTA', 'le lave-vaisselle'], p: [[180, 300], [30, 60], [60, 120]] }
+        ]);
+        const p = cas.p.map(([a, b]) => rand(a, b) / 10);
+        const ks = pick([0.6, 0.7, 0.75, 0.8]);
+        const c = pick([0.85, 0.88, 0.9]);
+        const s = parseFloat((p[0] + p[1] + p[2]).toFixed(1));
+        const P = parseFloat((s * ks).toFixed(2));
+        const I = parseFloat((P * 1000 / (Math.sqrt(3) * 400 * c)).toFixed(1));
+        return {
+          statement: `Le tableau divisionnaire ${cas.t} alimente trois départs : ${cas.a[0]} (${nb(p[0], 1)} kW), ${cas.a[1]} (${nb(p[1], 1)} kW) et ${cas.a[2]} (${nb(p[2], 1)} kW). Ces appareils ne fonctionnent jamais tous à pleine puissance en même temps : on retient un coefficient de simultanéité de ${nb(ks)}.<br/><br/>L'arrivée est en triphasé 400 V, les charges sont bien réparties et le facteur de puissance global vaut ${nb(c)}.<br/><br/><strong>Quel courant faut-il prévoir sur l'arrivée du tableau, en A, arrondi au dixième ?</strong>`,
+          answer: I, tolerance: Math.max(0.2, 0.01 * I), unit: 'A',
+          pieges: [s * 1000 / (Math.sqrt(3) * 400 * c), P * 1000 / (400 * c), P * 1000 / (Math.sqrt(3) * 400)],
+          hint: 'Additionne les trois puissances, applique le coefficient de simultanéité, puis calcule le courant en triphasé.',
+          solution: [
+            `Puissance installée :$$${fr(p[0], 1)} + ${fr(p[1], 1)} + ${fr(p[2], 1)} = ${fr(s, 1)}\\ \\text{kW}$$`,
+            `Puissance réellement appelée au maximum :$$P = ${fr(s, 1)} \\times ${fr(ks)} = ${fr(P, 2)}\\ \\text{kW}$$`,
+            `Courant sur l'arrivée :$$\\begin{aligned} I_b &= \\dfrac{P}{\\sqrt{3} \\times U \\times \\cos\\varphi} \\\\[8pt] I_b &= \\dfrac{${fr(P, 2)} \\times 1000}{\\sqrt{3} \\times 400 \\times ${fr(c)}} \\\\[8pt] I_b &= ${fr(I, 1)}\\ \\text{A} \\end{aligned}$$`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Justifier le disjoncteur d\'un ventilateur',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2018',
+      enonce: 'La CTA des vestiaires d\'une piscine possède un ventilateur de reprise de 7,5 kW, alimenté en triphasé 400 V à travers un variateur de vitesse. On prend un facteur de puissance de 0,8 et on considère que 7,5 kW est la puissance absorbée.<br/><br/>Le tableau contient un disjoncteur tripolaire de 16 A, courbe C. Cette courbe convient aux circuits dont l\'appel de courant au démarrage reste modéré.<br/><br/><strong>1. Le calibre est-il adapté ?<br/>2. La courbe C est-elle adaptée, alors qu\'un moteur branché directement appelle un fort courant au démarrage ?<br/>3. Pourquoi ce disjoncteur n\'a-t-il pas de pôle pour le neutre ?</strong>',
+      correction: [
+        '<strong>1.</strong> Courant d\'emploi du ventilateur :$$\\begin{aligned} I_b &= \\dfrac{P}{\\sqrt{3} \\times U \\times \\cos\\varphi} \\\\[8pt] I_b &= \\dfrac{7500}{\\sqrt{3} \\times 400 \\times 0{,}8} \\\\[8pt] I_b &= 13{,}5\\ \\text{A} \\end{aligned}$$Le calibre de 16 A est supérieur à 13,5 A : il convient.',
+        '<strong>2.</strong> Oui. Le variateur fait démarrer le moteur progressivement, sans fort appel de courant. La courbe C ne s\'ouvrira donc pas au démarrage.',
+        '<strong>3.</strong> Le moteur est triphasé et équilibré : il fonctionne avec les trois phases seules. Un disjoncteur à trois pôles suffit.'
+      ]
+    },
+    {
+      titre: 'Deux défauts dans un tableau de prises',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2022',
+      enonce: 'Dans une salle de séminaire, le tableau contient un disjoncteur différentiel général Q4 (32 A, 30 mA). Il alimente quatre circuits de prises, protégés chacun par un disjoncteur de 16 A : Q4-1, Q4-2, Q4-3 et Q4-4.<br/><br/>Situation A : trop d\'appareils sont branchés sur le circuit de Q4-2, qui appelle 24 A.<br/>Situation B : un appareil branché sur ce même circuit a un défaut d\'isolement. Un courant de fuite passe par la terre.<br/><br/><strong>Pour chaque situation, quel appareil s\'ouvre, pourquoi, et quels circuits restent alimentés ?</strong>',
+      correction: [
+        '<strong>Situation A.</strong> C\'est une surcharge : 24 A dépassent le calibre de 16 A. Q4-2 s\'ouvre et protège son câble.<br/><br/>Q4 reste fermé tant que l\'ensemble ne dépasse pas 32 A. Les circuits de Q4-1, Q4-3 et Q4-4 restent alimentés.',
+        '<strong>Situation B.</strong> Le courant de fuite est trop faible pour ouvrir un disjoncteur de 16 A. Le différentiel Q4 le détecte, car le courant qui part n\'est plus égal au courant qui revient.<br/><br/>Q4 s\'ouvre pour protéger les personnes. Les quatre circuits de prises sont coupés.'
       ]
     }
-  });
+  ],
+  probleme: {
+    context: 'Le tableau d\'une chaufferie alimente une pompe à chaleur triphasée de 18 kW absorbés (400 V, facteur de puissance 0,88) et un ballon d\'eau chaude monophasé de 3 kW (230 V, résistance électrique).<br/><br/>Les calibres disponibles sont 10, 16, 20, 25, 32, 40 et 50 A. Le ballon est branché entre la phase 1 et le neutre.',
+    tasks: [
+      'Calculer le courant d\'emploi du départ de la pompe à chaleur et choisir son calibre.',
+      'Donner le facteur de puissance du ballon en justifiant, puis calculer son courant d\'emploi et choisir son calibre.',
+      'La pompe à chaleur est six fois plus puissante que le ballon. Son courant est-il six fois plus grand ? Expliquer.',
+      'Quelle phase de l\'arrivée est la plus chargée ? Estimer son courant en additionnant les deux courants d\'emploi.'
+    ],
+    solutions: [
+      '$$\\begin{aligned} I_{b1} &= \\dfrac{18000}{\\sqrt{3} \\times 400 \\times 0{,}88} \\\\[8pt] I_{b1} &= 29{,}5\\ \\text{A} \\end{aligned}$$Le premier calibre supérieur est 32 A.',
+      'Le ballon est une résistance : le courant n\'est pas décalé par rapport à la tension, son facteur de puissance vaut 1.$$\\begin{aligned} I_{b2} &= \\dfrac{3000}{230 \\times 1} \\\\[8pt] I_{b2} &= 13{,}0\\ \\text{A} \\end{aligned}$$Le premier calibre supérieur est 16 A.',
+      'Non. Le rapport des courants est seulement de :$$\\dfrac{29{,}5}{13{,}0} \\approx 2{,}3$$En triphasé, la puissance se partage entre trois phases. À puissance égale, le courant est environ trois fois plus faible qu\'en monophasé 230 V.',
+      'La phase 1 alimente la pompe à chaleur et le ballon :$$29{,}5 + 13{,}0 = 42{,}5\\ \\text{A}$$Cette somme est un peu au-dessus de la réalité, car les deux courants ne sont pas exactement en phase. Les phases 2 et 3 ne transportent que 29,5 A.'
+    ],
+    finalAnswer: 'Pompe à chaleur : 29,5 A, disjoncteur de 32 A. Ballon : 13,0 A, disjoncteur de 16 A. La phase 1 est la plus chargée, avec environ 42,5 A : les prochains appareils monophasés seront à placer sur les phases 2 et 3.'
+  }
+});

@@ -1,593 +1,360 @@
 /* =========================================================
    Spark Learning – data/bts-prep/bts-prep-equations.js
-   Remise à niveau BTS — Équations du 1er et 2nd degré, systèmes 2×2
+   Remise à niveau : premier degré, second degré et systèmes
    ========================================================= */
 
 window.MODULES.push({
   id: 'bts-prep-equations',
-  level: 3,
-  subject: 'maths',
-  tag: 'prep',
-  quizShuffle: true,
-  icon: '⚖️',
-  title: 'Équations & Systèmes',
-  subtitle: 'Résoudre des équations du 1er et 2nd degré, et des systèmes 2×2',
-  keywords: ['Équation', 'Système', 'Discriminant', '1er degré', '2nd degré', 'BTS', 'Prérequis'],
-  physics: 'Point de fonctionnement, équilibre thermique, réseau de distribution',
+  level: 3, subject: 'maths',
+  programmes: ['fed', 'gcb'],
+  title: 'Équations et systèmes',
+  subtitle: 'Premier degré, second degré et systèmes de deux équations',
+  keywords: ['Équation', 'Premier degré', 'Second degré', 'Discriminant', 'Système d\'équations', 'Substitution', 'Combinaison'],
 
   cours: {
-    intro: 'Une équation, c\'est une contrainte : elle dit qu\'une certaine combinaison de grandeurs doit valoir un certain résultat. Résoudre une équation, c\'est trouver la ou les valeurs qui satisfont cette contrainte.<br/><br/>En BTS, on résout des équations pour trouver le <strong>point de fonctionnement</strong> d\'une installation (intersection courbe pompe / réseau), pour calculer un <strong>débit nominal</strong>, une <strong>résistance d\'équilibrage</strong>, ou les <strong>racines d\'un polynôme caractéristique</strong> en automatique.<br/><br/>Il existe trois types principaux : les équations du <strong>1er degré</strong> (une solution en général), du <strong>2nd degré</strong> (0, 1 ou 2 solutions selon le discriminant), et les <strong>systèmes d\'équations</strong> (plusieurs équations et plusieurs inconnues).',
-
+    intro: 'Une pompe alimente deux circuits. On connaît le débit total, et on sait que le premier circuit reçoit deux fois plus d\'eau que le second. Quel est le débit de chacun ?<br/><br/>On peut chercher par essais. Écrire une équation est plus rapide, et la méthode reste la même quand les nombres sont moins simples.',
+    principe: 'Une équation est une égalité qui contient un nombre inconnu. La résoudre, c\'est trouver toutes les valeurs qui rendent l\'égalité vraie.<br/><br/><strong>Premier degré.</strong> L\'inconnue n\'a pas de carré, comme dans $3x + 5 = 20$. On isole $x$ en faisant la même opération des deux côtés.<br/><br/><strong>Second degré.</strong> L\'inconnue apparaît au carré, comme dans $2x^2 - 7x + 3 = 0$. On calcule le discriminant $\\Delta$. Son signe donne le nombre de solutions.<br/><br/><strong>Système.</strong> Il y a deux inconnues et deux équations. On élimine une inconnue pour revenir à une seule équation.<br/><br/>Dans un problème de métier, une solution du calcul n\'est pas toujours une solution du problème : un débit négatif ou une longueur négative est à écarter.',
+    diagram: {
+      title: 'Second degré : deux solutions, une seule ou aucune',
+      svg: `
+        <svg viewBox="0 0 360 250" role="img" aria-labelledby="peq-t peq-d">
+          <title id="peq-t">Trois paraboles et l'axe des abscisses</title>
+          <desc id="peq-d">Les solutions d'une équation du second degré sont les abscisses des points où la parabole touche l'axe horizontal. La première parabole le coupe en 0,5 et en 3 : discriminant positif. La deuxième le touche en un seul point, 3 : discriminant nul. La troisième reste au-dessus : discriminant négatif.</desc>
+          <path class="axe" d="M10 150H112M130 150H232M250 150H352"/>
+          <path class="trait" d="M19 58.9L22 78.3L25 96.3L28 112.9L31 128L34 141.7L37 153.9L40 164.7L43 174.1L46 182L49 188.5L52 193.5L55 197.1L58 199.3L61 200L64 199.3L67 197.1L70 193.5L73 188.5L76 182L79 174.1L82 164.7L85 153.9L88 141.7L91 128L94 112.9L97 96.3L100 78.3L103 58.9"/>
+          <path class="trait" d="M134 61.6L137.4 73.8L140.7 85.1L144.1 95.5L147.4 104.9L150.8 113.5L154.1 121.1L157.5 127.9L160.9 133.8L164.2 138.7L167.6 142.8L170.9 145.9L174.3 148.2L177.6 149.5L181 150L184.4 149.5L187.7 148.2L191.1 145.9L194.4 142.8L197.8 138.7L201.1 133.8L204.5 127.9L207.9 121.1L211.2 113.5L214.6 104.9L217.9 95.5L221.3 85.1L224.6 73.8L228 61.6"/>
+          <path class="trait" d="M263 60.2L265.7 68.2L268.4 75.6L271.1 82.3L273.9 88.5L276.6 94.1L279.3 99.1L282 103.6L284.7 107.4L287.4 110.6L290.1 113.3L292.9 115.3L295.6 116.8L298.3 117.7L301 118L303.7 117.7L306.4 116.8L309.1 115.3L311.9 113.3L314.6 110.6L317.3 107.4L320 103.6L322.7 99.1L325.4 94.1L328.1 88.5L330.9 82.3L333.6 75.6L336.3 68.2L339 60.2"/>
+          <circle class="point" cx="36" cy="150" r="4.500"/>
+          <circle class="point" cx="86" cy="150" r="4.500"/>
+          <circle class="point" cx="181" cy="150" r="4.500"/>
+          <text class="texte" x="27" y="170" font-size="13" text-anchor="end">0,5</text>
+          <text class="texte" x="98" y="170" font-size="13" text-anchor="middle">3</text>
+          <text class="texte" x="181" y="172" font-size="13" text-anchor="middle">3</text>
+          <text class="accent" x="61" y="30" font-size="15" text-anchor="middle">Δ &gt; 0</text>
+          <text class="accent" x="181" y="30" font-size="15" text-anchor="middle">Δ = 0</text>
+          <text class="accent" x="301" y="30" font-size="15" text-anchor="middle">Δ &lt; 0</text>
+          <text class="texte-doux" x="61" y="236" font-size="13" text-anchor="middle">2 solutions</text>
+          <text class="texte-doux" x="181" y="236" font-size="13" text-anchor="middle">1 solution</text>
+          <text class="texte-doux" x="301" y="236" font-size="13" text-anchor="middle">0 solution</text>
+        </svg>`,
+      caption: 'Les solutions se lisent là où la parabole touche l\'axe horizontal. À gauche : 2x² − 7x + 3 = 0.'
+    },
     definitions: [
-      {
-        term: 'Équation du 1er degré',
-        def: 'Équation de la forme $ax + b = 0$ avec $a \\neq 0$. Elle admet une unique solution : $x = -b/a$. En BTS : calcul d\'un courant, d\'une température d\'équilibre, d\'une vitesse.'
-      },
-      {
-        term: 'Équation du 2nd degré',
-        def: 'Équation de la forme $ax^2 + bx + c = 0$ avec $a \\neq 0$. Son discriminant est $\\Delta = b^2 - 4ac$. Si $\\Delta > 0$ : deux solutions $x = (-b \\pm \\sqrt{\\Delta})/(2a)$. Si $\\Delta = 0$ : une solution double $x = -b/(2a)$. Si $\\Delta < 0$ : aucune solution réelle.'
-      },
-      {
-        term: 'Système d\'équations 2×2',
-        def: 'Deux équations à deux inconnues $(x, y)$. Méthode par substitution : exprimer $x$ en fonction de $y$ depuis l\'équation (1), substituer dans l\'équation (2), résoudre, revenir trouver $x$. Méthode par combinaison : multiplier les équations par des coefficients et les additionner pour éliminer une inconnue.'
-      },
-      {
-        term: 'Discriminant $\\Delta$',
-        def: '$\\Delta = b^2 - 4ac$. C\'est le critère qui décide du nombre de solutions réelles d\'une équation du 2nd degré. Son signe suffit : $\\Delta > 0$ (2 solutions), $\\Delta = 0$ (1 solution double), $\\Delta < 0$ (pas de solution réelle).'
-      }
+      { term: 'Équation du premier degré', def: 'Équation que l\'on peut écrire $a \\times x + b = 0$, avec $a$ différent de 0. Elle a une seule solution.' },
+      { term: 'Équation du second degré', def: 'Équation que l\'on peut écrire $a \\times x^2 + b \\times x + c = 0$, avec $a$ différent de 0.' },
+      { term: 'Discriminant $\\Delta$', def: 'Nombre calculé avec $a$, $b$ et $c$. S\'il est positif, il y a deux solutions. S\'il est nul, il y en a une. S\'il est négatif, il n\'y en a aucune parmi les nombres réels.' },
+      { term: 'Système de deux équations', def: 'Deux équations qui doivent être vraies en même temps. La solution est un couple $(x\\,;\\,y)$.' },
+      { term: 'Substitution', def: 'Méthode pour résoudre un système : on exprime une inconnue avec l\'autre, puis on la remplace dans la seconde équation.' },
+      { term: 'Combinaison', def: 'Méthode pour résoudre un système : on multiplie les équations par des nombres bien choisis, puis on les additionne ou on les soustrait pour faire disparaître une inconnue.' }
     ],
-
+    formulas: [
+      { tex: 'a \\times x + b = 0 \\ \\Rightarrow\\ x = -\\dfrac{b}{a}', legende: 'Premier degré, avec $a \\neq 0$. Le signe de $b$ change quand il passe de l\'autre côté.' },
+      { tex: '\\Delta = b^2 - 4 \\times a \\times c', legende: 'Discriminant de $a \\times x^2 + b \\times x + c = 0$. On garde les signes de $a$, $b$ et $c$.' },
+      { tex: 'x_1 = \\dfrac{-b - \\sqrt{\\Delta}}{2 \\times a} \\qquad x_2 = \\dfrac{-b + \\sqrt{\\Delta}}{2 \\times a}', legende: 'Les deux solutions si $\\Delta > 0$. On divise tout le numérateur par $2 \\times a$.' },
+      { tex: 'x_0 = -\\dfrac{b}{2 \\times a}', legende: 'La solution unique si $\\Delta = 0$.' }
+    ],
     method: {
-      title: 'Résolution d\'un système 2×2 par combinaison',
+      title: 'Mettre un problème en équation et le résoudre',
       steps: [
-        '<strong>Écrire le système</strong> clairement avec les deux équations numérotées (1) et (2).<br/>Exemple (point de fonctionnement hydraulique) : $\\begin{cases} 2x + 3y = 14 \\\\ x - y = 1 \\end{cases}$',
-        '<strong>Choisir l\'inconnue à éliminer</strong>. Ici, éliminer $x$ : multiplier (2) par $-2$ → $-2x + 2y = -2$. Additionner avec (1) : $5y = 12$ → $y = 2{,}4$.',
-        '<strong>Substituer</strong> $y = 2{,}4$ dans (2) : $x = 1 + y = 3{,}4$. <strong>Vérifier</strong> dans (1) : $2 \\times 3{,}4 + 3 \\times 2{,}4 = 6{,}8 + 7{,}2 = 14$ ✓'
+        'Choisir l\'inconnue et écrire ce qu\'elle représente, avec son unité.',
+        'Traduire chaque information de l\'énoncé par une égalité.',
+        'Reconnaître le type : premier degré, second degré ou système.',
+        'Résoudre avec la méthode adaptée, une opération par ligne.',
+        'Écarter les valeurs impossibles, comme une longueur négative.',
+        'Remettre le résultat dans chaque équation de départ pour vérifier, puis répondre par une phrase.'
       ]
     },
-
     example: {
-      statement: 'Le couple résistant d\'une machine en fonction de la vitesse suit $C_r = 0{,}5 \\omega + 10$. Le couple moteur est $C_m = -0{,}2 \\omega^2 + 5\\omega$. Trouver la vitesse $\\omega$ au point de fonctionnement (en rad/s).',
+      statement: 'Un chantier reçoit 12 radiateurs, de deux modèles. Le petit modèle fournit 800 W et le grand 1 500 W. La puissance totale est de 13 100 W. Combien y a-t-il de radiateurs de chaque modèle ?',
       steps: [
-        'Au point de fonctionnement : $C_m = C_r$ → $-0{,}2\\omega^2 + 5\\omega = 0{,}5\\omega + 10$.',
-        'On regroupe : $-0{,}2\\omega^2 + 4{,}5\\omega - 10 = 0$, soit $0{,}2\\omega^2 - 4{,}5\\omega + 10 = 0$.',
-        'Discriminant : $\\Delta = 4{,}5^2 - 4 \\times 0{,}2 \\times 10 = 20{,}25 - 8 = 12{,}25$. $\\sqrt{\\Delta} = 3{,}5$.',
-        '$\\omega = (4{,}5 \\pm 3{,}5)/(2 \\times 0{,}2)$. Solutions : $\\omega_1 = 8/0{,}4 = 20$ rad/s et $\\omega_2 = 1/0{,}4 = 2{,}5$ rad/s. On retient le point stable : $\\omega = 20$ rad/s.'
+        'On note $x$ le nombre de petits radiateurs et $y$ le nombre de grands. On traduit les deux informations :$$\\begin{cases} x + y = 12 \\\\ 800x + 1500y = 13\\,100 \\end{cases}$$',
+        'La première équation donne $x = 12 - y$. On remplace $x$ dans la seconde :$$\\begin{aligned} 800 \\times (12 - y) + 1500y &= 13\\,100 \\\\[4pt] 9600 - 800y + 1500y &= 13\\,100 \\\\[4pt] 9600 + 700y &= 13\\,100 \\end{aligned}$$',
+        'On isole $y$ :$$\\begin{aligned} 700y &= 13\\,100 - 9600 = 3500 \\\\[4pt] y &= \\dfrac{3500}{700} = 5 \\end{aligned}$$',
+        'On revient à $x$ :$$x = 12 - 5 = 7$$'
       ],
-      answer: '$\\omega = 20$ rad/s (point de fonctionnement stable). Le second point ($2{,}5$ rad/s) est instable en pratique.'
+      answer: 'Il y a 7 petits radiateurs et 5 grands. Vérification : $7 + 5 = 12$ et $800 \\times 7 + 1500 \\times 5 = 5600 + 7500 = 13\\,100$.'
     },
-
-    formulas: [
-      'Équation du 1er degré : $ax + b = 0 \\Rightarrow x = -b/a$',
-      'Discriminant : $\\Delta = b^2 - 4ac$',
-      '$\\Delta > 0$ : $x_{1,2} = \\dfrac{-b \\pm \\sqrt{\\Delta}}{2a}$',
-      '$\\Delta = 0$ : $x_0 = -b/(2a)$ (solution double)',
-      '$\\Delta < 0$ : pas de solution réelle',
-      'Système par combinaison : multiplier pour faire apparaître des coefficients opposés, additionner les équations'
-    ],
-
-    diagram: {
-      theme: 'maths',
-      kicker: 'Discriminant Δ — lecture graphique',
-      title: 'Trois paraboles, trois discriminants',
-      description: 'Trois paraboles superposées sur le même repère illustrent les trois cas possibles du discriminant $\\Delta = b^2 - 4ac$ : deux racines distinctes, une racine double, ou aucune racine réelle.',
-      svg: `
-        <svg viewBox="0 0 400 305" role="img" aria-labelledby="bts-eq-graph-title bts-eq-graph-desc">
-          <title id="bts-eq-graph-title">Trois paraboles selon le signe du discriminant</title>
-          <desc id="bts-eq-graph-desc">Le graphique superpose trois paraboles : l'une coupe l'axe des abscisses en deux points, l'une est tangente a l'axe, et l'une reste entierement au-dessus.</desc>
-          <line class="grid-line" x1="171" y1="25" x2="171" y2="275"></line>
-          <line class="grid-line" x1="229" y1="25" x2="229" y2="275"></line>
-          <line class="grid-line" x1="287" y1="25" x2="287" y2="275"></line>
-          <line class="grid-line" x1="55" y1="142.1" x2="345" y2="142.1"></line>
-          <line class="grid-line" x1="55" y1="60.7" x2="345" y2="60.7"></line>
-          <rect class="frame-line" x="55" y="25" width="290" height="250" fill="none"></rect>
-          <line class="axis" x1="55" y1="203.6" x2="345" y2="203.6"></line>
-          <line class="axis" x1="113" y1="275" x2="113" y2="25"></line>
-          <line class="guide-line" x1="113" y1="203.6" x2="113" y2="132.1"></line>
-          <line class="guide-line" x1="214.5" y1="203.6" x2="214.5" y2="259.4"></line>
-          <path class="curve-main" d="M66.6,27.2 L84,78.6 L113,150 L142,203.6 L171,239.3 L200,257.1 L214.5,259.4 L229,257.1 L258,239.3 L287,203.6 L316,150 L345,78.6"></path>
-          <path class="graph-line" style="opacity:0.65" d="M103.7,25.2 L113,42.9 L142,92.0 L171,132.1 L200,163.4 L229,185.7 L258,199.1 L287,203.6 L316,199.1 L345,185.7"></path>
-          <path class="graph-line" style="opacity:0.4" d="M55,114.3 L84,127.7 L113,132.1 L142,127.7 L171,114.3 L200,92.0 L229,60.7 L255,25"></path>
-          <circle class="plot-point" cx="142" cy="203.6" r="5"></circle>
-          <circle class="plot-point-alt" cx="287" cy="203.6" r="8"></circle>
-          <circle class="plot-point" cx="287" cy="203.6" r="5"></circle>
-          <circle class="plot-point-alt" cx="113" cy="132.1" r="4"></circle>
-          <text class="axis-label" x="350" y="208">x</text>
-          <text class="axis-label" x="108" y="17">y</text>
-          <text class="tick-label" x="48" y="290">-1</text>
-          <text class="tick-label" x="108" y="290">0</text>
-          <text class="tick-label" x="166" y="290">1</text>
-          <text class="tick-label" x="224" y="290">2</text>
-          <text class="tick-label" x="282" y="290">3</text>
-          <text class="tick-label" x="340" y="290">4</text>
-          <text class="tick-label" x="28" y="278">-4</text>
-          <text class="tick-label" x="28" y="208">0</text>
-          <text class="tick-label" x="28" y="146">4</text>
-          <text class="tick-label" x="28" y="65">8</text>
-          <text class="annotation-label" x="330" y="100">1</text>
-          <text class="annotation-label" x="108" y="35">2</text>
-          <text class="annotation-label" x="65" y="100">3</text>
-          <text class="annotation-label" x="90" y="168">min = 4</text>
-          <text class="annotation-label" x="222" y="235">min ≈ -3,13</text>
-          <text class="annotation-label" x="250" y="188">tangente</text>
-        </svg>
-      `,
-      notes: [
-        '<strong>Courbe 1</strong> — $y = 2x^2 - 7x + 3$ : $\\Delta = (-7)^2 - 4 \\times 2 \\times 3 = 49 - 24 = 25 > 0$. Elle coupe l\'axe des abscisses en <strong>deux points distincts</strong> : $x = 0{,}5$ et $x = 3$.',
-        '<strong>Courbe 2</strong> — $y = (x-3)^2$ : $\\Delta = 0^2 - 4 \\times 1 \\times 9 = 36 - 36 = 0$. Elle est <strong>tangente</strong> à l\'axe en un unique point double $x = 3$ — qui coïncide numériquement avec une racine de la courbe 1 (une coïncidence propre à ces deux exemples, pas une règle générale).',
-        '<strong>Courbe 3</strong> — $y = x^2 + 4$ : $\\Delta = 0^2 - 4 \\times 1 \\times 4 = -16 < 0$. Son minimum vaut $4 > 0$ : la parabole reste <strong>entièrement au-dessus</strong> de l\'axe, donc <strong>aucune racine réelle</strong>.',
-      ],
-      reading: 'Le signe de $\\Delta$ se lit directement sur le nombre d\'intersections avec l\'axe des abscisses : 2 points ($\\Delta>0$), 1 point ($\\Delta=0$, tangence), ou 0 point ($\\Delta<0$).',
-      caption: 'Les trois cas du discriminant illustrés avec des exemples chiffrés du cours ($2x^2-7x+3$, $(x-3)^2$, $x^2+4$) : racines et sommets recalculés et vérifiés indépendamment.',
-    },
-
+    piege: '<strong>Oublier de changer le signe.</strong> Dans $4x - 20 = 0$, on ajoute 20 des deux côtés : $4x = 20$, donc $x = 5$. Écrire $4x = -20$ mène à $-5$.<br/><br/><strong>Perdre le signe de $b$ ou de $c$.</strong> Pour $2x^2 - 7x + 3 = 0$, on a $b = -7$ : $b^2 = 49$ et $-b = 7$.<br/><br/><strong>Additionner deux équations sans rien éliminer.</strong> Avec $2x + y = 7$ et $x + y = 5$, l\'addition donne $3x + 2y = 12$, où il reste deux inconnues. Il faut soustraire : $x = 2$, puis $y = 3$.',
     recap: [
-      'Une équation du 1er degré a toujours exactement une solution (si $a \\neq 0$).',
-      'Le discriminant $\\Delta = b^2 - 4ac$ décide du nombre de solutions d\'une équation du 2nd degré.',
-      'Pour un système 2×2, la méthode par combinaison évite les fractions et les erreurs de substitution.',
-      'Toujours vérifier la solution trouvée en la réinjectant dans l\'équation ou le système de départ.'
-    ],
-
-    piege: 'Ne pas oublier de garder les deux solutions d\'une équation du 2nd degré et de les interpréter physiquement — souvent une solution est négative ou physiquement impossible (vitesse négative, section négative…) et doit être écartée.'
+      'Premier degré : on fait la même opération des deux côtés pour isoler l\'inconnue.',
+      'Second degré : on calcule $\\Delta = b^2 - 4ac$, et son signe donne le nombre de solutions.',
+      'Système : on élimine une inconnue par substitution ou par combinaison.',
+      'On écarte les valeurs qui n\'ont pas de sens dans le problème.',
+      'On vérifie en remettant le résultat dans les équations de départ.'
+    ]
   },
 
   quiz: [
     {
-      q: 'L\'équation $3x - 12 = 0$ a pour solution :',
-      options: ['$x = -4$', '$x = 4$', '$x = 36$', '$x = 9$'],
+      q: 'On résout $4x - 20 = 0$. Quelle est la solution ?',
+      options: ['$x = -5$', '$x = 16$', '$x = 24$', '$x = 5$'],
+      answer: 3,
+      correction: 'On ajoute 20 des deux côtés, donc $4x = 20$, puis on divise par 4 : $x = 5$. Trouver −5 vient d\'un oubli de changement de signe.'
+    },
+    {
+      q: 'On résout $5x + 3 = 2x + 18$. Quelle est la solution ?',
+      options: ['$x = 3$', '$x = 5$', '$x = 7$', '$x = 15$'],
       answer: 1,
-      correction: '$3x = 12 \\Rightarrow x = 12/3 = 4$.'
+      correction: 'On regroupe les $x$ d\'un côté et les nombres de l\'autre : $3x = 15$, donc $x = 5$. Additionner $5x$ et $2x$ au lieu de les soustraire ne garde pas l\'égalité.'
     },
     {
-      q: 'Le discriminant de $2x^2 - 5x + 3 = 0$ vaut :',
-      figure: {
-        svg: `
-          <svg viewBox="0 0 360 160" role="img" aria-labelledby="qeq-delta-title qeq-delta-desc">
-            <title id="qeq-delta-title">Ce que le signe du discriminant indique graphiquement</title>
-            <desc id="qeq-delta-desc">Trois petites paraboles cote a cote. La premiere, avec un discriminant positif, coupe l'axe horizontal en deux points. La deuxieme, avec un discriminant nul, effleure l'axe en un seul point. La troisieme, avec un discriminant negatif, reste entierement au-dessus de l'axe sans le toucher.</desc>
-            <line class="axis" x1="15" y1="105" x2="115" y2="105"></line>
-            <path class="curve-main" fill="none" d="M 25 55 L 40 88 L 55 104 L 65 106 L 78 100 L 95 76 L 108 50"></path>
-            <circle class="plot-point" cx="47" cy="102" r="5"></circle>
-            <circle class="plot-point" cx="86" cy="90" r="5"></circle>
-            <text class="annotation-label" x="65" y="130" text-anchor="middle">Δ &gt; 0</text>
-            <text class="tick-label" x="65" y="146" text-anchor="middle">2 solutions</text>
-
-            <line class="axis" x1="130" y1="105" x2="230" y2="105"></line>
-            <path class="curve-main" fill="none" stroke="var(--secondary)" d="M 142 50 L 158 78 L 172 97 L 180 105 L 190 97 L 205 78 L 220 50"></path>
-            <circle class="plot-point" cx="180" cy="105" r="5" fill="var(--secondary)"></circle>
-            <text class="annotation-label" x="180" y="130" text-anchor="middle" fill="var(--secondary)">Δ = 0</text>
-            <text class="tick-label" x="180" y="146" text-anchor="middle">1 solution double</text>
-
-            <line class="axis" x1="245" y1="105" x2="345" y2="105"></line>
-            <path class="curve-main" fill="none" stroke="var(--accent)" d="M 256 45 L 272 68 L 286 82 L 295 86 L 305 82 L 320 68 L 336 45"></path>
-            <text class="annotation-label" x="295" y="130" text-anchor="middle" fill="var(--accent)">Δ &lt; 0</text>
-            <text class="tick-label" x="295" y="146" text-anchor="middle">aucune solution réelle</text>
-          </svg>
-        `,
-        caption: 'Le signe de Δ dit combien de fois la parabole croise l\'axe des abscisses.'
-      },
-      options: ['$\\Delta = 1$', '$\\Delta = 49$', '$\\Delta = -19$', '$\\Delta = 25$'],
+      q: 'Quel est le discriminant de $x^2 - 5x + 6 = 0$ ?',
+      options: ['1', '49', '−49', '11'],
       answer: 0,
-      correction: '$\\Delta = (-5)^2 - 4 \\times 2 \\times 3 = 25 - 24 = 1$. Comme $\\Delta > 0$, il y a deux solutions réelles distinctes.'
+      correction: '$$\\Delta = (-5)^2 - 4 \\times 1 \\times 6 = 25 - 24 = 1$$Le carré de −5 est positif. Ajouter 24 au lieu de le soustraire donne 49.'
     },
     {
-      q: 'L\'équation $x^2 - 6x + 9 = 0$ admet :',
-      options: ['Deux solutions distinctes : $x = 3$ et $x = -3$', 'Une solution double : $x = 3$', 'Deux solutions : $x = 1$ et $x = 9$', 'Aucune solution réelle'],
-      answer: 1,
-      correction: '$\\Delta = 36 - 36 = 0$. Solution double : $x = 6/(2 \\times 1) = 3$. On vérifie : $(3-3)^2 = 0$ ✓'
-    },
-    {
-      q: 'Pour le système $\\begin{cases} x + y = 10 \\\\ x - y = 2 \\end{cases}$, en additionnant les deux équations :',
-      options: ['$2x = 12 \\Rightarrow x = 6$', '$2y = 12 \\Rightarrow y = 6$', '$2x = 8 \\Rightarrow x = 4$', '$2y = 8 \\Rightarrow y = 4$'],
-      answer: 0,
-      correction: '$(x+y) + (x-y) = 10 + 2 \\Rightarrow 2x = 12 \\Rightarrow x = 6$. Puis $y = 10 - 6 = 4$.'
-    },
-    {
-      q: 'Dans un circuit série, on a $R_1 \\cdot I = 24$ et $(R_1 + R_2) \\cdot I = 36$ avec $R_2 = 4\\,\\Omega$. Quelle est la valeur de $I$ ?',
-      options: ['$I = 3$ A', '$I = 2$ A', '$I = 4$ A', '$I = 6$ A'],
-      answer: 0,
-      correction: 'De la 2e équation : $R_1 \\cdot I + 4I = 36$. Depuis la 1re, $R_1 I = 24$, donc $24 + 4I = 36 \\Rightarrow 4I = 12 \\Rightarrow I = 3$ A.'
-    },
-    {
-      q: 'L\'équation $x^2 + 4 = 0$ admet :',
-      options: ['Deux solutions : $x = \\pm 2$', 'Une solution : $x = 2$', 'Aucune solution réelle', 'Deux solutions : $x = \\pm 4$'],
-      answer: 2,
-      correction: '$\\Delta = 0 - 4 \\times 1 \\times 4 = -16 < 0$. Pas de solution réelle (mais deux solutions complexes $x = \\pm 2j$ utiles en électrotechnique).'
-    },
-    {
-      q: 'Le point de fonctionnement d\'un réseau hydraulique est l\'intersection de $H_{pompe} = -0{,}5Q + 10$ et $H_{réseau} = 0{,}3Q + 2$ (H en m, Q en m³/h). La valeur de $Q$ est :',
-      options: ['$Q = 8$ m³/h', '$Q = 12{,}5$ m³/h', '$Q = 10$ m³/h', '$Q = 5$ m³/h'],
-      answer: 2,
-      correction: 'Au point de fonctionnement : $-0{,}5Q + 10 = 0{,}3Q + 2 \\Rightarrow 8 = 0{,}8Q \\Rightarrow Q = 10$ m³/h. La HMT est $H = 0{,}3 \\times 10 + 2 = 5$ m.'
-    },
-    {
-      q: 'Résoudre $2x^2 - 7x + 3 = 0$. Les solutions sont :',
-      options: ['$x_1 = 3$ et $x_2 = 0{,}5$', '$x_1 = 7$ et $x_2 = 1$', '$x_1 = 3$ et $x_2 = -0{,}5$', 'Pas de solution réelle'],
-      answer: 0,
-      correction: '$\\Delta = 49 - 24 = 25$. $x = (7 \\pm 5)/4$. $x_1 = 12/4 = 3$ et $x_2 = 2/4 = 0{,}5$.'
-    },
-    {
-      q: 'Un système de 2 équations avec 2 inconnues a pour solution unique $(x, y) = (2, 3)$. Graphiquement, cela correspond à :',
-      figure: {
-        svg: `
-          <svg viewBox="0 0 340 190" role="img" aria-labelledby="qeq-systeme-title qeq-systeme-desc">
-            <title id="qeq-systeme-title">Solution unique d'un systeme : deux droites secantes</title>
-            <desc id="qeq-systeme-desc">Deux droites de pentes differentes tracees dans un repere se coupent en un unique point de coordonnees 2 et 3. Chaque droite represente une equation du systeme, et le point commun represente le couple solution.</desc>
-            <line class="grid-line" x1="100" y1="30" x2="100" y2="155"></line>
-            <line class="grid-line" x1="140" y1="30" x2="140" y2="155"></line>
-            <line class="grid-line" x1="180" y1="30" x2="180" y2="155"></line>
-            <line class="grid-line" x1="220" y1="30" x2="220" y2="155"></line>
-            <line class="grid-line" x1="60" y1="130" x2="300" y2="130"></line>
-            <line class="grid-line" x1="60" y1="105" x2="300" y2="105"></line>
-            <line class="grid-line" x1="60" y1="80" x2="300" y2="80"></line>
-            <line class="grid-line" x1="60" y1="55" x2="300" y2="55"></line>
-            <line class="axis" x1="60" y1="155" x2="310" y2="155"></line>
-            <line class="axis" x1="60" y1="170" x2="60" y2="30"></line>
-            <line class="curve-main" x1="60" y1="150" x2="220" y2="42"></line>
-            <line class="curve-main" x1="60" y1="60" x2="280" y2="125" stroke="var(--secondary)"></line>
-            <circle class="plot-point" cx="140" cy="80" r="8"></circle>
-            <line class="guide-line" x1="140" y1="155" x2="140" y2="80"></line>
-            <line class="guide-line" x1="60" y1="80" x2="140" y2="80"></line>
-            <text class="annotation-label" x="150" y="72">(2 ; 3)</text>
-            <text class="tick-label" x="140" y="172" text-anchor="middle">2</text>
-            <text class="tick-label" x="52" y="84" text-anchor="end">3</text>
-            <text class="tick-label" x="226" y="40">équation 1</text>
-            <text class="tick-label" x="240" y="140" fill="var(--secondary)">équation 2</text>
-          </svg>
-        `,
-        caption: 'Chaque équation est une droite ; la solution du système est leur point commun.'
-      },
+      q: 'Pour une équation du second degré, on trouve $\\Delta = -12$. Que peut-on conclure ?',
       options: [
-        'Deux droites parallèles',
-        'Deux droites confondues',
-        'Deux droites sécantes en un point',
-        'Une courbe et une droite sans intersection'
+        'Les deux solutions sont négatives',
+        'Il y a une seule solution réelle',
+        'Il n\'y a pas de solution réelle',
+        'Il y a deux solutions réelles opposées'
       ],
       answer: 2,
-      correction: 'Une solution unique signifie que les deux droites (chaque équation linéaire représente une droite) se croisent en un seul point : $(2, 3)$.'
+      correction: 'La racine carrée d\'un nombre négatif n\'existe pas parmi les réels. La parabole ne touche pas l\'axe horizontal. Le signe de $\\Delta$ donne le nombre de solutions, pas leur signe.'
     },
     {
-      q: 'Un technicien calcule le courant de démarrage d\'un moteur avec $I^2 - 10I + 21 = 0$. Les deux courants qui vérifient cette équation sont :',
-      options: ['$I = 3$ A et $I = 7$ A', '$I = 5$ A et $I = 5$ A', '$I = -3$ A et $I = 7$ A', '$I = 1$ A et $I = 21$ A'],
+      q: 'On cherche la largeur d\'une gaine et on trouve $x = -30$ cm ou $x = 40$ cm. Que répond-on ?',
+      options: [
+        'La largeur est de 40 cm',
+        'La largeur est de 30 cm ou de 40 cm',
+        'La largeur est de 10 cm, en faisant la somme',
+        'Le problème n\'a pas de solution'
+      ],
       answer: 0,
-      correction: '$\\Delta = 100 - 84 = 16$. $I = (10 \\pm 4)/2$. $I_1 = 7$ A et $I_2 = 3$ A. Physiquement, les deux courants sont positifs et admissibles — on retient le plus grand pour le démarrage.'
+      correction: 'Une largeur est positive : on écarte −30 et on garde 40 cm. On ne peut pas changer le signe de −30, car 30 ne vérifie pas l\'équation.'
     },
     {
-      q: 'Le système $\\begin{cases} 3x + 2y = 11 \\\\ x + y = 5 \\end{cases}$ a pour solution :',
-      options: ['$(x, y) = (1, 4)$', '$(x, y) = (3, 1)$', '$(x, y) = (2, 2{,}5)$', '$(x, y) = (4, 1)$'],
-      answer: 0,
-      correction: 'Depuis (2) : $x = 5 - y$. Dans (1) : $3(5-y) + 2y = 11 \\Rightarrow 15 - 3y + 2y = 11 \\Rightarrow 15 - y = 11 \\Rightarrow y = 4$. Puis $x = 5 - 4 = 1$. Vérification : $3\\times1 + 2\\times4 = 3+8=11$ ✓ et $1+4=5$ ✓.'
+      q: 'Un devis comprend 45 € de déplacement et 52 € par heure de travail. Il s\'élève à 253 €. Quelle équation donne le nombre d\'heures $h$ ?',
+      options: [
+        '$45h + 52 = 253$',
+        '$(45 + 52)h = 253$',
+        '$52h - 45 = 253$',
+        '$45 + 52h = 253$'
+      ],
+      answer: 3,
+      correction: 'Le déplacement est payé une fois, et seul le tarif horaire est multiplié par $h$. On trouve $52h = 208$, donc 4 h.'
     },
     {
-      q: 'Un élève affirme que la solution de $5x + 15 = 0$ est $x = 3$. Quelle est la valeur correcte de $x$ ?',
-      options: ['$x = 3$', '$x = -3$', '$x = 75$', '$x = -15$'],
+      q: 'On veut éliminer $y$ dans le système $2x + y = 7$ et $x + y = 5$. Que fait-on ?',
+      options: [
+        'On additionne les deux équations',
+        'On soustrait la seconde équation de la première',
+        'On multiplie la première équation par 2',
+        'On divise la première équation par la seconde'
+      ],
       answer: 1,
-      correction: 'On isole $x$ : $5x = -15$, donc $x = -3$. L\'élève a fait passer $15$ de l\'autre côté sans changer son signe — un piège classique lors du passage de membre : $+15$ devient $-15$, pas $15$ tout court.'
+      correction: 'La soustraction fait disparaître $y$ : $(2x - x) + (y - y) = 7 - 5$, donc $x = 2$. L\'addition donne $3x + 2y = 12$, où il reste deux inconnues.'
     },
     {
-      q: 'Un mur de longueur totale $L = 17$ m doit être divisé en deux tronçons tels que le second soit 3 m plus long que le premier ($L_2 = L_1 + 3$). La longueur $L_1$ du premier tronçon est :',
-      options: ['$L_1 = 7$ m', '$L_1 = 8{,}5$ m', '$L_1 = 10$ m', '$L_1 = 14$ m'],
-      answer: 0,
-      correction: '$L_1 + (L_1+3) = 17 \\Rightarrow 2L_1 + 3 = 17 \\Rightarrow 2L_1 = 14 \\Rightarrow L_1 = 7$ m. On vérifie : $L_2 = 10$ m et $7+10=17$ ✓'
+      q: 'Quel couple $(x\\,;\\,y)$ est la solution du système $x + y = 10$ et $x - y = 4$ ?',
+      options: ['$(6\\,;\\,4)$', '$(3\\,;\\,7)$', '$(7\\,;\\,3)$', '$(14\\,;\\,-4)$'],
+      answer: 2,
+      correction: 'On additionne : $2x = 14$, donc $x = 7$ et $y = 3$. Le couple $(6\\,;\\,4)$ vérifie seulement la première équation : il faut contrôler les deux.'
     },
     {
-      q: 'Un technicien de laboratoire prépare un mélange de deux solutions dont les volumes vérifient $V_1 + V_2 = 450$ mL, avec $V_2 = 2V_1$ (le second volume est le double du premier). Le volume $V_1$ vaut :',
-      options: ['$V_1 = 150$ mL', '$V_1 = 300$ mL', '$V_1 = 225$ mL', '$V_1 = 100$ mL'],
-      answer: 0,
-      correction: '$V_1 + 2V_1 = 450 \\Rightarrow 3V_1 = 450 \\Rightarrow V_1 = 150$ mL. Alors $V_2 = 300$ mL.'
+      q: 'Quelles sont les solutions de $2x^2 - 7x + 3 = 0$, sachant que $\\Delta = 25$ ?',
+      options: ['−3 et −0,5', '0,5 et 3', '1 et 6', '−1,5 et 8,5'],
+      answer: 1,
+      correction: 'On a $-b = 7$ et $2a = 4$ :$$\\begin{aligned} x_1 &= \\dfrac{7 - 5}{4} = 0{,}5 \\\\[8pt] x_2 &= \\dfrac{7 + 5}{4} = 3 \\end{aligned}$$Garder −7 au numérateur donne les opposés. Diviser par 2 au lieu de 4 donne 1 et 6.'
     },
     {
-      q: 'Un réseau de ventilation distribue un débit total $\\dot{V} = 1200$ m³/h entre deux bouches : la bouche B reçoit 3 fois plus d\'air que la bouche A ($\\dot{V}_B = 3\\dot{V}_A$). Le débit $\\dot{V}_A$ de la bouche A vaut :',
-      options: ['$\\dot{V}_A = 300$ m³/h', '$\\dot{V}_A = 400$ m³/h', '$\\dot{V}_A = 900$ m³/h', '$\\dot{V}_A = 1200$ m³/h'],
-      answer: 0,
-      correction: '$\\dot{V}_A + 3\\dot{V}_A = 1200 \\Rightarrow 4\\dot{V}_A = 1200 \\Rightarrow \\dot{V}_A = 300$ m³/h.'
-    },
-    {
-      q: 'Le courant de démarrage d\'un moteur vérifie $I^2 - 9I + 18 = 0$. La plus petite valeur de $I$ qui vérifie cette équation est :',
-      options: ['$I = 3$ A', '$I = 6$ A', '$I = 9$ A', '$I = -3$ A'],
-      answer: 0,
-      correction: '$\\Delta = 81 - 72 = 9$. $I = (9 \\pm 3)/2$. Les deux solutions sont $I_1 = 6$ A et $I_2 = 3$ A ; la plus petite est $3$ A.'
-    },
-    {
-      q: 'La flèche d\'une poutre vérifie $x^2 - 8x + 16 = 0$. Que peut-on dire de ses solutions ?',
+      q: 'Dans l\'équation $3x^2 = 12$, combien y a-t-il de solutions réelles ?',
       options: [
-        'Une solution double : $x = 4$',
-        'Deux solutions distinctes : $x = 2$ et $x = 6$',
-        'Aucune solution réelle',
-        'Trois solutions : $x = 0$, $4$ et $8$'
+        'Deux : 2 et −2',
+        'Une seule : 2',
+        'Une seule : 4',
+        'Aucune, car il manque un terme en $x$'
       ],
       answer: 0,
-      correction: '$\\Delta = (-8)^2 - 4 \\times 16 = 64 - 64 = 0$. Il y a une unique solution double : $x = 8/(2\\times1) = 4$. On vérifie : $(4-4)^2=0$ ✓'
+      correction: 'On divise par 3, donc $x^2 = 4$. Les deux nombres dont le carré vaut 4 sont 2 et −2. Le discriminant n\'est pas nécessaire quand il n\'y a pas de terme en $x$.'
     },
     {
-      q: 'Un modèle simplifié de perte de charge dans une conduite conduit à l\'équation $Q^2 + 2Q + 5 = 0$. Que peut-on en conclure ?',
+      q: 'Deux équipes posent ensemble 90 m de tube. La première en pose 14 m de plus que la seconde. Combien la seconde en pose-t-elle ?',
+      options: ['31 m', '45 m', '52 m', '38 m'],
+      answer: 3,
+      correction: 'On note $x$ la longueur posée par la seconde équipe : $x + (x + 14) = 90$, donc $2x = 76$ et $x = 38$. La longueur de 52 m est celle de la première équipe.'
+    },
+    {
+      q: 'Comment vérifier rapidement la solution d\'une équation ?',
       options: [
-        'Aucune solution réelle : le modèle ne prédit pas de débit valide dans ces conditions',
-        'Deux solutions : $Q = 1$ et $Q = 5$',
-        'Une solution double : $Q = -1$',
-        'Deux solutions : $Q = -1$ et $Q = -5$'
+        'On refait le même calcul une seconde fois',
+        'On contrôle que le résultat est un nombre entier',
+        'On la remet dans l\'équation de départ',
+        'On contrôle que le résultat est positif'
       ],
-      answer: 0,
-      correction: '$\\Delta = 2^2 - 4 \\times 1 \\times 5 = 4 - 20 = -16 < 0$. Il n\'y a pas de solution réelle : ce modèle simplifié ne correspond à aucun point de fonctionnement physique dans ces conditions.'
-    },
-    {
-      q: 'Une étude de poutre conduit à l\'équation $x^2 - 10x + 21 = 0$, où $x$ représente une position (en m) le long de la poutre. Les solutions sont :',
-      options: [
-        '$x_1 = 3$ et $x_2 = 7$',
-        '$x_1 = 10$ et $x_2 = 21$',
-        '$x_1 = -3$ et $x_2 = -7$',
-        'Pas de solution réelle'
-      ],
-      answer: 0,
-      correction: '$\\Delta = 100 - 84 = 16$. $x = (10 \\pm 4)/2$. Les solutions sont $x_1 = 7$ et $x_2 = 3$.'
-    },
-    {
-      q: 'Deux forces opposées vérifient $F_1 - F_2 = 40$ N et $F_1 + F_2 = 160$ N. En additionnant les deux équations, on trouve que $F_1$ vaut :',
-      options: ['$F_1 = 100$ N', '$F_1 = 80$ N', '$F_1 = 120$ N', '$F_1 = 60$ N'],
-      answer: 0,
-      correction: '$(F_1-F_2)+(F_1+F_2) = 40+160 \\Rightarrow 2F_1 = 200 \\Rightarrow F_1 = 100$ N. Puis $F_2 = 160 - 100 = 60$ N.'
-    },
-    {
-      q: 'Un mélange de deux réactifs vérifie $n_A + n_B = 0{,}8$ mol et $n_A - n_B = 0{,}2$ mol. La quantité $n_A$ vaut :',
-      options: ['$n_A = 0{,}5$ mol', '$n_A = 0{,}3$ mol', '$n_A = 0{,}4$ mol', '$n_A = 1$ mol'],
-      answer: 0,
-      correction: 'On additionne les deux équations : $2n_A = 0{,}8+0{,}2 = 1 \\Rightarrow n_A = 0{,}5$ mol. Puis $n_B = 0{,}3$ mol.'
-    },
-    {
-      q: 'Deux débits d\'air vérifient $Q_1 + Q_2 = 1000$ m³/h et $Q_1 = 3Q_2$ (bouche principale / bouche secondaire). La valeur de $Q_2$ est :',
-      options: ['$Q_2 = 250$ m³/h', '$Q_2 = 333$ m³/h', '$Q_2 = 500$ m³/h', '$Q_2 = 750$ m³/h'],
-      answer: 0,
-      correction: '$3Q_2 + Q_2 = 1000 \\Rightarrow 4Q_2 = 1000 \\Rightarrow Q_2 = 250$ m³/h (et $Q_1 = 750$ m³/h).'
+      answer: 2,
+      correction: 'Si les deux membres sont égaux quand on remplace l\'inconnue, la valeur est bien une solution. Une solution peut être décimale ou négative, et refaire le même calcul peut répéter la même faute.'
     }
   ],
 
-  exercice: {
-    type: 'numeric',
-    generate() {
-      const type = pick(['1er_degre', '2nd_degre_simple', 'systeme', 'point_fonctionnement', 'systeme_combinaison', '2nd_degre_racine_max']);
-
-      if (type === '1er_degre') {
-        const a = pick([2, 3, 4, 5]);
-        const sol = pick([3, 4, 5, 6, 7, 8]);
-        const b = -a * sol;
+  exercices: [
+    {
+      titre: 'Partager un débit entre deux circuits',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'Dans une école, une pompe alimente le circuit des salles et celui du gymnase', a: 'du gymnase', b: 'des salles' },
+          { t: 'Dans un hôtel, une pompe alimente le circuit des chambres et celui du restaurant', a: 'du restaurant', b: 'des chambres' },
+          { t: 'Dans un immeuble, une pompe alimente le circuit des logements et celui des commerces', a: 'des commerces', b: 'des logements' }
+        ]);
+        const k = rand(2, 4), x = 10 * rand(40, 150), d = 10 * rand(5, 30), tot = (k + 1) * x + d;
         return {
-          statement: `Résoudre l'équation $${a}x + (${b}) = 0$ (issue d'un ${pick(['bilan de puissance', 'bilan thermique', 'équilibre de forces'])}).`,
-          answer: sol,
-          tolerance: 0,
-          unit: '',
-          hint: `Isoler $x$ : $x = -b/a = -${b}/${a}$.`,
-          solution: [`$${a}x = ${-b}$`, `$x = ${-b}/${a} = ${sol}$`]
+          statement: `${c.t}. Le débit total est de ${nb(tot)} L/h. D'après l'étude, le circuit ${c.b} a besoin de ${k} fois le débit du circuit ${c.a}, plus ${d} L/h.<br/><br/>Yanis doit régler le robinet d'équilibrage du circuit ${c.a}. Il note $x$ le débit de ce circuit et écrit une équation.<br/><br/><strong>Quel est le débit du circuit ${c.a}, en L/h ?</strong>`,
+          answer: x, tolerance: 1, unit: 'L/h',
+          pieges: [tot / (k + 1), (tot + d) / (k + 1), (tot - d) / k, k * x + d],
+          hint: `Exprime le débit du circuit ${c.b} avec $x$. La somme des deux débits est égale au débit total.`,
+          solution: [
+            `Le circuit ${c.b} reçoit $${k}x + ${d}$. La somme donne le débit total :$$x + (${k}x + ${d}) = ${tot}$$`,
+            `On regroupe les $x$, puis on isole :$$\\begin{aligned} ${k + 1}x + ${d} &= ${tot} \\\\[4pt] ${k + 1}x &= ${tot - d} \\\\[4pt] x &= \\dfrac{${tot - d}}{${k + 1}} = ${x}\\ \\text{L/h} \\end{aligned}$$`,
+            `Vérification : l'autre circuit reçoit ${nb(k * x + d)} L/h, et ${nb(x)} + ${nb(k * x + d)} = ${nb(tot)} L/h.`
+          ]
         };
       }
-
-      if (type === '2nd_degre_simple') {
-        const r1 = pick([2, 3, 4, 5]);
-        const r2 = pick([1, 2, 3]);
-        const a = 1, b = -(r1 + r2), c = r1 * r2;
-        const delta = b * b - 4 * a * c;
+    },
+    {
+      titre: 'À partir de quand un contrat devient-il moins cher ?',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'Une boulangerie compare deux contrats d\'électricité', ab: [180, 300], q: [2000, 9000] },
+          { t: 'Un gîte rural compare deux contrats de gaz', ab: [120, 260], q: [5000, 14000] },
+          { t: 'Un atelier de menuiserie compare deux contrats d\'électricité', ab: [150, 280], q: [3000, 12000] }
+        ]);
+        const p1 = rand(14, 19), e = rand(1, 3), p2 = p1 + e, ab2 = 10 * rand(c.ab[0] / 10, c.ab[1] / 10);
+        const q = 100 * rand(c.q[0] / 100, c.q[1] / 100), ab1 = ab2 + q * e / 100;
         return {
-          statement: `Calculer le discriminant $\\Delta$ de l'équation $x^2 + (${b})x + ${c} = 0$ (modélisation d'un ${pick(['point de fonctionnement', 'régime transitoire', 'équilibre mécanique'])}).`,
-          answer: delta,
-          tolerance: 0,
-          unit: '',
-          hint: `$\\Delta = b^2 - 4ac = (${b})^2 - 4 \\times 1 \\times ${c}$.`,
-          solution: [`$\\Delta = (${b})^2 - 4 \\times ${c} = ${b*b} - ${4*c} = ${delta}$`]
+          statement: `${c.t} :<br/>• contrat A : abonnement de ${nb(ab1)} € par an, puis ${nb(p1 / 100, 2)} € par kWh ;<br/>• contrat B : abonnement de ${nb(ab2)} € par an, puis ${nb(p2 / 100, 2)} € par kWh.<br/><br/>Le contrat A a un abonnement plus cher, mais un kWh moins cher. Il devient intéressant au-delà d'une certaine consommation.<br/><br/><strong>Pour quelle consommation annuelle les deux contrats coûtent-ils le même prix, en kWh ?</strong>`,
+          answer: q, tolerance: 1, unit: 'kWh',
+          pieges: [(ab1 + ab2) / (e / 100), (ab1 - ab2) / ((p1 + p2) / 100), ab1 / (p1 / 100), (ab1 - ab2) * e / 100],
+          hint: 'Note $x$ la consommation en kWh. Écris le coût de chaque contrat avec $x$, puis pose l\'égalité.',
+          solution: [
+            `On note $x$ la consommation en kWh. Les deux coûts sont égaux :$$${ab1} + ${fr(p1 / 100, 2)}x = ${ab2} + ${fr(p2 / 100, 2)}x$$`,
+            `On regroupe les $x$ à droite et les nombres à gauche :$$\\begin{aligned} ${ab1} - ${ab2} &= (${fr(p2 / 100, 2)} - ${fr(p1 / 100, 2)})x \\\\[4pt] ${ab1 - ab2} &= ${fr(e / 100, 2)}x \\end{aligned}$$`,
+            `On divise :$$x = \\dfrac{${ab1 - ab2}}{${fr(e / 100, 2)}} = ${q}\\ \\text{kWh}$$Au-dessus de cette consommation, le contrat A est le moins cher.`
+          ]
         };
       }
-
-      if (type === 'point_fonctionnement') {
-        const combos = [
-          { a: 1, b: 20, c: 1, d: 4 },
-          { a: 0.5, b: 12, c: 0.5, d: 2 },
-          { a: 2, b: 26, c: 1, d: 5 },
-          { a: 1, b: 15, c: 2, d: 3 }
-        ];
-        const combo = pick(combos);
-        const { a, b, c, d } = combo;
-        const Q = (b - d) / (a + c);
-        const context = pick(['réseau hydraulique (pompe / réseau)', 'circuit de ventilation (VMC)', 'réseau de distribution d\'air comprimé']);
+    },
+    {
+      titre: 'Retrouver le détail d\'une livraison',
+      source: null,
+      generate() {
+        const c = pick([
+          { l: 'un hôtel en rénovation', o: 'ventilo-convecteurs', p: [[1.2, 2.5], [1.5, 3.2], [2, 3.5]] },
+          { l: 'une école', o: 'radiateurs', p: [[0.8, 1.5], [1, 1.8], [1.2, 2]] },
+          { l: 'un entrepôt', o: 'aérothermes', p: [[12, 20], [15, 25], [10, 18]] }
+        ]);
+        const dg = c.l === 'un entrepôt' ? 0 : 1;
+        const [a, b] = pick(c.p), y = rand(4, 15);
+        let x = rand(5, 18); if (x === y) x += 2;
+        const n = x + y, tot = Math.round(10 * (a * x + b * y)) / 10, d = Math.round(10 * (b - a)) / 10, r = Math.round(10 * (tot - a * n)) / 10;
         return {
-          statement: `Le point de fonctionnement d'un ${context} est l'intersection de $H_{pompe} = -${fr(a)}Q + ${fr(b)}$ et $H_{réseau} = ${fr(c)}Q + ${fr(d)}$ (H en m, Q en m³/h). Calcule le débit $Q$ au point de fonctionnement.`,
-          answer: Q,
-          tolerance: 0,
-          unit: 'm³/h',
-          hint: `Égaler les deux expressions : $-${fr(a)}Q + ${fr(b)} = ${fr(c)}Q + ${fr(d)}$, puis isoler $Q$.`,
-          solution: [`$-${fr(a)}Q + ${fr(b)} = ${fr(c)}Q + ${fr(d)}$`, `$${fr(b)} - ${fr(d)} = (${fr(a)}+${fr(c)})Q \\Rightarrow Q = \\dfrac{${fr(b-d)}}{${fr(a+c)}} = ${fr(Q)}$ m³/h`]
+          statement: `Le bon de livraison pour ${c.l} est en partie effacé. On lit encore : ${n} ${c.o}, puissance totale ${nb(tot, dg)} kW. Il y a deux modèles, l'un de ${nb(a, dg)} kW et l'autre de ${nb(b, dg)} kW.<br/><br/>Avant de décharger, Chloé doit savoir combien d'appareils de chaque modèle elle doit trouver dans le camion. Elle écrit un système de deux équations.<br/><br/><strong>Combien y a-t-il d'appareils du modèle le plus puissant ?</strong>`,
+          answer: y, tolerance: 0.1, unit: 'appareils',
+          pieges: [x, n / 2, tot / b, n],
+          hint: 'Une équation porte sur le nombre d\'appareils, l\'autre sur la puissance. Exprime ensuite le nombre de petits modèles avec le nombre de grands.',
+          solution: [
+            `On note $x$ le nombre d'appareils de ${nb(a, dg)} kW et $y$ le nombre d'appareils de ${nb(b, dg)} kW :$$\\begin{cases} x + y = ${n} \\\\ ${fr(a, dg)}x + ${fr(b, dg)}y = ${fr(tot, dg)} \\end{cases}$$`,
+            `On remplace $x$ par $${n} - y$ :$$\\begin{aligned} ${fr(a, dg)}(${n} - y) + ${fr(b, dg)}y &= ${fr(tot, dg)} \\\\[4pt] ${fr(a * n, dg)} + ${fr(d, dg)}y &= ${fr(tot, dg)} \\end{aligned}$$`,
+            `On isole $y$ :$$y = \\dfrac{${fr(r, dg)}}{${fr(d, dg)}} = ${y}$$`,
+            `Vérification : il y a ${n} − ${y} = ${x} appareils du petit modèle, et la puissance totale est bien de ${nb(tot, dg)} kW.`
+          ]
         };
       }
-
-      if (type === 'systeme_combinaison') {
-        const x0 = pick([2, 3, 4, 5, 6]);
-        const y0 = pick([1, 2, 3, 4]);
-        const M = 3 * x0 + 2 * y0;
-        const N = x0 + y0;
-        const context = pick(['répartition de charge sur deux appuis (mécanique)', 'bilan de deux courants dans un nœud électrique', 'mélange de deux débits (génie climatique)', 'dosage de deux réactifs (chimie)']);
+    },
+    {
+      titre: 'Dimensions d\'une gaine rectangulaire',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'le faux plafond d\'un restaurant', h: [2, 4], e: [2, 5] },
+          { t: 'le couloir d\'une clinique', h: [3, 6], e: [2, 6] },
+          { t: 'le local technique d\'un cinéma', h: [5, 8], e: [3, 8] }
+        ]);
+        const h = rand(c.h[0], c.h[1]), e = rand(c.e[0], c.e[1]), s = h * (h + e), delta = e * e + 4 * s, rac = 2 * h + e;
         return {
-          statement: `Résoudre le système $\\begin{cases} 3x + 2y = ${M} \\\\ x + y = ${N} \\end{cases}$ (${context}). Donner la valeur de $x$.`,
-          answer: x0,
-          tolerance: 0,
-          unit: '',
-          hint: `Multiplier la 2e équation par 2 : $2x + 2y = ${2 * N}$. Soustraire cette équation de la 1re pour éliminer $y$.`,
-          solution: [`$2 \\times (x+y) = 2 \\times ${N} \\Rightarrow 2x + 2y = ${2 * N}$`, `$(3x+2y) - (2x+2y) = ${M} - ${2 * N} \\Rightarrow x = ${M - 2 * N}$`, `Puis $y = ${N} - ${x0} = ${y0}$. Vérification : $3\\times${x0}+2\\times${y0} = ${M}$ ✓`]
+          statement: `Une gaine rectangulaire doit passer dans ${c.t}. Pour respecter la vitesse d'air prévue, sa section doit être de ${s} dm². Pour garder la bonne forme, sa largeur doit dépasser sa hauteur de ${e} dm.<br/><br/>Rayan note $h$ la hauteur de la gaine, en dm. La largeur est donc $h + ${e}$, et il doit résoudre une équation du second degré.<br/><br/><strong>Quelle est la hauteur de la gaine, en dm ?</strong>`,
+          answer: h, tolerance: 0.05, unit: 'dm',
+          pieges: [h + e, -(h + e), Math.sqrt(s), rac - e],
+          hint: 'La section est le produit de la largeur par la hauteur. Développe, puis ramène tout dans le même membre avant de calculer le discriminant.',
+          solution: [
+            `On écrit la section, puis on ramène tout à gauche :$$\\begin{aligned} h \\times (h + ${e}) &= ${s} \\\\[4pt] h^2 + ${e}h - ${s} &= 0 \\end{aligned}$$`,
+            `On calcule le discriminant, avec $a = 1$, $b = ${e}$ et $c = -${s}$ :$$\\begin{aligned} \\Delta &= ${e}^2 - 4 \\times 1 \\times (-${s}) \\\\[4pt] \\Delta &= ${e * e} + ${4 * s} = ${delta} \\end{aligned}$$`,
+            `La racine carrée de ${delta} est ${rac}. Les deux solutions sont :$$\\begin{aligned} h_1 &= \\dfrac{-${e} - ${rac}}{2} = -${h + e} \\\\[8pt] h_2 &= \\dfrac{-${e} + ${rac}}{2} = ${h} \\end{aligned}$$`,
+            `Une hauteur est positive : on garde ${h} dm. Vérification : ${h} × ${h + e} = ${s} dm².`
+          ]
         };
       }
-
-      if (type === '2nd_degre_racine_max') {
-        const r1 = pick([4, 5, 6, 7]);
-        const r2 = pick([1, 2, 3]);
-        const b = -(r1 + r2);
-        const c = r1 * r2;
-        const delta = b * b - 4 * c;
-        const context = pick(['temps de réponse d\'un système du 2nd ordre (automatique)', 'dimensionnement d\'une poutre (BTP)', 'régime transitoire (électrotechnique)']);
-        return {
-          statement: `Un modèle de ${context} conduit à l'équation $x^2 + (${b})x + ${c} = 0$. Calcule la plus grande solution de cette équation.`,
-          answer: r1,
-          tolerance: 0,
-          unit: '',
-          hint: `Calculer $\\Delta = b^2-4ac$, puis $x = (-b \\pm \\sqrt{\\Delta})/2$.`,
-          solution: [`$\\Delta = (${b})^2 - 4 \\times ${c} = ${delta}$`, `$x = \\dfrac{-(${b}) \\pm \\sqrt{${delta}}}{2} = \\dfrac{${-b} \\pm ${Math.sqrt(delta)}}{2}$`, `Solutions : $x_1 = ${r1}$ et $x_2 = ${r2}$. La plus grande est $${r1}$.`]
-        };
-      }
-
-      // Système simple : x + y = S, x - y = D
-      const x = pick([3, 4, 5, 6]);
-      const y = pick([1, 2, 3]);
-      const S = x + y, D = x - y;
-      return {
-        statement: `Résoudre le système $\\begin{cases} x + y = ${S} \\\\ x - y = ${D} \\end{cases}$ (${pick(['équilibrage d\'un réseau hydraulique', 'répartition de charge sur deux appuis', 'bilan de deux courants de branche'])}). Donner la valeur de $x$.`,
-        answer: x,
-        tolerance: 0,
-        unit: '',
-        hint: `Additionner les deux équations : $2x = ${S + D}$.`,
-        solution: [`$(x+y) + (x-y) = ${S} + ${D}$`, `$2x = ${S + D} \\Rightarrow x = ${x}$`]
-      };
+    },
+    {
+      titre: 'Combien de solutions ?',
+      type: 'libre',
+      source: null,
+      enonce: 'Un bureau d\'études a obtenu trois équations du second degré. Avant de les résoudre, on veut savoir combien de solutions elles ont.<br/><br/><strong>1. Calcule le discriminant de chaque équation :<br/>a) $x^2 - 8x + 15 = 0$<br/>b) $x^2 - 6x + 9 = 0$<br/>c) $x^2 + 2x + 5 = 0$<br/>2. Donne les solutions quand elles existent.<br/>3. Décris la position de chaque parabole par rapport à l\'axe horizontal.</strong>',
+      correction: [
+        '<strong>1.</strong> On applique $\\Delta = b^2 - 4ac$ :$$\\begin{aligned} \\text{a) } \\Delta &= (-8)^2 - 4 \\times 15 = 64 - 60 = 4 \\\\[4pt] \\text{b) } \\Delta &= (-6)^2 - 4 \\times 9 = 36 - 36 = 0 \\\\[4pt] \\text{c) } \\Delta &= 2^2 - 4 \\times 5 = 4 - 20 = -16 \\end{aligned}$$',
+        '<strong>2.</strong> Pour a), la racine de 4 est 2 :$$x_1 = \\dfrac{8 - 2}{2} = 3 \\qquad x_2 = \\dfrac{8 + 2}{2} = 5$$Pour b), il y a une seule solution :$$x_0 = \\dfrac{6}{2} = 3$$Pour c), le discriminant est négatif : il n\'y a pas de solution réelle.',
+        '<strong>3.</strong> La parabole a) coupe l\'axe horizontal en 3 et en 5. La parabole b) le touche en un seul point, en 3. La parabole c) reste entièrement au-dessus.'
+      ]
+    },
+    {
+      titre: 'Le prix d\'une intervention',
+      type: 'libre',
+      source: null,
+      enonce: 'Une entreprise facture un forfait de déplacement, puis un prix par heure de travail. Une intervention de 3 h a coûté 209 €. Une intervention de 5 h a coûté 315 €.<br/><br/>Une cliente veut comprendre la facture avant de demander une intervention de 8 h.<br/><br/><strong>1. On note $f$ le forfait et $t$ le prix d\'une heure. Écris un système de deux équations.<br/>2. Résous-le par combinaison.<br/>3. Vérifie, puis calcule le prix d\'une intervention de 8 h.<br/>4. La cliente pense payer 8 fois le prix moyen d\'une heure de la première facture. De combien se trompe-t-elle ?</strong>',
+      correction: [
+        '<strong>1.</strong> Chaque facture donne une équation, en euros :$$\\begin{cases} f + 3t = 209 \\\\ f + 5t = 315 \\end{cases}$$',
+        '<strong>2.</strong> On soustrait la première équation de la seconde. Le forfait disparaît :$$\\begin{aligned} 2t &= 315 - 209 = 106 \\\\[4pt] t &= 53 \\end{aligned}$$On remplace dans la première :$$f = 209 - 3 \\times 53 = 50$$Le forfait est de 50 € et l\'heure coûte 53 €.',
+        '<strong>3.</strong> Vérification avec la seconde facture : $50 + 5 \\times 53 = 315$. Pour 8 h :$$50 + 8 \\times 53 = 474$$L\'intervention coûtera 474 €.',
+        '<strong>4.</strong> Le prix moyen d\'une heure de la première facture comprend une part du forfait :$$\\dfrac{209}{3} \\times 8 \\approx 557{,}33$$Elle prévoit 83,33 € de trop environ, car le forfait n\'est payé qu\'une fois.'
+      ]
     }
-  },
+  ],
 
   probleme: {
-    context: 'Un réseau de distribution d\'eau chaude sanitaire est alimenté par deux pompes en parallèle. La courbe de la pompe principale est $H_p = -Q^2 + 16$ (H en m, Q en m³/h) et la courbe du réseau (perte de charge) est $H_r = Q^2 + 4$.',
+    context: 'Une pompe alimente un réseau d\'arrosage. On note $q$ le débit en m³/h et $H$ la hauteur manométrique en mètres.<br/><br/>À la vitesse 1, la pompe fournit $H = 16 - q^2$. Le réseau demande $H = 4 + q^2$ : il faut élever l\'eau de 4 m, puis vaincre les pertes de charge.<br/><br/>À la vitesse 2, la pompe fournit $H = 19 - q^2$. L\'arrosage a besoin d\'un débit d\'au moins 2,6 m³/h.',
     figure: {
       svg: `
-        <svg viewBox="0 0 450 230" role="img" aria-labelledby="pb-equations-title pb-equations-desc">
-          <title id="pb-equations-title">Intersection de la courbe de pompe et de la courbe de reseau</title>
-          <desc id="pb-equations-desc">Un repere avec le debit Q en abscisse et la hauteur H en metres en ordonnee. La courbe de pompe part de 16 metres a debit nul et decroit, tandis que la courbe de reseau part de 4 metres et croit. Les deux se croisent en un point unique, le point de fonctionnement, dont la resolution algebrique fait l'objet du probleme.</desc>
-
-          <line class="grid-line" x1="70" y1="170" x2="400" y2="170"></line>
-          <line class="grid-line" x1="70" y1="130" x2="400" y2="130"></line>
-          <line class="grid-line" x1="70" y1="90" x2="400" y2="90"></line>
-          <line class="grid-line" x1="70" y1="50" x2="400" y2="50"></line>
-          <line class="axis" x1="70" y1="190" x2="410" y2="190"></line>
-          <line class="axis" x1="70" y1="200" x2="70" y2="35"></line>
-
-          <path class="curve-main" fill="none" d="M 70 50 L 103 52 L 136 57 L 169 66 L 202 79 L 235 96 L 268 116 L 301 140 L 334 168"></path>
-          <path class="curve-main" fill="none" stroke="var(--secondary)" d="M 70 170 L 103 168 L 136 163 L 169 154 L 202 141 L 235 124 L 268 104 L 301 80 L 334 52"></path>
-          <text class="annotation-label" x="342" y="176" fill="var(--primary)">Hp = −Q² + 16</text>
-          <text class="annotation-label" x="342" y="48" fill="var(--secondary)">Hr = Q² + 4</text>
-
-          <line class="guide-line" x1="202" y1="190" x2="202" y2="110"></line>
-          <line class="guide-line" x1="70" y1="110" x2="202" y2="110"></line>
-          <circle class="plot-point" cx="202" cy="110" r="8"></circle>
-          <text class="annotation-label" x="212" y="102">point de fonctionnement</text>
-          <text class="tick-label" x="212" y="118">Hp = Hr : une seule solution physique</text>
-
-          <text class="tick-label" x="62" y="54" text-anchor="end">16</text>
-          <text class="tick-label" x="62" y="174" text-anchor="end">4</text>
-          <text class="axis-label" x="410" y="212" text-anchor="end">Q (m³/h)</text>
-          <text class="axis-label" x="70" y="28">H (m)</text>
-
-          <text class="tick-label" x="70" y="222">Le point cherché est la solution de l\'équation −Q² + 16 = Q² + 4.</text>
-        </svg>
-      `,
-      caption: 'Le point de fonctionnement d\'une installation est toujours l\'intersection courbe de pompe / courbe de réseau.'
+        <svg viewBox="0 0 360 262" role="img" aria-labelledby="peqp-t peqp-d">
+          <title id="peqp-t">Courbes d'une pompe à deux vitesses et courbe du réseau</title>
+          <desc id="peqp-d">Le débit est en abscisse et la hauteur en ordonnée. La courbe du réseau part de 4 m et monte. La courbe de la pompe à la vitesse 1 part de 16 m et descend. Celle de la vitesse 2 part de 19 m et descend. Chaque courbe de pompe coupe celle du réseau en un point.</desc>
+          <path class="axe" d="M44 24V214H350"/>
+          <path class="axe" d="M40 169H44M40 124H44M40 79H44M40 34H44M124 214V218M204 214V218M284 214V218"/>
+          <path class="trait" d="M44 70L56 70.2L68 70.8L80 71.8L92 73.2L104 75.1L116 77.3L128 79.9L140 83L152 86.4L164 90.3L176 94.5L188 99.2L200 104.2L212 109.7L224 115.6L236 121.8L248 128.5L260 135.6L272 143.1L284 151L296 159.3L308 168L320 177.1L332 186.6"/>
+          <path class="trait" d="M44 43L56 43.2L68 43.8L80 44.8L92 46.2L104 48.1L116 50.3L128 52.9L140 56L152 59.4L164 63.3L176 67.5L188 72.2L200 77.2L212 82.7L224 88.6L236 94.8L248 101.5L260 108.6L272 116.1L284 124L296 132.3L308 141L320 150.1L332 159.6"/>
+          <path class="trait-doux" d="M44 178L56 177.8L68 177.2L80 176.2L92 174.8L104 172.9L116 170.7L128 168.1L140 165L152 161.6L164 157.8L176 153.5L188 148.8L200 143.8L212 138.3L224 132.4L236 126.2L248 119.5L260 112.4L272 104.9L284 97L296 88.7L308 80L320 70.9L332 61.4"/>
+          <circle class="point" cx="240" cy="124" r="4.500"/>
+          <circle class="point" cx="263.100" cy="110.500" r="4.500"/>
+          <text class="texte" x="160" y="42" font-size="13">Vitesse 2</text>
+          <text class="texte" x="56" y="90" font-size="13">Vitesse 1</text>
+          <text class="texte-doux" x="56" y="196" font-size="13">Réseau</text>
+          <text class="texte-doux" x="36" y="218" font-size="13" text-anchor="end">0</text>
+          <text class="texte-doux" x="36" y="174" font-size="13" text-anchor="end">5</text>
+          <text class="texte-doux" x="36" y="129" font-size="13" text-anchor="end">10</text>
+          <text class="texte-doux" x="36" y="84" font-size="13" text-anchor="end">15</text>
+          <text class="texte-doux" x="36" y="39" font-size="13" text-anchor="end">20</text>
+          <text class="texte-doux" x="124" y="233" font-size="13" text-anchor="middle">1</text>
+          <text class="texte-doux" x="204" y="233" font-size="13" text-anchor="middle">2</text>
+          <text class="texte-doux" x="284" y="233" font-size="13" text-anchor="middle">3</text>
+          <text class="texte-doux" x="8" y="14" font-size="13">Hauteur (m)</text>
+          <text class="texte-doux" x="350" y="254" font-size="13" text-anchor="end">Débit (m³/h)</text>
+        </svg>`,
+      caption: 'Le point de fonctionnement est le croisement de la courbe de la pompe et de celle du réseau.'
     },
     tasks: [
-      'Trouver le point de fonctionnement en résolvant $H_p = H_r$, c\'est-à-dire $-Q^2 + 16 = Q^2 + 4$.',
-      'Calculer la HMT au point de fonctionnement.',
-      'La pompe de secours ajoute $3$ m de HMT supplémentaires à chaque débit : la nouvelle courbe pompe devient $H_p = -Q^2 + 19$. Trouver le nouveau point de fonctionnement et conclure.'
+      'Au point de fonctionnement, la pompe fournit la hauteur que le réseau demande. Écrire l\'équation vérifiée par $q$ à la vitesse 1.',
+      'Résoudre cette équation, puis calculer la hauteur.',
+      'Refaire le calcul pour la vitesse 2.',
+      'Quelle vitesse faut-il choisir ? Vérifier avec le graphique.'
     ],
     solutions: [
-      '$-Q^2 + 16 = Q^2 + 4 \\Rightarrow 12 = 2Q^2 \\Rightarrow Q^2 = 6 \\Rightarrow Q = \\sqrt{6} \\approx 2{,}45$ m³/h.',
-      '$H = Q^2 + 4 = 6 + 4 = 10$ m.',
-      '$-Q^2 + 19 = Q^2 + 4 \\Rightarrow 15 = 2Q^2 \\Rightarrow Q = \\sqrt{7{,}5} \\approx 2{,}74$ m³/h, $H = 7{,}5 + 4 = 11{,}5$ m. La pompe de secours augmente légèrement le débit et la pression de distribution.'
+      'Les deux hauteurs sont égales :$$16 - q^2 = 4 + q^2$$',
+      'On regroupe les $q^2$ :$$\\begin{aligned} 2q^2 &= 12 \\\\[4pt] q^2 &= 6 \\\\[4pt] q &= \\sqrt{6} \\approx 2{,}45\\ \\text{m}^3\\text{/h} \\end{aligned}$$La valeur $-\\sqrt{6}$ est aussi solution de l\'équation, mais un débit négatif n\'a pas de sens ici. On calcule la hauteur avec $q^2 = 6$ :$$H = 16 - 6 = 10\\ \\text{m}$$Le réseau donne la même valeur : $4 + 6 = 10$ m.',
+      'À la vitesse 2 :$$\\begin{aligned} 19 - q^2 &= 4 + q^2 \\\\[4pt] 2q^2 &= 15 \\\\[4pt] q &= \\sqrt{7{,}5} \\approx 2{,}74\\ \\text{m}^3\\text{/h} \\end{aligned}$$La hauteur vaut $19 - 7{,}5 = 11{,}5$ m.',
+      'À la vitesse 1, le débit est de 2,45 m³/h, moins que les 2,6 m³/h demandés. Il faut la vitesse 2, qui donne 2,74 m³/h. Sur le graphique, le second croisement est plus à droite et plus haut que le premier : le débit et la hauteur augmentent.'
     ],
-    finalAnswer: 'Point de fonctionnement nominal : $Q \\approx 2{,}45$ m³/h, $H = 10$ m. Avec pompe de secours : $Q \\approx 2{,}74$ m³/h, $H = 11{,}5$ m.'
-  },
-
-  evaluation: {
-    title: 'Évaluation — Équations & systèmes',
-    duration: '35 min',
-    questions: [
-      {
-        /* Question « communiquer » (réécrite le 2026-09-17). Elle demandait de
-           résoudre $4x - 20 = 0$ : une addition et une division, question à
-           1 point, et le doublon de la Q5 (point de fonctionnement), qui
-           résout elle aussi une équation du premier degré après l'avoir
-           posée. C'était la question la plus légère du devoir.
-
-           Elle porte désormais sur l'erreur 1 de la fiche professeur —
-           « mettre tout du même côté sans changer les signes » — que cette
-           fiche décrit comme la consigne la plus abîmée de l'enseignement
-           des mathématiques, et qui a la particularité redoutable de donner
-           le bon résultat une fois sur deux : elle n'est jamais assez fausse
-           pour être abandonnée.
-
-           Le calcul reste nécessaire, et c'est tout l'intérêt de l'énoncé :
-           l'élève fictif obtient $-5$ alors que la réponse est $+5$, et il
-           faut mener la vérification par substitution ($4 \times (-5) - 20 =
-           -40 \neq 0$) pour le montrer. Plus exigeante que la résolution
-           qu'elle remplace, pas moins. */
-        statement: 'Pour résoudre $4x - 20 = 0$, Lucas applique la règle qu\'il a retenue : « on met tout du même côté », écrit $4x = -20$, puis conclut $x = -5$. Quelle explication corrige le mieux son raisonnement ?',
-        type: 'multiple-choice',
-        options: [
-          'Sa méthode est bonne mais sa division est fausse : $-20 \\div 4 = -4$, donc $x = -4$.',
-          'Il faut toujours diviser AVANT de déplacer les termes : $x - 5 = 0$, puis $x = 5$.',
-          'Déplacer un terme n\'est pas le ranger ailleurs, c\'est <strong>ajouter $20$ aux deux membres</strong> : $4x - 20 + 20 = 0 + 20$ donne $4x = +20$, donc $x = 5$. La <strong>vérification</strong> tranche : $4 \\times (-5) - 20 = -40 \\neq 0$, alors que $4 \\times 5 - 20 = 0$ ✓',
-          'Il a raison : un terme qui change de côté change toujours de signe, donc $-20$ devient $-20$ à droite.'
-        ],
-        answer: 2,
-        points: 1,
-        correction: 'La règle que récite Lucas — « on met tout du même côté » — décrit un <strong>rangement</strong>, alors qu\'elle devrait décrire une <strong>opération</strong>. C\'est ce glissement, et lui seul, qui produit l\'erreur : on retient qu\'il faut déplacer les nombres à droite, on oublie pourquoi leur signe change.<br/><br/>' +
-          'L\'opération réelle est toujours la même : on ajoute (ou retranche) la même quantité aux <strong>deux membres</strong>, ce qui ne modifie pas l\'égalité. Ici, on ajoute $20$ de chaque côté : $4x - 20 + 20 = 0 + 20$, soit $4x = 20$. Le $-20$ ne « passe » nulle part, il <strong>disparaît de lui-même</strong> parce que $-20 + 20 = 0$ ; et ce qui apparaît à droite est $+20$, non $-20$. On conclut $x = \\dfrac{20}{4} = 5$.<br/><br/>' +
-          'Le réflexe qui met à l\'abri définitivement est la <strong>vérification par substitution</strong>, et il faut la pratiquer systématiquement, pas seulement quand on doute. Réinjectons la réponse de Lucas dans l\'équation de départ : $4 \\times (-5) - 20 = -20 - 20 = -40$, qui n\'est pas $0$ : l\'erreur est trouvée en cinq secondes, sans rien savoir de la méthode employée. Avec $x = 5$ : $4 \\times 5 - 20 = 20 - 20 = 0$ ✓ Notons au passage que la quatrième proposition se contredit elle-même — elle affirme que le signe change, puis laisse $-20$ inchangé.'
-      },
-      {
-        statement: 'Calculer le discriminant de $x^2 - 5x + 6 = 0$.',
-        type: 'numeric',
-        answer: 1,
-        tolerance: 0,
-        unit: '',
-        points: 2,
-        correction: '$\\Delta = 25 - 24 = 1$. Solutions : $x = (5 \\pm 1)/2$, soit $x_1 = 3$ et $x_2 = 2$.'
-      },
-      {
-        statement: 'Résoudre $x^2 - 5x + 6 = 0$. La plus grande solution est :',
-        type: 'multiple-choice',
-        options: ['$x = 2$', '$x = 3$', '$x = 6$', '$x = 5$'],
-        answer: 1,
-        points: 2,
-        correction: '$\\Delta = 1$, $x = (5 \\pm 1)/2$. $x_1 = 3$ et $x_2 = 2$. La plus grande est $x = 3$.'
-      },
-      {
-        /* Question « communiquer » (réécrite le 2026-09-17). Elle demandait de
-           résoudre $2x+y=7$ / $x+y=5$ par soustraction : exécution d'une
-           procédure connue, déjà mobilisée par la Q1 (résoudre $4x-20=0$) et
-           répétée par la moitié des quarante-deux exercices du chapitre.
-
-           Elle porte désormais sur l'erreur 3 de la fiche professeur —
-           « additionner les deux équations sans les avoir rendues
-           compatibles » — c'est-à-dire la combinaison linéaire appliquée
-           comme un rangement plutôt que comme une opération. L'élève fictif
-           obtient un résultat FAUX par une méthode qui « marche » parfois :
-           c'est le pire cas, celui qui survit à la scolarité.
-
-           Le calcul reste nécessaire : il faut résoudre correctement le
-           système (par soustraction : $x = 2$, $y = 3$) pour constater que
-           $3$ n'est pas la valeur de $x$, et il faut vérifier la somme
-           $3x + 2y = 12$ pour comprendre d'où sort le $4$ de l'élève. Plus
-           exigeante que la question qu'elle remplace, pas moins. */
-        statement: 'Pour résoudre $\\begin{cases} 2x + y = 7 \\\\ x + y = 5 \\end{cases}$, Nadia additionne les deux lignes et écrit : « $3x + 2y = 12$, donc $x = 4$ ». Quelle explication corrige le mieux son raisonnement ?',
-        type: 'multiple-choice',
-        options: [
-          'Son addition est fausse : $2x + x = 3x$ mais $7 + 5 = 13$, donc la somme est $3x + 2y = 13$.',
-          'On n\'additionne jamais deux équations d\'un système : seule la soustraction est autorisée.',
-          'Sa somme $3x + 2y = 12$ est <strong>juste</strong>, mais elle contient encore <strong>deux inconnues</strong> : additionner n\'a rien éliminé. Il fallait <strong>soustraire</strong>, car c\'est l\'opération qui annule le $y$ — et on trouve alors $x = 2$, puis $y = 3$.',
-          'Il fallait multiplier la seconde ligne par $2$ avant d\'additionner, ce qui donne $x = 3$.'
-        ],
-        answer: 2,
-        points: 3,
-        correction: 'Commençons par vérifier l\'addition de Nadia : $2x + x = 3x$, $y + y = 2y$ et $7 + 5 = 12$. Sa somme $3x + 2y = 12$ est donc <strong>exacte</strong> — c\'est ce qui écarte la première proposition.<br/><br/>' +
-          'Le défaut est ailleurs. Combiner deux équations ne sert que si la combinaison <strong>fait disparaître une inconnue</strong>. Ici, additionner conserve les deux, et Nadia lit ensuite $x = 4$ dans une ligne où le $y$ est toujours présent : elle a traité $2y$ comme s\'il valait $0$. C\'est l\'opération à choisir qui était en jeu, pas l\'arithmétique.<br/><br/>' +
-          'La bonne opération est la <strong>soustraction</strong> : $(2x + y) - (x + y) = 7 - 5$ donne $x = 2$, car le $y$ s\'annule de lui-même. On remonte ensuite à $y = 5 - 2 = 3$, et on vérifie dans la première ligne : $2 \\times 2 + 3 = 7$ ✓. Additionner n\'est pas interdit — la proposition 2 a tort sur ce point — mais il faut d\'abord rendre les coefficients opposés, ce qui n\'est pas le cas ici.'
-      },
-      {
-        statement: 'Le point de fonctionnement d\'un réseau hydraulique simple vérifie $H_{pompe} = H_{réseau}$, soit $-Q + 8 = 2Q + 2$. Trouver $Q$ (en m³/h).',
-        type: 'numeric',
-        answer: 2,
-        tolerance: 0,
-        unit: 'm³/h',
-        points: 2,
-        correction: '$-Q + 8 = 2Q + 2 \\Rightarrow 6 = 3Q \\Rightarrow Q = 2$ m³/h.'
-      }
-    ]
+    finalAnswer: 'Vitesse 1 : 2,45 m³/h sous 10 m. Vitesse 2 : 2,74 m³/h sous 11,5 m. Il faut choisir la vitesse 2.'
   }
 });

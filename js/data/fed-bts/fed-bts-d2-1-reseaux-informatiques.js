@@ -1,211 +1,254 @@
 /* =========================================================
    Spark Learning – data/fed-bts/fed-bts-d2-1-reseaux-informatiques.js
-   BTS FED — S8-D2-1 Réseaux informatiques (topologie, câblage, adressage IP)
+   Génie climatique : réseaux informatiques
    ========================================================= */
 
 window.MODULES.push({
-    id: 'fed-bts-d2-1-reseaux-informatiques',
-    level: 3, subject: 'fed',
-    icon: '🖧',
-    title: 'Réseaux informatiques',
-    subtitle: 'Topologies, câbles, brassage — et notions de base d\'adressage IP',
-    keywords: ['Topologie réseau', 'Câblage cuivre/fibre', 'Brassage', 'Adressage IP', 'Sous-réseau'],
-    physics: 'Une supervision GTB moderne (modules « Architecture des systèmes centralisés » et « Standards de communication ») repose de plus en plus souvent sur un réseau informatique classique : la même infrastructure qui fait fonctionner les ordinateurs de bureau sert aussi à faire dialoguer les équipements techniques du bâtiment.',
-
-    cours: {
-      intro: 'L\'aspect <strong>matériel</strong> d\'un réseau informatique repose sur trois éléments : la <strong>topologie</strong> (organisation physique des liaisons), les <strong>câbles</strong> utilisés, et le <strong>brassage</strong> (raccordement organisé dans une baie de brassage).<br/><br/>Deux topologies dominent : la topologie en <strong>étoile</strong>, où chaque équipement est relié individuellement à un commutateur central (switch) — la plus répandue aujourd\'hui, car une panne sur un câble n\'affecte qu\'un seul équipement — et la topologie en <strong>bus</strong>, où tous les équipements partagent une même ligne de communication, aujourd\'hui plus rare en réseau informatique mais encore présente sur certains bus techniques.<br/><br/>Les <strong>câbles</strong> utilisés sont principalement en cuivre (paires torsadées, catégories 5e/6/6a — voir aussi le module « VDI (Voix-Données-Images) » pour le câblage VDI) ou en fibre optique pour les liaisons longue distance ou à fort débit (module « Médias de communication »). Le <strong>brassage</strong> organise ces câbles dans une baie dédiée, permettant de reconfigurer facilement les connexions sans toucher au câblage définitif posé dans les murs.<br/><br/>Au-delà de cet aspect matériel, deux volets plus théoriques complètent le sujet, à connaître de façon plus légère : l\'aspect <strong>logiciel</strong> (réseaux, sous-réseaux, protocoles, adressage IP) et la <strong>compatibilité électromagnétique (CEM)</strong>, qui impose des précautions de câblage pour éviter les perturbations entre courants forts et courants faibles. Sur l\'aspect logiciel, une notion à retenir simplement : le découpage d\'un réseau IP en <strong>sous-réseaux</strong>, qui détermine le nombre d\'équipements adressables sur chaque segment.',
-      definitions: [
-        { term: 'Topologie en étoile', def: 'Chaque équipement est relié individuellement à un commutateur central (switch). La plus répandue en réseau informatique moderne : une panne sur un câble n\'affecte qu\'un seul équipement, pas l\'ensemble du réseau.' },
-        { term: 'Topologie en bus', def: 'Tous les équipements partagent une même ligne de communication. Plus rare en réseau informatique aujourd\'hui, mais encore présente sur certains bus techniques (module « Standards de communication »).' },
-        { term: 'Brassage', def: 'Organisation des câbles dans une baie de brassage dédiée, permettant de reconfigurer facilement les connexions entre prises et équipements actifs, sans intervention sur le câblage définitif posé dans les murs.' },
-        { term: 'Adressage IP et sous-réseaux (aspect logiciel, léger)', def: 'Une adresse IP est découpée en une partie réseau et une partie hôte, définie par un masque de sous-réseau. Le nombre de bits restants pour la partie hôte détermine le nombre d\'équipements adressables sur ce sous-réseau.' },
-        { term: 'Compatibilité électromagnétique — CEM (aspect léger)', def: 'Ensemble de précautions de câblage (séparation physique, blindage) visant à éviter que les courants forts (alimentation électrique) ne perturbent les courants faibles (réseau informatique) circulant à proximité.' }
-      ],
-      method: {
-        title: 'Calculer le nombre d\'hôtes utilisables d\'un sous-réseau IPv4',
-        steps: [
-          '<strong>Identifier le masque de sous-réseau</strong> appliqué, exprimé en nombre de bits réservés à la partie réseau.',
-          '<strong>En déduire le nombre de bits restants</strong> $n$ pour la partie hôte (sur les $32$ bits d\'une adresse IPv4).',
-          '<strong>Calculer le nombre total d\'adresses</strong> disponibles sur ce sous-réseau : $2^n$.',
-          '<strong>Retirer deux adresses réservées</strong> (adresse réseau et adresse de diffusion/broadcast, non attribuables à un équipement) : $N_{hôtes} = 2^n - 2$.',
-          '<strong>Comparer</strong> ce nombre au besoin réel (nombre d\'équipements GTB à adresser) pour vérifier qu\'un sous-réseau donné est suffisamment dimensionné.'
-        ]
-      },
-      example: {
-        statement: 'Un sous-réseau dédié aux équipements de GTB d\'un étage dispose de $n=6$ bits restants pour la partie hôte.<br/><br/>Calculer le nombre d\'hôtes utilisables sur ce sous-réseau.',
-        steps: [
-          '$N_{hôtes} = 2^n - 2 = 2^6 - 2 = 64 - 2 = 62$.'
-        ],
-        answer: 'Ce sous-réseau peut adresser jusqu\'à $62$ équipements distincts : largement suffisant pour les capteurs et actionneurs GTB d\'un étage courant, mais une limite à vérifier si le nombre d\'équipements venait à croître fortement.'
-      },
-      formulas: [
-        '$N_{hôtes} = 2^n - 2$ (nombre d\'hôtes utilisables d\'un sous-réseau IPv4, $n$ = nombre de bits restants pour la partie hôte)'
-      ],
-      diagram: {
-        theme: 'fed',
-        kicker: 'Deux topologies de réseau informatique',
-        title: 'Étoile (autour d\'un switch) vs bus (ligne partagée)',
-        description: 'En topologie étoile, chaque équipement est relié individuellement au switch central ; en topologie bus, tous les équipements partagent une même ligne de communication.',
-        svg: `
-          <svg viewBox="0 0 480 220" role="img" aria-labelledby="d21-graph-title d21-graph-desc">
-            <title id="d21-graph-title">Comparaison topologie etoile et topologie bus</title>
-            <desc id="d21-graph-desc">A gauche, topologie en etoile : un switch central relie individuellement quatre equipements disposes autour de lui. A droite, topologie en bus : une ligne horizontale unique relie quatre equipements alignes, partageant tous la meme ligne de communication.</desc>
-
-            <!-- etoile -->
-            <rect class="frame-line" x="80" y="90" width="60" height="40" fill="none"></rect>
-            <text class="label-soft" x="110" y="115" text-anchor="middle">Switch</text>
-            <circle class="frame-line" cx="30" cy="40" r="16" fill="none"></circle>
-            <circle class="frame-line" cx="190" cy="40" r="16" fill="none"></circle>
-            <circle class="frame-line" cx="30" cy="180" r="16" fill="none"></circle>
-            <circle class="frame-line" cx="190" cy="180" r="16" fill="none"></circle>
-            <line class="curve-main" x1="80" y1="100" x2="42" y2="52"></line>
-            <line class="curve-main" x1="140" y1="100" x2="178" y2="52"></line>
-            <line class="curve-main" x1="80" y1="120" x2="42" y2="168"></line>
-            <line class="curve-main" x1="140" y1="120" x2="178" y2="168"></line>
-            <text class="tick-label" x="110" y="205" text-anchor="middle">Topologie étoile</text>
-
-            <!-- bus -->
-            <line class="frame-line" x1="290" y1="110" x2="450" y2="110"></line>
-            <circle class="frame-line" cx="310" cy="60" r="14" fill="none"></circle>
-            <circle class="frame-line" cx="360" cy="60" r="14" fill="none"></circle>
-            <circle class="frame-line" cx="410" cy="60" r="14" fill="none"></circle>
-            <circle class="frame-line" cx="360" cy="160" r="14" fill="none"></circle>
-            <line class="guide-line" x1="310" y1="74" x2="310" y2="110"></line>
-            <line class="guide-line" x1="360" y1="74" x2="360" y2="110"></line>
-            <line class="guide-line" x1="410" y1="74" x2="410" y2="110"></line>
-            <line class="guide-line" x1="360" y1="110" x2="360" y2="146"></line>
-            <text class="tick-label" x="370" y="205" text-anchor="middle">Topologie bus</text>
-          </svg>
-        `,
-        notes: [
-          'En <strong>étoile</strong>, chaque équipement dispose de sa propre liaison vers le switch : une coupure de câble n\'isole qu\'un seul équipement.',
-          'En <strong>bus</strong>, tous les équipements partagent la même ligne : une coupure sur la ligne principale peut affecter tout le segment.',
-          'La topologie étoile domine aujourd\'hui les réseaux informatiques, la topologie bus restant surtout présente sur certains bus techniques (module « Standards de communication »).'
-        ],
-        reading: 'Compare les deux schémas : liaisons individuelles convergeant vers un switch (étoile) contre une ligne unique partagée par tous les équipements (bus).',
-        caption: 'Topologie étoile (autour d\'un switch) et topologie bus (ligne partagée) : deux organisations physiques différentes d\'un réseau.'
-      },
-      recap: [
-        'La <strong>topologie en étoile</strong> (autour d\'un switch) domine les réseaux informatiques modernes ; la <strong>topologie en bus</strong> reste surtout présente sur certains bus techniques.',
-        'Câblage principalement <strong>cuivre</strong> (paires torsadées) ou <strong>fibre optique</strong> pour le débit et la distance ; le <strong>brassage</strong> organise les connexions en baie dédiée.',
-        'Nombre d\'hôtes utilisables d\'un sous-réseau IPv4 : $N_{hôtes}=2^n-2$, $n$ étant le nombre de bits restants pour la partie hôte.',
-        'La <strong>CEM</strong> impose de séparer physiquement courants forts et courants faibles pour éviter les perturbations.',
-        'L\'aspect logiciel et la CEM restent, pour ce module, des notions à connaître de façon <strong>légère</strong> : l\'essentiel du dosage porte sur l\'aspect matériel.'
-      ],
-      piege: 'Ne pas oublier de <strong>retirer les deux adresses réservées</strong> (adresse réseau et adresse de diffusion) dans le calcul de $N_{hôtes}=2^n-2$ : oublier ce $-2$ est l\'erreur la plus fréquente, qui surestime systématiquement le nombre d\'équipements réellement adressables. Attention aussi à ne pas confondre <strong>topologie physique</strong> (comment les câbles sont réellement disposés, étoile ou bus) et <strong>protocole logique</strong> (comment les équipements communiquent, module « Standards de communication ») : deux notions indépendantes, un réseau physique en étoile peut très bien véhiculer un protocole logique de type bus (comme BACnet/IP sur un réseau Ethernet en étoile).'
+  id: 'fed-bts-d2-1-reseaux-informatiques',
+  level: 3,
+  subject: 'fed',
+  programmes: ['fed'],
+  title: 'Réseaux informatiques',
+  subtitle: 'Topologie, équipements, câblage et adressage IP pour raccorder une GTB',
+  keywords: ['Topologie', 'Commutateur', 'Brassage', 'Adresse IP', 'Masque de sous-réseau', 'Compatibilité électromagnétique'],
+  cours: {
+    intro: 'L\'automate d\'une chaufferie doit être raccordé au réseau informatique d\'un collège pour envoyer ses alarmes. L\'informaticien demande au technicien combien de prises il lui faut, et lui remet une adresse IP et un masque.<br/><br/>Pour dialoguer avec lui et mettre l\'automate en service, il faut connaître les bases d\'un réseau.',
+    principe: '<strong>L\'organisation.</strong> Dans un réseau en <strong>étoile</strong>, chaque appareil a son propre câble jusqu\'à un commutateur. Un câble coupé n\'isole qu\'un appareil. Dans un réseau en <strong>bus</strong>, tous les appareils partagent la même ligne : une coupure peut toucher tout le groupe. L\'étoile domine en informatique, le bus reste courant pour les bus de terrain.<br/><br/><strong>Le câblage.</strong> Le cuivre dessert les prises, jusqu\'à 100 m. La fibre relie les baies éloignées et les bâtiments.<br/><br/><strong>L\'adressage.</strong> Chaque appareil a une adresse IP. Le <strong>masque</strong> la coupe en deux : le début désigne le réseau, la fin désigne l\'appareil. Deux appareils se parlent directement s\'ils ont la même partie réseau. Sinon, il faut un <strong>routeur</strong>.<br/><br/><strong>Les perturbations.</strong> Un câble de données posé contre un câble de puissance capte des parasites. On les éloigne, on les croise à angle droit et on relie les blindages à la terre : c\'est la compatibilité électromagnétique (CEM).',
+    diagram: {
+      title: 'Réseau en étoile et réseau en bus',
+      svg: `
+        <svg viewBox="0 0 360 330" role="img" aria-labelledby="d21-t d21-d">
+        <title id="d21-t">Topologie en étoile et topologie en bus</title>
+        <desc id="d21-d">En haut, quatre appareils sont reliés chacun par leur propre câble à un commutateur central. Une croix marque un câble coupé : un seul appareil est isolé. En bas, quatre appareils sont reliés à une même ligne. Une croix marque la ligne coupée : les appareils situés après la coupure ne répondent plus.</desc>
+        <text class="accent" x="10" y="18">En étoile</text>
+        <rect class="trait" x="130" y="76" width="100" height="32"/>
+        <text class="texte" x="180" y="97" text-anchor="middle">Commutateur</text>
+        <path class="trait-doux" d="M130 84L84 52M130 100L84 134M230 84L276 52M230 100L276 134"/>
+        <rect class="trait-doux" x="14" y="34" width="70" height="30"/>
+        <rect class="trait-doux" x="14" y="120" width="70" height="30"/>
+        <rect class="trait-doux" x="276" y="34" width="70" height="30"/>
+        <rect class="trait-doux" x="276" y="120" width="70" height="30"/>
+        <text class="texte" x="49" y="54" text-anchor="middle">CTA</text>
+        <text class="texte" x="49" y="140" text-anchor="middle">Chaudière</text>
+        <text class="texte" x="311" y="54" text-anchor="middle">Poste</text>
+        <text class="texte" x="311" y="140" text-anchor="middle">Compteur</text>
+        <path class="chaud" d="M246 60L260 76M260 60L246 76"/>
+        <text class="texte-doux" x="180" y="168" text-anchor="middle">Câble coupé : un seul appareil isolé</text>
+        <text class="accent" x="10" y="204">En bus</text>
+        <path class="trait" d="M14 232H346"/>
+        <path class="trait-doux" d="M49 232V256M137 232V256M223 232V256M311 232V256"/>
+        <rect class="trait-doux" x="14" y="256" width="70" height="30"/>
+        <rect class="trait-doux" x="102" y="256" width="70" height="30"/>
+        <rect class="trait-doux" x="188" y="256" width="70" height="30"/>
+        <rect class="trait-doux" x="276" y="256" width="70" height="30"/>
+        <text class="texte" x="49" y="276" text-anchor="middle">Maître</text>
+        <text class="texte" x="137" y="276" text-anchor="middle">Sonde 1</text>
+        <text class="texte" x="223" y="276" text-anchor="middle">Sonde 2</text>
+        <text class="texte" x="311" y="276" text-anchor="middle">Sonde 3</text>
+        <path class="chaud" d="M173 224L187 240M187 224L173 240"/>
+        <text class="texte-doux" x="180" y="312" text-anchor="middle">Ligne coupée : les sondes 2 et 3 isolées</text>
+        </svg>`,
+      caption: 'La croix marque une coupure. L\'étoile limite la panne à un appareil, le bus économise du câble.'
     },
-
-    quiz: [
-      {
-        q: 'La topologie en étoile, aujourd\'hui la plus répandue en réseau informatique, se caractérise par :',
-        options: [
-          'Tous les équipements partageant une même ligne de communication',
-          'Chaque équipement relié individuellement à un commutateur (switch) central',
-          'L\'absence totale de câblage',
-          'Un fonctionnement exclusivement en fibre optique'
-        ],
-        answer: 1,
-        correction: 'En topologie étoile, chaque équipement dispose de sa propre liaison vers un switch central, ce qui limite l\'impact d\'une panne de câble à un seul équipement.'
-      },
-      {
-        q: 'Pour un sous-réseau IPv4 disposant de $n=4$ bits pour la partie hôte, le nombre d\'hôtes utilisables est :',
-        options: ['16', '14', '8', '32'],
-        answer: 1,
-        correction: '$N_{hôtes} = 2^4 - 2 = 16 - 2 = 14$.'
-      },
-      {
-        q: 'La compatibilité électromagnétique (CEM) en câblage réseau vise principalement à :',
-        options: [
-          'Augmenter le débit théorique du réseau',
-          'Éviter que les courants forts ne perturbent les courants faibles à proximité',
-          'Remplacer le brassage en baie',
-          'Supprimer le besoin d\'adressage IP'
-        ],
-        answer: 1,
-        correction: 'La CEM impose des précautions de câblage (séparation physique, blindage) pour éviter que les courants forts ne perturbent les signaux des courants faibles circulant à proximité.'
-      }
+    definitions: [
+      { term: 'Commutateur (switch)', def: 'Équipement central d\'un réseau en étoile. Il envoie chaque message seulement vers l\'appareil concerné.' },
+      { term: 'Routeur', def: 'Équipement qui relie des réseaux différents, par exemple le réseau de la GTB et Internet.' },
+      { term: 'Brassage', def: 'Raccordement, dans une baie, des prises du bâtiment aux équipements actifs à l\'aide de cordons courts.' },
+      { term: 'Adresse IP', def: 'Numéro qui identifie un appareil sur un réseau. En version 4, elle compte 32 bits, écrits en quatre nombres de 0 à 255.' },
+      { term: 'Masque de sous-réseau', def: 'Il indique combien de bits désignent le réseau. Le masque 255.255.255.0 se note aussi /24 : 24 bits pour le réseau, 8 pour les appareils.' },
+      { term: 'Adresse de diffusion', def: 'Dernière adresse d\'un sous-réseau. Un message envoyé à cette adresse est reçu par tous les appareils du sous-réseau.' },
+      { term: 'Compatibilité électromagnétique', def: 'Capacité d\'un appareil à fonctionner près des autres sans les perturber et sans être perturbé.' }
     ],
-
-    exercice: {
-      type: 'numeric',
-      generate() {
-        const contexte = pick([
-          'un sous-réseau dédié aux capteurs GTB d\'un étage',
-          'un sous-réseau de supervision d\'une chaufferie',
-          'un sous-réseau de comptage d\'énergie d\'un bâtiment',
-          'un sous-réseau technique dédié à la vidéosurveillance'
+    formulas: [
+      { tex: 'n = 32 - m', legende: '$n$ : nombre de bits réservés aux appareils<br/>$m$ : nombre de bits du réseau, celui de la notation /24 par exemple' },
+      { tex: 'N = 2^n - 2', legende: '$N$ : nombre d\'adresses utilisables pour des appareils<br/>On retire 2 adresses : celle du réseau et celle de diffusion.' }
+    ],
+    method: {
+      title: 'Vérifier qu\'un sous-réseau convient',
+      steps: [
+        'Compter les appareils à raccorder, puis ajouter une réserve.',
+        'Lire le masque et en déduire le nombre de bits réservés aux appareils.',
+        'Calculer le nombre d\'adresses utilisables, sans oublier de retirer 2.',
+        'Comparer avec le besoin, réserve comprise.',
+        'Compter aussi les ports du commutateur : un port par appareil, plus la liaison vers le reste du réseau.'
+      ]
+    },
+    example: {
+      statement: 'L\'informaticien d\'un lycée réserve à la GTB le sous-réseau 192.168.40.0 /26. Il faut raccorder 45 appareils et garder 10 % de réserve.<br/><br/>Ce sous-réseau suffit-il ?',
+      steps: [
+        'Besoin avec la réserve :$$45 \\times 1{,}10 = 49{,}5$$Il faut 50 adresses.',
+        'Bits réservés aux appareils :$$n = 32 - 26 = 6$$',
+        'Adresses utilisables :$$\\begin{aligned} N &= 2^6 - 2 \\\\[8pt] N &= 64 - 2 = 62 \\end{aligned}$$'
+      ],
+      answer: '62 adresses sont disponibles pour un besoin de 50 : le sous-réseau suffit. Les appareils prendront les adresses de 192.168.40.1 à 192.168.40.62.'
+    },
+    piege: '<strong>Oublier de retirer 2 adresses.</strong> La première adresse désigne le réseau lui-même, la dernière sert à la diffusion. Aucune des deux ne peut être donnée à un appareil.<br/><br/>Autre piège : croire que deux appareils branchés sur le même commutateur communiquent forcément. Si leurs adresses ne sont pas dans le même sous-réseau, ils s\'ignorent sans routeur.',
+    recap: [
+      'En étoile, chaque appareil a son câble jusqu\'au commutateur : une coupure n\'isole que lui.',
+      'En bus, une ligne unique est partagée : moins de câble, mais une coupure touche plusieurs appareils.',
+      'Le masque sépare la partie réseau et la partie appareil d\'une adresse IP.',
+      'Un sous-réseau offre $2^n - 2$ adresses, avec $n$ bits pour les appareils.',
+      'On éloigne les câbles de données des câbles de puissance pour limiter les perturbations.'
+    ]
+  },
+  quiz: [
+    {
+      q: 'Dans un réseau en étoile, le câble d\'une caméra est sectionné. Que se passe-t-il ?',
+      options: ['Tout le réseau s\'arrête', 'Seule la caméra est isolée', 'Les appareils voisins sont isolés', 'Le commutateur s\'éteint'],
+      answer: 1,
+      correction: 'Chaque appareil a son propre câble. C\'est en bus qu\'une coupure peut isoler plusieurs appareils. En étoile, c\'est la panne du commutateur qui arrête tout le groupe.'
+    },
+    {
+      q: 'Un sous-réseau garde 4 bits pour les appareils. Combien d\'appareils peut-il accueillir ?',
+      options: ['16', '8', '14', '6'],
+      answer: 2,
+      correction: '$$N = 2^4 - 2 = 14$$16 est le nombre total d\'adresses, avant de retirer l\'adresse du réseau et celle de diffusion.'
+    },
+    {
+      q: 'Combien d\'appareils peut contenir un sous-réseau /24 ?',
+      options: ['254', '24', '256', '22'],
+      answer: 0,
+      correction: 'Il reste $32 - 24 = 8$ bits :$$N = 2^8 - 2 = 254$$256 oublie les deux adresses réservées.'
+    },
+    {
+      q: 'Un automate a l\'adresse 192.168.10.20 /24, un poste a l\'adresse 192.168.11.30 /24. Ils sont sur le même commutateur. Pourquoi ne communiquent-ils pas ?',
+      options: [
+        'Le commutateur n\'accepte que des ordinateurs',
+        'Leurs derniers nombres sont trop éloignés',
+        'Le masque /24 interdit les automates',
+        'Ils appartiennent à deux sous-réseaux'
+      ],
+      answer: 3,
+      correction: 'Avec /24, les trois premiers nombres désignent le réseau : 192.168.10 et 192.168.11 sont différents. Il faut corriger une adresse ou passer par un routeur.'
+    },
+    {
+      q: 'À quoi sert le brassage dans une baie ?',
+      options: [
+        'À mélanger les signaux de plusieurs câbles',
+        'À changer l\'usage d\'une prise sans recâbler',
+        'À augmenter le débit de la liaison',
+        'À filtrer les messages dangereux'
+      ],
+      answer: 1,
+      correction: 'Un simple cordon relie la prise à l\'équipement voulu. Le câble posé dans les murs ne bouge pas, et le débit n\'est pas modifié.'
+    },
+    {
+      q: 'Un câble réseau doit traverser un chemin de câbles de puissance. Quelle disposition limite les perturbations ?',
+      options: [
+        'Le poser contre les câbles de puissance',
+        'L\'enrouler autour du câble de puissance',
+        'Le croiser à angle droit',
+        'Le faire courir en parallèle, sans blindage'
+      ],
+      answer: 2,
+      correction: 'À angle droit, la longueur exposée est minimale, donc le couplage est faible. Un long parcours parallèle, même sans contact, est la situation la plus défavorable.'
+    },
+    {
+      q: 'Quel équipement permet à la GTB d\'envoyer un courriel d\'alarme à l\'extérieur du bâtiment ?',
+      options: ['Le routeur', 'Le panneau de brassage', 'Le masque de sous-réseau', 'Le blindage du câble'],
+      answer: 0,
+      correction: 'Le routeur relie le réseau du bâtiment à un autre réseau, ici Internet. Le panneau de brassage ne fait que raccorder des câbles.'
+    },
+    {
+      q: 'Une liaison de 250 m doit relier deux baies. Quel support choisir ?',
+      options: [
+        'Un câble cuivre en un seul tronçon',
+        'Un cordon de brassage plus long',
+        'Deux câbles cuivre en parallèle',
+        'Une fibre optique'
+      ],
+      answer: 3,
+      correction: 'Une liaison Ethernet en cuivre est limitée à 100 m. La fibre franchit cette distance sans difficulté. Doubler le câble cuivre ne change pas sa portée.'
+    }
+  ],
+  exercices: [
+    {
+      titre: 'Adresses disponibles dans un sous-réseau',
+      source: null,
+      generate(){
+        const cas = pick([
+          { t: 'Dans un hôpital, l\'informaticien réserve un sous-réseau aux automates de CTA', m: [24, 25, 26] },
+          { t: 'Dans une piscine, l\'informaticien réserve un sous-réseau aux équipements de la chaufferie', m: [27, 28, 29] },
+          { t: 'Dans un musée, l\'informaticien réserve un sous-réseau aux caméras', m: [25, 26, 27] }
         ]);
-        const n = pick([3, 4, 5, 6, 7, 8]);
-        const N = Math.pow(2, n) - 2;
+        const m = pick(cas.m), n = 32 - m, N = Math.pow(2, n) - 2, r = rand(0, 60);
         return {
-          statement: `Pour ${contexte}, le masque de sous-réseau IPv4 retenu laisse $n=${n}$ bits disponibles pour la partie hôte.<br/><br/>Calcule le nombre d'hôtes utilisables $N_{hôtes}$ sur ce sous-réseau.`,
-          answer: N,
-          tolerance: 0,
-          unit: '',
-          hint: 'Applique $N_{hôtes} = 2^n - 2$.',
+          statement: `${cas.t}. Il communique au technicien l'adresse du réseau, 10.20.${r}.0, et le masque /${m}.<br/><br/>Avant de commander les appareils, le technicien veut savoir combien il pourra en raccorder.<br/><br/><strong>Combien d'appareils ce sous-réseau peut-il accueillir au maximum ?</strong>`,
+          answer: N, tolerance: 0.5, unit: 'appareils',
+          pieges: [N + 2, N + 1, m],
+          hint: `Une adresse IPv4 compte 32 bits, dont ${m} pour le réseau. N'oublie pas les deux adresses réservées.`,
           solution: [
-            `$N_{hôtes} = 2^n - 2 = 2^{${n}} - 2 = ${Math.pow(2, n)} - 2 = ${N}$.`
+            `Bits disponibles pour les appareils :$$n = 32 - ${m} = ${n}$$`,
+            `Adresses utilisables :$$\\begin{aligned} N &= 2^{${n}} - 2 \\\\[4pt] N &= ${N + 2} - 2 = ${N} \\end{aligned}$$`
           ]
         };
       }
     },
-
-    probleme: {
-      context: 'Un bâtiment tertiaire de $5$ étages doit connecter ses équipements GTB (capteurs, actionneurs, passerelles) au réseau informatique existant. Chaque étage compte environ $25$ équipements à adresser. L\'administrateur réseau propose un sous-réseau par étage, avec $n=5$ bits disponibles pour la partie hôte sur chacun.',
-      tasks: [
-        'Calculer le nombre d\'hôtes utilisables avec $n=5$ bits.',
-        'Ce dimensionnement est-il suffisant pour les $25$ équipements de chaque étage ? Justifier avec une marge de sécurité.',
-        'Quelle topologie physique (étoile ou bus) recommander pour le câblage de chaque étage, et pourquoi ?',
-        'Pourquoi est-il pertinent de prévoir un sous-réseau distinct par étage plutôt qu\'un unique grand sous-réseau pour tout le bâtiment ?'
-      ],
-      solutions: [
-        '$N_{hôtes} = 2^5 - 2 = 32 - 2 = 30$.',
-        'Oui : $30$ hôtes utilisables pour $25$ équipements laisse une marge de $5$ adresses disponibles, ce qui permet d\'ajouter quelques équipements supplémentaires sans reconfigurer le sous-réseau — une marge raisonnable, ni trop juste ni excessive.',
-        'La topologie en <strong>étoile</strong> est recommandée : chaque équipement est relié individuellement au switch de l\'étage, ce qui limite l\'impact d\'une panne de câble à un seul point de mesure, contrairement à une topologie bus où un incident sur la ligne partagée affecterait tout l\'étage.',
-        'Un sous-réseau distinct par étage permet de <strong>limiter le trafic de diffusion (broadcast)</strong> à chaque étage, de faciliter le diagnostic en cas de panne (le problème est localisé à un étage précis), et de gérer plus finement les droits d\'accès et la sécurité réseau, plutôt que de mélanger tous les équipements du bâtiment dans un unique grand sous-réseau.'
-      ],
-      finalAnswer: 'Avec $n=5$ bits, chaque sous-réseau d\'étage offre $30$ hôtes utilisables, suffisant pour $25$ équipements avec une marge confortable ; une topologie étoile par étage, avec un sous-réseau dédié à chaque étage, est recommandée.'
+    {
+      titre: 'Nombre de commutateurs à prévoir',
+      source: null,
+      generate(){
+        const cas = pick([
+          { t: 'Un étage de clinique', n: [40, 95] },
+          { t: 'Un bâtiment de formation', n: [60, 130] },
+          { t: 'Un petit siège social', n: [30, 70] }
+        ]);
+        let n, r, b, k, brut;
+        do { n = rand(cas.n[0], cas.n[1]); r = pick([10, 15, 20, 25]); b = Math.ceil(n * (100 + r) / 100); brut = b / 23; k = Math.ceil(brut); }
+        while (k === Math.floor(brut) || k === Math.ceil(n / 24));
+        return {
+          statement: `${cas.t} compte ${n} appareils à raccorder au réseau : postes, téléphones et automates de GTB. Le cahier des charges impose ${r} % de ports libres en plus.<br/><br/>On installe des commutateurs de 24 ports. Sur chacun, un port sert à la liaison avec le reste du réseau : il reste 23 ports pour les appareils.<br/><br/><strong>Combien de commutateurs faut-il installer ?</strong>`,
+          answer: k, tolerance: 0.2, unit: '',
+          pieges: [Math.ceil(n / 24), k - 1],
+          hint: 'Calcule d\'abord le nombre de ports avec la réserve. Un commutateur entamé compte pour un commutateur entier.',
+          solution: [
+            `Ports nécessaires avec la réserve :$$${n} \\times ${fr(1 + r / 100, 2)} = ${fr(n * (100 + r) / 100, 2)}$$On prévoit donc ${b} ports.`,
+            `Nombre de commutateurs :$$\\dfrac{${b}}{23} \\approx ${fr(brut, 2)}$$`,
+            `On arrondit à l'entier supérieur :$$${k}\\ \\text{commutateurs}$$`
+          ]
+        };
+      }
     },
-
-    evaluation: {
-      title: 'Évaluation — Réseaux informatiques',
-      duration: '15 min',
-      questions: [
-        {
-          statement: 'Un sous-réseau IPv4 dispose de $n=3$ bits pour la partie hôte. Calculer le nombre d\'hôtes utilisables.',
-          type: 'numeric',
-          answer: 6,
-          tolerance: 0,
-          unit: '',
-          points: 3,
-          correction: '$N_{hôtes} = 2^3 - 2 = 8 - 2 = 6$.'
-        },
-        {
-          statement: 'Dans un réseau en topologie étoile, une coupure sur le câble reliant un seul équipement au switch :',
-          type: 'multiple-choice',
-          options: [
-            'Isole l\'ensemble du réseau',
-            'N\'isole que cet équipement, les autres restant fonctionnels',
-            'Rend le switch central inutilisable définitivement',
-            'N\'a aucun effet, même sur l\'équipement concerné'
-          ],
-          answer: 1,
-          points: 2,
-          correction: 'C\'est justement l\'avantage de la topologie étoile : chaque équipement ayant sa propre liaison, une coupure de câble n\'affecte que cet équipement, pas l\'ensemble du réseau.'
-        },
-        {
-          statement: 'Le brassage, dans un réseau informatique, désigne :',
-          type: 'multiple-choice',
-          options: [
-            'Le protocole logiciel utilisé par les équipements',
-            'L\'organisation des câbles dans une baie dédiée, pour reconfigurer facilement les connexions',
-            'Le calcul du nombre d\'hôtes d\'un sous-réseau',
-            'La topologie en bus exclusivement'
-          ],
-          answer: 1,
-          points: 2,
-          correction: 'Le brassage organise les câbles dans une baie dédiée, ce qui permet de reconfigurer facilement les connexions entre prises et équipements actifs sans toucher au câblage définitif.'
-        }
+    {
+      titre: 'Adressage d\'un automate de chaufferie',
+      type: 'libre',
+      source: null,
+      enonce: 'L\'informaticien d\'un collège donne ces consignes pour la chaufferie : réseau 192.168.50.0, masque 255.255.255.0, routeur en 192.168.50.254. Les adresses de 192.168.50.1 à 192.168.50.20 sont déjà prises.<br/><br/>Un apprenti propose trois adresses pour le nouvel automate : 192.168.50.255, 192.168.5.30 et 192.168.50.12.<br/><br/><strong>1. Explique pourquoi chacune des trois propositions ne convient pas.<br/>2. Propose une adresse correcte.<br/>3. L\'automate doit envoyer ses alarmes par Internet. Quel autre réglage faut-il renseigner ?</strong>',
+      correction: [
+        '<strong>1.</strong> 192.168.50.255 est l\'adresse de diffusion du sous-réseau : elle est réservée.<br/><br/>192.168.5.30 n\'appartient pas au réseau 192.168.50. L\'automate ne serait pas joignable directement.<br/><br/>192.168.50.12 est déjà utilisée : deux appareils auraient la même adresse.',
+        '<strong>2.</strong> Toute adresse de 192.168.50.21 à 192.168.50.253 convient, par exemple 192.168.50.30. Il faut la faire enregistrer par l\'informaticien.',
+        '<strong>3.</strong> L\'adresse du routeur, appelée passerelle par défaut : 192.168.50.254. Sans elle, l\'automate ne peut parler qu\'aux appareils de son sous-réseau.'
+      ]
+    },
+    {
+      titre: 'Architecture d\'une gestion centralisée rénovée',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2022',
+      enonce: 'Dans un complexe industriel, la gestion technique est rénovée. Deux automates neufs sont raccordés au poste de supervision par le réseau IP. Deux automates anciens, conservés, sont reliés aux automates neufs par le bus de terrain de leur fabricant. Deux compteurs électriques sont reliés à un automate neuf par un bus RS485, en Modbus.<br/><br/><strong>1. Classe les trois types de liaison : réseau informatique ou bus de terrain.<br/>2. Par quel chemin l\'index d\'un compteur arrive-t-il au poste de supervision ?<br/>3. Un automate neuf tombe en panne. Quelles informations risque-t-on de perdre ?<br/>4. Quel est l\'intérêt d\'avoir conservé les automates anciens ?</strong>',
+      correction: [
+        '<strong>1.</strong> La liaison IP entre le poste et les automates neufs est un réseau informatique, câblé en étoile sur un commutateur. Le bus du fabricant et le bus RS485 sont des bus de terrain.',
+        '<strong>2.</strong> Du compteur à l\'automate neuf par le bus RS485, en Modbus. Puis de l\'automate au poste de supervision par le réseau IP.',
+        '<strong>3.</strong> Les informations de ses propres sondes, et celles de tous les appareils reliés au bus par son intermédiaire : compteurs ou automates anciens.',
+        '<strong>4.</strong> On évite de les remplacer et de refaire leur câblage : le coût et la durée des travaux diminuent. Les automates neufs font le lien avec la supervision.'
       ]
     }
-  });
+  ],
+  probleme: {
+    context: 'Un immeuble de 5 étages doit raccorder sa GTB au réseau informatique. Chaque étage compte 25 équipements : régulateurs, passerelles et compteurs. L\'informaticien propose un sous-réseau /27 par étage.<br/><br/>Le local technique de chaque étage reçoit un commutateur. Le local informatique se trouve au rez-de-chaussée, à 130 m du local technique le plus éloigné.',
+    tasks: [
+      'Calculer le nombre d\'adresses utilisables dans un sous-réseau /27.',
+      'Ce choix convient-il pour un étage ? Donner la réserve, en nombre et en pourcentage du besoin.',
+      'Un commutateur de 24 ports suffit-il par étage ? Justifier.',
+      'Quel câble choisir vers le local informatique, pour l\'étage le plus éloigné ?',
+      'Donner deux avantages d\'un sous-réseau par étage.'
+    ],
+    solutions: [
+      '$$\\begin{aligned} n &= 32 - 27 = 5 \\\\[8pt] N &= 2^5 - 2 = 30 \\end{aligned}$$',
+      'Oui. Il reste :$$30 - 25 = 5\\ \\text{adresses}$$La réserve est de :$$\\dfrac{5}{25} = 20\\ \\%$$Il faut garder à l\'esprit que le routeur utilise souvent une de ces adresses.',
+      'Non. Il faut 25 ports pour les équipements, plus un port pour la liaison vers le local informatique, soit 26 ports. Il faut un modèle de 48 ports, ou deux de 24 ports.',
+      'La fibre optique : 130 m dépassent les 100 m d\'une liaison Ethernet en cuivre.',
+      'Une panne ou une erreur d\'adressage reste limitée à un étage et se trouve plus vite. Les messages de diffusion ne circulent que dans l\'étage. On peut aussi donner des droits d\'accès différents à chaque étage.'
+    ],
+    finalAnswer: 'Un sous-réseau /27 offre 30 adresses pour 25 équipements, soit 5 en réserve. Un commutateur de 24 ports ne suffit pas, et la liaison de 130 m se fait en fibre optique.'
+  }
+});

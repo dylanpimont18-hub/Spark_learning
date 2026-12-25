@@ -1,4 +1,5 @@
 # Programmes de physique-chimie — Collège à BTS
+> **Depuis décembre 2026, le site est réservé au BTS.** Les niveaux collège et lycée ci-dessous sont archivés (`archives/`) et gardés ici pour mémoire. La liste en vigueur des cours est `scripts/lib/catalogue-al.js`.
 
 > Source de vérité pour la génération des modules.
 > 🟢 = module créé | 🔴 = à faire | 🟡 = en cours
@@ -91,3 +92,21 @@
 | 8 | Chimie des solutions (pH, tampons, titrages) | `physique-bts-chimie-solutions` | 🟢 |
 | 9 | Cinétique chimique | `physique-bts-cinetique` | 🟢 |
 | 10 | Électromagnétisme (champs, induction) | `physique-bts-electromagnetisme` | 🟢 |
+
+### Ajouts de décembre 2026
+| Cours | Fichier | Statut |
+|---|---|---|
+| Structure de la matière | `physique-bts-structure-matiere` | 🟢 |
+| Réaction chimique et combustion | `physique-bts-reaction-combustion` | 🟢 |
+| Oxydoréduction et corrosion | `physique-bts-oxydoreduction` | 🟢 |
+| Traitement de l'eau | `physique-bts-traitement-eau` | 🟢 |
+| Matériaux | `physique-bts-materiaux` | 🟢 |
+| Gaz parfait et premier principe | `physique-bts-gaz-premier-principe` | 🟢 |
+| Machines thermiques | `physique-bts-machines-thermiques` | 🟢 |
+| Changements d'état | `physique-bts-changements-etat` | 🟢 |
+| Convection et rayonnement | `physique-bts-convection-rayonnement` | 🟢 |
+| Ondes et acoustique | `physique-bts-ondes-acoustique` | 🟢 |
+| Triphasé | `physique-bts-triphase` | 🟢 |
+| Convertisseurs | `physique-bts-convertisseurs` | 🟢 |
+| Mesures et incertitudes | `physique-bts-mesures-incertitudes` | 🟢 |
+| Sécurité chimique | `physique-bts-securite-chimique` | 🟢 |

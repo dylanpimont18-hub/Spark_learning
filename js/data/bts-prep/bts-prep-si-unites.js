@@ -1,598 +1,335 @@
+/* =========================================================
+   Spark Learning – data/bts-prep/bts-prep-si-unites.js
+   Remise à niveau : unités du Système international
+   ========================================================= */
+
 window.MODULES.push({
   id: 'bts-prep-si-unites',
-  level: 3,
-  subject: 'maths',
-  tag: 'prep',
-  quizShuffle: true,
-  icon: '📏',
-  title: 'Système International d\'Unités',
-  subtitle: '7 grandeurs de base, unités dérivées, préfixes — la langue commune',
-  keywords: ['SI', 'unités', 'grandeur de base', 'dérivée', 'préfixe', 'métrologie', 'newton', 'pascal', 'watt', 'joule'],
-  physics: 'Le Système International d\'Unités (SI) est le cadre légal et scientifique universel. Maîtriser les unités, c\'est éviter les erreurs de dimensionnement qui peuvent conduire à des catastrophes : la sonde Mars Climate Orbiter a été perdue en 1999 à cause d\'une confusion entre Newton et livre-force.',
+  level: 3, subject: 'maths',
+  programmes: ['fed', 'gcb'],
+  title: 'Unités du Système international',
+  subtitle: 'Unités de base, unités dérivées, préfixes et vérification d\'un calcul',
+  keywords: ['Système international', 'Unité dérivée', 'Préfixe', 'Pascal et bar', 'Joule et kilowattheure', 'Kelvin', 'Homogénéité'],
 
   cours: {
-    intro: `Les unités ne sont pas une formalité administrative : elles portent la signification physique d'un résultat.<br/><br/>Un résultat sans unité est inutilisable, voire dangereux.<br/><br/>En BTS, vous travaillerez constamment avec des grandeurs de natures différentes (électrique, mécanique, thermique, chimique), et la cohérence des unités est le premier contrôle de validité de tout calcul.`,
-
-    definitions: [
-      {
-        term: '7 grandeurs de base du SI',
-        def: `| Grandeur | Symbole | Unité | Abréviation |
-|----------|---------|-------|-------------|
-| Longueur | $l$ | mètre | m |
-| Masse | $m$ | kilogramme | kg |
-| Temps | $t$ | seconde | s |
-| Intensité électrique | $I$ | ampère | A |
-| Température thermodynamique | $T$ | kelvin | K |
-| Quantité de matière | $n$ | mole | mol |
-| Intensité lumineuse | $I_v$ | candela | cd |`,
-      },
-      {
-        term: 'Unités dérivées essentielles',
-        def: `Toutes les autres unités sont des combinaisons des 7 grandeurs de base :<br/><br/>
-| Grandeur | Unité | Symbole | En unités de base |
-|----------|-------|---------|-------------------|
-| Force | newton | N | kg·m·s⁻² |
-| Pression | pascal | Pa | kg·m⁻¹·s⁻² |
-| Énergie/Travail | joule | J | kg·m²·s⁻² |
-| Puissance | watt | W | kg·m²·s⁻³ |
-| Charge électrique | coulomb | C | A·s |
-| Tension | volt | V | kg·m²·s⁻³·A⁻¹ |
-| Résistance | ohm | Ω | kg·m²·s⁻³·A⁻² |
-| Fréquence | hertz | Hz | s⁻¹ |
-| Débit volumique | — | m³/s | m³·s⁻¹ |`,
-      },
-      {
-        term: 'Préfixes SI',
-        def: `| Préfixe | Symbole | Facteur | Exemple |
-|---------|---------|---------|---------|
-| téra | T | $10^{12}$ | TW (térawatt) |
-| giga | G | $10^{9}$ | GHz (gigahertz) |
-| méga | M | $10^{6}$ | MPa (mégapascal) |
-| kilo | k | $10^{3}$ | kW (kilowatt) |
-| milli | m | $10^{-3}$ | mm (millimètre) |
-| micro | μ | $10^{-6}$ | μF (microfarad) |
-| nano | n | $10^{-9}$ | nm (nanomètre) |
-| pico | p | $10^{-12}$ | pF (picofarad) |`,
-      },
-    ],
-
-    method: {
-      title: 'Méthode de conversion et de vérification dimensionnelle',
-      steps: [
-        `<strong>Convertir une unité</strong> — la méthode universelle est la <strong>multiplication par 1</strong> sous forme de fraction d'unités.<br/><br/>Exemple : convertir 72 km/h en m/s :<br/>$$72\\;\\frac{\\text{km}}{\\text{h}} = 72 \\times \\frac{1000\\;\\text{m}}{1\\;\\text{km}} \\times \\frac{1\\;\\text{h}}{3600\\;\\text{s}} = \\frac{72000}{3600}\\;\\frac{\\text{m}}{\\text{s}} = 20\\;\\frac{\\text{m}}{\\text{s}}$$`,
-        `<strong>Vérifier la cohérence dimensionnelle</strong> — toute équation physique doit être homogène : les deux membres doivent avoir la même dimension.<br/><br/>Exemple : $P = F \\times v$ (puissance = force × vitesse)<br/>$[P] = \\text{W} = \\text{kg·m}^2\\text{s}^{-3}$<br/>$[F \\times v] = \\text{N} \\times \\text{m/s} = \\text{kg·m·s}^{-2} \\times \\text{m·s}^{-1} = \\text{kg·m}^2\\text{s}^{-3}$ ✓`,
-      ],
-    },
-
-    example: {
-      statement: 'Quatre exemples illustrent la maîtrise des unités SI dans les filières BTS techniques.',
-      steps: [
-        `<strong>Exemple 1 — Électrotechnique : unité du watt</strong><br/><br/>La puissance électrique $P = U \\times I$ :<br/>$[U \\times I] = \\text{V} \\times \\text{A} = \\text{W}$<br/><br/>En unités de base : $\\text{V} = \\text{kg·m}^2\\text{s}^{-3}\\text{A}^{-1}$, donc $\\text{V·A} = \\text{kg·m}^2\\text{s}^{-3} = \\text{W}$ ✓`,
-        `<strong>Exemple 2 — BTP : unité du pascal</strong><br/><br/>La pression $P = F/A$ (force par unité de surface) : $[F/A] = \\text{N/m}^2 = \\text{Pa}$<br/><br/>En pratique, une pression de 6 bar s'exprime : $6\\;\\text{bar} = 6 \\times 10^5\\;\\text{Pa} = 0{,}6\\;\\text{MPa} = 600\\;\\text{kPa}$`,
-        `<strong>Exemple 3 — Maintenance : énergie en kWh vs joules</strong><br/><br/>Un moteur consomme $P = 5{,}5\\;\\text{kW}$ pendant $t = 8\\;\\text{h}$ :<br/>$W = P \\times t = 5{,}5\\;\\text{kW} \\times 8\\;\\text{h} = 44\\;\\text{kWh}$<br/><br/>Conversion en joules : $44\\;\\text{kWh} = 44 \\times 3{,}6 \\times 10^6\\;\\text{J} = 1{,}584 \\times 10^8\\;\\text{J} = 158{,}4\\;\\text{MJ}$`,
-        `<strong>Exemple 4 — Chimie : la mole</strong><br/><br/>La mole est la quantité de matière contenant $6{,}022 \\times 10^{23}$ entités (nombre d'Avogadro). La masse molaire relie masse et quantité : $n = m/M$.<br/><br/>Pour 180 g d'eau ($M_{\\text{H}_2\\text{O}} = 18\\;\\text{g/mol}$) : $n = 180/18 = 10\\;\\text{mol}$`,
-      ],
-      answer: 'La cohérence dimensionnelle est le premier contrôle de validité de tout calcul technique. Vérifier systématiquement que les membres d\'une équation ont les mêmes dimensions.',
-    },
-
-    formulas: [
-      '<strong>Pression</strong> : $P = F/A \\quad [\\text{Pa} = \\text{N/m}^2]$',
-      '<strong>Puissance mécanique</strong> : $P = F \\times v \\quad [\\text{W} = \\text{N·m/s}]$',
-      '<strong>Énergie</strong> : $W = P \\times t \\quad [\\text{J} = \\text{W·s}]$',
-      '<strong>kWh → J</strong> : $1\\;\\text{kWh} = 3{,}6 \\times 10^6\\;\\text{J}$',
-      '<strong>bar → Pa</strong> : $1\\;\\text{bar} = 10^5\\;\\text{Pa} = 100\\;\\text{kPa}$',
-      '<strong>km/h → m/s</strong> : $v_{\\text{m/s}} = v_{\\text{km/h}} \\times \\dfrac{1}{3{,}6}$',
-      '<strong>Quantité de matière</strong> : $n = m/M \\quad [\\text{mol}]$',
-    ],
-
+    intro: 'Sur un chantier, le manomètre est gradué en bar, la notice de la pompe donne des kilopascals et la formule du cours demande des pascals. La facture compte des kilowattheures, la documentation technique des mégajoules.<br/><br/>Un résultat dans la mauvaise unité peut faire choisir une pompe dix fois trop forte. En 1999, une sonde spatiale a même été perdue près de Mars : deux équipes n\'utilisaient pas la même unité.',
+    principe: 'Le Système international (SI) repose sur <strong>sept unités de base</strong>. Toutes les autres sont des combinaisons de celles-ci : le newton, le pascal, le joule ou le watt.<br/><br/><strong>Un préfixe multiplie l\'unité</strong> par une puissance de 10. D\'un préfixe au suivant, sur le schéma, le facteur est de 1 000.<br/><br/><strong>Une formule est écrite pour les unités SI.</strong> On convertit donc les données avant de calculer, et on choisit une unité lisible à la fin.<br/><br/><strong>Les unités permettent de vérifier une formule.</strong> Les deux côtés d\'une égalité doivent avoir la même unité. Si ce n\'est pas le cas, la formule est fausse, même si le nombre paraît raisonnable.',
     diagram: {
-      theme: 'maths',
-      kicker: 'Préfixes SI et unités dérivées',
-      title: 'Échelle logarithmique de $10^{-12}$ à $10^{12}$ — les huit préfixes SI',
-      description: 'Chaque repère correspond à un préfixe SI du cours, illustré par une unité dérivée réellement citée : farad, mètre, watt, pascal, hertz. Au centre, les 7 grandeurs de base du SI ($10^0$).',
+      title: 'Les préfixes, de 1 000 en 1 000',
       svg: `
-        <svg viewBox="0 0 480 210" role="img" aria-labelledby="bts-siunites-echelle-title bts-siunites-echelle-desc">
-          <title id="bts-siunites-echelle-title">Echelle logarithmique des huit prefixes SI de pico a tera</title>
-          <desc id="bts-siunites-echelle-desc">Un axe gradue de 10 puissance -12 a 10 puissance 12 place les huit prefixes SI cites dans le cours (pico, nano, micro, milli, kilo, mega, giga, tera) avec un exemple d'unite derivee pour chacun : picofarad, nanometre, microfarad, millimetre, kilowatt, megapascal, gigahertz, terawatt. Au centre, a l'exposant zero, les sept grandeurs de base du systeme international.</desc>
-          <line class="grid-line" x1="55.0" y1="40" x2="55.0" y2="130"></line>
-          <line class="grid-line" x1="101.3" y1="40" x2="101.3" y2="130"></line>
-          <line class="grid-line" x1="147.5" y1="40" x2="147.5" y2="130"></line>
-          <line class="grid-line" x1="193.8" y1="40" x2="193.8" y2="130"></line>
-          <line class="grid-line" x1="240.0" y1="40" x2="240.0" y2="130"></line>
-          <line class="grid-line" x1="286.3" y1="40" x2="286.3" y2="130"></line>
-          <line class="grid-line" x1="332.5" y1="40" x2="332.5" y2="130"></line>
-          <line class="grid-line" x1="378.8" y1="40" x2="378.8" y2="130"></line>
-          <line class="grid-line" x1="425.0" y1="40" x2="425.0" y2="130"></line>
-          <line class="axis" x1="40" y1="130" x2="440" y2="130"></line>
-          <line class="axis" x1="55.0" y1="130" x2="55.0" y2="136"></line>
-          <line class="axis" x1="101.3" y1="130" x2="101.3" y2="136"></line>
-          <line class="axis" x1="147.5" y1="130" x2="147.5" y2="136"></line>
-          <line class="axis" x1="193.8" y1="130" x2="193.8" y2="136"></line>
-          <line class="axis" x1="240.0" y1="130" x2="240.0" y2="136"></line>
-          <line class="axis" x1="286.3" y1="130" x2="286.3" y2="136"></line>
-          <line class="axis" x1="332.5" y1="130" x2="332.5" y2="136"></line>
-          <line class="axis" x1="378.8" y1="130" x2="378.8" y2="136"></line>
-          <line class="axis" x1="425.0" y1="130" x2="425.0" y2="136"></line>
-          <text class="label" x="55.0" y="150" text-anchor="middle">p</text>
-          <text class="label" x="101.3" y="150" text-anchor="middle">n</text>
-          <text class="label" x="147.5" y="150" text-anchor="middle">μ</text>
-          <text class="label" x="193.8" y="150" text-anchor="middle">m</text>
-          <text class="label" x="240.0" y="150" text-anchor="middle">base</text>
-          <text class="label" x="286.3" y="150" text-anchor="middle">k</text>
-          <text class="label" x="332.5" y="150" text-anchor="middle">M</text>
-          <text class="label" x="378.8" y="150" text-anchor="middle">G</text>
-          <text class="label" x="425.0" y="150" text-anchor="middle">T</text>
-          <text class="tick-label" x="55.0" y="167" text-anchor="middle">10⁻¹²</text>
-          <text class="tick-label" x="101.3" y="167" text-anchor="middle">10⁻⁹</text>
-          <text class="tick-label" x="147.5" y="167" text-anchor="middle">10⁻⁶</text>
-          <text class="tick-label" x="193.8" y="167" text-anchor="middle">10⁻³</text>
-          <text class="tick-label" x="240.0" y="167" text-anchor="middle">10⁰</text>
-          <text class="tick-label" x="286.3" y="167" text-anchor="middle">10³</text>
-          <text class="tick-label" x="332.5" y="167" text-anchor="middle">10⁶</text>
-          <text class="tick-label" x="378.8" y="167" text-anchor="middle">10⁹</text>
-          <text class="tick-label" x="425.0" y="167" text-anchor="middle">10¹²</text>
-          <text class="axis-label" x="440" y="190" text-anchor="end">Échelle log — facteur 1000 entre préfixes voisins</text>
-          <line class="guide-line" x1="55.0" y1="64" x2="55.0" y2="130"></line>
-          <line class="guide-line" x1="101.3" y1="86" x2="101.3" y2="130"></line>
-          <line class="guide-line" x1="147.5" y1="64" x2="147.5" y2="130"></line>
-          <line class="guide-line" x1="193.8" y1="86" x2="193.8" y2="130"></line>
-          <line class="guide-line" x1="240.0" y1="64" x2="240.0" y2="130"></line>
-          <line class="guide-line" x1="286.3" y1="86" x2="286.3" y2="130"></line>
-          <line class="guide-line" x1="332.5" y1="64" x2="332.5" y2="130"></line>
-          <line class="guide-line" x1="378.8" y1="86" x2="378.8" y2="130"></line>
-          <line class="guide-line" x1="425.0" y1="64" x2="425.0" y2="130"></line>
-          <circle class="plot-point" cx="55.0" cy="130" r="4"></circle>
-          <circle class="plot-point" cx="101.3" cy="130" r="4"></circle>
-          <circle class="plot-point" cx="147.5" cy="130" r="4"></circle>
-          <circle class="plot-point" cx="193.8" cy="130" r="4"></circle>
-          <circle class="plot-point-alt" cx="240.0" cy="130" r="4"></circle>
-          <circle class="plot-point" cx="286.3" cy="130" r="4"></circle>
-          <circle class="plot-point" cx="332.5" cy="130" r="4"></circle>
-          <circle class="plot-point" cx="378.8" cy="130" r="4"></circle>
-          <circle class="plot-point" cx="425.0" cy="130" r="4"></circle>
-          <text class="annotation-label" x="55.0" y="58" text-anchor="middle">pF</text>
-          <text class="annotation-label" x="101.3" y="80" text-anchor="middle">nm</text>
-          <text class="annotation-label" x="147.5" y="58" text-anchor="middle">μF</text>
-          <text class="annotation-label" x="193.8" y="80" text-anchor="middle">mm</text>
-          <text class="annotation-label" x="240.0" y="58" text-anchor="middle">7 grandeurs</text>
-          <text class="annotation-label" x="286.3" y="80" text-anchor="middle">kW</text>
-          <text class="annotation-label" x="332.5" y="58" text-anchor="middle">MPa</text>
-          <text class="annotation-label" x="378.8" y="80" text-anchor="middle">GHz</text>
-          <text class="annotation-label" x="425.0" y="58" text-anchor="middle">TW</text>
-        </svg>
-      `,
-      notes: [
-        'Le <strong>picofarad (pF)</strong> vaut $10^{-12}$ F — capacités très faibles en électronique RF, citées dans le cours.',
-        'Le <strong>nanomètre (nm)</strong> vaut $10^{-9}$ m — préfixe nano du cours.',
-        'Le <strong>microfarad (μF)</strong> vaut $10^{-6}$ F — condensateur, préfixe micro du cours.',
-        'Le <strong>millimètre (mm)</strong> vaut $10^{-3}$ m — préfixe milli, épaisseur ou courant (mA) selon le cours.',
-        'Au centre ($10^0$), les <strong>7 grandeurs de base</strong> du SI : mètre, kilogramme, seconde, ampère, kelvin, mole, candela.',
-        'Le <strong>kilowatt (kW)</strong> vaut $10^3$ W — exemple du cours (moteur, chaudière).',
-        'Le <strong>mégapascal (MPa)</strong> vaut $10^6$ Pa — pression, exemple du cours ($6$ bar $= 0{,}6$ MPa).',
-        'Le <strong>gigahertz (GHz)</strong> vaut $10^9$ Hz — fréquence d\'horloge d\'un processeur ou d\'une liaison radio.',
-        'Le <strong>térawatt (TW)</strong> vaut $10^{12}$ W — ordre de grandeur de la puissance appelée par un grand réseau électrique national.'
-      ],
-      reading: 'Chaque préfixe est séparé du suivant par un <strong>facteur 1000</strong> : lire une valeur sur cette échelle, c\'est compter des sauts de trois puissances de 10.<br/><br/>Les unités dérivées choisies en exemple (farad, mètre, watt, pascal, hertz) sont celles que tu manipuleras tous les jours en BTS.',
-      caption: 'Échelle logarithmique de $10^{-12}$ à $10^{12}$ : les huit préfixes SI du cours, chacun illustré par une unité dérivée caractéristique (F, m, W, Pa, Hz).'
+        <svg viewBox="0 0 360 190" role="img" aria-labelledby="psi-t psi-d">
+          <title id="psi-t">Échelle des préfixes, du pico au téra</title>
+          <desc id="psi-d">Un axe horizontal porte neuf repères : pico, nano, micro, milli, l'unité, kilo, méga, giga et téra. Chaque repère vaut mille fois le précédent. Un exemple d'unité est donné pour six d'entre eux.</desc>
+          <path class="axe" d="M10 90H350"/>
+          <path class="trait" d="M20 82V98M60 82V98M100 82V98M140 82V98M180 78V102M220 82V98M260 82V98M300 82V98M340 82V98"/>
+          <path class="chaud" d="M180 46L220 46M212.8 42.5L220 46L212.8 49.5"/>
+          <text class="accent" x="200" y="34" font-size="13" text-anchor="middle">× 1 000</text>
+          <text class="accent" x="20" y="72" font-size="15" text-anchor="middle">p</text>
+          <text class="accent" x="60" y="72" font-size="15" text-anchor="middle">n</text>
+          <text class="accent" x="100" y="72" font-size="15" text-anchor="middle">µ</text>
+          <text class="accent" x="140" y="72" font-size="15" text-anchor="middle">m</text>
+          <text class="accent" x="180" y="72" font-size="13" text-anchor="middle">unité</text>
+          <text class="accent" x="220" y="72" font-size="15" text-anchor="middle">k</text>
+          <text class="accent" x="260" y="72" font-size="15" text-anchor="middle">M</text>
+          <text class="accent" x="300" y="72" font-size="15" text-anchor="middle">G</text>
+          <text class="accent" x="340" y="72" font-size="15" text-anchor="middle">T</text>
+          <text class="texte" x="20" y="118" font-size="13" text-anchor="middle">10⁻¹²</text>
+          <text class="texte" x="60" y="118" font-size="13" text-anchor="middle">10⁻⁹</text>
+          <text class="texte" x="100" y="118" font-size="13" text-anchor="middle">10⁻⁶</text>
+          <text class="texte" x="140" y="118" font-size="13" text-anchor="middle">10⁻³</text>
+          <text class="texte" x="180" y="118" font-size="13" text-anchor="middle">1</text>
+          <text class="texte" x="220" y="118" font-size="13" text-anchor="middle">10³</text>
+          <text class="texte" x="260" y="118" font-size="13" text-anchor="middle">10⁶</text>
+          <text class="texte" x="300" y="118" font-size="13" text-anchor="middle">10⁹</text>
+          <text class="texte" x="340" y="118" font-size="13" text-anchor="middle">10¹²</text>
+          <path class="pointille" d="M10 134H350"/>
+          <text class="texte-doux" x="100" y="156" font-size="13" text-anchor="middle">µF</text>
+          <text class="texte-doux" x="140" y="156" font-size="13" text-anchor="middle">mA</text>
+          <text class="texte-doux" x="180" y="156" font-size="13" text-anchor="middle">W</text>
+          <text class="texte-doux" x="220" y="156" font-size="13" text-anchor="middle">kPa</text>
+          <text class="texte-doux" x="260" y="156" font-size="13" text-anchor="middle">MW</text>
+          <text class="texte-doux" x="300" y="156" font-size="13" text-anchor="middle">GJ</text>
+          <text class="texte-doux" x="180" y="180" font-size="13" text-anchor="middle">exemples du métier</text>
+        </svg>`,
+      caption: 'Vers la droite, chaque repère vaut 1 000 fois le précédent. Attention à la casse : « m » signifie milli et « M » méga.'
     },
-
-    recap: [
-      '7 grandeurs de base du SI : m, kg, s, A, K, mol, cd',
-      'Unités dérivées clés : N, Pa, J, W, V, Ω, Hz',
-      '$1\\;\\text{kWh} = 3{,}6\\;\\text{MJ}$ — $1\\;\\text{bar} = 10^5\\;\\text{Pa}$ — $1\\;\\text{km/h} = \\dfrac{1}{3{,}6}\\;\\text{m/s}$',
-      'Vérifier toujours la cohérence dimensionnelle de vos équations',
-      'Préfixes : T(10¹²), G(10⁹), M(10⁶), k(10³), m(10⁻³), μ(10⁻⁶), n(10⁻⁹), p(10⁻¹²)',
+    definitions: [
+      { term: 'Les sept unités de base', def: 'Mètre (m) pour la longueur, kilogramme (kg) pour la masse, seconde (s) pour le temps, ampère (A) pour l\'intensité électrique, kelvin (K) pour la température, mole (mol) pour la quantité de matière, candela (cd) pour l\'intensité lumineuse.' },
+      { term: 'Unité dérivée', def: 'Unité construite à partir des unités de base. Le newton (N) vaut 1 kg·m/s², le pascal (Pa) 1 N/m², le joule (J) 1 N·m, le watt (W) 1 J/s, le volt (V) 1 W/A et l\'ohm (Ω) 1 V/A.' },
+      { term: 'Bar', def: 'Unité de pression courante sur les chantiers, mais hors SI. 1 bar vaut 100 000 Pa, soit 100 kPa. Donc 1 MPa vaut 10 bar.' },
+      { term: 'Kilowattheure (kWh)', def: 'Énergie fournie par une puissance de 1 kW pendant 1 heure. Ce n\'est pas une unité SI : 1 kWh vaut 3,6 millions de joules, soit 3,6 MJ.' },
+      { term: 'Kelvin et degré Celsius', def: 'Une température se convertit en ajoutant 273,15 aux degrés Celsius. Un écart de température, lui, a la même valeur dans les deux unités.' },
+      { term: 'Mole (mol)', def: 'Quantité de matière qui regroupe $6{,}02 \\times 10^{23}$ molécules ou atomes. On la calcule en divisant la masse par la masse molaire.' },
+      { term: 'Formule homogène', def: 'Formule dont les deux côtés s\'expriment dans la même unité.' }
     ],
-
-    piege: `<strong>Pièges fréquents</strong><br/><br/>
-• <strong>kg et g</strong> : l'unité SI de masse est le kilogramme (kg), pas le gramme. Une masse de 500 g = 0,5 kg dans les calculs.<br/><br/>
-• <strong>°C vs K</strong> : la température thermodynamique est en kelvin (K). Pour les différences de température, 1°C = 1 K. Mais $T(K) = T(°C) + 273{,}15$.<br/><br/>
-• <strong>kWh n'est pas une unité SI</strong> : l'énergie SI est le joule. Le kWh est une unité pratique commerciale. 1 kWh = 3,6 MJ.<br/><br/>
-• <strong>bar et atm</strong> : pas des unités SI. 1 bar = 10⁵ Pa. 1 atm ≈ 1,013 bar. La pression SI est le pascal.<br/><br/>
-• <strong>Milli vs Méga</strong> : m (minuscule) = milli (10⁻³), M (majuscule) = méga (10⁶). La casse est cruciale.`,
+    formulas: [
+      { tex: 'p = \\dfrac{F}{S}', legende: '$p$ : pression (Pa)<br/>$F$ : force (N)<br/>$S$ : surface (m²)' },
+      { tex: 'E = P \\times t', legende: '$E$ : énergie (J)<br/>$P$ : puissance (W)<br/>$t$ : durée (s)<br/>Avec des kW et des heures, on obtient des kWh.' },
+      { tex: '\\begin{aligned} 1\\ \\text{bar} &= 10^5\\ \\text{Pa} = 100\\ \\text{kPa} \\\\[4pt] 1\\ \\text{kWh} &= 3{,}6\\ \\text{MJ} \\end{aligned}', legende: 'Les deux conversions les plus utilisées en génie climatique' },
+      { tex: 'v_{\\text{m/s}} = \\dfrac{v_{\\text{km/h}}}{3{,}6}', legende: '1 km compte 1 000 m et 1 h compte 3 600 s, d\'où le facteur 3,6' },
+      { tex: 'T = \\theta + 273{,}15', legende: '$T$ : température en kelvins (K)<br/>$\\theta$ : température en degrés Celsius (°C)' },
+      { tex: 'n = \\dfrac{m}{M}', legende: '$n$ : quantité de matière (mol)<br/>$m$ : masse (g)<br/>$M$ : masse molaire (g/mol)' }
+    ],
+    method: {
+      title: 'Mener un calcul sans se tromper d\'unité',
+      steps: [
+        'Écrire chaque donnée avec son unité, puis la convertir en unité SI.',
+        'Pour convertir, remplacer l\'unité par sa valeur : dans 72 km/h, mettre 1 000 m à la place de km et 3 600 s à la place de h.',
+        'Vérifier la formule en remplaçant chaque grandeur par son unité : les deux côtés doivent être identiques.',
+        'Calculer, puis écrire le résultat avec l\'unité SI obtenue.',
+        'Passer à une unité lisible et comparer à un ordre de grandeur connu.'
+      ]
+    },
+    example: {
+      statement: 'Une pompe absorbe 5,5 kW pendant 8 heures. Sa notice annonce une pression de 6 bar.<br/><br/>Exprimer l\'énergie consommée en kWh puis en MJ, et la pression en Pa puis en MPa.',
+      steps: [
+        'Énergie en kilowattheures :$$E = 5{,}5 \\times 8 = 44\\ \\text{kWh}$$',
+        'Énergie en mégajoules, avec 1 kWh = 3,6 MJ :$$E = 44 \\times 3{,}6 = 158{,}4\\ \\text{MJ}$$',
+        'Pression en pascals :$$p = 6 \\times 10^5\\ \\text{Pa}$$',
+        'Pression en mégapascals :$$p = \\dfrac{6 \\times 10^5}{10^6} = 0{,}6\\ \\text{MPa}$$'
+      ],
+      answer: 'La pompe consomme 44 kWh, soit 158,4 MJ. La pression de 6 bar vaut 600 000 Pa, soit 0,6 MPa.'
+    },
+    piege: '<strong>Ajouter 273,15 à un écart de température.</strong> Une pièce passe de 18 °C à 21 °C : l\'écart est de 3 °C, donc de 3 K, et non de 276 K. En kelvins, les deux températures sont décalées de la même valeur, qui disparaît dans la soustraction.<br/><br/>Autre point de vigilance : l\'unité SI de masse est le kilogramme, pas le gramme. Une masse de 500 g s\'écrit 0,5 kg dans une formule de mécanique.',
+    recap: [
+      'Le SI compte sept unités de base ; les autres unités s\'en déduisent.',
+      'Une formule s\'utilise avec des unités SI, sauf indication contraire.',
+      '1 bar vaut 100 kPa et 1 kWh vaut 3,6 MJ.',
+      'Un écart de température a la même valeur en °C et en K.',
+      'Les deux côtés d\'une formule doivent avoir la même unité : c\'est le contrôle le plus rapide.'
+    ]
   },
 
   quiz: [
     {
-      q: 'Quelle est l\'unité SI de la force ?',
-      options: ['Joule (J)', 'Newton (N)', 'Pascal (Pa)', 'Watt (W)'],
-      answer: 1,
-      correction: 'N (newton) = kg·m·s⁻². Le joule est l\'énergie, le pascal est la pression, le watt est la puissance.',
-    },
-    {
-      q: 'Un condensateur vaut $470\\;\\mu\\text{F}$. En farads, cela représente :',
-      options: ['$470 \\times 10^3\\;\\text{F}$', '$4{,}7 \\times 10^{-2}\\;\\text{F}$', '$470 \\times 10^{-3}\\;\\text{F}$', '$470 \\times 10^{-6}\\;\\text{F}$'],
-      answer: 3,
-      correction: '1 μF = 10⁻⁶ F, donc 470 μF = 470 × 10⁻⁶ F.',
-    },
-    {
-      q: 'La puissance $P = U \\times I$ en unités SI donne :',
-      options: ['Volts', 'Joules', 'Watts', 'Ampères·Ohms'],
+      q: 'Laquelle de ces unités fait partie des sept unités de base du Système international ?',
+      options: ['Le newton', 'Le watt', 'Le kelvin', 'Le pascal'],
       answer: 2,
-      correction: 'V × A = W (watt). La puissance s\'exprime en watts dans le SI.',
+      correction: 'Le kelvin est l\'unité de base de la température. Le newton, le watt et le pascal sont des unités dérivées, construites avec le kilogramme, le mètre et la seconde.'
     },
     {
-      q: 'Convertir $72\\;\\text{km/h}$ en m/s :',
-      figure: {
-        svg: `
-          <svg viewBox="0 0 360 140" role="img" aria-labelledby="qsi-kmh-title qsi-kmh-desc">
-            <title id="qsi-kmh-title">Conversion des kilometres par heure en metres par seconde</title>
-            <desc id="qsi-kmh-desc">Un schema decompose la conversion en deux etapes : les kilometres sont multiplies par mille pour devenir des metres, tandis que les heures sont multipliees par 3600 pour devenir des secondes. Le facteur global est donc mille divise par 3600, soit une division par 3,6.</desc>
-            <rect x="20" y="42" width="90" height="46" rx="8" fill="color-mix(in srgb, var(--diagram-accent) 14%, var(--bg-card))" stroke="color-mix(in srgb, var(--diagram-accent) 40%, var(--border))"></rect>
-            <text class="axis-label" x="65" y="72" text-anchor="middle">km/h</text>
-            <rect x="250" y="42" width="90" height="46" rx="8" fill="color-mix(in srgb, var(--accent) 16%, var(--bg-card))" stroke="color-mix(in srgb, var(--accent) 42%, var(--border))"></rect>
-            <text class="axis-label" x="295" y="72" text-anchor="middle">m/s</text>
-            <line class="curve-main" x1="112" y1="65" x2="240" y2="65"></line>
-            <polygon points="250,65 232,58 232,72" fill="var(--primary)"></polygon>
-            <text class="tick-label" x="176" y="42" text-anchor="middle">km → m : × 1000</text>
-            <text class="tick-label" x="176" y="58" text-anchor="middle">h → s : × 3600</text>
-            <text class="annotation-label" x="176" y="92" text-anchor="middle" fill="var(--secondary)">soit ÷ 3,6</text>
-            <text class="tick-label" x="20" y="124">Contrôle : 3,6 km/h = 1 m/s</text>
-          </svg>
-        `,
-        caption: 'Deux conversions imbriquées : ×1000 au numérateur, ×3600 au dénominateur, soit ÷ 3,6.'
-      },
-      options: ['72 m/s', '20 m/s', '25,9 m/s', '259 m/s'],
+      q: 'Un manomètre indique 4 bar sur un réseau d\'eau. Quelle est cette pression en kPa ?',
+      options: ['40 kPa', '400 kPa', '4 000 kPa', '0,04 kPa'],
       answer: 1,
-      correction: '72 km/h = 72 × 1000/3600 = 72/3,6 = 20 m/s. Règle pratique : diviser par 3,6.',
+      correction: '1 bar vaut 100 kPa, donc 4 bar valent 400 kPa. La valeur 4 000 vient d\'un facteur 1 000, qui est celui du préfixe « kilo », pas celui du bar.'
     },
     {
-      q: 'Quelle est l\'unité SI de la pression ?',
-      options: ['Pascal (Pa)', 'Bar', 'Atmosphère (atm)', 'N/cm²'],
+      q: 'Un essai de tuyauterie est prévu à 2,5 MPa. Quelle valeur doit afficher un manomètre gradué en bar ?',
+      options: ['0,25 bar', '2,5 bar', '250 bar', '25 bar'],
+      answer: 3,
+      correction: '$2{,}5\\ \\text{MPa} = 25 \\times 10^5\\ \\text{Pa}$, soit 25 bar. Le repère à garder : 1 MPa vaut 10 bar. La valeur 0,25 vient d\'une division au lieu d\'une multiplication.'
+    },
+    {
+      q: 'Le vent souffle à 72 km/h sur une unité extérieure en toiture. Quelle est cette vitesse en m/s ?',
+      options: ['20 m/s', '259 m/s', '1,2 m/s', '7,2 m/s'],
       answer: 0,
-      correction: 'Le pascal (Pa = N/m²) est l\'unité SI de la pression. Bar, atm, psi, N/cm² sont des unités hors-SI (utilisées en pratique mais non SI).',
+      correction: '$\\dfrac{72}{3{,}6} = 20$ m/s. La valeur 259 vient d\'une multiplication par 3,6. La valeur 1,2 vient d\'une division par 60, comme si le résultat était en km par minute.'
     },
     {
-      q: 'Un moteur consomme 5 kW pendant 2 heures. L\'énergie consommée en joules est :',
-      options: ['$10\\;\\text{J}$', '$36\\;\\text{MJ}$', '$10\\;\\text{kWh}$', '$36\\;\\text{kJ}$'],
-      answer: 1,
-      correction: 'W = 5 kW × 2 h = 10 kWh = 10 × 3,6 × 10⁶ J = 36 MJ. (1 kWh = 3,6 MJ)',
-    },
-    {
-      q: 'Parmi ces grandeurs, laquelle est une grandeur de BASE du SI (pas dérivée) ?',
-      figure: {
-        svg: `
-          <svg viewBox="0 0 400 175" role="img" aria-labelledby="qsi-base-title qsi-base-desc">
-            <title id="qsi-base-title">Les sept grandeurs de base du systeme international</title>
-            <desc id="qsi-base-desc">Sept pastilles alignees representent les sept grandeurs de base du systeme international : la longueur en metre, la masse en kilogramme, le temps en seconde, le courant electrique en ampere, la temperature en kelvin, la quantite de matiere en mole et l'intensite lumineuse en candela. En dessous, quelques unites derivees comme le newton, le pascal, le watt et le volt sont presentees comme des combinaisons de ces sept-la.</desc>
-            <text class="annotation-label" x="20" y="26">Les 7 grandeurs de BASE</text>
-            <rect x="20" y="38" width="50" height="42" rx="8" fill="color-mix(in srgb, var(--diagram-accent) 16%, var(--bg-card))" stroke="color-mix(in srgb, var(--diagram-accent) 40%, var(--border))"></rect>
-            <text class="tick-label" x="45" y="56" text-anchor="middle">longueur</text>
-            <text class="annotation-label" x="45" y="72" text-anchor="middle">m</text>
-            <rect x="76" y="38" width="50" height="42" rx="8" fill="color-mix(in srgb, var(--diagram-accent) 16%, var(--bg-card))" stroke="color-mix(in srgb, var(--diagram-accent) 40%, var(--border))"></rect>
-            <text class="tick-label" x="101" y="56" text-anchor="middle">masse</text>
-            <text class="annotation-label" x="101" y="72" text-anchor="middle">kg</text>
-            <rect x="132" y="38" width="50" height="42" rx="8" fill="color-mix(in srgb, var(--diagram-accent) 16%, var(--bg-card))" stroke="color-mix(in srgb, var(--diagram-accent) 40%, var(--border))"></rect>
-            <text class="tick-label" x="157" y="56" text-anchor="middle">temps</text>
-            <text class="annotation-label" x="157" y="72" text-anchor="middle">s</text>
-            <rect x="188" y="38" width="50" height="42" rx="8" fill="color-mix(in srgb, var(--diagram-accent) 16%, var(--bg-card))" stroke="color-mix(in srgb, var(--diagram-accent) 40%, var(--border))"></rect>
-            <text class="tick-label" x="213" y="56" text-anchor="middle">courant</text>
-            <text class="annotation-label" x="213" y="72" text-anchor="middle">A</text>
-            <rect x="244" y="38" width="50" height="42" rx="8" fill="color-mix(in srgb, var(--diagram-accent) 16%, var(--bg-card))" stroke="color-mix(in srgb, var(--diagram-accent) 40%, var(--border))"></rect>
-            <text class="tick-label" x="269" y="56" text-anchor="middle">temp.</text>
-            <text class="annotation-label" x="269" y="72" text-anchor="middle">K</text>
-            <rect x="300" y="38" width="46" height="42" rx="8" fill="color-mix(in srgb, var(--diagram-accent) 16%, var(--bg-card))" stroke="color-mix(in srgb, var(--diagram-accent) 40%, var(--border))"></rect>
-            <text class="tick-label" x="323" y="56" text-anchor="middle">matière</text>
-            <text class="annotation-label" x="323" y="72" text-anchor="middle">mol</text>
-            <rect x="352" y="38" width="46" height="42" rx="8" fill="color-mix(in srgb, var(--diagram-accent) 16%, var(--bg-card))" stroke="color-mix(in srgb, var(--diagram-accent) 40%, var(--border))"></rect>
-            <text class="tick-label" x="375" y="56" text-anchor="middle">lumière</text>
-            <text class="annotation-label" x="375" y="72" text-anchor="middle">cd</text>
-
-            <line class="graph-line" x1="200" y1="88" x2="200" y2="104" stroke="var(--secondary)"></line>
-            <polygon points="200,114 193,97 207,97" fill="var(--secondary)"></polygon>
-            <text class="annotation-label" x="20" y="136" fill="var(--secondary)">Unités DÉRIVÉES — des combinaisons des sept ci-dessus</text>
-            <text class="tick-label" x="20" y="156">N = kg·m·s⁻²   Pa = kg·m⁻¹·s⁻²   W = kg·m²·s⁻³</text>
-          </svg>
-        `,
-        caption: 'Sept grandeurs de base seulement ; toutes les autres unités s\'en déduisent par produits et quotients.'
-      },
-      options: ['Volt (V)', 'Newton (N)', 'Ampère (A)', 'Watt (W)'],
+      q: 'Une résistance électrique de 5 kW chauffe un ballon pendant 2 heures. Quelle énergie a-t-elle fournie ?',
+      options: ['10 MJ', '2,8 MJ', '36 MJ', '600 MJ'],
       answer: 2,
-      correction: 'L\'ampère (A) est une des 7 grandeurs de base du SI. Le volt, le newton et le watt sont des unités dérivées.',
+      correction: '$5 \\times 2 = 10$ kWh, puis $10 \\times 3{,}6 = 36$ MJ. La valeur 10 est en kWh, pas en MJ. La valeur 2,8 vient d\'une division par 3,6.'
     },
     {
-      q: 'La résistivité d\'un matériau s\'exprime en Ω·m. En unités de base, l\'ohm vaut :',
-      options: ['kg·m²·s⁻³·A⁻²', 'kg·m·s⁻²', 'kg·m²·s⁻²', 'A·s'],
+      q: 'La température d\'un local passe de 15 °C à 20 °C. De combien de kelvins a-t-elle augmenté ?',
+      options: ['278,15 K', '5 K', '293,15 K', '1,3 K'],
+      answer: 1,
+      correction: 'Un écart de 5 °C est un écart de 5 K. On n\'ajoute 273,15 que pour convertir une température : 293,15 K est la température finale, pas l\'augmentation.'
+    },
+    {
+      q: 'Un capteur affiche une température de 350 K. Quelle est cette température en degrés Celsius ?',
+      options: ['623,15 °C', '350 °C', '−76,85 °C', '76,85 °C'],
+      answer: 3,
+      correction: '$350 - 273{,}15 = 76{,}85$ °C. La valeur 623,15 vient d\'une addition : ce serait le bon geste pour passer de °C en K.'
+    },
+    {
+      q: 'Le débit massique est en kg/s, la capacité thermique en J/(kg·K) et l\'écart de température en K. Quelle est l\'unité de leur produit ?',
+      options: ['Le watt', 'Le joule', 'Le joule par kelvin', 'Le pascal'],
       answer: 0,
-      correction: 'Ω = V/A = (kg·m²·s⁻³·A⁻¹)/A = kg·m²·s⁻³·A⁻². La résistivité [Ω·m] = kg·m³·s⁻³·A⁻².',
+      correction: 'Les kg et les K se simplifient. Il reste des J/s, c\'est-à-dire des watts : le produit est une puissance. On obtiendrait des joules avec une masse en kg à la place du débit.'
     },
     {
-      q: 'La pression d\'un réseau d\'eau potable est de 4 bar. En pascals :',
-      options: ['4 Pa', '40 kPa', '400 kPa', '4 MPa'],
+      q: 'Que signifie l\'écriture « 15 mW » sur la fiche d\'un émetteur radio ?',
+      options: ['Quinze millions de watts', 'Quinze microwatts', 'Quinze millièmes de watt', 'Quinze mille watts'],
       answer: 2,
-      correction: '4 bar = 4 × 10⁵ Pa = 400 000 Pa = 400 kPa = 0,4 MPa.',
+      correction: 'Le « m » minuscule signifie milli, soit un millième. Un « M » majuscule signifierait un million. Entre les deux écritures, le rapport est d\'un milliard.'
     },
     {
-      q: 'Le kelvin et le degré Celsius sont reliés par :',
-      options: ['$T(K) = T(°C) \\times 1{,}8 + 32$', '$T(K) = T(°C) + 273{,}15$', '$T(K) = T(°C) - 273{,}15$', '$T(K) = T(°C) / 273{,}15$'],
+      q: 'Une facture étrangère annonce une consommation de gaz de 3 600 MJ. À combien de kilowattheures cela correspond-il ?',
+      options: ['12 960 kWh', '1 000 kWh', '3,6 kWh', '3 600 kWh'],
       answer: 1,
-      correction: 'T(K) = T(°C) + 273,15. Exemples : 0°C = 273,15 K, 100°C = 373,15 K. Pour les différences de température, ΔT(K) = ΔT(°C).',
+      correction: '1 kWh vaut 3,6 MJ :$$\\dfrac{3600}{3{,}6} = 1000\\ \\text{kWh}$$La valeur 12 960 vient d\'une multiplication par 3,6.'
     },
     {
-      q: 'Parmi ces unités, laquelle est une grandeur de BASE du SI ?',
-      options: ['Newton (N)', 'Pascal (Pa)', 'Watt (W)', 'Kelvin (K)'],
+      q: 'Quelle combinaison d\'unités donne un pascal ?',
+      options: ['N·m', 'N/m', 'J/s', 'N/m²'],
       answer: 3,
-      correction: 'Le kelvin (K) est une des 7 grandeurs de base du SI. Newton, watt et pascal sont des unités dérivées, construites à partir des grandeurs de base.',
+      correction: 'Une pression est une force répartie sur une surface, donc des newtons par mètre carré. Le produit N·m donne des joules, et J/s des watts.'
     },
     {
-      q: 'Un capteur de pression indique $2{,}5\\;\\text{GPa}$. Cela vaut en Pa :',
-      options: ['$2{,}5 \\times 10^6\\;\\text{Pa}$', '$2{,}5 \\times 10^{12}\\;\\text{Pa}$', '$2{,}5 \\times 10^9\\;\\text{Pa}$', '$2{,}5 \\times 10^3\\;\\text{Pa}$'],
-      answer: 2,
-      correction: 'Le préfixe giga (G) vaut $10^9$, donc 2,5 GPa = 2,5 × 10⁹ Pa.',
-    },
-    {
-      q: 'Combien de moles y a-t-il dans 44 g de dioxyde de carbone ($M_{\\text{CO}_2} = 44\\;\\text{g/mol}$) ?',
-      options: ['1 mol', '44 mol', '0,44 mol', '4,4 mol'],
+      q: 'La combustion d\'un gaz produit 44 g de dioxyde de carbone, de masse molaire 44 g/mol. Quelle quantité de matière cela représente-t-il ?',
+      options: ['1 mol', '44 mol', '1 936 mol', '0,044 mol'],
       answer: 0,
-      correction: 'n = m/M = 44/44 = 1 mol.',
-    },
-    {
-      q: 'Quelle masse de chlorure de sodium ($M_{\\text{NaCl}} = 58{,}5\\;\\text{g/mol}$) faut-il pour obtenir $2\\;\\text{mol}$ ?',
-      options: ['2 g', '58,5 g', '29,25 g', '117 g'],
-      answer: 3,
-      correction: 'm = n × M = 2 × 58,5 = 117 g.',
-    },
-    {
-      q: 'L\'équation $E = mc^2$ relie une énergie $E$ (J), une masse $m$ (kg) et une vitesse $c$ (m/s). Est-elle dimensionnellement cohérente ?',
-      options: ['Non, il manque un facteur temps', 'Oui : $\\text{kg} \\times (\\text{m/s})^2 = \\text{kg·m}^2\\text{s}^{-2} = \\text{J}$', 'Non, il faudrait diviser par $c$', 'Oui, mais uniquement en unités CGS'],
-      answer: 1,
-      correction: '$[m \\times c^2] = \\text{kg} \\times (\\text{m/s})^2 = \\text{kg·m}^2\\text{s}^{-2}$, ce qui correspond bien à la dimension du joule.',
-    },
-    {
-      q: 'Une vitesse de $108\\;\\text{km/h}$ vaut en m/s :',
-      options: ['3,6 m/s', '18 m/s', '30 m/s', '300 m/s'],
-      answer: 2,
-      correction: '108 km/h = 108/3,6 = 30 m/s.',
-    },
-    {
-      q: 'Un courant de $15\\;\\text{mA}$ correspond en ampères à :',
-      options: ['0,15 A', '15 000 A', '1,5 A', '0,015 A'],
-      answer: 3,
-      correction: 'Le préfixe milli (m) vaut $10^{-3}$, donc 15 mA = 15 × 10⁻³ A = 0,015 A.',
-    },
-    {
-      q: 'Une pression de $250\\,000\\;\\text{Pa}$ vaut en bar :',
-      options: ['25 bar', '2,5 bar', '0,25 bar', '250 bar'],
-      answer: 1,
-      correction: '1 bar = 10⁵ Pa, donc 250 000 Pa = 2,5 × 10⁵ Pa = 2,5 bar.',
-    },
-    {
-      q: 'Un moteur consomme $3{,}6\\;\\text{MJ}$. Cette énergie convertie en kWh vaut :',
-      options: ['0,1 kWh', '3,6 kWh', '1 kWh', '36 kWh'],
-      answer: 2,
-      correction: '1 kWh = 3,6 MJ, donc 3,6 MJ = 1 kWh.',
-    },
-    {
-      q: 'Quelle grandeur physique a pour unité SI le mole (mol) ?',
-      options: ['La masse', 'La quantité de matière', 'Le volume', 'La concentration'],
-      answer: 1,
-      correction: 'La mole est l\'unité de la quantité de matière $n$, une des 7 grandeurs de base du SI (elle contient $6{,}022 \\times 10^{23}$ entités).',
-    },
+      correction: 'On divise la masse par la masse molaire : $\\dfrac{44}{44} = 1$ mol. La valeur 1 936 vient d\'une multiplication, et 0,044 d\'une masse mise en kilogrammes alors que la masse molaire est en g/mol.'
+    }
   ],
 
-  exercice: {
-    type: 'numeric',
-    generate() {
-      const type = pick(['energie_kwh', 'pression_bar', 'vitesse_kmh', 'quantite_matiere', 'prefixe_conversion', 'puissance_mecanique']);
-
-      if (type === 'energie_kwh') {
-        const P_kW = pick([2.2, 4, 5.5, 7.5, 11, 15]);
-        const t_h = pick([4, 6, 8, 10, 12]);
-        const W_kWh = P_kW * t_h;
-        const W_MJ = W_kWh * 3.6;
-        const context = pick(['moteur de pompe industrielle', 'compresseur d\'air', 'ventilateur de traitement d\'air', 'convoyeur à bande', 'résistance chauffante d\'un bain de traitement chimique de surface']);
+  exercices: [
+    {
+      titre: 'Lire une notice en kilopascals',
+      source: null,
+      generate() {
+        const cas = pick([
+          { t: 'règle la pression d\'un vase d\'expansion', k: [12, 30], s: 5 },
+          { t: 'contrôle un réducteur de pression d\'eau froide', k: [25, 45], s: 10 },
+          { t: 'prépare l\'essai d\'un réseau de chauffage', k: [30, 60], s: 10 }
+        ]);
+        const kpa = cas.s * rand(cas.k[0], cas.k[1]), b = parseFloat((kpa / 100).toFixed(2));
         return {
-          statement: `Un ${context} de puissance nominale $P = ${fr(P_kW)}\\;\\text{kW}$ fonctionne pendant $t = ${t_h}\\;\\text{h}$ à pleine charge.<br/><br/>Calculez l'énergie consommée en mégajoules (MJ, arrondi à 0,1 MJ).`,
-          answer: parseFloat(W_MJ.toFixed(1)),
-          tolerance: 0.1,
-          unit: 'MJ',
-          hint: `$W = P \\times t$ en kWh, puis convertir : $1\\;\\text{kWh} = 3{,}6\\;\\text{MJ}$.`,
+          statement: `Thomas ${cas.t}. La notice demande une pression de ${kpa} kPa, mais son manomètre est gradué en bar. S'il se trompe d'un facteur 10, il risque d'abîmer l'installation.<br/><br/><strong>Quelle pression doit-il lire sur son manomètre, en bar ?</strong> Donne la valeur exacte.`,
+          answer: b, tolerance: 0.01, unit: 'bar',
+          pieges: [kpa / 10, kpa / 1000, kpa * 100],
+          hint: 'Passe par les pascals : 1 kPa vaut 1 000 Pa et 1 bar vaut 100 000 Pa.',
           solution: [
-            `$W = ${fr(P_kW)}\\;\\text{kW} \\times ${t_h}\\;\\text{h} = ${fr(W_kWh, 1)}\\;\\text{kWh}$`,
-            `$W = ${fr(W_kWh, 1)} \\times 3{,}6 = ${fr(W_MJ, 1)}\\;\\text{MJ}$`,
-          ],
+            `Pression en pascals :$$${kpa} \\times 1000 = ${kpa * 1000}\\ \\text{Pa}$$`,
+            `Pression en bar :$$\\dfrac{${kpa * 1000}}{100\\,000} = ${fr(b)}\\ \\text{bar}$$`,
+            'À retenir : 1 bar vaut 100 kPa. On pouvait diviser directement par 100.'
+          ]
         };
       }
-
-      if (type === 'pression_bar') {
-        const p_bar = pick([3, 4, 6, 8, 10, 16]);
-        const p_kPa = p_bar * 100;
-        const context = pick(['réseau hydraulique industriel', 'circuit de chaudière', 'installation de sprinklers', 'réseau de distribution d\'eau']);
-        return {
-          statement: `La pression de service d'un ${context} est de $${p_bar}\\;\\text{bar}$.<br/><br/>Exprimer cette pression en kPa.`,
-          answer: p_kPa,
-          tolerance: 0,
-          unit: 'kPa',
-          hint: `$1\\;\\text{bar} = 100\\;\\text{kPa} = 10^5\\;\\text{Pa}$.`,
-          solution: [`$${p_bar}\\;\\text{bar} = ${p_bar} \\times 100\\;\\text{kPa} = ${p_kPa}\\;\\text{kPa}$`],
-        };
-      }
-
-      if (type === 'vitesse_kmh') {
-        const v_kmh = pick([36, 54, 72, 90, 108, 120, 144]);
-        const v_ms = v_kmh / 3.6;
-        const context = pick(['vitesse de défilement de la bande en sortie d\'un laminoir', 'vitesse du vent mesurée par l\'anémomètre d\'une éolienne', 'vitesse d\'un train de fret desservant une zone industrielle']);
-        return {
-          statement: `La ${context} est de $${v_kmh}\\;\\text{km/h}$.<br/><br/>Convertir cette vitesse en m/s.`,
-          answer: parseFloat(v_ms.toFixed(2)),
-          tolerance: 0.01,
-          unit: 'm/s',
-          hint: `Diviser par 3,6 (ou multiplier par 1000/3600).`,
-          solution: [`$${v_kmh}\\;\\text{km/h} = \\dfrac{${v_kmh}}{3{,}6} = ${fr(v_ms, 2)}\\;\\text{m/s}$`],
-        };
-      }
-
-      if (type === 'quantite_matiere') {
-        const substances = [
-          { name: 'chlorure de sodium (NaCl)', M: 58.5 },
-          { name: 'eau (H₂O)', M: 18 },
-          { name: 'carbonate de calcium (CaCO₃)', M: 100 },
-          { name: 'sulfate de cuivre (CuSO₄)', M: 159.5 },
-          { name: 'glucose (C₆H₁₂O₆)', M: 180 },
-        ];
-        const sub = pick(substances);
-        const m_g = pick([9, 18, 36, 45, 90, 180]);
-        const n = m_g / sub.M;
-        const context = pick(['laboratoire de contrôle qualité', 'atelier de traitement de surface', 'poste de préparation des réactifs']);
-        return {
-          statement: `Dans un ${context}, on pèse $m = ${m_g}\\;\\text{g}$ de ${sub.name} ($M = ${fr(sub.M)}\\;\\text{g/mol}$).<br/><br/>Calculez la quantité de matière $n$ correspondante, en mol (arrondi à 0,01 mol).`,
-          answer: parseFloat(n.toFixed(2)),
-          tolerance: 0.02,
-          unit: 'mol',
-          hint: `$n = m/M$.`,
-          solution: [`$n = ${m_g}/${fr(sub.M)} \\approx ${fr(n, 2)}\\;\\text{mol}$`],
-        };
-      }
-
-      if (type === 'prefixe_conversion') {
-        const value_nF = pick([1, 2.2, 4.7, 10, 22, 47, 100]);
-        const value_pF = value_nF * 1000;
-        return {
-          statement: `Un condensateur électronique a une capacité de $C = ${fr(value_nF)}\\;\\text{nF}$.<br/><br/>Exprimer cette capacité en pF.`,
-          answer: parseFloat(value_pF.toFixed(0)),
-          tolerance: 0,
-          unit: 'pF',
-          hint: `1 nF = 1000 pF (facteur 1000 entre préfixes voisins : n → p).`,
-          solution: [`$C = ${fr(value_nF)} \\times 1000 = ${value_pF}\\;\\text{pF}$`],
-        };
-      }
-
-      // puissance_mecanique
-      const F_N = pick([200, 350, 500, 750, 1000, 1500]);
-      const v_ms2 = pick([0.5, 1, 1.5, 2, 2.5, 3]);
-      const P_W = F_N * v_ms2;
-      const context = pick(['treuil de levage', 'tapis convoyeur de ligne de production', 'chariot de manutention automatisé']);
-      return {
-        statement: `Un ${context} exerce une force de traction $F = ${F_N}\\;\\text{N}$ à une vitesse constante $v = ${fr(v_ms2)}\\;\\text{m/s}$.<br/><br/>Calculez la puissance mécanique développée $P$ en watts.<br/>($P = F \\times v$)`,
-        answer: P_W,
-        tolerance: 0,
-        unit: 'W',
-        hint: `$P = F \\times v$, cohérence : $[\\text{N}] \\times [\\text{m/s}] = [\\text{W}]$.`,
-        solution: [`$P = ${F_N} \\times ${fr(v_ms2)} = ${P_W}\\;\\text{W}$`],
-      };
     },
-  },
+    {
+      titre: 'Consommation d\'un appareil en kilowattheures',
+      source: null,
+      generate() {
+        const cas = pick([
+          { t: 'Le chauffe-eau d\'un vestiaire', p: [24, 36], m: [45, 200], f: 'par jour' },
+          { t: 'Un convecteur de bureau', p: [10, 20], m: [150, 400], f: 'par jour' },
+          { t: 'Le sèche-mains d\'un restaurant', p: [14, 24], m: [30, 90], f: 'par jour' }
+        ]);
+        const p = 100 * rand(cas.p[0], cas.p[1]), m = 5 * rand(cas.m[0] / 5, cas.m[1] / 5);
+        const e = parseFloat((p * m / 60000).toFixed(2));
+        return {
+          statement: `${cas.t} a une puissance de ${nb(p)} W. Il fonctionne ${m} minutes ${cas.f}. Le gestionnaire du bâtiment veut comparer cette consommation à sa facture, qui est en kilowattheures.<br/><br/><strong>Quelle énergie l'appareil consomme-t-il chaque jour, en kWh, arrondie au centième ?</strong>`,
+          answer: e, tolerance: Math.max(0.01, 0.01 * e), unit: 'kWh',
+          pieges: [p * m / 1000, p * m / 3.6e6, p * m / 60],
+          hint: 'Pour obtenir des kilowattheures, il faut une puissance en kilowatts et une durée en heures.',
+          solution: [
+            `Puissance en kilowatts :$$\\dfrac{${p}}{1000} = ${fr(p / 1000)}\\ \\text{kW}$$`,
+            `Durée en heures, laissée en fraction pour ne pas arrondir :$$t = \\dfrac{${m}}{60}\\ \\text{h}$$`,
+            `Énergie consommée :$$E = ${fr(p / 1000)} \\times \\dfrac{${m}}{60} \\approx ${fr(e, 2)}\\ \\text{kWh}$$`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Puissance fournie à l\'air par un ventilateur',
+      source: null,
+      generate() {
+        const cas = pick([
+          { t: 'la ventilation d\'une salle de classe', q: [8, 14], d: [15, 30] },
+          { t: 'l\'extraction d\'une cuisine de restaurant', q: [25, 50], d: [25, 45] },
+          { t: 'la centrale d\'air d\'un amphithéâtre', q: [60, 110], d: [50, 90] }
+        ]);
+        let q, dp;
+        do { q = 100 * rand(cas.q[0], cas.q[1]); dp = 10 * rand(cas.d[0], cas.d[1]); } while (q % 3600 === 0);
+        const p = Math.round(q * dp / 3600);
+        return {
+          statement: `Le ventilateur prévu pour ${cas.t} doit souffler ${nb(q)} m³/h en créant une différence de pression de ${dp} Pa. La puissance fournie à l'air est le produit du débit par la différence de pression, avec toutes les grandeurs en unités SI.<br/><br/>Aïcha veut vérifier que l'appareil du catalogue est assez puissant.<br/><br/><strong>Quelle puissance le ventilateur fournit-il à l'air, en W, arrondie à l'unité ?</strong>`,
+          answer: p, tolerance: Math.max(1, 0.01 * p), unit: 'W',
+          pieges: [q * dp, q * dp / 60, q * dp / 1000],
+          hint: 'L\'unité SI de débit est le m³/s. Combien y a-t-il de secondes dans une heure ?',
+          solution: [
+            `Le débit doit être en m³/s. On divise par 3 600 :$$q_v = \\dfrac{${q}}{3600}\\ \\text{m}^3\\text{/s}$$`,
+            `Puissance fournie à l'air :$$P = \\dfrac{${q}}{3600} \\times ${dp} \\approx ${p}\\ \\text{W}$$`,
+            'Contrôle des unités : des m³/s multipliés par des N/m² donnent des N·m/s, donc des J/s, donc des watts.'
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Quantité de matière d\'un gaz',
+      source: null,
+      generate() {
+        const cas = pick([
+          { t: 'Un chauffagiste étudie la combustion du méthane, le principal gaz du gaz naturel', n: 'méthane', M: 16, m: [5, 40] },
+          { t: 'Un frigoriste pèse une charge de dioxyde de carbone, utilisé comme fluide frigorigène', n: 'dioxyde de carbone', M: 44, m: [8, 60] },
+          { t: 'Une technicienne prépare une bouteille de propane pour un chauffage de chantier', n: 'propane', M: 44, m: [50, 130] }
+        ]);
+        const m = parseFloat((rand(cas.m[0], cas.m[1]) / 10).toFixed(1)), g = Math.round(m * 1000);
+        const n = parseFloat((g / cas.M).toFixed(1));
+        return {
+          statement: `${cas.t}. La masse à prendre en compte est de ${nb(m)} kg de ${cas.n}, dont la masse molaire est de ${cas.M} g/mol. Pour la suite du calcul, il faut connaître la quantité de matière.<br/><br/><strong>Combien de moles de ${cas.n} cette masse représente-t-elle, au dixième près ?</strong>`,
+          answer: n, tolerance: Math.max(0.1, 0.005 * n), unit: 'mol',
+          pieges: [m / cas.M, g * cas.M, m * cas.M],
+          hint: 'La masse molaire est en grammes par mole. Dans quelle unité faut-il mettre la masse avant de diviser ?',
+          solution: [
+            `Masse en grammes :$$${fr(m)} \\times 1000 = ${g}\\ \\text{g}$$`,
+            `Quantité de matière :$$n = \\dfrac{m}{M} = \\dfrac{${g}}{${cas.M}} \\approx ${fr(n, 1)}\\ \\text{mol}$$`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Contrainte dans une tige de suspension',
+      type: 'libre',
+      source: null,
+      enonce: 'Une unité de ventilation est suspendue à une dalle par quatre tiges filetées. Chaque tige supporte une force de 3 kN. Sa section utile est de 50 mm². La contrainte dans la tige est le rapport de la force sur la section, comme une pression.<br/><br/>La fiche de la tige limite la contrainte à 100 MPa.<br/><br/><strong>1. Convertis la force et la section en unités SI.<br/>2. Calcule la contrainte en Pa, puis en MPa.<br/>3. La tige convient-elle ? Quelle valeur aurait-on trouvée en écrivant que 1 mm² vaut $10^{-3}$ m² ?</strong>',
+      correction: [
+        '<strong>1.</strong> Force : 3 kN = 3 000 N.<br/><br/>Section : 1 mm² vaut $10^{-6}$ m², donc :$$S = 50 \\times 10^{-6}\\ \\text{m}^2$$',
+        '<strong>2.</strong> Contrainte :$$\\begin{aligned} \\sigma &= \\dfrac{F}{S} \\\\[8pt] \\sigma &= \\dfrac{3000}{50 \\times 10^{-6}} \\\\[8pt] \\sigma &= 60 \\times 10^6\\ \\text{Pa} = 60\\ \\text{MPa} \\end{aligned}$$',
+        '<strong>3.</strong> 60 MPa est inférieur à 100 MPa : la tige convient.<br/><br/>Avec $10^{-3}$, la section serait mille fois trop grande et la contrainte tomberait à 0,06 MPa. Le résultat semblerait très rassurant, mais il serait faux.'
+      ]
+    },
+    {
+      titre: 'Tester des formules avec leurs unités',
+      type: 'libre',
+      source: null,
+      enonce: 'Un étudiant a oublié trois formules et hésite entre plusieurs écritures. Il décide de les tester avec les unités. Rappels : 1 W = 1 J/s, 1 J = 1 N·m, 1 V = 1 W/A et 1 Ω = 1 V/A.<br/><br/><strong>1. La puissance d\'un treuil est-elle $F \\times v$ ou $\\dfrac{F}{v}$, avec une force en N et une vitesse en m/s ?<br/>2. L\'énergie dépensée par un radiateur est-elle $P \\times t$ ou $\\dfrac{P}{t}$, avec une puissance en W et une durée en s ?<br/>3. Vérifie que le produit $R \\times I$ donne bien des volts.<br/>4. Une formule homogène est-elle forcément juste ?</strong>',
+      correction: [
+        '<strong>1.</strong> Le produit $F \\times v$ donne des N·m/s, donc des J/s, donc des watts. La bonne écriture est $P = F \\times v$.<br/><br/>Le quotient donnerait des N·s/m, qui ne sont pas des watts.',
+        '<strong>2.</strong> Le produit $P \\times t$ donne des J/s multipliés par des s, donc des joules. La bonne écriture est $E = P \\times t$.',
+        '<strong>3.</strong> $R \\times I$ est en Ω·A. Comme 1 Ω vaut 1 V/A, les ampères se simplifient et il reste des volts.',
+        '<strong>4.</strong> Non. Les unités ne voient pas un coefficient sans unité : $E = 2 \\times P \\times t$ serait homogène, mais donnerait le double. Le contrôle élimine des formules fausses, il ne prouve pas qu\'une formule est juste.'
+      ]
+    }
+  ],
 
   probleme: {
-    context: `Un technicien en Bureau d'Études dimensionne une installation de chauffage pour un entrepôt logistique. Il dispose des données suivantes :<br/><br/>
-• Volume de l'entrepôt : $V = 5000\\;\\text{m}^3$<br/>
-• Température extérieure de dimensionnement : $T_{ext} = -10°\\text{C}$<br/>
-• Température intérieure souhaitée : $T_{int} = 18°\\text{C}$<br/>
-• Coefficient de déperdition global : $K = 0{,}5\\;\\text{W/(m}^3\\text{·K)}$ (par m³ de volume)<br/>
-• Durée de fonctionnement annuel : 3000 h/an`,
+    context: 'Un bureau d\'études dimensionne le chauffage d\'un entrepôt de 5 000 m³. La température intérieure doit être de 18 °C quand il fait −10 °C dehors. Le coefficient de déperdition du bâtiment est $G = 0{,}5$ W/(m³·K) : chaque mètre cube perd 0,5 W par kelvin d\'écart.<br/><br/>Sur une année, les besoins de chaleur sont les mêmes que si le chauffage tournait 3 000 heures à cette puissance. Le client compare une chaudière gaz de rendement 0,90 et une pompe à chaleur de COP moyen 3,5. Le kilowattheure coûte 0,06 € pour le gaz et 0,18 € pour l\'électricité.',
     figure: {
       svg: `
-        <svg viewBox="0 0 460 220" role="img" aria-labelledby="pb-si-title pb-si-desc">
-          <title id="pb-si-title">Bilan thermique d'un entrepot logistique</title>
-          <desc id="pb-si-desc">Un entrepot de 5000 metres cubes maintenu a 18 degres alors qu'il fait moins 10 degres dehors. Des fleches sortant des parois representent les deperditions thermiques, proportionnelles a l'ecart de temperature de 28 kelvins et au coefficient de deperdition de 0,5 watt par metre cube et par kelvin. Un generateur de chaleur situe a l'interieur doit compenser exactement ces pertes.</desc>
-
-          <rect x="90" y="45" width="230" height="120" rx="6" fill="color-mix(in srgb, var(--primary) 8%, var(--bg-card))" stroke="color-mix(in srgb, var(--primary) 34%, var(--border))" stroke-width="3"></rect>
-          <path class="frame-line" fill="none" d="M 90 45 L 205 15 L 320 45"></path>
-
-          <text class="annotation-label" x="205" y="80" text-anchor="middle">Intérieur : T = 18 °C</text>
-          <text class="tick-label" x="205" y="100" text-anchor="middle">V = 5000 m³</text>
-          <text class="tick-label" x="205" y="118" text-anchor="middle">K = 0,5 W/(m³·K)</text>
-          <rect x="160" y="130" width="90" height="26" rx="6" fill="color-mix(in srgb, var(--accent) 20%, var(--bg-card))" stroke="color-mix(in srgb, var(--accent) 45%, var(--border))"></rect>
-          <text class="tick-label" x="205" y="147" text-anchor="middle">générateur P = ?</text>
-
-          <line class="graph-line" x1="88" y1="70" x2="48" y2="70" stroke="var(--error)"></line>
-          <polygon points="52,64 34,70 52,76" fill="var(--error)"></polygon>
-          <line class="graph-line" x1="88" y1="140" x2="48" y2="140" stroke="var(--error)"></line>
-          <polygon points="52,134 34,140 52,146" fill="var(--error)"></polygon>
-          <line class="graph-line" x1="322" y1="70" x2="362" y2="70" stroke="var(--error)"></line>
-          <polygon points="358,64 376,70 358,76" fill="var(--error)"></polygon>
-          <line class="graph-line" x1="322" y1="140" x2="362" y2="140" stroke="var(--error)"></line>
-          <polygon points="358,134 376,140 358,146" fill="var(--error)"></polygon>
-          <line class="graph-line" x1="205" y1="43" x2="205" y2="30" stroke="var(--error)"></line>
-
-          <text class="annotation-label" x="30" y="108" fill="var(--error)">pertes</text>
-          <text class="annotation-label" x="382" y="108" fill="var(--error)">pertes</text>
-          <text class="annotation-label" x="30" y="192">Extérieur : T = −10 °C</text>
-          <text class="annotation-label" x="440" y="192" text-anchor="end">ΔT = 28 K</text>
-          <text class="tick-label" x="30" y="212">Fonctionnement 3000 h/an — ΔT = 28 K = 28 °C</text>
-        </svg>
-      `,
-      caption: 'Bilan de déperditions : la puissance du générateur doit compenser $K \\times V \\times \\Delta T$ en régime permanent.'
+        <svg viewBox="0 0 360 190" role="img" aria-labelledby="psi-t2 psi-d2">
+          <title id="psi-t2">Déperditions d'un entrepôt chauffé</title>
+          <desc id="psi-d2">Un entrepôt de 5 000 m³ est à 18 °C. Dehors, il fait moins 10 °C. Des flèches rouges sortent par les murs et le toit : ce sont les pertes de chaleur que le chauffage doit compenser.</desc>
+          <path class="axe" d="M14 160H346"/>
+          <path class="trait" d="M80 160V80L180 46L280 80V160"/>
+          <path class="chaud" d="M74 120L34 120M42.1 123.9L34 120L42.1 116.1M286 120L326 120M317.9 116.1L326 120L317.9 123.9M204 48L216 16M209.5 22.2L216 16L216.8 25.0"/>
+          <text class="texte" x="180" y="98" font-size="13" text-anchor="middle">Intérieur : 18 °C</text>
+          <text class="texte" x="180" y="118" font-size="13" text-anchor="middle">Volume : 5 000 m³</text>
+          <text class="accent" x="180" y="144" font-size="13" text-anchor="middle">Chauffage : P = ?</text>
+          <text class="texte" x="14" y="36" font-size="13">Extérieur : −10 °C</text>
+          <text class="texte-doux" x="226" y="28" font-size="13">pertes</text>
+          <text class="texte-doux" x="38" y="108" font-size="13" text-anchor="middle">pertes</text>
+          <text class="texte-doux" x="322" y="108" font-size="13" text-anchor="middle">pertes</text>
+        </svg>`,
+      caption: 'Pour garder 18 °C, le chauffage doit fournir exactement ce que le bâtiment perd.'
     },
     tasks: [
-      'Calculer l\'écart de température $\\Delta T = T_{int} - T_{ext}$ en kelvin. (Rappel : 1°C d\'écart = 1 K d\'écart)',
-      'Calculer la puissance thermique nécessaire $P = K \\times V \\times \\Delta T$ (en kW, arrondi à 0,1 kW). Vérifier la cohérence des unités.',
-      'Calculer l\'énergie annuelle consommée $W = P \\times t$ (en kWh puis en MJ).',
-      'Le fournisseur propose soit une chaudière gaz de 100 kW de rendement $\\eta = 0{,}9$, soit une pompe à chaleur de $\\text{COP} = 3{,}5$ ($\\text{COP} = \\dfrac{\\text{puissance thermique fournie}}{\\text{puissance électrique absorbée}}$). Calculer la consommation annuelle de chacune, puis son coût (électricité : 0,18 €/kWh, gaz : 0,06 €/kWh), et conclure.',
+      'Calculer l\'écart de température entre l\'intérieur et l\'extérieur, en °C puis en K.',
+      'La puissance nécessaire est le produit $G \\times V \\times \\Delta\\theta$. Vérifier son unité, puis la calculer en kW.',
+      'Calculer le besoin annuel de chaleur en kWh, puis en GJ.',
+      'Calculer l\'énergie à acheter chaque année avec la chaudière, puis avec la pompe à chaleur.',
+      'Comparer les deux dépenses annuelles.'
     ],
     solutions: [
-      `$\\Delta T = 18 - (-10) = 28°\\text{C} = 28\\;\\text{K}$<br/>(Pour les différences de température, °C et K sont équivalents)`,
-      `$P = K \\times V \\times \\Delta T = 0{,}5\\;\\text{W/(m}^3\\text{·K)} \\times 5000\\;\\text{m}^3 \\times 28\\;\\text{K}$<br/>$= 70\\,000\\;\\text{W} = 70\\;\\text{kW}$<br/>Vérification : $[\\text{W/(m}^3\\text{·K)}] \\times [\\text{m}^3] \\times [\\text{K}] = \\text{W}$ ✓`,
-      `$W = 70\\;\\text{kW} \\times 3000\\;\\text{h} = 210\\,000\\;\\text{kWh} = 210\\;\\text{MWh}$<br/>En MJ : $210\\,000 \\times 3{,}6 = 756\\,000\\;\\text{MJ} = 756\\;\\text{GJ}$`,
-      `Les deux appareils doivent livrer la même <strong>énergie utile</strong> : $W = 210\\,000\\;\\text{kWh}$ de chaleur par an. Leur puissance nominale (100 kW pour la chaudière) dépasse les 70 kW requis : ce n'est pas elle qui fixe la consommation, c'est le besoin.<br/><br/><strong>Chaudière gaz</strong> : avec un rendement de 0,9, il faut acheter plus de gaz que de chaleur livrée.<br/><br/>$W_{\\text{gaz}} = \\dfrac{210\\,000}{0{,}9} \\approx 233\\,333\\;\\text{kWh}$<br/><br/>Coût : $233\\,333 \\times 0{,}06 \\approx 14\\,000$ €/an (exactement $\\dfrac{210\\,000 \\times 0{,}06}{0{,}9} = \\dfrac{12\\,600}{0{,}9} = 14\\,000$ €).<br/><br/><strong>Pompe à chaleur</strong> : le COP divise la puissance thermique pour donner la puissance électrique absorbée.<br/><br/>$P_{\\text{élec}} = \\dfrac{70}{3{,}5} = 20\\;\\text{kW}$, soit $W_{\\text{élec}} = 20 \\times 3000 = 60\\,000\\;\\text{kWh}$ par an.<br/><br/>Coût : $60\\,000 \\times 0{,}18 = 10\\,800$ €/an.<br/><br/><strong>Conclusion</strong> : la PAC est moins chère malgré un kWh électrique trois fois plus cher que le kWh gaz, grâce à son COP. <strong>Économie annuelle : $14\\,000 - 10\\,800 = 3\\,200$ €.</strong>`,
+      'Écart de température :$$\\Delta\\theta = 18 - (-10) = 28\\ \\text{°C}$$Un écart a la même valeur dans les deux unités : 28 K.',
+      'Unité : des W/(m³·K) multipliés par des m³ et par des K donnent des W. La formule est homogène.$$\\begin{aligned} P &= 0{,}5 \\times 5000 \\times 28 \\\\[4pt] P &= 70\\,000\\ \\text{W} = 70\\ \\text{kW} \\end{aligned}$$',
+      'Besoin annuel :$$70 \\times 3000 = 210\\,000\\ \\text{kWh}$$En mégajoules, puis en gigajoules :$$210\\,000 \\times 3{,}6 = 756\\,000\\ \\text{MJ} = 756\\ \\text{GJ}$$',
+      'Avec la chaudière, on achète plus de gaz que de chaleur utile :$$\\dfrac{210\\,000}{0{,}90} \\approx 233\\,333\\ \\text{kWh}$$Avec la pompe à chaleur, chaque kWh d\'électricité donne 3,5 kWh de chaleur :$$\\dfrac{210\\,000}{3{,}5} = 60\\,000\\ \\text{kWh}$$',
+      'Dépense de gaz :$$233\\,333 \\times 0{,}06 \\approx 14\\,000\\ \\text{€}$$Dépense d\'électricité :$$60\\,000 \\times 0{,}18 = 10\\,800\\ \\text{€}$$Écart annuel :$$14\\,000 - 10\\,800 = 3\\,200\\ \\text{€}$$'
     ],
-    finalAnswer: 'Puissance requise : 70 kW. La pompe à chaleur est la solution la plus économique : 10 800 €/an contre 14 000 €/an pour la chaudière gaz, soit 3 200 € d\'économie par an.',
-  },
-
-  evaluation: {
-    title: 'Évaluation — Système International',
-    duration: '20 min',
-    questions: [
-      {
-        statement: 'Un manomètre affiche une pression de $2{,}5\\;\\text{MPa}$. Exprimer cette pression <strong>en bar</strong>.',
-        type: 'numeric',
-        answer: 25,
-        tolerance: 0.1,
-        unit: 'bar',
-        points: 2,
-        correction: 'On passe d\'abord en unité SI :<br/><br/>$2{,}5\\;\\text{MPa} = 2{,}5 \\times 10^6\\;\\text{Pa}$<br/><br/>Puis on utilise $1\\;\\text{bar} = 10^5\\;\\text{Pa}$ :<br/><br/>$2{,}5 \\times 10^6\\;\\text{Pa} = 25 \\times 10^5\\;\\text{Pa} = \\mathbf{25\\;\\text{bar}}$.<br/><br/>Repère utile : <strong>1 MPa = 10 bar</strong>.',
-      },
-      {
-        statement: 'Un câble supporte une tension de $F = 15\\;\\text{kN}$ sur une section $S = 50\\;\\text{mm}^2$. Calculer la contrainte de traction $\\sigma = F/S$ (en MPa).',
-        figure: {
-          svg: `
-            <svg viewBox="0 0 340 170" role="img" aria-labelledby="ev-si-title ev-si-desc">
-              <title id="ev-si-title">Cable en traction et sa section</title>
-              <desc id="ev-si-desc">Un cable tendu horizontalement subit une force de traction de 15 kilonewtons a chaque extremite. Sa section droite, de 50 millimetres carres, est representee en coupe : c'est sur elle que se repartit la force pour donner la contrainte.</desc>
-              <line class="frame-line" x1="55" y1="65" x2="215" y2="65" stroke-width="5"></line>
-              <line class="curve-main" x1="55" y1="65" x2="25" y2="65" stroke="var(--secondary)"></line>
-              <polygon points="15,65 33,58 33,72" fill="var(--secondary)"></polygon>
-              <line class="curve-main" x1="215" y1="65" x2="245" y2="65" stroke="var(--secondary)"></line>
-              <polygon points="255,65 237,58 237,72" fill="var(--secondary)"></polygon>
-              <text class="annotation-label" x="135" y="46" text-anchor="middle">F = 15 kN</text>
-              <line class="guide-line" x1="135" y1="60" x2="135" y2="110"></line>
-              <circle cx="135" cy="128" r="20" fill="color-mix(in srgb, var(--accent) 20%, var(--bg-card))" stroke="color-mix(in srgb, var(--accent) 46%, var(--border))" stroke-width="2.5"></circle>
-              <text class="tick-label" x="164" y="126">section droite</text>
-              <text class="annotation-label" x="164" y="144">S = 50 mm²</text>
-              <text class="tick-label" x="15" y="160">σ = F / S — attention : 1 mm² = 10⁻⁶ m², pas 10⁻³.</text>
-            </svg>
-          `,
-          caption: 'La contrainte répartit la force sur la section : les deux doivent être en unités SI.'
-        },
-        type: 'numeric',
-        answer: 300,
-        tolerance: 1,
-        unit: 'MPa',
-        points: 4,
-        correction: 'Tout ramener en unités SI avant de diviser :<br/><br/>$F = 15\\;\\text{kN} = 15\\,000\\;\\text{N}$<br/>$S = 50\\;\\text{mm}^2 = 50 \\times 10^{-6}\\;\\text{m}^2$<br/><br/>$\\sigma = \\dfrac{F}{S} = \\dfrac{15\\,000}{50 \\times 10^{-6}} = 3 \\times 10^8\\;\\text{Pa} = \\mathbf{300\\;\\text{MPa}}$.<br/><br/>L\'erreur classique consiste à oublier le carré du préfixe : $1\\;\\text{mm}^2 = 10^{-6}\\;\\text{m}^2$, et non $10^{-3}$.',
-      },
-      {
-        statement: 'En décomposant l\'ohm et l\'ampère en unités de base, que vaut $[R \\times I]$ dans la loi d\'Ohm $U = R \\times I$ ?',
-        type: 'multiple-choice',
-        options: [
-          '$\\text{kg·m}^2\\text{·s}^{-3}\\text{·A}^{-1}$, soit le volt',
-          '$\\text{kg·m}^2\\text{·s}^{-3}\\text{·A}^{-2}$, soit l\'ohm',
-          '$\\text{kg·m}^2\\text{·s}^{-3}$, soit le watt',
-          '$\\text{kg·m}^2\\text{·s}^{-2}$, soit le joule',
-        ],
-        answer: 0,
-        points: 3,
-        correction: 'L\'ohm se décompose en $\\Omega = \\text{kg·m}^2\\text{·s}^{-3}\\text{·A}^{-2}$.<br/><br/>En multipliant par l\'ampère :<br/><br/>$[R \\times I] = (\\text{kg·m}^2\\text{·s}^{-3}\\text{·A}^{-2}) \\times \\text{A} = \\text{kg·m}^2\\text{·s}^{-3}\\text{·A}^{-1}$<br/><br/>C\'est exactement la définition du <strong>volt</strong> ✓. La loi d\'Ohm est donc homogène.',
-      },
-      {
-        statement: 'Un capteur affiche $T = 350\\;\\text{K}$. Exprimer cette température en degrés Celsius (2 décimales).',
-        type: 'numeric',
-        answer: 76.85,
-        tolerance: 0.2,
-        unit: '°C',
-        points: 2,
-        correction: 'Le kelvin et le degré Celsius ont le <strong>même pas</strong> ; seule l\'origine change :<br/><br/>$T(°\\text{C}) = T(\\text{K}) - 273{,}15 = 350 - 273{,}15 = \\mathbf{76{,}85\\;°\\text{C}}$.<br/><br/>Attention : un <em>écart</em> de température se convertit à l\'identique ($\\Delta T$ de 10 K = 10 °C), mais pas une température absolue.',
-      },
-    ],
-  },
+    finalAnswer: 'Le chauffage doit fournir 70 kW. Avec ces prix, la pompe à chaleur coûte 10 800 € par an contre 14 000 € pour la chaudière, soit 3 200 € de moins. Pour décider, il faut aussi comparer les prix d\'achat et l\'entretien.'
+  }
 });

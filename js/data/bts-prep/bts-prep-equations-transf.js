@@ -1,503 +1,336 @@
+/* =========================================================
+   Spark Learning – data/bts-prep/bts-prep-equations-transf.js
+   Remise à niveau : équations avec carré, racine, exponentielle et logarithme
+   ========================================================= */
+
 window.MODULES.push({
   id: 'bts-prep-equations-transf',
-  level: 3,
-  subject: 'maths',
-  tag: 'prep',
-  quizShuffle: true,
-  icon: '🔄',
-  title: 'Équations à Transformations',
-  subtitle: 'Isoler avec racine, puissance, ln et exp — aller plus loin',
-  keywords: ['équation', 'racine carrée', 'puissance', 'logarithme', 'exponentielle', 'isoler', 'transformation', 'ln', 'exp'],
-  physics: 'De nombreuses formules en physique et en technique font intervenir des racines (impédance, énergie), des puissances (pression dynamique, énergie cinétique) ou des exponentielles (constantes de temps, décibels). Savoir les inverser est indispensable pour résoudre des problèmes de dimensionnement.',
+  level: 3, subject: 'maths',
+  programmes: ['fed', 'gcb'],
+  title: 'Équations avec carré, racine, exponentielle et logarithme',
+  subtitle: 'Retrouver l\'inconnue avec l\'opération inverse',
+  keywords: ['Équation', 'Racine carrée', 'Carré', 'Exponentielle', 'Logarithme népérien', 'Logarithme décimal', 'Opération inverse'],
 
   cours: {
-    intro: `Ce module complète le module "Équations" en traitant les cas où l'inconnue est sous une racine, à une puissance, dans une exponentielle ou dans un logarithme. Ces situations apparaissent régulièrement en physique appliquée :<br/><br/>
-• Calculer une impédance ($Z = \\sqrt{R^2 + X^2}$) ou retrouver $R$ à partir de $Z$<br/>
-• Trouver une vitesse à partir d'une énergie cinétique ($v = \\sqrt{2E_c/m}$)<br/>
-• Inverser une loi de charge RC : retrouver $t$ à partir de $u_C$<br/>
-• Calculer une atténuation en dB ou retrouver un rapport de tension`,
-
-    definitions: [
-      {
-        term: 'Inverser une racine carrée',
-        def: `Si $\\sqrt{x} = a$ (avec $a > 0$), alors $x = a^2$.<br/><br/>Si $A = \\sqrt{B^2 + C^2}$, alors $B = \\sqrt{A^2 - C^2}$ (à condition que $A > C$).`,
-      },
-      {
-        term: 'Inverser une puissance',
-        def: `Si $x^n = a$, alors $x = a^{1/n} = \\sqrt[n]{a}$.<br/><br/>Cas courants :<br/>• $x^2 = a \\Rightarrow x = \\pm\\sqrt{a}$ (ne garder que la solution physique)<br/>• $x^3 = a \\Rightarrow x = \\sqrt[3]{a} = a^{1/3}$`,
-      },
-      {
-        term: 'Inverser une exponentielle',
-        def: `Si $e^x = a$, alors $x = \\ln(a)$.<br/><br/>Si $A \\cdot e^{Bx} = C$, on isole progressivement :<br/>1. $e^{Bx} = C/A$<br/>2. $Bx = \\ln(C/A)$<br/>3. $x = \\dfrac{\\ln(C/A)}{B}$`,
-      },
-      {
-        term: 'Inverser un logarithme',
-        def: `Si $\\ln(x) = a$, alors $x = e^a$.<br/>Si $\\log_{10}(x) = a$, alors $x = 10^a$.<br/><br/>Si $A \\cdot \\ln(Bx) = C$ :<br/>1. $\\ln(Bx) = C/A$<br/>2. $Bx = e^{C/A}$<br/>3. $x = e^{C/A} / B$`,
-      },
-    ],
-
-    method: {
-      title: 'Méthode générale : isoler l\'inconnue par transformations successives',
-      steps: [
-        'La règle d\'or : <strong>appliquer l\'opération inverse de chaque côté de l\'équation</strong>.',
-        '| Si on voit... | Opération inverse |\n|--------------|------------------|\n| $\\sqrt{x}$ | Mettre au carré : $( )^2$ |\n| $x^2$ | Racine carrée : $\\sqrt{ }$ |\n| $x^n$ | Puissance $1/n$ : $( )^{1/n}$ |\n| $e^x$ | Logarithme naturel : $\\ln( )$ |\n| $\\ln(x)$ | Exponentielle : $e^{( )}$ |\n| $\\log_{10}(x)$ | Puissance de 10 : $10^{( )}$ |',
-        '<strong>Attention aux domaines</strong> : $\\sqrt{x}$ n\'existe que si $x \\geq 0$ — $\\ln(x)$ n\'existe que si $x > 0$ — $x^2 = a$ a deux solutions ($\\pm\\sqrt{a}$), choisir la physiquement cohérente.',
-      ],
-    },
-
-    example: {
-      statement: 'Cinq applications des transformations algébriques inverses dans des contextes techniques réels.',
-      steps: [
-        '<strong>Exemple 1 — Retrouver R dans $Z = \\sqrt{R^2 + X_L^2}$</strong><br/><br/>Un circuit présente $Z = 100\\;\\Omega$ et $X_L = 60\\;\\Omega$. Trouver $R$ :<br/>$100 = \\sqrt{R^2 + 60^2}$<br/>$100^2 = R^2 + 3600$ (mise au carré des deux membres)<br/>$R^2 = 10000 - 3600 = 6400$<br/>$R = \\sqrt{6400} = 80\\;\\Omega$',
-        '<strong>Exemple 2 — Trouver la vitesse depuis $E_c = \\frac{1}{2}mv^2$</strong><br/><br/>$E_c = 3600\\;\\text{J}$, $m = 80\\;\\text{kg}$. Trouver $v$ :<br/>$3600 = \\frac{1}{2} \\times 80 \\times v^2 = 40\\,v^2$<br/>$v^2 = 3600 / 40 = 90$<br/>$v = \\sqrt{90} \\approx 9{,}49\\;\\text{m/s}$',
-        '<strong>Exemple 3 — Inverser une loi exponentielle RC</strong><br/><br/>$u_C(t) = 12(1 - e^{-t/0{,}5})$. À quel instant $t$ est-ce que $u_C = 9\\;\\text{V}$ ?<br/>$9 = 12(1 - e^{-t/0{,}5})$<br/>$9/12 = 1 - e^{-t/0{,}5}$<br/>$e^{-t/0{,}5} = 1 - 0{,}75 = 0{,}25$<br/>$-t/0{,}5 = \\ln(0{,}25) = -1{,}386$<br/>$t = 0{,}5 \\times 1{,}386 = 0{,}693\\;\\text{s}$',
-        '<strong>Exemple 4 — Retrouver un rapport de tension depuis des dB</strong><br/><br/>Un filtre atténue de $-30\\;\\text{dB}$ en tension. Quel est le rapport $V_s/V_e$ ?<br/>$-30 = 20\\log_{10}(V_s/V_e)$<br/>$\\log_{10}(V_s/V_e) = -30/20 = -1{,}5$<br/>$V_s/V_e = 10^{-1{,}5} \\approx 0{,}0316$<br/><br/><strong>Attention</strong> : en <em>tension</em> (ou en pression acoustique), $G_{\\text{dB}} = 20\\log_{10}(V_s/V_e)$.<br/><br/>En <em>puissance</em>, $G_{\\text{dB}} = 10\\log_{10}(P_s/P_e)$ : le facteur 2 disparaît car la puissance varie comme le carré de la tension ($P \\propto V^2$).',
-        '<strong>Exemple 5 — Pression dynamique (BTP, ventilation)</strong><br/><br/>La pression dynamique $p_d = \\frac{1}{2}\\rho v^2$. Si $p_d = 20\\;\\text{Pa}$ et $\\rho = 1{,}2\\;\\text{kg/m}^3$ :<br/>$v^2 = 2 p_d / \\rho = 2 \\times 20 / 1{,}2 = 33{,}33$<br/>$v = \\sqrt{33{,}33} \\approx 5{,}77\\;\\text{m/s}$',
-      ],
-      answer: 'La clé est d\'identifier le type de transformation (racine, puissance, exponentielle, logarithme) et d\'appliquer l\'opération inverse des deux côtés de l\'équation.',
-    },
-
-    formulas: [
-      '<strong>Racine → carré</strong> : $\\sqrt{x} = a \\Rightarrow x = a^2$',
-      '<strong>Puissance 2 → racine</strong> : $x^2 = a \\Rightarrow x = \\pm\\sqrt{a}$',
-      '<strong>Exp → ln</strong> : $e^x = a \\Rightarrow x = \\ln a$',
-      '<strong>Ln → exp</strong> : $\\ln x = a \\Rightarrow x = e^a$',
-      '<strong>Log10 → 10^</strong> : $\\log_{10} x = a \\Rightarrow x = 10^a$',
-      '<strong>Retrouver R</strong> : $Z = \\sqrt{R^2+X^2} \\Rightarrow R = \\sqrt{Z^2-X^2}$',
-      '<strong>Retrouver v</strong> : $E_c = \\frac{1}{2}mv^2 \\Rightarrow v = \\sqrt{2E_c/m}$',
-    ],
-
+    intro: 'Un technicien mesure la pression dynamique de l\'air dans une gaine : 20 Pa. Il connaît la formule $p_d = \\dfrac{1}{2} \\times \\rho \\times v^2$, mais c\'est la vitesse qu\'il cherche, et elle est au carré.<br/><br/>Plus tard, il se demande au bout de combien d\'heures un ballon d\'eau chaude sera trop froid. Cette fois, le temps est dans une exponentielle.<br/><br/>Dans les deux cas, il faut savoir défaire l\'opération qui entoure l\'inconnue.',
+    principe: 'Chaque opération a une <strong>opération inverse</strong>, qui ramène au point de départ :<br/>• le carré et la racine carrée ;<br/>• l\'exponentielle $e^x$ et le logarithme népérien $\\ln$ ;<br/>• la puissance de 10 et le logarithme décimal $\\log$.<br/><br/>On commence toujours par <strong>isoler le bloc</strong> qui contient l\'inconnue : $v^2$, $e^{-\\frac{t}{\\tau}}$ ou $\\log(x)$. On applique ensuite l\'opération inverse aux deux membres.<br/><br/>Sur la figure, les courbes de $e^x$ et de $\\ln x$ sont symétriques par rapport à la droite $y = x$. Si l\'une passe par le point $(1\\,;\\,2{,}72)$, l\'autre passe par $(2{,}72\\,;\\,1)$ : ce que l\'une fait, l\'autre le défait.',
     diagram: {
-      theme: 'maths',
-      kicker: 'Fonctions réciproques',
-      title: 'Symétrie entre $e^x$ et $\\ln x$ par rapport à $y = x$',
-      description: 'Les courbes de $y = e^x$ et $y = \\ln x$ sont le reflet exact l\'une de l\'autre par rapport à la droite $y = x$ (en pointillés) — la signature graphique de deux fonctions réciproques.',
+      title: 'L\'exponentielle et le logarithme népérien',
       svg: `
-        <svg viewBox="0 0 380 330" role="img" aria-labelledby="bts-transf-graph-title bts-transf-graph-desc">
-          <title id="bts-transf-graph-title">Symetrie entre exponentielle et logarithme</title>
-          <desc id="bts-transf-graph-desc">Le graphique montre la courbe de e a la puissance x, la courbe de ln x, et la droite y=x en pointilles montrant leur symetrie.</desc>
-          <line class="grid-line" x1="215" y1="25" x2="215" y2="305"></line>
-          <line class="grid-line" x1="295" y1="25" x2="295" y2="305"></line>
-          <line class="grid-line" x1="55" y1="145" x2="335" y2="145"></line>
-          <line class="grid-line" x1="55" y1="65" x2="335" y2="65"></line>
-          <rect class="frame-line" x="55" y="25" width="280" height="280" fill="none"></rect>
-          <line class="axis" x1="55" y1="225" x2="335" y2="225"></line>
-          <line class="axis" x1="135" y1="305" x2="135" y2="25"></line>
-          <line class="guide-line" x1="55" y1="305" x2="335" y2="25"></line>
-          <path class="curve-main" d="M55,219.6 L75,216.1 L95,210.3 L115,200.7 L135,185 L155,159 L175,116.3 L187,78.2 L195,45.7 L199.4,25"></path>
-          <path class="graph-line" d="M140.4,305 L143.9,285 L149.7,265 L159.3,245 L175,225 L201,205 L243.7,185 L281.8,173 L314.3,165 L335,160.6"></path>
-          <line class="guide-line" x1="175" y1="116.3" x2="243.7" y2="185"></line>
-          <circle class="plot-point" cx="175" cy="116.3" r="5"></circle>
-          <circle class="plot-point-alt" cx="243.7" cy="185" r="5"></circle>
-          <circle class="plot-point-alt" cx="135" cy="185" r="3.5"></circle>
-          <circle class="plot-point-alt" cx="175" cy="225" r="3.5"></circle>
-          <text class="axis-label" x="341" y="229">x</text>
-          <text class="axis-label" x="140" y="17">y</text>
-          <text class="tick-label" x="47" y="242">-2</text>
-          <text class="tick-label" x="118" y="242">0</text>
-          <text class="tick-label" x="207" y="242">2</text>
-          <text class="tick-label" x="287" y="242">4</text>
-          <text class="tick-label" x="108" y="309">-2</text>
-          <text class="tick-label" x="118" y="149">2</text>
-          <text class="tick-label" x="118" y="69">4</text>
-          <text class="annotation-label" x="58" y="202">y = eˣ</text>
-          <text class="annotation-label" x="255" y="160">y = ln x</text>
-          <text class="annotation-label" x="250" y="78">y = x</text>
-          <text class="annotation-label" x="145" y="100">e ≈ 2,72</text>
-          <text class="annotation-label" x="250" y="205">ln(2,72) ≈ 1</text>
-        </svg>
-      `,
-      notes: [
-        '$e^x$ et $\\ln x$ sont des <strong>fonctions réciproques</strong> : si $y = e^x$ alors $x = \\ln y$, et réciproquement. Leurs courbes sont donc symétriques par rapport à la droite $y = x$.',
-        'Vérification numérique : $e^1 \\approx 2{,}72$ (point $(1\\,;\\,2{,}72)$ sur $e^x$), et $\\ln(2{,}72) \\approx 1$ (point $(2{,}72\\,;\\,1)$ sur $\\ln x$) — les deux points sont bien le reflet l\'un de l\'autre.',
-        'L\'axe des abscisses ($y=0$) est l\'<strong>asymptote horizontale</strong> de $e^x$ quand $x \\to -\\infty$. L\'axe des ordonnées ($x=0$) est l\'<strong>asymptote verticale</strong> de $\\ln x$ quand $x \\to 0^+$.',
-      ],
-      reading: 'Pour tout point $(a\\,;\\,b)$ situé sur la courbe de $e^x$, le point $(b\\,;\\,a)$ se retrouve exactement sur la courbe de $\\ln x$ : c\'est la définition graphique d\'une fonction réciproque.',
-      caption: 'Symétrie de $e^x$ et $\\ln x$ par rapport à $y=x$, avec le couple de points $(1\\,;\\,2{,}72)$ / $(2{,}72\\,;\\,1)$ recalculé et vérifié indépendamment.',
+        <svg viewBox="0 0 360 264" role="img" aria-labelledby="pet-t pet-d">
+          <title id="pet-t">Courbes de l'exponentielle et du logarithme népérien</title>
+          <desc id="pet-d">Les courbes de exponentielle x et de logarithme népérien x sont symétriques par rapport à la droite y égale x. Le point A, de coordonnées 1 et 2,72, est sur la première. Le point B, de coordonnées 2,72 et 1, est sur la seconde.</desc>
+          <path class="axe" d="M52 170H318M311 165L319 170L311 175M140 254V8M135 16L140 7L145 16"/>
+          <path class="axe" d="M100 167V173M180 167V173M220 167V173M260 167V173M300 167V173M137 210H143M137 130H143M137 90H143M137 50H143"/>
+          <path class="pointille" d="M60 250L300 10"/>
+          <path class="trait" d="M60 164.6L64.5 163.9L69 163.2L73.5 162.4L78 161.5L82.5 160.5L87 159.4L91.5 158.1L96.1 156.7L100.6 155.1L105.1 153.3L109.6 151.3L114.1 149.1L118.6 146.6L123.1 143.8L127.6 140.7L132.1 137.2L136.6 133.2L141.1 128.9L145.6 124L150.1 118.5L154.6 112.3L159.1 105.4L163.7 97.7L168.2 89.1L172.7 79.5L177.2 68.7L181.7 56.6L186.2 43.1L190.7 27.9L195.2 11"/>
+          <path class="froid" d="M145.6 248.8L146.2 244.3L147 239.9L147.8 235.4L148.7 230.9L149.8 226.4L150.9 222L152.2 217.5L153.7 213L155.3 208.5L157.1 204.1L159.1 199.6L161.4 195.1L163.9 190.6L166.7 186.2L169.9 181.7L173.4 177.2L177.4 172.7L181.8 168.3L186.7 163.8L192.3 159.3L198.4 154.8L205.4 150.4L213.1 145.9L221.8 141.4L231.4 136.9L242.2 132.5L254.4 128L267.9 123.5L283 119L300 114.6"/>
+          <circle class="point" cx="180" cy="61.300" r="4.500"/>
+          <circle class="point" cx="248.700" cy="130" r="4.500"/>
+          <text class="texte" x="166" y="60" font-size="13" text-anchor="end">A</text>
+          <text class="texte" x="249" y="120" font-size="13" text-anchor="middle">B</text>
+          <text class="texte" x="200" y="24" font-size="13">y = eˣ</text>
+          <text class="texte" x="282" y="140" font-size="13">y = ln x</text>
+          <text class="texte-doux" x="306" y="18" font-size="13">y = x</text>
+          <text class="texte-doux" x="180" y="189" font-size="13" text-anchor="middle">1</text>
+          <text class="texte-doux" x="220" y="189" font-size="13" text-anchor="middle">2</text>
+          <text class="texte-doux" x="260" y="189" font-size="13" text-anchor="middle">3</text>
+          <text class="texte-doux" x="300" y="189" font-size="13" text-anchor="middle">4</text>
+          <text class="texte-doux" x="100" y="189" font-size="13" text-anchor="middle">−1</text>
+          <text class="texte-doux" x="131" y="94" font-size="13" text-anchor="end">2</text>
+          <text class="texte-doux" x="326" y="175" font-size="13">x</text>
+          <text class="texte-doux" x="122" y="16" font-size="13">y</text>
+        </svg>`,
+      caption: 'Le point A (1 ; 2,72) de l\'exponentielle et le point B (2,72 ; 1) du logarithme sont symétriques.'
     },
-
-    recap: [
-      'Pour inverser $\\sqrt{x}$ : mettre au carré les deux membres',
-      'Pour inverser $e^x$ : prendre $\\ln$ des deux membres',
-      'Pour inverser $\\ln(x)$ : prendre $e^{()}$ des deux membres',
-      'Pour inverser $x^2$ : prendre $\\sqrt{}$ des deux membres (vérifier le signe)',
-      'Dans les formules physiques : isoler le terme avec l\'inconnue, puis appliquer la transformation inverse',
+    definitions: [
+      { term: 'Racine carrée $\\sqrt{a}$', def: 'Nombre positif dont le carré vaut $a$. Elle n\'existe que si $a$ est positif ou nul. Exemple : $\\sqrt{25} = 5$.' },
+      { term: 'Exponentielle $e^x$', def: 'Fonction de base $e \\approx 2{,}718$. Son résultat est toujours strictement positif. L\'écriture $e^{-\\frac{t}{\\tau}}$ décrit un refroidissement ou une décharge : la valeur diminue vite au début, puis de plus en plus lentement.' },
+      { term: 'Logarithme népérien $\\ln(x)$', def: 'Fonction inverse de l\'exponentielle : $\\ln(e^x) = x$. Elle n\'existe que pour $x$ strictement positif. Elle est négative quand $x$ est entre 0 et 1.' },
+      { term: 'Logarithme décimal $\\log(x)$', def: 'Fonction inverse des puissances de 10 : $\\log(10^x) = x$. Elle sert pour les décibels et pour le pH.' },
+      { term: 'Constante de temps $\\tau$', def: 'Durée qui caractérise la vitesse d\'un phénomène exponentiel, dans la même unité que $t$. Après une durée $\\tau$, il reste 37 % environ de l\'écart de départ.' }
     ],
-
-    piege: `<strong>Pièges fréquents</strong><br/><br/>
-• <strong>Oublier d'isoler avant de transformer</strong> : si $\\ln(x+1) = 3$, c'est $x+1 = e^3$, donc $x = e^3 - 1$. On ne peut pas appliquer $e^{()}$ membre par membre à $\\ln(x) + 1 = 3$.<br/><br/>
-• <strong>Signe de la racine carrée</strong> : $x^2 = 9$ donne $x = \\pm 3$. En physique, on garde la solution positive (vitesse, résistance, longueur sont positives).<br/><br/>
-• <strong>Mettre au carré peut créer de fausses solutions</strong> : $\\sqrt{x} = -2$ n'a pas de solution (racine toujours positive), mais si on met au carré des deux membres, on obtient $x = 4$. Toujours vérifier la solution dans l'équation originale.<br/><br/>
-• <strong>$\\ln(a-b) \\neq \\ln(a) - \\ln(b)$</strong> : rappel crucial. La propriété s'applique au quotient : $\\ln(a/b) = \\ln a - \\ln b$.`,
+    formulas: [
+      { tex: 'x^2 = a \\ \\Rightarrow\\ x = \\sqrt{a}\\ \\text{ ou }\\ x = -\\sqrt{a}', legende: 'Pour $a$ positif. Une vitesse, une longueur ou un débit est positif : on garde alors $\\sqrt{a}$.' },
+      { tex: '\\sqrt{x} = a \\ \\Rightarrow\\ x = a^2', legende: 'Pour $a$ positif ou nul. Si $a$ est négatif, il n\'y a pas de solution.' },
+      { tex: 'x^n = a \\ \\Rightarrow\\ x = a^{\\frac{1}{n}}', legende: 'Pour $a$ et $x$ positifs. Exemple : $x^3 = 125$ donne $x = 125^{\\frac{1}{3}} = 5$.' },
+      { tex: 'e^x = a \\ \\Rightarrow\\ x = \\ln(a)', legende: 'Pour $a$ strictement positif.' },
+      { tex: '\\ln(x) = a \\ \\Rightarrow\\ x = e^a', legende: 'Le résultat est toujours positif, même si $a$ est négatif.' },
+      { tex: '\\log(x) = a \\ \\Rightarrow\\ x = 10^a', legende: 'Utile pour les décibels. En puissance, un niveau s\'écrit $L = 10 \\times \\log\\left(\\dfrac{P}{P_0}\\right)$.' }
+    ],
+    method: {
+      title: 'Résoudre une équation avec l\'opération inverse',
+      steps: [
+        'Repérer l\'opération qui entoure l\'inconnue : carré, racine, exponentielle ou logarithme.',
+        'Isoler ce bloc, avec des additions, des soustractions, des multiplications ou des divisions.',
+        'Appliquer l\'opération inverse aux deux membres.',
+        'Finir d\'isoler l\'inconnue.',
+        'Vérifier : écarter une valeur impossible, puis remettre le résultat dans l\'équation de départ.'
+      ]
+    },
+    example: {
+      statement: 'Une chaudière est arrêtée. L\'eau de son ballon est à 60 °C, dans un local à 20 °C. Sa température suit la loi :$$\\theta(t) = 20 + 40 \\times e^{-\\frac{t}{50}}$$avec $t$ en heures et $\\theta$ en °C. Au bout de combien de temps l\'eau sera-t-elle à 45 °C ?',
+      steps: [
+        'On écrit l\'équation :$$20 + 40 \\times e^{-\\frac{t}{50}} = 45$$',
+        'On isole l\'exponentielle : on soustrait 20, puis on divise par 40.$$\\begin{aligned} 40 \\times e^{-\\frac{t}{50}} &= 25 \\\\[4pt] e^{-\\frac{t}{50}} &= \\dfrac{25}{40} = 0{,}625 \\end{aligned}$$',
+        'On applique le logarithme népérien aux deux membres :$$-\\dfrac{t}{50} = \\ln(0{,}625) \\approx -0{,}470$$',
+        'On multiplie par $-50$ :$$t \\approx 50 \\times 0{,}470 = 23{,}5\\ \\text{h}$$'
+      ],
+      answer: 'L\'eau sera à 45 °C au bout de 23,5 h environ. Vérification : $20 + 40 \\times e^{-0{,}47} \\approx 45$ °C.'
+    },
+    piege: '<strong>Appliquer l\'opération inverse trop tôt.</strong> Dans $20 + 40 \\times e^{-\\frac{t}{50}} = 45$, on ne peut pas prendre le logarithme de chaque terme : $\\ln(a + b)$ n\'est pas égal à $\\ln(a) + \\ln(b)$. Il faut d\'abord isoler l\'exponentielle.<br/><br/><strong>Oublier le nombre devant le carré.</strong> Avec $\\dfrac{1}{2} \\times \\rho \\times v^2 = 20$, on multiplie par 2 et on divise par $\\rho$ avant de prendre la racine.<br/><br/><strong>Confondre les touches ln et log.</strong> $\\ln$ défait $e^x$, $\\log$ défait $10^x$.',
+    recap: [
+      'On isole d\'abord le bloc qui contient l\'inconnue, puis on applique l\'opération inverse.',
+      'Le carré se défait avec la racine, $e^x$ avec $\\ln$, $10^x$ avec $\\log$.',
+      'Une équation $x^2 = a$ a deux solutions si $a$ est positif : on garde celle qui a un sens physique.',
+      'On vérifie en remettant le résultat dans l\'équation de départ.'
+    ]
   },
 
   quiz: [
     {
-      q: 'Si $x^2 = 144$, quelle est la valeur positive de $x$ ?',
-      options: ['72', '12', '14,4', '288'],
-      answer: 1,
-      correction: 'x = √144 = 12. (144 = 12² car 12 × 12 = 144.)',
-    },
-    {
-      q: 'Dans un circuit RLC, $Z = \\sqrt{R^2 + X^2}$ avec $Z = 130\\;\\Omega$ et $X = 50\\;\\Omega$. Trouver $R$.',
-      figure: {
-        svg: `
-          <svg viewBox="0 0 320 180" role="img" aria-labelledby="qeqt-imp-title qeqt-imp-desc">
-            <title id="qeqt-imp-title">Triangle des impedances</title>
-            <desc id="qeqt-imp-desc">Un triangle rectangle dont l'hypotenuse est l'impedance Z de 130 ohms, le cote vertical la reactance X de 50 ohms et le cote horizontal la resistance R, qui est l'inconnue a determiner.</desc>
-            <polygon points="55,140 245,140 245,55" fill="color-mix(in srgb, var(--diagram-accent) 8%, transparent)" stroke="none"></polygon>
-            <line class="frame-line" x1="55" y1="140" x2="245" y2="140"></line>
-            <line class="frame-line" x1="245" y1="140" x2="245" y2="55" stroke="var(--secondary)"></line>
-            <line class="curve-main" x1="55" y1="140" x2="245" y2="55"></line>
-            <path class="axis" fill="none" d="M 231 140 L 231 126 L 245 126"></path>
-            <text class="annotation-label" x="150" y="160" text-anchor="middle" fill="var(--accent)">R = ?</text>
-            <text class="annotation-label" x="256" y="102" fill="var(--secondary)">X = 50 Ω</text>
-            <text class="annotation-label" x="120" y="88">Z = 130 Ω</text>
-            <circle class="plot-point-alt" cx="55" cy="140" r="5"></circle>
-            <circle class="plot-point" cx="245" cy="55" r="5"></circle>
-            <text class="tick-label" x="55" y="30">Z est l\'hypoténuse</text>
-          </svg>
-        `,
-        caption: 'Isoler R impose d\'élever Z et X au carré avant de soustraire, puis de reprendre la racine.'
-      },
-      options: ['80 Ω', '√(130²+50²) Ω', '100 Ω', '120 Ω'],
-      answer: 3,
-      correction: 'R = √(Z²-X²) = √(130²-50²) = √(16900-2500) = √14400 = 120 Ω.',
-    },
-    {
-      q: 'Si $e^{2x} = 7$, alors $x$ vaut :',
-      options: ['$\\ln(7)/2 \\approx 0{,}973$', '$7/2 = 3{,}5$', '$\\ln(2)/7 \\approx 0{,}099$', '$7^2 = 49$'],
+      q: 'La section carrée d\'une gaine a une aire de 144 dm². Quelle est la longueur de son côté ?',
+      options: ['12 dm', '36 dm', '72 dm', '20 736 dm'],
       answer: 0,
-      correction: 'e^(2x) = 7 ⟹ 2x = ln(7) ⟹ x = ln(7)/2 ≈ 1,946/2 ≈ 0,973.',
+      correction: 'On cherche $c$ tel que $c^2 = 144$, donc $c = \\sqrt{144} = 12$ dm. Diviser par 2 donne 72, et diviser par 4 donne 36 : ce ne sont pas des racines carrées.'
     },
     {
-      q: 'Si $\\ln(x) = -1$, alors $x$ vaut :',
-      options: ['$-e$', '$1/e \\approx 0{,}368$', '$e^{-e}$', '$-1/e$'],
-      answer: 1,
-      correction: 'ln(x) = -1 ⟹ x = e^(-1) = 1/e ≈ 0,368. Rappel : ln(x) peut être négatif si 0 < x < 1.',
-    },
-    {
-      q: 'L\'énergie cinétique d\'un véhicule est $E_c = 180\\;\\text{kJ}$ pour une masse $m = 1800\\;\\text{kg}$. Sa vitesse est :',
-      options: ['10 m/s', '100 m/s', '14,1 m/s', '200 m/s'],
+      q: 'La pression dynamique de l\'air est $p_d = \\dfrac{1}{2} \\times \\rho \\times v^2$. Quelle expression donne la vitesse ?',
+      options: [
+        '$v = \\sqrt{\\dfrac{p_d}{2 \\times \\rho}}$',
+        '$v = \\dfrac{4 \\times p_d^2}{\\rho^2}$',
+        '$v = \\sqrt{\\dfrac{2 \\times p_d}{\\rho}}$',
+        '$v = \\sqrt{\\dfrac{p_d}{\\rho}}$'
+      ],
       answer: 2,
-      correction: 'v = √(2Ec/m) = √(2×180000/1800) = √200 ≈ 14,1 m/s.',
+      correction: 'On multiplie par 2, on divise par $\\rho$, puis on prend la racine de tout l\'ensemble. Écrire $v = \\sqrt{\\dfrac{p_d}{\\rho}}$ revient à oublier le facteur $\\dfrac{1}{2}$.'
     },
     {
-      q: 'Un filtre a un gain de $-40\\;\\text{dB}$ en tension. Le rapport $V_s/V_e$ est :',
-      options: ['40', '0,1', '0,01', '0,001'],
-      answer: 2,
-      correction: '-40 = 20·log(Vs/Ve) ⟹ log(Vs/Ve) = -2 ⟹ Vs/Ve = 10⁻² = 0,01.',
-    },
-    {
-      q: 'La pression dynamique d\'un écoulement d\'air est $p_d = 45\\;\\text{Pa}$ ($\\rho = 1{,}2\\;\\text{kg/m}^3$). La vitesse d\'écoulement est :',
-      options: ['$\\sqrt{45/1{,}2} \\approx 6{,}1\\;\\text{m/s}$', '$\\sqrt{2 \\times 45/1{,}2} = \\sqrt{75} \\approx 8{,}66\\;\\text{m/s}$', '$45/1{,}2 = 37{,}5\\;\\text{m/s}$', '$2 \\times 45 / 1{,}2 = 75\\;\\text{m/s}$'],
+      q: 'On résout $e^{2x} = 7$. Quelle est la solution ?',
+      options: ['$x = \\dfrac{7}{2}$', '$x = \\dfrac{\\ln(7)}{2}$', '$x = \\ln\\left(\\dfrac{7}{2}\\right)$', '$x = 2 \\times \\ln(7)$'],
       answer: 1,
-      correction: 'p_d = ½ρv² ⟹ v² = 2p_d/ρ = 2×45/1,2 = 75 ⟹ v = √75 ≈ 8,66 m/s.',
+      correction: 'On prend le logarithme népérien : $2x = \\ln(7)$. On divise ensuite par 2, ce qui donne 0,97 environ. Le 2 est dans l\'exposant : on ne peut pas diviser 7 par 2 avant de prendre le logarithme.'
     },
     {
-      q: 'La décharge d\'un condensateur suit $u_C(t) = 24 \\cdot e^{-t/2}$ V. À quel instant $u_C = 6\\;\\text{V}$ ?',
-      options: ['$t = 2\\ln(4) \\approx 2{,}77\\;\\text{s}$', '$t = \\ln(4) \\approx 1{,}39\\;\\text{s}$', '$t = 4\\;\\text{s}$', '$t = \\ln(6/24) \\approx -1{,}39\\;\\text{s}$'],
+      q: 'On sait que $\\ln(x) = -1$. Que vaut $x$ ?',
+      options: ['Une valeur négative, −2,72 environ', 'Il n\'y a pas de solution', '0,1 exactement', '0,37 environ'],
+      answer: 3,
+      correction: '$x = e^{-1} \\approx 0{,}37$. Un logarithme peut être négatif, mais $x$ reste positif. La valeur 0,1 est la solution de $\\log(x) = -1$.'
+    },
+    {
+      q: 'Pour résoudre $20 + 40 \\times e^{-\\frac{t}{50}} = 30$, quelle est la première étape ?',
+      options: [
+        'Prendre le logarithme népérien de chaque terme',
+        'Diviser les deux membres par 50',
+        'Soustraire 20 aux deux membres',
+        'Additionner 20 et 40 pour simplifier'
+      ],
+      answer: 2,
+      correction: 'On isole d\'abord le bloc $e^{-\\frac{t}{50}}$. On soustrait donc 20, puis on divise par 40. Additionner 20 et 40 n\'est pas possible : 40 multiplie l\'exponentielle.'
+    },
+    {
+      q: 'Un silencieux réduit le bruit d\'un ventilateur de 20 dB en puissance. Par combien la puissance sonore est-elle divisée ?',
+      options: ['Par 100', 'Par 20', 'Par 10', 'Par 2'],
       answer: 0,
-      correction: '6 = 24·e^(-t/2) ⟹ e^(-t/2) = 1/4 ⟹ -t/2 = ln(1/4) = -ln(4) ⟹ t = 2·ln(4) ≈ 2,77 s.',
+      correction: 'On écrit $20 = 10 \\times \\log(r)$, donc $\\log(r) = 2$ et $r = 10^2 = 100$. Les décibels ne sont pas des pourcentages : 10 dB divisent la puissance par 10, et 3 dB par 2 environ.'
     },
     {
-      q: 'Résoudre $\\sqrt{2x + 1} = 5$.',
-      options: ['$x = 12$', '$x = 24$', '$x = 13$', '$x = 2$'],
+      q: 'On résout $\\sqrt{2x + 1} = 5$. Quelle est la solution ?',
+      options: ['$x = 2$', '$x = 12$', '$x = 13$', '$x = 24$'],
+      answer: 1,
+      correction: 'On élève au carré : $2x + 1 = 25$, donc $2x = 24$ et $x = 12$. Oublier le carré donne 2, et oublier la dernière division donne 24.'
+    },
+    {
+      q: 'Un chariot de maintenance de 200 kg a une énergie cinétique de 2 500 J, avec $E_c = \\dfrac{1}{2} \\times m \\times v^2$. Quelle est sa vitesse ?',
+      options: ['25 m/s', '12,5 m/s', '3,5 m/s', '5 m/s'],
+      answer: 3,
+      correction: '$$v = \\sqrt{\\dfrac{2 \\times 2500}{200}} = \\sqrt{25} = 5\\ \\text{m/s}$$La valeur 25 est le carré de la vitesse, et 3,5 oublie le facteur 2.'
+    },
+    {
+      q: 'Les condensats d\'une chaudière ont un pH de 4, avec $pH = -\\log[H^+]$. Quelle est la concentration $[H^+]$ ?',
+      options: ['$10^{4}$ mol/L', '$10^{-4}$ mol/L', '$4 \\times 10^{-1}$ mol/L', '$e^{-4}$ mol/L'],
+      answer: 1,
+      correction: 'On a $\\log[H^+] = -4$, donc $[H^+] = 10^{-4}$ mol/L. L\'exponentielle ne convient pas : le pH utilise le logarithme décimal.'
+    },
+    {
+      q: 'L\'impédance d\'une bobine est $Z = \\sqrt{R^2 + X^2}$. On connaît $Z = 130\\ \\Omega$ et $X = 50\\ \\Omega$. Que vaut la résistance $R$ ?',
+      options: ['$80\\ \\Omega$', '$139\\ \\Omega$', '$120\\ \\Omega$', '$9\\ \\Omega$'],
+      answer: 2,
+      correction: 'On élève au carré, puis on isole $R^2$ :$$\\begin{aligned} R &= \\sqrt{Z^2 - X^2} \\\\[4pt] R &= \\sqrt{16\\,900 - 2500} = 120\\ \\Omega \\end{aligned}$$Soustraire directement $130 - 50$ donne 80, ce qui ne respecte pas les carrés.'
+    },
+    {
+      q: 'Dans une salle, l\'écart de température avec l\'extérieur suit une exponentielle de constante de temps 40 h. Quelle part de l\'écart reste-t-il après 40 h ?',
+      options: ['37 % environ', '50 % exactement', '63 % environ', '0 %, l\'écart est annulé'],
       answer: 0,
-      correction: '√(2x+1) = 5 ⟹ 2x+1 = 25 (mise au carré) ⟹ 2x = 24 ⟹ x = 12. Vérification : √(2×12+1) = √25 = 5 ✓',
+      correction: 'Après une durée égale à $\\tau$, il reste $e^{-1} \\approx 0{,}37$, soit 37 % de l\'écart. La valeur 63 % est la part perdue. En théorie, l\'écart ne s\'annule jamais tout à fait.'
     },
     {
-      q: 'Un signal subit un gain de $G = 10\\;\\text{dB}$ en puissance. La puissance de sortie $P_s$ par rapport à l\'entrée $P_e$ vaut :',
-      options: ['$P_s = 100 \\times P_e$', '$P_s = \\sqrt{10} \\times P_e$', '$P_s = 10 \\times P_e$', '$P_s = P_e / 10$'],
-      answer: 2,
-      correction: '10 = 10·log(Ps/Pe) ⟹ log(Ps/Pe) = 1 ⟹ Ps/Pe = 10¹ = 10. Une augmentation de 10 dB en puissance = ×10 la puissance.',
-    },
-    {
-      q: 'Le pH d\'une solution est défini par $pH = -\\log_{10}[H^+]$. Si $pH = 3$, la concentration $[H^+]$ (en mol/L) vaut :',
-      options: ['$10^{3}$ mol/L', '$-3$ mol/L', '$3$ mol/L', '$10^{-3}$ mol/L'],
+      q: 'L\'équation $x^2 = 9$ donne le débit d\'un réseau, en m³/h. Que doit-on garder ?',
+      options: [
+        'Seulement −3, car on prend l\'opposé de la racine',
+        'Les deux valeurs 3 et −3, car elles vérifient l\'équation',
+        'Seulement 4,5, car le carré se défait en divisant par 2',
+        'Seulement 3, car un débit est ici un nombre positif'
+      ],
       answer: 3,
-      correction: '$pH = -\\log_{10}[H^+] \\Rightarrow \\log_{10}[H^+] = -pH = -3 \\Rightarrow [H^+] = 10^{-3}$ mol/L.',
+      correction: 'L\'équation a bien deux solutions, 3 et −3. Mais l\'inconnue est un débit : seule la valeur positive a un sens ici. Diviser par 2 ne défait pas un carré.'
     },
     {
-      q: 'Une solution a une concentration $[H^+] = 10^{-5}$ mol/L. Son pH vaut :',
-      options: ['$-5$', '$5$', '$10^5$', '$0{,}5$'],
-      answer: 1,
-      correction: '$pH = -\\log_{10}(10^{-5}) = -(-5) = 5$.',
-    },
-    {
-      q: 'Une solution a $[H^+] = 2 \\times 10^{-4}$ mol/L. Son pH (arrondi à 0,1) vaut :',
-      options: ['$2{,}0$', '$4{,}3$', '$3{,}7$', '$0{,}3$'],
+      q: 'Un ballon cubique a un volume de 0,125 m³. Quelle est la longueur de son arête ?',
+      options: ['0,042 m', '0,35 m', '0,5 m', '0,25 m'],
       answer: 2,
-      correction: '$pH = -\\log_{10}(2\\times10^{-4}) = -(\\log_{10}2 - 4) \\approx -(0{,}301-4) = 3{,}7$.',
-    },
-    {
-      q: 'Un ressort de raideur $k = 800$ N/m emmagasine une énergie potentielle $E_p = 4$ J. Sachant que $E_p = \\frac{1}{2}kx^2$, l\'allongement $x$ vaut :',
-      options: ['$0{,}316$ m', '$0{,}01$ m', '$10$ m', '$0{,}1$ m'],
-      answer: 3,
-      correction: '$x^2 = 2E_p/k = 8/800 = 0{,}01 \\Rightarrow x = \\sqrt{0{,}01} = 0{,}1$ m.',
-    },
-    {
-      q: 'Un mur atténue le son de $20$ dB en pression. Le rapport des pressions $p_s/p_e$ vaut :',
-      options: ['$0{,}05$', '$0{,}1$', '$2$', '$20$'],
-      answer: 1,
-      correction: '$-20 = 20\\log_{10}(p_s/p_e) \\Rightarrow \\log_{10}(p_s/p_e) = -1 \\Rightarrow p_s/p_e = 10^{-1} = 0{,}1$.',
-    },
-    {
-      q: 'Un chariot de masse $m = 200$ kg possède une énergie cinétique $E_c = 2{,}5$ kJ. Sa vitesse (en m/s) vaut :',
-      options: ['$12{,}5$', '$25$', '$5$', '$2{,}5$'],
-      answer: 2,
-      correction: '$v = \\sqrt{2E_c/m} = \\sqrt{2\\times2500/200} = \\sqrt{25} = 5$ m/s.',
-    },
-    {
-      q: 'Un circuit a une impédance $Z = 25\\;\\Omega$ et une réactance $X = 15\\;\\Omega$. La résistance $R$ vaut :',
-      options: ['$\\sqrt{625+225}\\;\\Omega$', '$10\\;\\Omega$', '$40\\;\\Omega$', '$20\\;\\Omega$'],
-      answer: 3,
-      correction: '$R = \\sqrt{Z^2-X^2} = \\sqrt{625-225} = \\sqrt{400} = 20\\;\\Omega$.',
-    },
-    {
-      figure: {
-        svg: `
-          <svg viewBox="0 0 340 175" role="img" aria-labelledby="qeqt-charge-title qeqt-charge-desc">
-            <title id="qeqt-charge-title">Charge d'un condensateur vers une tension finale de 10 volts</title>
-            <desc id="qeqt-charge-desc">Une courbe de charge monte depuis zero et s'approche de l'asymptote a 10 volts sans jamais l'atteindre. Un niveau cible intermediaire est trace en pointilles ; l'instant auquel la courbe le franchit est l'inconnue, et son calcul necessite un logarithme neperien.</desc>
-            <line class="axis" x1="55" y1="145" x2="315" y2="145"></line>
-            <line class="axis" x1="55" y1="158" x2="55" y2="30"></line>
-            <line class="guide-line" x1="55" y1="45" x2="310" y2="45" stroke="var(--secondary)"></line>
-            <text class="tick-label" x="47" y="49" text-anchor="end">10 V</text>
-            <path class="curve-main" fill="none" d="M 55 145 L 65 128 L 75 114 L 85 102 L 95 92 L 105 84 L 115 78 L 125 72 L 135 67 L 145 63 L 155 60 L 165 58 L 175 56 L 185 54 L 195 52 L 205 51 L 215 50 L 225 49 L 235 48 L 245 48 L 255 47 L 265 47 L 275 46 L 285 46 L 295 46 L 305 45"></path>
-            <line class="graph-line" x1="55" y1="72" x2="310" y2="72" stroke="var(--accent)"></line>
-            <text class="tick-label" x="270" y="66" fill="var(--accent)">seuil visé</text>
-            <line class="guide-line" x1="125" y1="72" x2="125" y2="145"></line>
-            <circle class="plot-point" cx="125" cy="72" r="7"></circle>
-            <text class="annotation-label" x="132" y="90">t = ?</text>
-            <text class="axis-label" x="315" y="162" text-anchor="end">t</text>
-            <text class="axis-label" x="55" y="24">u_C(t)</text>
-          </svg>
-        `,
-        caption: 'L\'inconnue est dans l\'exposant : seul le logarithme népérien permet de la faire redescendre.'
-      },
-      q: 'Un condensateur se charge selon $u_C(t) = 10(1 - e^{-t/2})$ V. Au bout de combien de temps $u_C = 5$ V (arrondi à 0,01 s) ?',
-      options: ['$\\ln2 \\approx 0{,}69$ s', '$2\\ln2 \\approx 1{,}39$ s', '$2$ s', '$\\ln(0{,}5) \\approx -0{,}69$ s'],
-      answer: 1,
-      correction: '$0{,}5 = 1-e^{-t/2} \\Rightarrow e^{-t/2} = 0{,}5 \\Rightarrow -t/2 = \\ln(0{,}5) = -\\ln2 \\Rightarrow t = 2\\ln2 \\approx 1{,}39$ s.',
-    },
-    {
-      q: 'Le niveau de puissance acoustique est $L_W = 10\\log_{10}(W/W_0)$ avec $W_0 = 10^{-12}$ W. Une machine a $L_W = 70$ dB. Sa puissance acoustique $W$ vaut :',
-      options: ['$70\\times10^{-12}$ W', '$10^{-7}$ W', '$10^{-5}$ W', '$7\\times10^{-12}$ W'],
-      answer: 2,
-      correction: '$70 = 10\\log_{10}(W/10^{-12}) \\Rightarrow \\log_{10}(W/10^{-12}) = 7 \\Rightarrow W = 10^{7}\\times10^{-12} = 10^{-5}$ W.',
-    },
-    {
-      q: 'Si $x^3 = 125$, la valeur de $x$ est :',
-      options: ['$\\sqrt{125}$', '$41{,}67$', '$375$', '$5$'],
-      answer: 3,
-      correction: '$x = \\sqrt[3]{125} = 125^{1/3} = 5$ (car $5^3 = 125$).',
-    },
+      correction: 'On cherche $a$ tel que $a^3 = 0{,}125$, donc $a = 0{,}125^{\\frac{1}{3}} = 0{,}5$ m. Vérification : $0{,}5 \\times 0{,}5 \\times 0{,}5 = 0{,}125$. La racine carrée donnerait 0,35, et une division par 3 donnerait 0,042.'
+    }
   ],
 
-  exercice: {
-    type: 'numeric',
-    generate() {
-      const type = pick(['impedance_R', 'energie_cinetique_v', 'RC_inverse_t', 'pression_dynamique_v', 'ph_concentration', 'ressort_allongement']);
-
-      if (type === 'impedance_R') {
-        const Z = pick([50, 100, 130, 170, 260]);
-        const X = pick([30, 40, 60, 80, 100, 120].filter(x => x < Z));
-        const R = Math.sqrt(Z * Z - X * X);
-        const Rn = parseFloat(R.toFixed(1));
-        const context = pick(['circuit de filtre LC', 'transformateur de mesure', 'ligne d\'alimentation BT']);
+  exercices: [
+    {
+      titre: 'Vitesse de l\'air dans une gaine',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'la gaine principale d\'une centrale de traitement d\'air', p: [15, 40] },
+          { t: 'la gaine d\'extraction d\'une cuisine de restaurant', p: [30, 60] },
+          { t: 'un conduit terminal de bureau', p: [3, 10] }
+        ]);
+        const p = rand(c.p[0], c.p[1]), v2 = parseFloat((2 * p / 1.2).toFixed(2)), v = parseFloat(Math.sqrt(v2).toFixed(1));
         return {
-          statement: `Dans un ${context}, l'impédance totale est $Z = ${Z}\\;\\Omega$ et la réactance vaut $X = ${X}\\;\\Omega$.<br/>
-D'après $Z = \\sqrt{R^2 + X^2}$, calculez la résistance $R$ en ohms (arrondi à 0,1 Ω).`,
-          answer: Rn,
-          tolerance: 0.2,
-          unit: 'Ω',
-          hint: `Isoler $R$ : $R = \\sqrt{Z^2 - X^2}$.`,
-          solution: [`$R = \\sqrt{${Z}^2 - ${X}^2} = \\sqrt{${Z*Z} - ${X*X}} = \\sqrt{${Z*Z - X*X}} \\approx ${fr(Rn)}\\;\\Omega$`],
-        };
-      }
-
-      if (type === 'energie_cinetique_v') {
-        const m = pick([500, 800, 1000, 1200, 2000]);
-        const Ec_kJ = pick([10, 20, 36, 50, 80, 100]);
-        const Ec = Ec_kJ * 1000;
-        const v = Math.sqrt(2 * Ec / m);
-        const context = pick(['véhicule de manutention', 'objet en chute libre', 'chariot automatisé (AGV)']);
-        return {
-          statement: `Un ${context} de masse $m = ${m}\\;\\text{kg}$ possède une énergie cinétique $E_c = ${Ec_kJ}\\;\\text{kJ}$.<br/>
-Calculez sa vitesse $v$ en m/s (arrondi à 0,1 m/s). ($E_c = \\frac{1}{2}mv^2$)`,
-          answer: parseFloat(v.toFixed(1)),
-          tolerance: 0.1,
-          unit: 'm/s',
-          hint: `Isoler $v$ : $v = \\sqrt{2E_c/m}$. Attention : convertir $E_c$ en joules.`,
-          solution: [`$v = \\sqrt{\\dfrac{2 \\times ${Ec_kJ} \\times 10^3}{${m}}} = \\sqrt{${fr(2*Ec/m, 2)}} \\approx ${fr(v, 1)}\\;\\text{m/s}$`],
-        };
-      }
-
-      if (type === 'RC_inverse_t') {
-        const tau = pick([0.5, 1, 2, 5]);
-        const E = pick([12, 24, 48, 5]);
-        const frac = pick([0.5, 0.75, 0.9, 0.95]);
-        const uc = E * frac;
-        const t = -tau * Math.log(1 - frac);
-        const context = pick(['un circuit de temporisation', 'une alimentation à découpage', 'un système de démarrage progressif']);
-        const tauTeX = tau === 1 ? 't' : `t/${fr(tau)}`;
-        return {
-          statement: `Dans ${context}, la tension aux bornes du condensateur suit : $u_C(t) = ${E}\\left(1 - e^{-${tauTeX}}\\right)$ V.<br/>
-À quel instant $t$ la tension atteint-elle $u_C = ${fr(uc, 1)}\\;\\text{V}$ ? (Arrondir à 0,01 s)`,
-          answer: parseFloat(t.toFixed(2)),
-          tolerance: 0.02,
-          unit: 's',
-          hint: `Isoler $e^{-t/\\tau}$, puis prendre $\\ln$ et résoudre pour $t$.`,
+          statement: `Avec un tube de Pitot, Emma mesure une pression dynamique de ${p} Pa dans ${c.t}. Elle veut en déduire la vitesse de l'air, pour vérifier ensuite le débit.<br/><br/>La pression dynamique est donnée par $p_d = \\dfrac{1}{2} \\times \\rho \\times v^2$. La masse volumique de l'air est de 1,2 kg/m³.<br/><br/><strong>Quelle est la vitesse de l'air, en m/s, arrondie au dixième ?</strong>`,
+          answer: v, tolerance: 0.1, unit: 'm/s',
+          pieges: [Math.sqrt(p / 1.2), v2, Math.sqrt(p / 2.4), Math.sqrt(2 * p) / 1.2],
+          hint: 'Isole d\'abord $v^2$ : multiplie par 2, puis divise par la masse volumique. Prends la racine carrée à la fin.',
           solution: [
-            `$${fr(uc, 1)} = ${E}(1 - e^{-${tauTeX}})$`,
-            `On isole l'exponentielle : $e^{-${tauTeX}} = 1 - \\dfrac{${fr(uc, 1)}}{${E}} = 1 - ${fr(frac)} = ${fr(1-frac, 2)}$`,
-            `On applique $\\ln$ aux deux membres : $-${tauTeX} = \\ln(${fr(1-frac, 2)}) \\approx ${fr(Math.log(1-frac), 3)}$`,
-            tau === 1
-              ? `<strong>Instant cherché</strong> : $t = ${fr(-Math.log(1-frac), 3)} \\approx ${fr(t, 2)}\\;\\text{s}$`
-              : `<strong>Instant cherché</strong> : $t = ${fr(tau)} \\times ${fr(-Math.log(1-frac), 3)} \\approx ${fr(t, 2)}\\;\\text{s}$`,
-          ],
+            'On isole $v^2$ :$$\\begin{aligned} p_d &= \\dfrac{1}{2} \\times \\rho \\times v^2 \\\\[8pt] v^2 &= \\dfrac{2 \\times p_d}{\\rho} \\end{aligned}$$',
+            `On remplace par les valeurs :$$v^2 = \\dfrac{2 \\times ${p}}{1{,}2} \\approx ${fr(v2, 2)}$$`,
+            `On prend la racine carrée, positive car une vitesse est positive :$$v = \\sqrt{${fr(v2, 2)}} \\approx ${fr(v, 1)}\\ \\text{m/s}$$`
+          ]
         };
       }
-
-      if (type === 'ph_concentration') {
-        const pH = pick([2, 3, 4, 5, 6, 8]);
-        const H = Math.pow(10, -pH);
-        const context = pick(['analyse d\'eau de process industriel', 'contrôle qualité d\'un bain de traitement de surface', 'suivi d\'une solution de nettoyage en agroalimentaire']);
-        return {
-          statement: `Dans le cadre d'un(e) ${context}, on mesure un $pH = ${pH}$.<br/>
-Sachant que $pH = -\\log_{10}[H^+]$, calculez la concentration $[H^+]$ en mol/L (notation scientifique).`,
-          answer: H,
-          tolerance: H * 0.05,
-          unit: 'mol/L',
-          hint: `Isoler $[H^+]$ : $[H^+] = 10^{-pH}$.`,
-          solution: [`$\\log_{10}[H^+] = -${pH} \\Rightarrow [H^+] = 10^{-${pH}}\\;\\text{mol/L}$`],
-        };
-      }
-
-      if (type === 'ressort_allongement') {
-        const k = pick([200, 400, 500, 800, 1000]);
-        const x_cm = pick([5, 10, 15, 20]);
-        const x = x_cm / 100;
-        const Ep = 0.5 * k * x * x;
-        const context = pick(['amortisseur de machine industrielle', 'suspension d\'un chariot de manutention', 'système ressort-tampon d\'un quai de chargement']);
-        return {
-          statement: `Un ${context} utilise un ressort de raideur $k = ${k}\\;\\text{N/m}$ qui emmagasine une énergie potentielle $E_p = ${fr(Ep, 2)}\\;\\text{J}$.<br/>
-Sachant que $E_p = \\frac{1}{2}kx^2$, calculez l'allongement $x$ en cm (arrondi à 0,1 cm).`,
-          answer: x_cm,
-          tolerance: 0.2,
-          unit: 'cm',
-          hint: `Isoler $x$ : $x = \\sqrt{2E_p/k}$, puis convertir en cm.`,
-          solution: [`$x = \\sqrt{\\dfrac{2 \\times ${fr(Ep, 2)}}{${k}}} = \\sqrt{${fr(2 * Ep / k, 4)}} \\approx ${fr(x, 2)}\\;\\text{m} = ${x_cm}\\;\\text{cm}$`],
-        };
-      }
-
-      // pression dynamique → vitesse
-      const pd = pick([20, 30, 45, 60, 80, 100]);
-      const rho = 1.2;
-      const v = Math.sqrt(2 * pd / rho);
-      const context = pick(['conduit de ventilation industrielle', 'bouche de soufflage en CVC', 'gaine de désenfumage']);
-      return {
-        statement: `La pression dynamique mesurée dans un ${context} est $p_d = ${pd}\\;\\text{Pa}$ (avec $\\rho_{\\text{air}} = 1{,}2\\;\\text{kg/m}^3$).<br/>
-Calculez la vitesse d'écoulement de l'air $v$ en m/s (arrondi à 0,1 m/s). ($p_d = \\frac{1}{2}\\rho v^2$)`,
-        answer: parseFloat(v.toFixed(1)),
-        tolerance: 0.1,
-        unit: 'm/s',
-        hint: `Isoler $v$ : $v = \\sqrt{2p_d / \\rho}$.`,
-        solution: [`$v = \\sqrt{\\dfrac{2 \\times ${pd}}{1{,}2}} = \\sqrt{${fr(2*pd/rho, 1)}} \\approx ${fr(v, 1)}\\;\\text{m/s}$`],
-      };
     },
-  },
+    {
+      titre: 'Débit dans un réseau dont on connaît les pertes',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'du réseau de radiateurs d\'une école', k: [4, 12], q: [25, 45] },
+          { t: 'du circuit d\'eau glacée d\'une clinique', k: [1, 3], q: [35, 70] },
+          { t: 'd\'une boucle de plancher chauffant collectif', k: [20, 60], q: [15, 28] }
+        ]);
+        const k = rand(c.k[0], c.k[1]) / 10, q0 = rand(c.q[0], c.q[1]) / 10;
+        const dp = Math.round(k * q0 * q0), x = parseFloat((dp / k).toFixed(2)), q = parseFloat(Math.sqrt(x).toFixed(1));
+        return {
+          statement: `Noé relève une perte de charge de ${nb(dp)} kPa entre l'entrée et la sortie ${c.t}. Il n'y a pas de débitmètre sur l'installation.<br/><br/>Dans le dossier, il trouve la loi du réseau : $\\Delta p = ${fr(k, 1)} \\times q^2$, avec $\\Delta p$ en kPa et $q$ en m³/h.<br/><br/><strong>Quel est le débit dans le réseau, en m³/h, arrondi au dixième ?</strong>`,
+          answer: q, tolerance: 0.1, unit: 'm³/h',
+          pieges: [x, Math.sqrt(dp), Math.sqrt(dp) / k, Math.sqrt(dp * k)].filter(z => Math.abs(z - q) > 0.25),
+          hint: 'Le carré porte seulement sur le débit. Il faut diviser par le coefficient avant de prendre la racine.',
+          solution: [
+            `On isole $q^2$ :$$q^2 = \\dfrac{${dp}}{${fr(k, 1)}} \\approx ${fr(x, 2)}$$`,
+            `On prend la racine carrée :$$q = \\sqrt{${fr(x, 2)}} \\approx ${fr(q, 1)}\\ \\text{m}^3\\text{/h}$$`,
+            'La solution négative est écartée : on cherche un débit positif.'
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Combien de temps avant que ce soit trop froid ?',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'Le ballon tampon d\'une chaufferie est à l\'arrêt', o: 'L\'eau', a: [15, 20], d: [60, 75], f: [44, 50], tau: [40, 90], m: 'du local' },
+          { t: 'Le chauffage d\'une salle de classe s\'arrête le vendredi soir', o: 'L\'air de la salle', a: [2, 7], d: [19, 21], f: [14, 16], tau: [30, 80], m: 'extérieure' }
+        ]);
+        const a = rand(c.a[0], c.a[1]), d = rand(c.d[0], c.d[1]), f = rand(c.f[0], c.f[1]), tau = 5 * rand(c.tau[0] / 5, c.tau[1] / 5);
+        const r = parseFloat(((f - a) / (d - a)).toFixed(3)), l = parseFloat((-Math.log(r)).toFixed(3)), t = parseFloat((tau * l).toFixed(1));
+        return {
+          statement: `${c.t}. ${c.o} est à ${d} °C et la température ${c.m} est de ${a} °C. L'exploitant modélise le refroidissement par la loi suivante, avec $t$ en heures :$$\\theta(t) = ${a} + ${d - a} \\times e^{-\\frac{t}{${tau}}}$$Il veut relancer le chauffage avant que la température descende sous ${f} °C.<br/><br/><strong>Au bout de combien d'heures la température atteint-elle ${f} °C ? Arrondis au dixième.</strong>`,
+          answer: t, tolerance: Math.max(0.1, 0.008 * t), unit: 'h',
+          pieges: [-tau * Math.log(f / d), l, tau * l / Math.LN10],
+          hint: `Remplace $\\theta(t)$ par ${f}, puis isole l'exponentielle : une soustraction, puis une division. Le logarithme népérien vient après.`,
+          solution: [
+            `On isole l'exponentielle :$$\\begin{aligned} ${d - a} \\times e^{-\\frac{t}{${tau}}} &= ${f} - ${a} \\\\[8pt] e^{-\\frac{t}{${tau}}} &= \\dfrac{${f - a}}{${d - a}} \\approx ${fr(r, 3)} \\end{aligned}$$`,
+            `On applique $\\ln$ aux deux membres :$$-\\dfrac{t}{${tau}} = \\ln(${fr(r, 3)}) \\approx -${fr(l, 3)}$$`,
+            `On multiplie par $-${tau}$ :$$t = ${tau} \\times ${fr(l, 3)} \\approx ${fr(t, 1)}\\ \\text{h}$$`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Ce qui traverse un silencieux',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'le soufflage d\'une salle de spectacle', d: [90, 160] },
+          { t: 'l\'extraction d\'un logement collectif', d: [50, 100] },
+          { t: 'la prise d\'air neuf d\'une école', d: [70, 130] }
+        ]);
+        const d = rand(c.d[0], c.d[1]) / 10, x = parseFloat(Math.pow(10, -d / 10).toFixed(4)), a = parseFloat((100 * x).toFixed(1));
+        return {
+          statement: `Inès pose un silencieux dans la gaine qui dessert ${c.t}. La fiche technique annonce un affaiblissement de ${nb(d, 1)} dB. Le client demande quelle part de la puissance sonore passe encore.<br/><br/>L'affaiblissement est lié à la puissance sonore avant le silencieux ($P_1$) et après ($P_2$) :$$10 \\times \\log\\left(\\dfrac{P_2}{P_1}\\right) = -${fr(d, 1)}$$<strong>Quel pourcentage de la puissance sonore traverse le silencieux, arrondi au dixième ?</strong>`,
+          answer: a, tolerance: 0.1, unit: '%',
+          pieges: [100 * Math.pow(10, -d / 20), 100 - a, 100 * Math.exp(-d / 10), 100 - d],
+          hint: 'Divise d\'abord par 10 pour isoler le logarithme décimal. Quelle fonction défait $\\log$ ?',
+          solution: [
+            `On isole le logarithme :$$\\log\\left(\\dfrac{P_2}{P_1}\\right) = \\dfrac{-${fr(d, 1)}}{10} = -${fr(d / 10, 2)}$$`,
+            `On applique la puissance de 10 :$$\\dfrac{P_2}{P_1} = 10^{-${fr(d / 10, 2)}} \\approx ${fr(x, 4)}$$`,
+            `En pourcentage :$$${fr(x, 4)} \\times 100 \\approx ${fr(a, 1)}\\ \\%$$`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Temps de réponse d\'une sonde',
+      type: 'libre',
+      source: null,
+      enonce: 'Pour régler un régulateur, une technicienne plonge une sonde de température dans de l\'eau à 60 °C. La sonde était à 20 °C. La température qu\'elle affiche suit la loi :$$\\theta(t) = 60 - 40 \\times e^{-\\frac{t}{8}}$$avec $t$ en secondes.<br/><br/><strong>1. Quelle température la sonde affiche-t-elle au bout de 8 s ?<br/>2. Au bout de combien de temps affiche-t-elle 55 °C ?<br/>3. La technicienne relève la valeur après 10 s. Est-ce suffisant pour une mesure à 1 °C près ?</strong>',
+      correction: [
+        '<strong>1.</strong> On remplace $t$ par 8 :$$\\begin{aligned} \\theta(8) &= 60 - 40 \\times e^{-1} \\\\[4pt] \\theta(8) &\\approx 60 - 14{,}7 = 45{,}3\\ \\text{°C} \\end{aligned}$$',
+        '<strong>2.</strong> On isole l\'exponentielle :$$\\begin{aligned} 60 - 40 \\times e^{-\\frac{t}{8}} &= 55 \\\\[4pt] 40 \\times e^{-\\frac{t}{8}} &= 5 \\\\[4pt] e^{-\\frac{t}{8}} &= 0{,}125 \\end{aligned}$$On applique le logarithme népérien :$$\\begin{aligned} -\\dfrac{t}{8} &= \\ln(0{,}125) \\approx -2{,}079 \\\\[8pt] t &\\approx 8 \\times 2{,}079 \\approx 16{,}6\\ \\text{s} \\end{aligned}$$',
+        '<strong>3.</strong> Après 10 s, l\'écart avec la température de l\'eau est encore de :$$40 \\times e^{-\\frac{10}{8}} \\approx 11{,}5\\ \\text{°C}$$C\'est beaucoup trop. Pour un écart de 1 °C, il faut résoudre :$$\\begin{aligned} 40 \\times e^{-\\frac{t}{8}} &= 1 \\\\[4pt] t &= 8 \\times \\ln(40) \\approx 29{,}5\\ \\text{s} \\end{aligned}$$Il faut attendre une trentaine de secondes.'
+      ]
+    },
+    {
+      titre: 'Trois équations dans une chaufferie',
+      type: 'libre',
+      source: null,
+      enonce: 'Pendant l\'entretien d\'une chaufferie, trois calculs sont à faire.<br/><br/><strong>1. La bobine d\'une électrovanne a une impédance de 500 Ω et une réactance de 400 Ω. On sait que $Z = \\sqrt{R^2 + X^2}$. Quelle est sa résistance ?<br/>2. Les condensats de la chaudière ont un pH de 3,7, et leur pH doit être remonté à 7 avant le rejet. On sait que $pH = -\\log[H^+]$. Calcule les deux concentrations, puis leur rapport.<br/>3. Une machine a un niveau de puissance sonore de 85 dB. On sait que $L = 10 \\times \\log\\left(\\dfrac{W}{10^{-12}}\\right)$, avec $W$ en watts. Quelle est sa puissance sonore ?</strong>',
+      correction: [
+        '<strong>1.</strong> On élève au carré, puis on isole $R^2$ :$$\\begin{aligned} R^2 &= Z^2 - X^2 \\\\[4pt] R^2 &= 500^2 - 400^2 = 90\\,000 \\\\[4pt] R &= \\sqrt{90\\,000} = 300\\ \\Omega \\end{aligned}$$',
+        '<strong>2.</strong> On a $\\log[H^+] = -pH$, donc $[H^+] = 10^{-pH}$ :$$\\begin{aligned} \\text{condensats : } & 10^{-3{,}7} \\approx 2{,}0 \\times 10^{-4}\\ \\text{mol/L} \\\\[4pt] \\text{après : } & 10^{-7}\\ \\text{mol/L} \\end{aligned}$$Le rapport vaut $10^{7 - 3{,}7} = 10^{3{,}3} \\approx 2000$. Les condensats sont 2 000 fois plus concentrés en ions $H^+$.',
+        '<strong>3.</strong> On isole le logarithme, puis on applique la puissance de 10 :$$\\begin{aligned} \\log\\left(\\dfrac{W}{10^{-12}}\\right) &= 8{,}5 \\\\[8pt] W &= 10^{8{,}5} \\times 10^{-12} \\\\[4pt] W &= 10^{-3{,}5} \\approx 3{,}2 \\times 10^{-4}\\ \\text{W} \\end{aligned}$$Cela fait 0,32 mW : une puissance sonore très faible suffit pour faire beaucoup de bruit.'
+      ]
+    }
+  ],
 
   probleme: {
-    context: `Un technicien en CVC (Chauffage, Ventilation, Climatisation) doit dimensionner une bouche d'extraction d'air. Les données sont :<br/><br/>
-• Débit volumique requis : $Q = 500\\;\\text{m}^3/\\text{h}$<br/>
-• Vitesse maximale admissible en bouche : $v_{\\max} = 4\\;\\text{m/s}$ (pour ne pas générer de bruit)<br/>
-• Densité de l'air : $\\rho = 1{,}2\\;\\text{kg/m}^3$<br/><br/>
-Le technicien souhaite choisir une bouche circulaire de diamètre $D$.`,
+    context: 'Un local de stockage doit être ventilé avec un débit de 500 m³/h. L\'air sort par un conduit circulaire. Pour limiter le bruit, le cahier des charges impose une vitesse d\'air de 4 m/s au plus.<br/><br/>Le fournisseur propose des conduits de 160, 200, 250 et 315 mm de diamètre. On prend 1,2 kg/m³ pour la masse volumique de l\'air.',
     figure: {
       svg: `
-        <svg viewBox="0 0 450 210" role="img" aria-labelledby="pb-eqtransf-title pb-eqtransf-desc">
-          <title id="pb-eqtransf-title">Bouche d'extraction circulaire d'un local ventile</title>
-          <desc id="pb-eqtransf-desc">Un local ventile est represente par un rectangle. Sur sa paroi droite, une bouche d'extraction circulaire de diametre inconnu laisse sortir un debit de 500 metres cubes par heure. La vitesse dans la bouche ne doit pas depasser 4 metres par seconde pour eviter le bruit. Un agrandissement montre la section circulaire et rappelle que l'aire vaut pi D au carre sur quatre.</desc>
-
-          <rect x="25" y="40" width="230" height="130" rx="8" fill="color-mix(in srgb, var(--primary) 5%, var(--bg-card))" stroke="color-mix(in srgb, var(--primary) 30%, var(--border))"></rect>
-          <text class="annotation-label" x="140" y="30" text-anchor="middle">Local ventilé</text>
-          <line class="graph-line" x1="70" y1="80" x2="180" y2="90" stroke="var(--secondary)"></line>
-          <line class="graph-line" x1="70" y1="130" x2="180" y2="118" stroke="var(--secondary)"></line>
-          <text class="tick-label" x="90" y="108">air vicié</text>
-
-          <circle cx="255" cy="105" r="22" fill="color-mix(in srgb, var(--accent) 18%, var(--bg-card))" stroke="color-mix(in srgb, var(--accent) 45%, var(--border))" stroke-width="2.5"></circle>
-          <line class="curve-main" x1="277" y1="105" x2="360" y2="105" stroke="var(--accent)"></line>
-          <polygon points="358,98 376,105 358,112" fill="var(--accent)"></polygon>
-          <text class="annotation-label" x="330" y="94" text-anchor="middle" fill="var(--accent)">Q = 500 m³/h</text>
-          <text class="annotation-label" x="330" y="128" text-anchor="middle">v ≤ 4 m/s</text>
-
-          <circle cx="410" cy="105" r="30" fill="none" class="frame-line"></circle>
-          <line class="guide-line" x1="380" y1="105" x2="440" y2="105"></line>
-          <text class="annotation-label" x="410" y="98" text-anchor="middle">D = ?</text>
-          <text class="tick-label" x="410" y="160" text-anchor="middle">A = πD²/4</text>
-
-          <text class="tick-label" x="25" y="196">Au-delà de 4 m/s la bouche siffle : on cherche le D minimal.</text>
-        </svg>
-      `,
-      caption: 'La vitesse impose une section minimale : $A = Q/v$, puis on remonte au diamètre par $A = \\pi D^2/4$.'
+        <svg viewBox="0 0 360 180" role="img" aria-labelledby="petp-t petp-d">
+          <title id="petp-t">Extraction de l'air d'un local par un conduit circulaire</title>
+          <desc id="petp-d">L'air quitte un local par un conduit horizontal. Le débit est de 500 m³/h et la vitesse doit rester inférieure ou égale à 4 m/s. Le diamètre D du conduit est inconnu.</desc>
+          <path class="trait-doux" d="M170 60V20H16V160H170V120"/>
+          <path class="trait" d="M170 60H344M170 120H344"/>
+          <text class="texte" x="93" y="50" font-size="13" text-anchor="middle">Local</text>
+          <path class="froid" d="M60 90H258M249 85L259 90L249 95"/>
+          <text class="texte" x="93" y="112" font-size="13" text-anchor="middle">500 m³/h</text>
+          <text class="texte" x="214" y="78" font-size="13" text-anchor="middle">v ≤ 4 m/s</text>
+          <path class="trait-doux" d="M300 62V118M296 69L300 61L304 69M296 111L300 119L304 111"/>
+          <text class="texte" x="310" y="95" font-size="13">D = ?</text>
+        </svg>`,
+      caption: 'Le conduit doit être assez large pour que l\'air ne dépasse pas 4 m/s.'
     },
     tasks: [
-      'Convertir le débit $Q$ de m³/h en m³/s.',
-      'La relation débit/vitesse/section est $Q = v \\times S$. Calculer la section minimale $S_{\\min}$ de la bouche pour respecter $v \\leq v_{\\max}$.',
-      'La bouche est circulaire : $S = \\pi D^2 / 4$. Isoler $D$ et calculer le diamètre minimal en mm.',
-      'Calculer la pression dynamique $p_d = \\frac{1}{2}\\rho v_{\\max}^2$ à la vitesse maximale. Comparer à la pression statique d\'un réseau typique (50 à 150 Pa).',
+      'Convertir le débit en m³/s, puis calculer la section minimale du conduit avec $q_v = v \\times S$.',
+      'On sait que $S = \\dfrac{\\pi \\times D^2}{4}$. Isoler $D$, calculer le diamètre minimal, puis choisir un conduit.',
+      'Calculer la vitesse réelle dans le conduit choisi.',
+      'À la mise en service, on mesure une pression dynamique de 3,0 Pa dans le conduit. Calculer la vitesse et le débit réels, puis conclure.'
     ],
     solutions: [
-      `$Q = 500 / 3600 \\approx 0{,}1389\\;\\text{m}^3/\\text{s}$`,
-      `$S_{\\min} = Q / v_{\\max} = 0{,}1389 / 4 = 0{,}0347\\;\\text{m}^2$`,
-      `$S = \\pi D^2/4$ → $D^2 = 4S/\\pi$ → $D = \\sqrt{4S_{\\min}/\\pi} = \\sqrt{4 \\times 0{,}0347 / \\pi} = \\sqrt{0{,}0442} \\approx 0{,}210\\;\\text{m} = 210\\;\\text{mm}$<br/>On choisit un diamètre normalisé : $D = 224\\;\\text{mm}$ (taille commerciale supérieure).`,
-      `$p_d = \\frac{1}{2} \\times 1{,}2 \\times 4^2 = 0{,}6 \\times 16 = 9{,}6\\;\\text{Pa}$<br/>Cette pression dynamique est faible (9,6 Pa) par rapport à la pression statique d'un réseau (50–150 Pa). La perte de charge principale provient du réseau de gaines, pas de la vitesse en bouche.`,
+      'Débit :$$q_v = \\dfrac{500}{3600} \\approx 0{,}139\\ \\text{m}^3\\text{/s}$$Section minimale, pour la vitesse maximale :$$S = \\dfrac{0{,}139}{4} \\approx 0{,}0348\\ \\text{m}^2$$',
+      'On multiplie par 4, on divise par $\\pi$, puis on prend la racine :$$\\begin{aligned} D &= \\sqrt{\\dfrac{4 \\times S}{\\pi}} \\\\[8pt] D &= \\sqrt{\\dfrac{4 \\times 0{,}0348}{\\pi}} \\approx 0{,}210\\ \\text{m} \\end{aligned}$$Le diamètre doit dépasser 210 mm. Le conduit de 200 mm est trop petit : on choisit 250 mm.',
+      'Section du conduit de 250 mm :$$S = \\dfrac{\\pi \\times 0{,}250^2}{4} \\approx 0{,}0491\\ \\text{m}^2$$Vitesse :$$v = \\dfrac{0{,}139}{0{,}0491} \\approx 2{,}8\\ \\text{m/s}$$La limite de 4 m/s est respectée.',
+      'On isole la vitesse dans $p_d = \\dfrac{1}{2} \\times \\rho \\times v^2$ :$$\\begin{aligned} v &= \\sqrt{\\dfrac{2 \\times 3{,}0}{1{,}2}} \\\\[8pt] v &= \\sqrt{5} \\approx 2{,}24\\ \\text{m/s} \\end{aligned}$$Débit réel :$$\\begin{aligned} q_v &= 2{,}24 \\times 0{,}0491 \\approx 0{,}110\\ \\text{m}^3\\text{/s} \\\\[4pt] q_v &= 0{,}110 \\times 3600 = 396\\ \\text{m}^3\\text{/h} \\end{aligned}$$Le débit est inférieur aux 500 m³/h demandés : il faut augmenter la vitesse du ventilateur ou revoir le réglage du réseau.'
     ],
-    finalAnswer: 'Diamètre minimal calculé : 210 mm → choisir DN 224 mm (normalisé). Pression dynamique à la bouche : 9,6 Pa.',
-  },
-
-  evaluation: {
-    title: 'Évaluation — Équations à Transformations',
-    duration: '25 min',
-    questions: [
-      {
-        statement: 'Un condensateur se décharge selon $u_C(t) = 48 \\cdot e^{-t/3}$ V. À quel instant $t$ (en s) la tension est-elle égale à $12\\;\\text{V}$ ? (Arrondir à 0,01 s)',
-        type: 'numeric',
-        answer: 4.16,
-        tolerance: 0.02,
-        unit: 's',
-        points: 4,
-        correction: '$12 = 48 e^{-t/3}$<br/>$e^{-t/3} = 12/48 = 1/4$<br/>$-t/3 = \\ln(1/4) = -\\ln 4$<br/>$t = 3\\ln 4 \\approx 4{,}16\\;\\text{s}$'
-      },
-      {
-        statement: 'La formule de la puissance sonore est $L_W = 10\\log_{10}(W/W_0)$ avec $W_0 = 10^{-12}\\;\\text{W}$. Un moteur produit $L_W = 85\\;\\text{dB}$. Quelle est sa puissance acoustique $W$, en mW (arrondi à 0,01 mW) ?',
-        type: 'numeric',
-        answer: 0.316,
-        tolerance: 0.01,
-        unit: 'mW',
-        points: 4,
-        correction: '$85 = 10\\log(W/10^{-12})$<br/>$\\log(W/10^{-12}) = 8{,}5$<br/>$W/10^{-12} = 10^{8{,}5} = 3{,}16 \\times 10^8$<br/>$W = 3{,}16 \\times 10^{-4}\\;\\text{W} \\approx 0{,}316\\;\\text{mW}$'
-      },
-      {
-        statement: 'Un ressort a une énergie potentielle $E_p = \\frac{1}{2}kx^2 = 2{,}5\\;\\text{J}$ avec $k = 800\\;\\text{N/m}$. Calculer l\'allongement $x$, en cm (arrondi à 0,1 cm).',
-        type: 'numeric',
-        answer: 7.9,
-        tolerance: 0.1,
-        unit: 'cm',
-        points: 4,
-        correction: '$2{,}5 = \\frac{1}{2} \\times 800 \\times x^2 = 400 x^2$<br/>$x^2 = 2{,}5/400 = 6{,}25 \\times 10^{-3}$<br/>$x = \\sqrt{6{,}25 \\times 10^{-3}} = 0{,}0791\\;\\text{m} \\approx 7{,}9\\;\\text{cm}$'
-      },
-      {
-        statement: 'Résoudre : $\\sqrt{3x - 5} = 4$. Donner la valeur de $x$.',
-        type: 'numeric',
-        answer: 7,
-        tolerance: 0,
-        unit: '',
-        points: 3,
-        correction: '$3x - 5 = 16$ (mise au carré)<br/>$3x = 21$<br/>$x = 7$<br/>Vérification : $\\sqrt{3 \\times 7 - 5} = \\sqrt{16} = 4$ ✓'
-      },
-    ],
-  },
+    finalAnswer: 'Il faut un conduit de 250 mm. L\'air y circule à 2,8 m/s pour 500 m³/h. La mesure montre un débit réel de 396 m³/h environ : l\'installation doit être réglée de nouveau.'
+  }
 });

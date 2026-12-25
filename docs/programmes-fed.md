@@ -111,3 +111,25 @@
 | **Total S8** | **54** | **54** | **0** |
 
 **Référentiel S8 terminé à 100 % (54/54 notions).** Les savoirs S4, S5, S6, S7, S9, S10 restent hors périmètre de ce chantier (voir en-tête ci-dessus) : un futur chantier sur l'un de ces savoirs nécessiterait un nouveau référentiel source et un nouveau fichier `docs/programmes-fed-SX.md`.
+
+## Cours préparant le BTS GCB (rentrée 2027)
+
+À relire à la parution du document d'accompagnement.
+
+| Cours | Fichier | Statut |
+|---|---|---|
+| RE2020 | `gc-bts-re2020` | 🟢 |
+| Marchés et acteurs | `gc-bts-marches-acteurs` | 🟢 |
+| Chiffrage | `gc-bts-chiffrage` | 🟢 |
+| BIM | `gc-bts-bim` | 🟢 |
+| Plans et recollement | `gc-bts-plans-recollement` | 🟢 |
+| Préparation de chantier | `gc-bts-preparation-chantier` | 🟢 |
+| Prévention des risques | `gc-bts-prevention-risques` | 🟢 |
+| Suivi d'affaire | `gc-bts-suivi-affaire` | 🟢 |
+| Sécurité et habilitations | `gc-bts-securite-habilitations` | 🟢 |
+| Métrologie | `gc-bts-metrologie` | 🟢 |
+| Mise en service | `gc-bts-mise-en-service` | 🟢 |
+| Optimisation | `gc-bts-optimisation` | 🟢 |
+| Fluides : réglementation | `gc-bts-fluides-reglementation` | 🟢 |
+| Fluides : charge | `gc-bts-fluides-charge` | 🟢 |
+| Fluides : étanchéité | `gc-bts-fluides-etancheite` | 🟢 |

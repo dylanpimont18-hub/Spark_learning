@@ -1,4 +1,5 @@
 # Programmes de mathématiques — Collège à BTS
+> **Depuis décembre 2026, le site est réservé au BTS.** Les niveaux collège et lycée ci-dessous sont archivés (`archives/`) et gardés ici pour mémoire. La liste en vigueur des cours est `scripts/lib/catalogue-al.js`.
 
 > Source de vérité pour la génération des modules.
 > 🟢 = module créé | 🔴 = à faire | 🟡 = en cours
@@ -152,6 +153,19 @@
 | 12 | Calcul matriciel (groupements B/C) | `bts-matrices` | 🟢 |
 | 13 | Séries de Fourier (groupement A) | `bts-fourier` | 🟢 |
 | 14 | Transformée de Laplace (groupement A) | `bts-laplace` | 🟢 |
+
+Archivés, hors programme : suites, matrices, Fourier, Laplace.
+
+### Ajouts de décembre 2026
+| Cours | Fichier | Statut |
+|---|---|---|
+| Équations différentielles du 1er ordre | `bts-eq-diff-1` | 🟢 |
+| Probabilités conditionnelles | `bts-probas-conditionnelles` | 🟢 |
+| Loi géométrique | `bts-loi-geometrique` | 🟢 |
+| Loi exponentielle et fiabilité | `bts-loi-exponentielle` | 🟢 |
+| Estimation et intervalles de confiance | `bts-estimation` | 🟢 |
+| Tests d'hypothèses | `bts-tests-hypotheses` | 🟢 |
+| Configurations géométriques | `bts-configurations-geometriques` | 🟢 |
 
 ---
 

@@ -1,227 +1,274 @@
 /* =========================================================
    Spark Learning – data/fed-bts/fed-bts-b8-1-architecture-systemes-centralises.js
-   BTS FED — S8-B8-1 Architecture des systèmes centralisés — GTB, capteurs, signal 4-20 mA
+   Génie climatique : architecture d'une GTB
    ========================================================= */
 
 window.MODULES.push({
-    id: 'fed-bts-b8-1-architecture-systemes-centralises',
-    level: 3, subject: 'fed',
-    icon: '📡',
-    title: 'Architecture des systèmes centralisés',
-    subtitle: 'GTB, capteurs, actionneurs, types de signaux, linéarisation 4-20 mA',
-    keywords: ['GTB', 'Capteur', 'Actionneur', 'Signal analogique', '4-20 mA'],
-    physics: 'Une gestion technique du bâtiment (GTB) ne « voit » jamais directement une température ou une pression : elle reçoit un <strong>signal électrique</strong> (souvent un courant entre $4$ et $20$ mA) qu\'il faut <strong>convertir</strong> en grandeur physique exploitable — une opération de linéarisation que tout technicien doit savoir refaire à la main pour vérifier un capteur sur site.',
+  id: 'fed-bts-b8-1-architecture-systemes-centralises',
+  level: 3, subject: 'fed',
+  programmes: ['fed', 'gcb'],
+  title: 'Architecture d\'une GTB',
+  subtitle: 'Capteurs, automates, réseaux, supervision et signaux',
+  keywords: ['GTB', 'Automate', 'Entrées et sorties', 'Signal analogique', '4-20 mA', 'Supervision'],
 
-    cours: {
-      intro: 'Un système centralisé de <strong>gestion technique du bâtiment (GTB)</strong> pilote automatiquement les équipements CVC, éclairage et sécurité d\'un bâtiment. Son architecture s\'organise en plusieurs niveaux : les <strong>capteurs</strong> (mesure : température, pression, débit, présence), les <strong>pré-actionneurs</strong> et <strong>actionneurs</strong> (action sur le procédé : vanne motorisée, variateur, contacteur), la <strong>centrale</strong> (automate qui traite l\'information et pilote les actionneurs selon une logique programmée), les <strong>réseaux de communication</strong> (bus qui relient tous ces éléments), et la <strong>supervision</strong> (interface qui permet à l\'exploitant de visualiser et paramétrer l\'installation).<br/><br/>Les capteurs transmettent leur mesure sous forme de <strong>signal</strong>, dont il existe trois grandes familles : le signal <strong>tout ou rien (TOR)</strong> (deux états seulement, ouvert/fermé, marche/arrêt), le signal <strong>analogique</strong> (une grandeur électrique continue proportionnelle à la mesure, par exemple $0$-$10$ V ou $4$-$20$ mA), et le signal <strong>numérique</strong> (information codée, transmise sur un bus de communication).<br/><br/>Le signal analogique <strong>$4$-$20$ mA</strong> est très répandu en instrumentation industrielle et tertiaire, car il permet de détecter un défaut de câblage (un courant de $0$ mA signale une rupture de ligne, jamais une mesure valide) — un avantage que n\'offre pas un signal $0$-$20$ mA. Pour exploiter cette mesure, l\'automate doit convertir le courant reçu en grandeur physique par une relation <strong>linéaire</strong>.',
-      definitions: [
-        { term: 'Capteur', def: 'Élément qui mesure une grandeur physique (température, pression, débit, présence) et la transforme en signal électrique exploitable par la centrale.' },
-        { term: 'Pré-actionneur / actionneur', def: 'Élément qui agit physiquement sur le procédé sur ordre de la centrale : vanne motorisée, variateur de vitesse, contacteur, servomoteur de registre.' },
-        { term: 'Signal analogique 4-20 mA', def: 'Signal électrique continu, proportionnel à la grandeur mesurée entre une valeur minimale ($4$ mA) et maximale ($20$ mA) — le décalage à $4$ mA (plutôt que $0$) permet de détecter un défaut de câblage.' },
-        { term: 'Linéarisation d\'un signal', def: 'Conversion du courant mesuré $I$ (mA) en grandeur physique $X$, par une relation affine : $X = X_{\\min} + \\dfrac{I-4}{20-4} \\times (X_{\\max}-X_{\\min})$, avec $X_{\\min}$ et $X_{\\max}$ les bornes de mesure du capteur (données constructeur).' },
-        { term: 'Supervision', def: 'Interface logicielle qui permet à l\'exploitant de visualiser en temps réel l\'état des capteurs et actionneurs, et de paramétrer les consignes de fonctionnement.' }
-      ],
-      method: {
-        title: 'Linéariser un signal analogique 4-20 mA',
-        steps: [
-          '<strong>Relever les bornes de mesure</strong> du capteur $X_{\\min}$ et $X_{\\max}$ (fiche technique constructeur).',
-          '<strong>Relever le courant mesuré</strong> $I$ (mA), toujours compris entre $4$ et $20$ mA en fonctionnement normal.',
-          '<strong>Appliquer la relation linéaire</strong> $X = X_{\\min} + \\dfrac{I-4}{20-4} \\times (X_{\\max}-X_{\\min})$.',
-          '<strong>Vérifier la cohérence</strong> : $I=4$ mA doit donner $X=X_{\\min}$, $I=20$ mA doit donner $X=X_{\\max}$.',
-          '<strong>Repérer un défaut éventuel</strong> : un courant de $0$ mA (hors de la plage $4$-$20$ mA) signale une rupture de câblage, pas une mesure valide.'
-        ]
-      },
-      example: {
-        statement: 'Un capteur de température mesure entre $X_{\\min}=-10\\,°C$ et $X_{\\max}=50\\,°C$, transmis en $4$-$20$ mA. L\'automate mesure un courant $I=12$ mA.<br/><br/>Calculer la température correspondante.',
-        steps: [
-          'Étendue de mesure : $X_{\\max}-X_{\\min} = 50-(-10) = 60\\,°C$.',
-          'Fraction du signal : $(I-4)/(20-4) = (12-4)/16 = 8/16 = 0{,}5$.',
-          '$X = X_{\\min} + 0{,}5 \\times 60 = -10+30 = 20\\,°C$.'
-        ],
-        answer: '$X=20\\,°C$ : un courant de $12$ mA, exactement à mi-chemin entre $4$ et $20$ mA, correspond logiquement à la valeur médiane de la plage de mesure du capteur.'
-      },
-      formulas: [
-        '$X = X_{\\min} + \\dfrac{I-4}{20-4} \\times (X_{\\max}-X_{\\min})$ (linéarisation d\'un signal 4-20 mA)'
-      ],
-      diagram: {
-        theme: 'fed',
-        kicker: 'Architecture d\'un système GTB',
-        title: 'Du capteur à la supervision, en passant par la centrale',
-        description: 'Les capteurs transmettent leurs mesures à la centrale via un réseau de communication. La centrale traite l\'information et pilote les actionneurs. La supervision permet à l\'exploitant de visualiser et paramétrer l\'ensemble.',
-        svg: `
-          <svg viewBox="0 0 480 220" role="img" aria-labelledby="gtb-graph-title gtb-graph-desc">
-            <title id="gtb-graph-title">Architecture d'un systeme GTB</title>
-            <desc id="gtb-graph-desc">Schema en boites. A gauche, capteurs. Au centre, centrale (automate) reliee aux capteurs et aux actionneurs par un reseau. A droite, actionneurs. En haut, supervision reliee a la centrale.</desc>
-
-            <rect class="frame-line" x="190" y="90" width="100" height="50" fill="none"></rect>
-            <text class="label-soft" x="240" y="120" text-anchor="middle">Centrale</text>
-
-            <rect class="frame-line" x="20" y="90" width="110" height="50" fill="none"></rect>
-            <text class="label-soft" x="75" y="120" text-anchor="middle">Capteurs</text>
-            <line class="curve-main" x1="130" y1="115" x2="185" y2="115"></line>
-
-            <rect class="frame-line" x="350" y="90" width="110" height="50" fill="none"></rect>
-            <text class="label-soft" x="405" y="120" text-anchor="middle">Actionneurs</text>
-            <line class="curve-main" x1="290" y1="115" x2="345" y2="115"></line>
-
-            <rect class="frame-line" x="190" y="20" width="100" height="40" fill="none"></rect>
-            <text class="label-soft" x="240" y="44" text-anchor="middle">Supervision</text>
-            <line class="curve-main" x1="240" y1="60" x2="240" y2="85"></line>
-
-            <text class="label-soft" x="240" y="175" text-anchor="middle">Réseau de communication (bus)</text>
-          </svg>
-        `,
-        notes: [
-          'Les <strong>capteurs</strong> (gauche) transmettent leurs mesures à la centrale via le réseau de communication.',
-          'La <strong>centrale</strong> traite l\'information selon sa logique programmée et pilote les <strong>actionneurs</strong> (droite).',
-          'La <strong>supervision</strong> (haut) offre une vue d\'ensemble à l\'exploitant, sans être indispensable au fonctionnement automatique de base.'
-        ],
-        reading: 'Suis le flux d\'information de gauche à droite (capteurs → centrale → actionneurs), et repère la supervision comme une couche additionnelle au-dessus de la centrale.',
-        caption: 'Architecture générale d\'un système de gestion technique du bâtiment (GTB) centralisé.'
-      },
-      recap: [
-        'Une architecture GTB combine <strong>capteurs</strong>, <strong>centrale</strong>, <strong>actionneurs</strong>, <strong>réseau</strong> et <strong>supervision</strong>.',
-        'Trois familles de signaux : <strong>TOR</strong> (deux états), <strong>analogique</strong> (grandeur continue, ex. $4$-$20$ mA), <strong>numérique</strong> (bus).',
-        'Le signal $4$-$20$ mA permet de détecter un défaut de câblage, contrairement à un $0$-$20$ mA.',
-        'Linéarisation : $X = X_{\\min} + \\dfrac{I-4}{20-4}\\times(X_{\\max}-X_{\\min})$.',
-        'Un courant de $0$ mA (hors plage $4$-$20$ mA) signale toujours un <strong>défaut</strong>, jamais une mesure physique valide.'
-      ],
-      piege: 'Le piège classique est d\'oublier le décalage de $4$ mA et d\'utiliser directement $I/20$ à la place de $(I-4)/16$ : cette erreur, fréquente chez les débutants, fausse totalement le résultat (à $I=4$ mA, la formule erronée donnerait $X_{\\min}+0{,}2\\times(X_{\\max}-X_{\\min})$ au lieu de $X_{\\min}$ exactement). Attention aussi à ne pas confondre le rôle du réseau de communication (transport de l\'information) avec celui de la centrale (traitement et décision) : un réseau qui fonctionne parfaitement ne garantit rien si la logique programmée dans la centrale est erronée.'
+  cours: {
+    intro: 'Sur l\'écran de supervision d\'un hôpital, la température de soufflage d\'une centrale de traitement d\'air (CTA) affiche 50 °C. Dans la gaine, le thermomètre du technicien indique 20 °C.<br/><br/>Pour trouver la panne, il doit suivre l\'information : du capteur à l\'automate, puis de l\'automate à l\'écran. Il doit aussi savoir quel signal électrique correspond à 20 °C.',
+    principe: 'Une <strong>gestion technique du bâtiment</strong> (GTB) surveille et commande les équipements : chauffage, ventilation, climatisation, éclairage. Quand elle ne concerne qu\'un domaine, par exemple le génie climatique, on parle souvent de gestion technique centralisée (GTC).<br/><br/>Elle s\'organise en trois niveaux :<br/>• le <strong>terrain</strong> : les capteurs mesurent, les actionneurs agissent ;<br/>• l\'<strong>automatisme</strong> : l\'automate lit les entrées, applique son programme et commande les sorties ;<br/>• la <strong>supervision</strong> : l\'exploitant voit les valeurs, change les consignes et reçoit les alarmes.<br/><br/>Si la supervision s\'arrête, l\'automate continue à réguler l\'installation.<br/><br/>Chaque liaison avec le terrain est un <strong>point</strong>, classé selon deux questions. L\'information entre-t-elle dans l\'automate ou en sort-elle ? Prend-elle deux états seulement, ou toutes les valeurs entre un minimum et un maximum ?',
+    diagram: {
+      title: 'Les trois niveaux et les quatre types de points',
+      svg: `
+        <svg viewBox="0 0 360 262" role="img" aria-labelledby="gt-t gt-d">
+          <title id="gt-t">Architecture d'une gestion technique du bâtiment</title>
+          <desc id="gt-d">En haut, la supervision est reliée par un réseau à l'automate. L'automate possède des entrées analogiques et tout ou rien, qui reçoivent une sonde et un pressostat, et des sorties analogiques et tout ou rien, qui commandent une vanne et un contacteur.</desc>
+          <path class="trait" d="M120 10H240V42H120Z"/>
+          <text class="texte" x="180" y="31" font-size="13" text-anchor="middle">Supervision</text>
+          <path class="trait-doux" d="M180 42V82M175.500 50L180 42L184.500 50M175.500 74L180 82L184.500 74"/>
+          <text class="texte-doux" x="192" y="67" font-size="13">Réseau (IP, BACnet…)</text>
+          <path class="trait" d="M36 84H324V146H36Z"/>
+          <text class="texte" x="180" y="106" font-size="13" text-anchor="middle">Automate</text>
+          <text class="accent" x="70" y="138" font-size="13" text-anchor="middle">AI</text>
+          <text class="accent" x="145" y="138" font-size="13" text-anchor="middle">DI</text>
+          <text class="accent" x="215" y="138" font-size="13" text-anchor="middle">AO</text>
+          <text class="accent" x="290" y="138" font-size="13" text-anchor="middle">DO</text>
+          <path class="froid" d="M70 196V148M65.500 155L70 147L74.500 155M145 196V148M140.500 155L145 147L149.500 155"/>
+          <path class="chaud" d="M215 146V194M210.500 187L215 195L219.500 187M290 146V194M285.500 187L290 195L294.500 187"/>
+          <text class="texte" x="70" y="214" font-size="13" text-anchor="middle">Sonde</text>
+          <text class="texte" x="145" y="214" font-size="13" text-anchor="middle">Pressostat</text>
+          <text class="texte" x="215" y="214" font-size="13" text-anchor="middle">Vanne</text>
+          <text class="texte" x="290" y="214" font-size="13" text-anchor="middle">Contacteur</text>
+          <text class="texte-doux" x="70" y="232" font-size="13" text-anchor="middle">4-20 mA</text>
+          <text class="texte-doux" x="145" y="232" font-size="13" text-anchor="middle">0 ou 1</text>
+          <text class="texte-doux" x="215" y="232" font-size="13" text-anchor="middle">0-10 V</text>
+          <text class="texte-doux" x="290" y="232" font-size="13" text-anchor="middle">0 ou 1</text>
+          <text class="texte-doux" x="107" y="254" font-size="13" text-anchor="middle">Entrées : mesurer</text>
+          <text class="texte-doux" x="252" y="254" font-size="13" text-anchor="middle">Sorties : agir</text>
+        </svg>`,
+      caption: 'Les entrées montent du terrain vers l\'automate, les sorties descendent vers les équipements (A : analogique, D : tout ou rien, I : entrée, O : sortie).'
     },
-
-    quiz: [
-      {
-        q: 'Dans une architecture GTB, le rôle de la centrale est de :',
-        options: [
-          'Mesurer directement les grandeurs physiques du bâtiment',
-          'Traiter l\'information reçue des capteurs et piloter les actionneurs selon une logique programmée',
-          'Remplacer entièrement les capteurs et actionneurs',
-          'Afficher uniquement une interface graphique'
-        ],
-        answer: 1,
-        correction: 'La centrale (automate) reçoit l\'information des capteurs, la traite selon sa logique programmée, et pilote en conséquence les actionneurs — les capteurs mesurent, la centrale décide.'
-      },
-      {
-        q: 'L\'avantage du signal 4-20 mA par rapport à un signal 0-20 mA est de permettre :',
-        options: [
-          'Une mesure deux fois plus précise',
-          'La détection d\'un défaut de câblage, un courant de 0 mA n\'étant jamais une mesure valide',
-          'Un fonctionnement sans capteur',
-          'De supprimer le besoin de linéarisation'
-        ],
-        answer: 1,
-        correction: 'Comme la plage utile commence à $4$ mA, un courant de $0$ mA (hors plage) indique immédiatement une rupture de câblage ou une panne, ce qu\'un signal $0$-$20$ mA ne permettrait pas de distinguer d\'une mesure valide à zéro.'
-      },
-      {
-        q: 'Pour un capteur $4$-$20$ mA mesurant entre $0$ et $100\\,\\%$, un courant $I=4$ mA correspond à :',
-        options: [
-          '$0\\,\\%$',
-          '$50\\,\\%$',
-          '$100\\,\\%$',
-          'Un défaut de câblage'
-        ],
-        answer: 0,
-        correction: 'La borne basse du signal ($4$ mA) correspond toujours à la borne basse de la plage de mesure ($X_{\\min}$), ici $0\\,\\%$.'
-      }
+    definitions: [
+      { term: 'Capteur', def: 'Élément qui transforme une grandeur physique (température, pression, débit, taux de CO₂) en signal électrique utilisable par l\'automate.' },
+      { term: 'Actionneur et préactionneur', def: 'L\'actionneur agit sur l\'installation : moteur, servomoteur de vanne ou de registre. Le préactionneur lui distribue l\'énergie sur ordre de l\'automate : contacteur, variateur de vitesse.' },
+      { term: 'Signal tout ou rien (TOR)', def: 'Signal à deux états : ouvert ou fermé, marche ou arrêt. Entrée TOR : DI. Sortie TOR : DO.' },
+      { term: 'Signal analogique', def: 'Signal qui varie de façon continue entre deux limites, par exemple 0-10 V ou 4-20 mA. Entrée analogique : AI. Sortie analogique : AO.' },
+      { term: 'Signal numérique', def: 'Information codée et transmise sous forme de messages par un réseau ou un bus. Un seul câble transporte alors beaucoup de points.' },
+      { term: 'Protocole', def: 'Ensemble de règles communes qui permettent à des appareils de se comprendre. Exemples courants : Modbus, BACnet, KNX, LonWorks. Deux appareils reliés mais de protocoles différents ont besoin d\'une passerelle.' }
     ],
+    formulas: [
+      { tex: 'X = X_{\\min} + \\dfrac{I - 4}{16} \\times (X_{\\max} - X_{\\min})', legende: '$X$ : grandeur mesurée<br/>$X_{\\min}$, $X_{\\max}$ : limites de mesure du capteur<br/>$I$ : courant reçu, entre 4 et 20 mA<br/>16 : étendue du signal, $20 - 4$' },
+      { tex: 'I = 4 + 16 \\times \\dfrac{X - X_{\\min}}{X_{\\max} - X_{\\min}}', legende: 'Relation inverse : courant attendu pour une valeur connue, utile pour contrôler un capteur.' },
+      { tex: 'X = X_{\\min} + \\dfrac{U}{10} \\times (X_{\\max} - X_{\\min})', legende: 'Même calcul pour un signal 0-10 V<br/>$U$ : tension reçue (V)' }
+    ],
+    method: {
+      title: 'Établir la liste des points d\'une installation',
+      steps: [
+        'Repérer sur le schéma tous les capteurs, puis tous les équipements commandés.',
+        'Pour chaque point, chercher le sens : vers l\'automate, c\'est une entrée ; depuis l\'automate, c\'est une sortie.',
+        'Chercher la nature du signal : deux états, c\'est du tout ou rien ; une valeur variable, c\'est de l\'analogique.',
+        'Ne pas oublier qu\'un même équipement peut avoir plusieurs points : ordre de marche, retour de marche, défaut, vitesse.',
+        'Compter les points de chaque type et choisir un automate, avec une réserve pour les évolutions.'
+      ]
+    },
+    example: {
+      statement: 'Une sonde de température mesure de −10 °C à 50 °C. Elle envoie un signal 4-20 mA. L\'automate reçoit 12 mA.<br/><br/>Quelle température correspond à ce courant ?',
+      steps: [
+        'Étendue de mesure :$$X_{\\max} - X_{\\min} = 50 - (-10) = 60\\ \\text{°C}$$',
+        'Température mesurée :$$\\begin{aligned} X &= X_{\\min} + \\dfrac{I - 4}{16} \\times 60 \\\\[8pt] X &= -10 + \\dfrac{12 - 4}{16} \\times 60 \\\\[8pt] X &= -10 + 30 = 20\\ \\text{°C} \\end{aligned}$$'
+      ],
+      answer: 'La sonde mesure 20 °C. C\'est cohérent : 12 mA est au milieu du signal, et 20 °C est au milieu de la plage de mesure.'
+    },
+    piege: '<strong>Oublier que le signal commence à 4 mA.</strong> Avec $\\dfrac{I}{20}$ au lieu de $\\dfrac{I - 4}{16}$, l\'exemple donnerait 26 °C au lieu de 20 °C.<br/><br/>Pour vérifier une formule, on teste les deux limites : 4 mA doit donner le minimum de la plage et 20 mA le maximum. Un courant de 0 mA n\'est pas une mesure : il signale un fil coupé ou un capteur sans alimentation.',
+    recap: [
+      'Une GTB a trois niveaux : terrain, automatisme et supervision.',
+      'AI et DI entrent dans l\'automate ; AO et DO en sortent.',
+      'Un signal analogique prend toutes les valeurs d\'une plage ; un signal tout ou rien n\'a que deux états.',
+      'Avec un signal 4-20 mA, un courant nul révèle une coupure de la liaison.',
+      'Un protocole commun est nécessaire pour que des appareils de marques différentes communiquent.'
+    ]
+  },
 
-    exercice: {
-      type: 'numeric',
+  quiz: [
+    {
+      q: 'Le poste de supervision tombe en panne. Que se passe-t-il dans une GTB bien conçue ?',
+      options: [
+        'Les capteurs ne mesurent plus aucune grandeur',
+        'L\'automate continue à réguler l\'installation',
+        'Toutes les vannes se ferment automatiquement',
+        'Les actionneurs lisent directement les capteurs'
+      ],
+      answer: 1,
+      correction: 'Le programme de régulation est dans l\'automate. La supervision sert à voir, régler et archiver. Pendant la panne, l\'exploitant ne voit plus les valeurs et ne reçoit plus les alarmes sur son écran, mais la régulation se poursuit.'
+    },
+    {
+      q: 'Une sonde de température 0-10 V est raccordée à un automate. De quel type de point s\'agit-il ?',
+      options: ['AI', 'AO', 'DI', 'DO'],
+      answer: 0,
+      correction: 'La mesure entre dans l\'automate et peut prendre toutes les valeurs entre 0 et 10 V : c\'est une entrée analogique. AO désigne aussi un signal 0-10 V, mais envoyé par l\'automate, par exemple vers une vanne.'
+    },
+    {
+      q: 'Un capteur 4-20 mA mesure de 0 à 100 % d\'humidité relative. L\'automate reçoit 8 mA. Quelle est la mesure ?',
+      options: ['40 %', '20 %', '25 %', '50 %'],
+      answer: 2,
+      correction: '$$\\begin{aligned} X &= \\dfrac{8 - 4}{16} \\times 100 \\\\[8pt] X &= 25\\ \\% \\end{aligned}$$La valeur 40 % vient de 8 divisé par 20, et 20 % de 4 divisé par 20 : dans les deux cas, on oublie que le signal s\'étend sur 16 mA.'
+    },
+    {
+      q: 'Un capteur de pression 4-20 mA envoie soudain 0 mA. Quelle est la première cause à chercher ?',
+      options: [
+        'Une pression devenue nulle dans le réseau',
+        'Une pression supérieure à la plage du capteur',
+        'Une consigne trop basse sur la supervision',
+        'Un fil coupé ou une alimentation absente'
+      ],
+      answer: 3,
+      correction: 'Une pression minimale correspond à 4 mA, pas à 0 mA. Un courant nul est hors de la plage normale : la liaison ou l\'alimentation est en défaut. Avec un signal qui commence à 0, on ne pourrait pas faire la différence.'
+    },
+    {
+      q: 'L\'automate donne l\'ordre de marche à un ventilateur, par l\'intermédiaire d\'un contacteur. De quel type de point s\'agit-il ?',
+      options: [
+        'Une sortie tout ou rien',
+        'Une sortie analogique',
+        'Une entrée tout ou rien',
+        'Une entrée analogique'
+      ],
+      answer: 0,
+      correction: 'L\'ordre part de l\'automate et n\'a que deux états, marche ou arrêt : c\'est une DO. Le retour de marche ferait l\'objet d\'une entrée tout ou rien, et une consigne de vitesse d\'une sortie analogique.'
+    },
+    {
+      q: 'Dans la commande d\'une pompe, quel élément est un préactionneur ?',
+      options: [
+        'Le moteur de la pompe',
+        'Le débitmètre du circuit',
+        'Le contacteur du moteur',
+        'L\'écran de supervision'
+      ],
+      answer: 2,
+      correction: 'Le contacteur reçoit un ordre de faible puissance et alimente le moteur. Le moteur est l\'actionneur, car c\'est lui qui produit l\'action. Le débitmètre est un capteur.'
+    },
+    {
+      q: 'Un compteur électrique communique en Modbus et la supervision ne comprend que BACnet. Que faut-il prévoir ?',
+      options: [
+        'Un câble de plus grosse section',
+        'Une passerelle entre les protocoles',
+        'Un signal 4-20 mA à la place du bus',
+        'Un second écran de supervision'
+      ],
+      answer: 1,
+      correction: 'Les deux appareils n\'utilisent pas les mêmes règles d\'échange. La passerelle traduit les messages de l\'un vers l\'autre. Un automate qui connaît les deux protocoles peut jouer ce rôle. Changer le câble ne règle pas une différence de langage.'
+    },
+    {
+      q: 'Pourquoi relier 40 régulateurs de bureaux par un bus plutôt que par des fils séparés jusqu\'à l\'automate ?',
+      options: [
+        'Pour alimenter les ventilateurs en puissance',
+        'Pour rendre inutile le programme de l\'automate',
+        'Pour transformer les signaux TOR en mesures',
+        'Pour réduire le nombre de câbles à poser'
+      ],
+      answer: 3,
+      correction: 'Sur un bus, un même câble transporte les messages de tous les appareils, chacun ayant une adresse. En liaison directe, il faudrait des conducteurs pour chaque signal. Le bus transporte des informations, pas la puissance des moteurs.'
+    }
+  ],
+
+  exercices: [
+    {
+      titre: 'Lire la valeur d\'un capteur',
+      source: null,
       generate() {
-        const contexte = pick([
-          'une sonde de température de départ chauffage',
-          'un capteur de pression différentielle sur un filtre de CTA',
-          'une sonde d\'humidité relative de reprise d\'air',
-          'un capteur de niveau d\'un ballon tampon'
+        const c = pick([
+          { t: 'la sonde de température de départ d\'un circuit de chauffage', a: 0, b: 100, u: '°C' },
+          { t: 'la sonde de température extérieure d\'une chaufferie', a: -30, b: 50, u: '°C' },
+          { t: 'le capteur de pression différentielle d\'un filtre de CTA', a: 0, b: 500, u: 'Pa' },
+          { t: 'le capteur de CO₂ d\'une salle de spectacle', a: 0, b: 2000, u: 'ppm' }
         ]);
-        const Xmin = pick([-10, 0, 5]);
-        const Xmax = pick([50, 80, 100]);
-        const I = randFloat(5, 19, 1);
-        const X = parseFloat((Xmin + ((I - 4) / 16) * (Xmax - Xmin)).toFixed(1));
+        const R = c.b - c.a;
+        let I, X;
+        do { I = randFloat(6, 16.5, 1); X = parseFloat((c.a + (I - 4) / 16 * R).toFixed(1)); } while (Math.abs(X) < 0.04 * R);
+        const p0 = c.a ? `${c.a} +` : '', p1 = c.a ? `${c.a} + ${fr((I - 4) / 16 * R, 1)} =` : '';
         return {
-          statement: `Dans ${contexte}, la plage de mesure du capteur est $X_{\\min}=${Xmin}$ à $X_{\\max}=${Xmax}$ (signal $4$-$20$ mA). L'automate mesure un courant $I=${fr(I, 1)}$ mA.<br/><br/>Calcule la grandeur physique $X$ correspondante (arrondie au dixième).`,
-          answer: X,
-          tolerance: 0.5,
-          unit: '',
-          hint: 'Applique $X = X_{\\min} + \\dfrac{I-4}{16}\\times(X_{\\max}-X_{\\min})$.',
+          statement: `Pendant une mise en service, Samir contrôle ${c.t}. La fiche technique indique une plage de mesure de ${nb(c.a).replace('-', '−')} à ${nb(c.b)} ${c.u}, pour un signal de 4 à 20 mA. Il branche un milliampèremètre et lit ${nb(I, 1)} mA.<br/><br/>Il veut comparer cette mesure avec la valeur affichée par l'automate.<br/><br/><strong>Quelle valeur l'automate doit-il afficher, en ${c.u}, arrondie au dixième ?</strong>`,
+          answer: X, tolerance: Math.min(0.003 * R, 0.09 * Math.abs(X)), unit: c.u,
+          pieges: [c.a + I / 20 * R, c.a + (I - 4) / 20 * R],
+          hint: 'Le signal utile commence à 4 mA et s\'étend sur 16 mA. Cherche quelle part de cette étendue représente la mesure, puis applique-la à la plage du capteur.',
           solution: [
-            `Étendue de mesure : $X_{\\max}-X_{\\min} = ${Xmax}-(${Xmin}) = ${Xmax - Xmin}$.`,
-            `Fraction du signal : $(${fr(I, 1)}-4)/16 \\approx ${fr((I - 4) / 16, 3)}$.`,
-            `$X = ${Xmin} + ${fr((I - 4) / 16, 3)} \\times ${Xmax - Xmin} \\approx ${fr(X, 1)}$.`
+            `Étendue de mesure :$$${c.b} - ${c.a < 0 ? '(' + c.a + ')' : c.a} = ${R}\\ \\text{${c.u}}$$`,
+            `Valeur mesurée :$$\\begin{aligned} X &= ${p0}\\dfrac{${fr(I, 1)} - 4}{16} \\times ${R} \\\\[8pt] X &= ${p1}${fr(X, 1)}\\ \\text{${c.u}} \\end{aligned}$$`
           ]
         };
       }
     },
-
-    probleme: {
-      context: 'Une centrale GTB reçoit deux signaux d\'une CTA : une sonde de température de soufflage ($X_{\\min}=0\\,°C$, $X_{\\max}=40\\,°C$, courant mesuré $I_1=14{,}4$ mA) et un capteur de pression différentielle de filtre ($X_{\\min}=0$ Pa, $X_{\\max}=500$ Pa, courant mesuré $I_2=6{,}4$ mA). Le seuil d\'alarme « filtre encrassé » est fixé à $300$ Pa.',
-      tasks: [
-        'Calculer la température de soufflage $X_1$ correspondant à $I_1=14{,}4$ mA.',
-        'Calculer la perte de charge du filtre $X_2$ correspondant à $I_2=6{,}4$ mA.',
-        'L\'alarme « filtre encrassé » doit-elle se déclencher dans ces conditions ? Justifier.',
-        'Si le courant mesuré sur la sonde de pression chute brutalement à $0$ mA, que doit en conclure l\'automate ? Justifier en une phrase.'
-      ],
-      solutions: [
-        '$X_1 = 0 + \\dfrac{14{,}4-4}{16}\\times(40-0) = \\dfrac{10{,}4}{16}\\times40 = 0{,}65\\times40 = 26\\,°C$.',
-        '$X_2 = 0 + \\dfrac{6{,}4-4}{16}\\times(500-0) = \\dfrac{2{,}4}{16}\\times500 = 0{,}15\\times500 = 75$ Pa.',
-        'Non : la perte de charge mesurée ($75$ Pa) est très inférieure au seuil d\'alarme ($300$ Pa), le filtre n\'est pas encrassé.',
-        'Un courant de $0$ mA est hors de la plage valide $4$-$20$ mA : l\'automate doit conclure à un <strong>défaut de câblage ou une panne du capteur</strong>, et non à une pression nulle — c\'est précisément l\'intérêt du signal $4$-$20$ mA de permettre cette distinction.'
-      ],
-      finalAnswer: 'Température de soufflage $26\\,°C$, perte de charge filtre $75$ Pa (pas d\'alarme) — et un courant de $0$ mA signalerait un défaut de câblage, jamais une mesure physique valide.'
+    {
+      titre: 'Contrôler un capteur avec un simulateur',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'd\'une sonde de température d\'eau glacée', a: -10, b: 40, u: '°C', x: [2, 28] },
+          { t: 'd\'un capteur d\'humidité relative de reprise d\'air', a: 0, b: 100, u: '%', x: [20, 85] },
+          { t: 'd\'un capteur de pression de chauffage', a: 0, b: 6, u: 'bar', x: [1, 5] }
+        ]);
+        const X = rand(c.x[0], c.x[1]), R = c.b - c.a, f = (X - c.a) / R;
+        const I = parseFloat((4 + 16 * f).toFixed(1));
+        return {
+          statement: `L'affichage ${c.t} semble incorrect sur la supervision. Pour tester la chaîne de mesure, Julie débranche le capteur et envoie à sa place un courant connu vers l'automate. Le capteur a une plage de ${nb(c.a).replace('-', '−')} à ${c.b} ${c.u}, pour un signal de 4 à 20 mA.<br/><br/>Elle veut que la supervision affiche exactement ${X} ${c.u}.<br/><br/><strong>Quel courant doit-elle injecter, en mA, arrondi au dixième ?</strong>`,
+          answer: I, tolerance: 0.1, unit: 'mA',
+          pieges: [20 * f, 16 * f],
+          hint: 'Calcule d\'abord la part de la plage que représente la valeur voulue. Le courant part de 4 mA et augmente de 16 mA sur toute la plage.',
+          solution: [
+            `Part de la plage de mesure :$$\\dfrac{X - X_{\\min}}{X_{\\max} - X_{\\min}} = \\dfrac{${X - c.a}}{${R}} = ${fr(f, 3)}$$`,
+            `Courant à injecter :$$\\begin{aligned} I &= 4 + 16 \\times ${fr(f, 3)} \\\\[8pt] I &= ${fr(I, 1)}\\ \\text{mA} \\end{aligned}$$`,
+            'Si la supervision affiche la bonne valeur pendant l\'essai, l\'automate et son réglage sont corrects : le défaut vient du capteur ou de son câble.'
+          ]
+        };
+      }
     },
-
-    evaluation: {
-      title: 'Évaluation — Architecture des systèmes centralisés',
-      duration: '20 min',
-      questions: [
-        {
-          statement: 'Un capteur $4$-$20$ mA mesure entre $0$ et $10$ bar. Pour $I=10$ mA, calculer la pression correspondante (en bar, arrondie au dixième).',
-          type: 'numeric',
-          answer: 3.75,
-          tolerance: 0.2,
-          unit: 'bar',
-          points: 3,
-          correction: '$X = 0+\\dfrac{10-4}{16}\\times10 = \\dfrac{6}{16}\\times10 = 3{,}75$ bar.'
-        },
-        {
-          statement: 'Un signal tout ou rien (TOR) se caractérise par :',
-          type: 'multiple-choice',
-          options: [
-            'Une infinité de valeurs possibles',
-            'Deux états seulement, par exemple marche/arrêt ou ouvert/fermé',
-            'Un signal transmis exclusivement en 4-20 mA',
-            'Une valeur toujours comprise entre 0 et 10 V'
-          ],
-          answer: 1,
-          points: 2,
-          correction: 'Le signal TOR ne prend que deux états discrets (marche/arrêt, ouvert/fermé), à la différence d\'un signal analogique qui varie continûment.'
-        },
-        {
-          statement: 'Dans l\'architecture d\'une GTB, un pré-actionneur (par exemple un contacteur) a pour fonction de :',
-          type: 'multiple-choice',
-          options: [
-            'Mesurer une grandeur physique',
-            'Commander la mise sous tension d\'un actionneur de plus forte puissance, sur ordre de la centrale',
-            'Afficher les données sur la supervision',
-            'Remplacer le réseau de communication'
-          ],
-          answer: 1,
-          points: 2,
-          correction: 'Un pré-actionneur (contacteur, relais) commute l\'alimentation d\'un actionneur de puissance plus importante, sur ordre de la centrale, sans avoir à faire transiter cette puissance par l\'automate lui-même.'
-        },
-        {
-          statement: 'Pourquoi la plage utile d\'un signal analogique commence-t-elle à $4$ mA plutôt qu\'à $0$ mA ?',
-          type: 'multiple-choice',
-          options: [
-            'Pour des raisons esthétiques uniquement',
-            'Pour permettre de distinguer un défaut de câblage (0 mA) d\'une mesure valide en bas d\'échelle',
-            'Parce que les capteurs ne peuvent physiquement pas descendre en dessous de 4 mA',
-            'Parce que la loi impose ce seuil pour tous les capteurs'
-          ],
-          answer: 1,
-          points: 3,
-          correction: 'En réservant la plage $4$-$20$ mA aux mesures valides, un courant de $0$ mA devient sans ambiguïté un signal de défaut (rupture de câblage, panne), ce qu\'un signal démarrant à $0$ mA ne permettrait pas.'
-        }
+    {
+      titre: 'Compter les points d\'une CTA',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2018',
+      enonce: 'Tu dois choisir le régulateur d\'une CTA. Elle comprend :<br/>• trois registres motorisés tout ou rien : air neuf, bipasse et air extrait ;<br/>• trois sondes de température : air neuf, soufflage et reprise ;<br/>• trois pressostats différentiels, un sur chaque filtre ;<br/>• un thermostat antigel ;<br/>• une vanne deux voies de batterie chaude, commandée en 0-10 V ;<br/>• deux variateurs, pour les ventilateurs de soufflage et de reprise, commandés en 0-10 V.<br/><br/><strong>1. Classe ces points en AI, DI, AO et DO, et donne le total de chaque type.<br/>2. Pour la supervision, on distingue la télémesure, la télécommande, la téléalarme et le téléréglage. Donne un exemple de chaque.<br/>3. Quels points faudrait-il ajouter pour savoir si les ventilateurs tournent vraiment ?</strong>',
+      correction: [
+        '<strong>1.</strong> Classement des points :<br/>• AI : les 3 sondes de température, soit 3 points ;<br/>• DI : les 3 pressostats de filtre et le thermostat antigel, soit 4 points ;<br/>• AO : la vanne et les 2 variateurs, soit 3 points ;<br/>• DO : les 3 registres, soit 3 points.<br/><br/>Le régulateur doit donc gérer 13 points.',
+        '<strong>2.</strong> Exemples possibles :<br/>• télémesure : température de soufflage ;<br/>• télécommande : ouverture du registre d\'air neuf ;<br/>• téléalarme : filtre encrassé ou risque de gel ;<br/>• téléréglage : ouverture de la vanne deux voies ou vitesse d\'un ventilateur.',
+        '<strong>3.</strong> Il faut ajouter 2 entrées tout ou rien, une par ventilateur, pour le retour de marche. Un ordre envoyé ne prouve pas que le moteur tourne.'
+      ]
+    },
+    {
+      titre: 'Relier des automates de générations différentes',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2022',
+      enonce: 'Lors d\'une rénovation, on garde deux anciens automates et on ajoute deux automates récents. Les anciens communiquent seulement par un bus de terrain propre à leur marque. Les nouveaux possèdent une prise réseau IP, une liaison pour ce bus de terrain et une liaison RS485 Modbus.<br/><br/>Deux compteurs électriques mesurent la consommation des groupes froids. Ils communiquent en RS485 Modbus. Le poste de supervision est sur le réseau IP du bâtiment.<br/><br/><strong>1. Décris les liaisons à réaliser entre ces appareils.<br/>2. Quel chemin suit la mesure d\'un compteur jusqu\'à l\'écran ?<br/>3. Quel rôle les nouveaux automates jouent-ils, en plus de la régulation ?</strong>',
+      correction: [
+        '<strong>1.</strong> Trois liaisons sont nécessaires :<br/>• le poste de supervision et les deux nouveaux automates, par le réseau IP ;<br/>• les deux anciens automates et un nouvel automate, par le bus de terrain de la marque ;<br/>• les deux compteurs et un nouvel automate, par le bus RS485 Modbus.',
+        '<strong>2.</strong> Le compteur envoie sa mesure sur le bus Modbus. Le nouvel automate la reçoit, puis la transmet au poste de supervision par le réseau IP.',
+        '<strong>3.</strong> Ils servent de passerelle : ils rendent accessibles sur le réseau IP les informations des anciens automates et des compteurs, qui utilisent d\'autres protocoles.'
+      ]
+    },
+    {
+      titre: 'Choisir le signal de commande d\'une vanne',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2023',
+      enonce: 'Dans un centre aquatique, deux vannes trois voies de batteries chaudes doivent être réglées avec précision, à partir d\'une seule sonde de température. Le fournisseur propose des servomoteurs commandés en 0-10 V, ou en trois points.<br/><br/>En trois points, le servomoteur reçoit un ordre « ouvrir », un ordre « fermer » ou aucun ordre.<br/><br/><strong>1. Quelle différence y a-t-il entre ces deux commandes ?<br/>2. Combien d\'entrées et de sorties faut-il avec des servomoteurs 0-10 V ?<br/>3. Et avec des servomoteurs trois points ?</strong>',
+      correction: [
+        '<strong>1.</strong> En 0-10 V, la tension fixe la position : par exemple, 3 V demande environ 30 % d\'ouverture. L\'automate connaît la position demandée.<br/><br/>En trois points, la vanne se déplace tant que l\'ordre est présent et reste en place sans ordre. La position dépend de la durée des ordres. L\'automate doit l\'estimer.',
+        '<strong>2.</strong> Il faut 1 entrée analogique pour la sonde, si elle fournit un signal analogique, et 2 sorties analogiques, une par vanne.',
+        '<strong>3.</strong> Il faut toujours 1 entrée analogique, mais 4 sorties tout ou rien : une pour ouvrir et une pour fermer, pour chaque vanne.'
       ]
     }
-  });
+  ],
+
+  probleme: {
+    context: 'L\'automate d\'une CTA de bureaux reçoit deux signaux 4-20 mA. La sonde de soufflage mesure de 0 à 40 °C. Le capteur de pression du filtre mesure de 0 à 500 Pa.<br/><br/>Le technicien relève 14,4 mA sur la sonde de soufflage et 6,4 mA sur le capteur de pression. L\'alarme « filtre encrassé » se déclenche à 300 Pa.',
+    tasks: [
+      'Calculer la température de soufflage.',
+      'Calculer la perte de charge du filtre et dire si l\'alarme doit se déclencher.',
+      'Calculer le courant à partir duquel l\'alarme se déclenchera.',
+      'Le lendemain, l\'automate reçoit 0 mA du capteur de pression. Que doit-il signaler ? Pourquoi ne faut-il pas conclure que le filtre est propre ?',
+      'On remplace le capteur par un pressostat réglé à 300 Pa. Quel type d\'entrée faut-il ? Quelle information perd-on ?'
+    ],
+    solutions: [
+      'Température de soufflage :$$\\begin{aligned} \\theta &= \\dfrac{14{,}4 - 4}{16} \\times 40 \\\\[8pt] \\theta &= 0{,}65 \\times 40 = 26\\ \\text{°C} \\end{aligned}$$',
+      'Perte de charge du filtre :$$\\begin{aligned} \\Delta p &= \\dfrac{6{,}4 - 4}{16} \\times 500 \\\\[8pt] \\Delta p &= 0{,}15 \\times 500 = 75\\ \\text{Pa} \\end{aligned}$$Elle est inférieure à 300 Pa : l\'alarme ne se déclenche pas.',
+      'Courant au seuil d\'alarme :$$\\begin{aligned} I &= 4 + 16 \\times \\dfrac{300}{500} \\\\[8pt] I &= 13{,}6\\ \\text{mA} \\end{aligned}$$',
+      'L\'automate doit signaler un défaut de mesure. Une pression nulle donnerait 4 mA. Un courant de 0 mA indique un fil coupé ou un capteur sans alimentation : on ne connaît plus l\'état du filtre.',
+      'Le pressostat n\'a que deux états : il faut une entrée tout ou rien (DI).<br/><br/>On sait seulement si le seuil est dépassé. On ne peut plus suivre l\'encrassement jour après jour pour prévoir le remplacement du filtre.'
+    ],
+    finalAnswer: 'L\'air est soufflé à 26 °C et le filtre crée une perte de charge de 75 Pa : tout est normal. L\'alarme se déclenchera à 13,6 mA, et un courant nul doit être traité comme un défaut de mesure.'
+  }
+});

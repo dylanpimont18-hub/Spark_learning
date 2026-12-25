@@ -1,255 +1,287 @@
 /* =========================================================
    Spark Learning – data/fed-bts/fed-bts-b10-stockage-energie.js
-   BTS FED — S8-B10 Stockage de l'énergie — ballon tampon hydraulique (chaleur
-   sensible) et ouverture au stockage électrique (batteries, ASI)
-   Formule Q = m.c.Δθ : constante physique de base, aucune source externe requise.
+   Génie climatique : stockage de l'énergie
    ========================================================= */
 
 window.MODULES.push({
-    id: 'fed-bts-b10-stockage-energie',
-    level: 3, subject: 'fed',
-    icon: '🔌',
-    title: 'Stockage de l\'énergie',
-    subtitle: 'Ballon tampon hydraulique, chaleur sensible, batteries et ASI',
-    keywords: ['Ballon tampon', 'Chaleur sensible', 'Découplage production-consommation', 'Batterie', 'ASI'],
-    physics: 'Un générateur de chauffage n\'a pas toujours intérêt à fonctionner exactement au rythme de la demande de chaleur des émetteurs. Un <strong>ballon tampon hydraulique</strong>, rempli d\'eau, permet de <strong>stocker temporairement</strong> de la chaleur pour découpler la production de l\'émission — un principe que l\'on retrouve, sous une forme différente, dans le stockage électrique par batteries.',
+  id: 'fed-bts-b10-stockage-energie',
+  level: 3, subject: 'fed',
+  programmes: ['fed', 'gcb'],
+  title: 'Stockage de l\'énergie',
+  subtitle: 'Ballon tampon, chaleur latente, batteries',
+  keywords: ['Ballon tampon', 'Chaleur sensible', 'Chaleur latente', 'Court cycle', 'Stratification', 'Batterie', 'Alimentation sans interruption'],
 
-    cours: {
-      intro: 'Dans une installation de chauffage, le générateur (chaudière, pompe à chaleur — module « Production (chauffage) ») et les émetteurs (radiateurs, plancher chauffant — module « Émission (chauffage) ») ne fonctionnent pas toujours au même rythme : les émetteurs demandent de la chaleur de façon variable, alors qu\'un générateur fonctionne souvent mieux à charge stable.<br/><br/>Le <strong>ballon tampon hydraulique</strong> est un réservoir d\'eau intercalé entre production et émission. Il stocke de la <strong>chaleur sensible</strong> (l\'eau qu\'il contient change de température, mais pas d\'état — à ne pas confondre avec le stockage de froid par glace du module « Stockage de froid par accumulation de glace », qui exploite lui la chaleur latente). Cette chaleur stockée permet de <strong>découpler</strong> dans le temps la production et l\'émission de chaleur.<br/><br/>Ce besoin de découpler le moment de la <strong>production</strong> de celui de la <strong>consommation</strong> ne concerne pas que la chaleur : on le retrouve aussi dans le stockage de l\'<strong>énergie électrique</strong>, via des piles et accumulateurs électrochimiques (pour différer la consommation d\'une production photovoltaïque, module « Photovoltaïque ») ou via des alimentations sans interruption (ASI, module « Domaines d\'applications (GTB) ») qui stockent de l\'électricité sur batterie pour maintenir un système opérationnel lors d\'une coupure secteur. Les technologies et les échelles de temps diffèrent totalement, mais le principe reste le même.',
-      definitions: [
-        { term: 'Ballon tampon hydraulique', def: 'Réservoir d\'eau intercalé entre un générateur de chauffage (chaudière, PAC) et les émetteurs, qui stocke de la chaleur sensible pour découpler leur fonctionnement respectif.' },
-        { term: 'Chaleur sensible', def: 'Énergie échangée lors d\'une variation de <strong>température</strong> d\'un corps, sans changement d\'état : $Q = m \\times c \\times \\Delta\\theta$, avec $c$ la chaleur massique du corps (pour l\'eau, $c_{eau} = 4{,}18$ kJ/(kg·K)).' },
-        { term: 'Cycles courts (marche/arrêt)', def: 'Alternance rapprochée de démarrages et d\'arrêts d\'un générateur, néfaste car elle use prématurément l\'appareil et dégrade son rendement. Un ballon tampon, en lissant la demande, permet de les limiter.' },
-        { term: 'Accumulateur électrochimique (batterie)', def: 'Dispositif de stockage de l\'énergie électrique sous forme chimique, permettant de différer dans le temps la consommation d\'une électricité produite (par exemple par des panneaux photovoltaïques, module « Photovoltaïque »).' },
-        { term: 'Alimentation sans interruption (ASI) / alimentation électrique de sécurité', def: 'Système stockant de l\'électricité sur batterie pour une restitution de courte durée, afin de maintenir un système opérationnel lors d\'une coupure secteur (module « Domaines d\'applications (GTB) »).' }
-      ],
-      method: {
-        title: 'Calculer l\'énergie stockée dans un ballon tampon hydraulique',
-        steps: [
-          '<strong>Identifier le volume d\'eau</strong> $V$ du ballon tampon (en L), directement assimilable à sa masse $m$ (en kg, puisque $1$ L d\'eau $\\approx 1$ kg).',
-          '<strong>Identifier l\'écart de température exploité</strong> $\\Delta\\theta$ (en K ou °C) entre la température haute et la température basse de fonctionnement du ballon.',
-          '<strong>Retenir la chaleur massique de l\'eau</strong> $c_{eau} = 4{,}18$ kJ/(kg·K) (constante physique).',
-          '<strong>Calculer l\'énergie stockée</strong> $Q = m \\times c_{eau} \\times \\Delta\\theta$, en kJ.',
-          '<strong>Convertir en kWh si nécessaire</strong> ($1$ kWh $= 3\\,600$ kJ), pour comparer cette énergie stockée à la puissance et à la durée d\'un cycle de fonctionnement du générateur.'
-        ]
-      },
-      example: {
-        statement: 'Un ballon tampon de $V = 500$ L exploite un écart de température $\\Delta\\theta = 15$ K.<br/><br/>Calculer l\'énergie stockée, en kJ puis en kWh.',
-        steps: [
-          '$Q = m \\times c_{eau} \\times \\Delta\\theta = 500 \\times 4{,}18 \\times 15 = 31\\,350$ kJ.',
-          'Conversion en kWh : $Q = 31\\,350/3\\,600 \\approx 8{,}7$ kWh.'
-        ],
-        answer: 'Ce ballon tampon stocke environ $8{,}7$ kWh de chaleur sensible, exploitable pour lisser le fonctionnement du générateur pendant les variations de demande des émetteurs.'
-      },
-      formulas: [
-        '$Q = m \\times c_{eau} \\times \\Delta\\theta$ (énergie stockée, en kJ, avec $c_{eau} = 4{,}18$ kJ/(kg·K))',
-        '$Q_{kWh} = Q_{kJ} / 3\\,600$ (conversion en kWh)'
-      ],
-      diagram: {
-        theme: 'fed',
-        kicker: 'Position du ballon tampon dans l\'installation',
-        title: 'Découplage entre générateur et émetteurs',
-        description: 'Le ballon tampon hydraulique est intercalé entre le générateur de chauffage et les circuits d\'émission. Il absorbe les écarts de fonctionnement entre une production parfois discontinue et une émission de chaleur variable, répartie sur plusieurs circuits.',
-        svg: `
-          <svg viewBox="0 0 480 260" role="img" aria-labelledby="tampon-graph-title tampon-graph-desc">
-            <title id="tampon-graph-title">Schema de principe d'un ballon tampon hydraulique</title>
-            <desc id="tampon-graph-desc">Schema montrant un generateur relie a un ballon tampon central, lui-meme relie a deux circuits d'emission distincts. Le ballon tampon est positionne entre la production et l'emission, symbolisant le decouplage entre les deux.</desc>
-
-            <rect class="frame-line" x="40" y="105" width="100" height="50" fill="none"></rect>
-            <text class="label-soft" x="90" y="134" text-anchor="middle">Générateur</text>
-
-            <rect class="frame-line" x="190" y="85" width="110" height="90" fill="none"></rect>
-            <text class="label-soft" x="245" y="120" text-anchor="middle">Ballon</text>
-            <text class="label-soft" x="245" y="140" text-anchor="middle">tampon</text>
-
-            <rect class="frame-line" x="350" y="55" width="100" height="45" fill="none"></rect>
-            <text class="label-soft" x="400" y="82" text-anchor="middle">Émetteurs 1</text>
-
-            <rect class="frame-line" x="350" y="160" width="100" height="45" fill="none"></rect>
-            <text class="label-soft" x="400" y="187" text-anchor="middle">Émetteurs 2</text>
-
-            <line class="curve-main" x1="140" y1="130" x2="190" y2="130"></line>
-            <line class="curve-main" x1="300" y1="110" x2="350" y2="80"></line>
-            <line class="curve-main" x1="300" y1="150" x2="350" y2="182"></line>
-
-            <text class="annotation-label" x="245" y="200" text-anchor="middle">Découplage production / émission</text>
-          </svg>
-        `,
-        notes: [
-          'Le ballon tampon <strong>reçoit</strong> la chaleur du générateur et la <strong>restitue</strong> à un ou plusieurs circuits d\'émission, indépendamment du rythme instantané du générateur.',
-          'Il permet de limiter les <strong>cycles courts</strong> du générateur (marche/arrêt rapprochés), néfastes pour son rendement et sa durée de vie.',
-          'Sur une installation à plusieurs circuits (radiateurs + plancher chauffant, par exemple), il facilite aussi l\'<strong>équilibrage hydraulique</strong> entre circuits (module « Réseaux hydrauliques »).'
-        ],
-        reading: 'Suis le trajet de la chaleur depuis le générateur (gauche) vers le ballon tampon (centre), puis vers les deux circuits d\'émission (droite) : le ballon est le point de découplage entre les deux.',
-        caption: 'Le ballon tampon hydraulique, positionné entre production et émission de chaleur.'
-      },
-      recap: [
-        'Le <strong>ballon tampon hydraulique</strong> stocke de la <strong>chaleur sensible</strong> (variation de température de l\'eau, sans changement d\'état) entre production et émission.',
-        'Énergie stockée : $Q = m \\times c_{eau} \\times \\Delta\\theta$, avec $c_{eau} = 4{,}18$ kJ/(kg·K).',
-        'Il limite les <strong>cycles courts</strong> du générateur et amortit les variations de charge entre plusieurs circuits d\'émission.',
-        'Le même besoin de <strong>découpler production et consommation</strong> existe pour l\'électricité : batteries (photovoltaïque, module « Photovoltaïque ») ou ASI (module « Domaines d\'applications (GTB) »).',
-        'Ces stockages électriques utilisent des technologies et des échelles de temps très différentes du ballon tampon, mais répondent au même principe général.'
-      ],
-      piege: 'Ne pas confondre le ballon tampon (stockage de <strong>chaleur sensible</strong>, sur quelques heures typiquement) avec le stockage de froid par glace du module « Stockage de froid par accumulation de glace », qui exploite la <strong>chaleur latente</strong> — les deux phénomènes physiques et leurs formules ($Q=mc\\Delta\\theta$ contre $Q=mL_f$) sont différents. Ne pas confondre non plus ce stockage de <strong>courte durée</strong> (quelques heures, pour lisser la demande journalière) avec un éventuel <strong>stockage saisonnier</strong> de chaleur (stocker l\'été pour restituer l\'hiver), qui relève d\'une toute autre échelle de temps et sort du champ de ce module.'
+  cours: {
+    intro: 'Par temps doux, un bâtiment demande peu de chaleur. La pompe à chaleur (PAC) produit alors plus que nécessaire : elle s\'arrête, puis redémarre quelques minutes plus tard, et ainsi de suite.<br/><br/>Ces <strong>courts cycles</strong> usent le compresseur et augmentent la consommation. Un ballon tampon, rempli d\'eau de chauffage, absorbe le surplus et espace les démarrages.',
+    principe: 'Stocker de l\'énergie, c\'est la mettre de côté quand elle est disponible pour l\'utiliser plus tard. Dans un bâtiment, on rencontre trois formes de stockage.<br/><br/><strong>Chaleur sensible.</strong> On chauffe ou on refroidit de l\'eau : sa température change. L\'énergie stockée dépend de la masse d\'eau et de l\'écart de température utilisé.<br/><br/><strong>Chaleur latente.</strong> Un corps change d\'état à température constante. La fonte de 1 kg de glace absorbe autant d\'énergie que 1 kg d\'eau qui passe de 0 à 80 °C : le stockage prend beaucoup moins de place.<br/><br/><strong>Stockage électrochimique.</strong> Une batterie garde l\'électricité sous forme chimique. Elle conserve la production de panneaux solaires ou alimente un équipement pendant une coupure.<br/><br/>Dans un ballon, l\'eau chaude reste en haut car elle est plus légère. C\'est la <strong>stratification</strong> : on puise l\'eau chaude en haut et l\'eau glacée en bas.',
+    diagram: {
+      title: 'Ballon tampon à quatre piquages',
+      svg: `
+        <svg viewBox="0 0 360 216" role="img" aria-labelledby="st-t st-d">
+          <title id="st-t">Ballon tampon entre une pompe à chaleur et des émetteurs</title>
+          <desc id="st-d">La pompe à chaleur envoie de l'eau à 45 °C en haut du ballon et reprend de l'eau à 35 °C en bas. De l'autre côté, un second circuit puise l'eau chaude en haut du ballon pour les émetteurs et ramène l'eau refroidie en bas. Chaque circuit a sa propre pompe.</desc>
+          <rect class="trait-doux" x="12" y="62" width="72" height="116" rx="4" fill="none"/>
+          <rect class="trait-doux" x="272" y="62" width="78" height="116" rx="4" fill="none"/>
+          <path class="trait" d="M135 70Q135 48 157 48H203Q225 48 225 70V170Q225 192 203 192H157Q135 192 135 170Z"/>
+          <path class="chaud" d="M84 78H135M111 73.500L118 78L111 82.500"/>
+          <path class="froid" d="M135 162H119M101 162H84"/>
+          <path class="chaud" d="M225 78H240M258 78H272"/>
+          <path class="froid" d="M272 162H225M252 157.500L245 162L252 166.500"/>
+          <path class="trait" d="M101 162A9 9 0 1 0 119 162A9 9 0 1 0 101 162M115 155.500L101 162L115 168.500"/>
+          <path class="trait" d="M240 78A9 9 0 1 0 258 78A9 9 0 1 0 240 78M244 71.500L258 78L244 84.500"/>
+          <path class="pointille" d="M137 120H223"/>
+          <text class="texte" x="48" y="124" font-size="13" text-anchor="middle">PAC</text>
+          <text class="texte" x="311" y="124" font-size="13" text-anchor="middle">Émetteurs</text>
+          <text class="texte" x="180" y="38" font-size="13" text-anchor="middle">Ballon tampon</text>
+          <text class="texte-doux" x="180" y="88" font-size="13" text-anchor="middle">eau chaude</text>
+          <text class="texte-doux" x="180" y="162" font-size="13" text-anchor="middle">eau refroidie</text>
+          <text class="texte" x="110" y="62" font-size="13" text-anchor="middle">45 °C</text>
+          <text class="texte" x="110" y="190" font-size="13" text-anchor="middle">35 °C</text>
+          <text class="texte" x="249" y="62" font-size="13" text-anchor="middle">45 °C</text>
+          <text class="texte" x="249" y="190" font-size="13" text-anchor="middle">35 °C</text>
+        </svg>`,
+      caption: 'Chaque circuit a sa pompe et son débit : le ballon stocke la chaleur et sépare les deux circuits.'
     },
-
-    quiz: [
-      {
-        q: 'Le rôle principal d\'un ballon tampon hydraulique dans une installation de chauffage est de :',
-        options: [
-          'Traiter la dureté de l\'eau du circuit',
-          'Découpler le fonctionnement du générateur de celui des émetteurs, en stockant de la chaleur sensible',
-          'Produire de l\'eau chaude sanitaire',
-          'Remplacer le vase d\'expansion du circuit'
-        ],
-        answer: 1,
-        correction: 'Le ballon tampon stocke temporairement de la chaleur (chaleur sensible de l\'eau qu\'il contient) pour découpler dans le temps la production du générateur et la demande des émetteurs.'
-      },
-      {
-        q: 'L\'énergie stockée dans un ballon tampon hydraulique se calcule par :',
-        options: [
-          '$Q = m \\times L_f$',
-          '$Q = m \\times c_{eau} \\times \\Delta\\theta$',
-          '$Q = V_{\\text{résine}} \\times 5$',
-          '$Q = P \\times t$ uniquement'
-        ],
-        answer: 1,
-        correction: 'C\'est bien la formule de la chaleur sensible, $Q = m \\times c_{eau} \\times \\Delta\\theta$, qui s\'applique : l\'eau du ballon change de température sans changer d\'état.'
-      },
-      {
-        q: 'Le stockage d\'énergie électrique sur batterie, associé à une installation photovoltaïque, répond au même principe général que le ballon tampon hydraulique, à savoir :',
-        options: [
-          'Convertir l\'électricité en chaleur latente',
-          'Découpler le moment de la production de celui de la consommation',
-          'Augmenter artificiellement la puissance produite',
-          'Remplacer intégralement le réseau électrique'
-        ],
-        answer: 1,
-        correction: 'Ballon tampon et batterie stockent chacun une forme d\'énergie différente (thermique/électrique), mais répondent tous deux au besoin de découpler production et consommation dans le temps.'
-      }
+    definitions: [
+      { term: 'Ballon tampon', def: 'Réservoir d\'eau de chauffage ou d\'eau glacée, placé entre la production et la distribution. Il augmente le volume d\'eau du circuit et limite les démarrages de la machine.' },
+      { term: 'Chaleur sensible', def: 'Énergie échangée quand un corps change de température sans changer d\'état.' },
+      { term: 'Chaleur latente $L$', def: 'Énergie échangée par kilogramme quand un corps change d\'état à température constante. Pour la fonte de la glace, elle vaut 334 kJ/kg.' },
+      { term: 'Court cycle', def: 'Marche trop brève d\'une machine, suivie d\'un arrêt et d\'un nouveau démarrage. Les fabricants imposent une durée minimale de marche pour protéger le compresseur.' },
+      { term: 'Stratification', def: 'Superposition de l\'eau chaude en haut et de l\'eau froide en bas d\'un ballon. Un débit trop fort la détruit en mélangeant l\'eau.' },
+      { term: 'Capacité d\'une batterie', def: 'Quantité d\'électricité stockée, en ampères-heures (Ah). Multipliée par la tension, elle donne l\'énergie en wattheures.' },
+      { term: 'Alimentation sans interruption (ASI)', def: 'Appareil muni de batteries qui prend le relais du réseau pendant une coupure, par exemple pour l\'automate qui gère la chaufferie.' }
     ],
+    formulas: [
+      { tex: 'Q = m \\times c \\times \\Delta\\theta', legende: '$Q$ : énergie stockée (kJ)<br/>$m$ : masse d\'eau (kg) ; 1 L d\'eau pèse environ 1 kg<br/>$c$ : capacité thermique massique de l\'eau, 4,18 kJ/(kg·K)<br/>$\\Delta\\theta$ : écart de température utilisé (K)<br/>1 kWh = 3 600 kJ' },
+      { tex: 'm = \\dfrac{P \\times t}{c \\times \\Delta\\theta}', legende: 'Masse d\'eau nécessaire pour absorber un surplus<br/>$P$ : puissance en surplus (kW)<br/>$t$ : durée minimale de marche (s)' },
+      { tex: 'Q = m \\times L', legende: 'Stockage par changement d\'état<br/>$L$ : chaleur latente (kJ/kg)' },
+      { tex: 't = \\dfrac{U \\times C \\times d \\times \\eta}{P}', legende: '$t$ : autonomie sur batterie (h)<br/>$U$ : tension (V) ; $C$ : capacité (Ah)<br/>$d$ : part de la capacité que l\'on peut décharger<br/>$\\eta$ : rendement de l\'onduleur ; $P$ : puissance alimentée (W)' }
+    ],
+    method: {
+      title: 'Choisir le volume d\'un ballon tampon',
+      steps: [
+        'Relever la puissance minimale de la machine et le besoin le plus faible du bâtiment. Leur différence est le surplus à stocker.',
+        'Relever la durée minimale de marche demandée par le fabricant et la convertir en secondes.',
+        'Fixer l\'écart de température que le ballon peut accepter sans gêner les émetteurs.',
+        'Calculer la masse d\'eau, donc le volume.',
+        'Choisir un volume du commerce au moins égal. L\'eau déjà présente dans le circuit peut être déduite.'
+      ]
+    },
+    example: {
+      statement: 'Un ballon tampon de 500 L équipe la PAC d\'une petite école. L\'eau y varie entre 35 et 50 °C.<br/><br/>Calculer l\'énergie stockée, puis la durée pendant laquelle le ballon peut fournir 6 kW au chauffage.',
+      steps: [
+        'Énergie stockée, avec 500 kg d\'eau et un écart de 15 K :$$\\begin{aligned} Q &= m \\times c \\times \\Delta\\theta \\\\[4pt] Q &= 500 \\times 4{,}18 \\times 15 \\\\[4pt] Q &= 31350\\ \\text{kJ} \\end{aligned}$$',
+        'Conversion en kWh :$$Q = \\dfrac{31350}{3600} = 8{,}7\\ \\text{kWh}$$',
+        'Durée à 6 kW :$$t = \\dfrac{8{,}7}{6} = 1{,}45\\ \\text{h}$$'
+      ],
+      answer: 'Le ballon stocke 8,7 kWh. Il peut alimenter le chauffage pendant environ 1 h 27 min sans que la PAC tourne.'
+    },
+    piege: '<strong>Utiliser la température de l\'eau à la place de l\'écart.</strong> Une eau à 50 °C ne libère pas toute sa chaleur jusqu\'à 0 °C : le ballon se vide de son énergie utile dès qu\'il atteint la température minimale acceptée par les émetteurs.<br/><br/>Autre piège : la chaleur latente ne s\'applique pas à un ballon d\'eau de chauffage, car l\'eau y reste liquide.',
+    recap: [
+      'L\'énergie d\'un ballon dépend de sa masse d\'eau et de l\'écart de température réellement utilisé.',
+      'Un ballon tampon espace les démarrages de la machine et protège son compresseur.',
+      'On puise l\'eau chaude en haut du ballon et l\'eau glacée en bas.',
+      'À énergie égale, un stockage par changement d\'état demande beaucoup moins de volume.',
+      'Une batterie ne se décharge pas entièrement : on compte seulement sa capacité utilisable.'
+    ]
+  },
 
-    exercice: {
-      type: 'numeric',
+  quiz: [
+    {
+      q: 'Pourquoi installe-t-on un ballon tampon sur une pompe à chaleur ?',
+      options: [
+        'Pour augmenter la puissance maximale de la machine',
+        'Pour produire une eau plus chaude que la machine',
+        'Pour réduire le nombre de démarrages de la machine',
+        'Pour remplacer le vase d\'expansion de la machine'
+      ],
+      answer: 2,
+      correction: 'Le ballon absorbe le surplus de chaleur : la machine tourne plus longtemps à chaque démarrage. Il ne change ni sa puissance ni sa température maximale.'
+    },
+    {
+      q: 'Un ballon de 1 000 L passe de 50 à 40 °C. Quelle énergie a-t-il fournie ?',
+      options: ['58,1 kWh', '11,6 kWh', '41 800 kWh', '46,4 kWh'],
+      answer: 1,
+      correction: 'On utilise l\'écart de 10 K :$$\\dfrac{1000 \\times 4{,}18 \\times 10}{3600} = 11{,}6\\ \\text{kWh}$$La valeur 58,1 kWh utilise 50 à la place de l\'écart, et 41 800 est l\'énergie en kilojoules.'
+    },
+    {
+      q: 'Dans un ballon d\'eau glacée, où faut-il raccorder la pompe qui alimente les climatiseurs ?',
+      options: [
+        'En haut, là où se trouve l\'eau la plus froide',
+        'Au milieu, là où la température est moyenne',
+        'En haut, pour éviter les bulles dans la pompe',
+        'En bas, là où se trouve l\'eau la plus froide'
+      ],
+      answer: 3,
+      correction: 'L\'eau froide est plus lourde et reste en bas. Pour un ballon d\'eau chaude, c\'est l\'inverse : on puise en haut.'
+    },
+    {
+      q: 'La fonte de la glace absorbe 334 kJ/kg. Quelle masse de glace absorbe autant d\'énergie que 1 000 kg d\'eau qui se réchauffent de 5 K ?',
+      options: ['Environ 63 kg', 'Environ 334 kg', 'Environ 1 000 kg', 'Environ 15 kg'],
+      answer: 0,
+      correction: 'L\'eau absorbe 1 000 × 4,18 × 5 = 20 900 kJ :$$m = \\dfrac{20900}{334} = 62{,}6\\ \\text{kg}$$C\'est l\'intérêt du changement d\'état : seize fois moins de masse. La valeur 15 kg oublie la capacité thermique de l\'eau.'
+    },
+    {
+      q: 'On garde le même ballon, mais l\'eau ne varie plus que de 5 K au lieu de 10 K. Que devient l\'énergie stockée ?',
+      options: [
+        'Elle est divisée par 2',
+        'Elle est multipliée par 2',
+        'Elle est divisée par 4',
+        'Elle reste la même'
+      ],
+      answer: 0,
+      correction: 'L\'énergie est proportionnelle à l\'écart de température. Pour stocker autant avec un écart deux fois plus petit, il faudrait un ballon deux fois plus grand.'
+    },
+    {
+      q: 'Une batterie de 48 V et 100 Ah peut être déchargée à 80 %. Quelle énergie est utilisable, sans compter l\'onduleur ?',
+      options: ['4,80 kWh', '3,84 kWh', '6,00 kWh', '0,96 kWh'],
+      answer: 1,
+      correction: 'L\'énergie totale est de 48 × 100 = 4 800 Wh. On en utilise 80 %, soit 3 840 Wh. La valeur 0,96 kWh est la part qui reste dans la batterie.'
+    },
+    {
+      q: 'Quel est le rôle principal d\'une alimentation sans interruption dans une chaufferie ?',
+      options: [
+        'Fournir l\'électricité des pompes pendant tout l\'hiver',
+        'Réduire la facture en stockant l\'énergie solaire',
+        'Garder l\'automate en marche pendant une coupure',
+        'Démarrer la chaudière avec une tension plus élevée'
+      ],
+      answer: 2,
+      correction: 'Une ASI prend le relais tout de suite, mais pour une durée courte. Elle protège les équipements sensibles : automate, serveur, alarmes. Pour une longue coupure, il faut un groupe électrogène.'
+    },
+    {
+      q: 'Dans un ballon, le débit d\'entrée est trop fort et l\'eau se mélange. Quelle est la conséquence ?',
+      options: [
+        'La pression du ballon augmente fortement',
+        'L\'eau puisée en haut est moins chaude',
+        'Le ballon stocke deux fois plus d\'énergie',
+        'La pompe des émetteurs s\'arrête seule'
+      ],
+      answer: 1,
+      correction: 'Le mélange détruit la stratification : l\'eau est tiède partout. L\'énergie totale est presque la même, mais elle est à une température moins utile pour les émetteurs.'
+    }
+  ],
+
+  exercices: [
+    {
+      titre: 'Énergie stockée dans un ballon',
+      source: null,
       generate() {
-        const contexte = pick([
-          'une chaufferie collective associée à plusieurs circuits radiateurs',
-          'une pompe à chaleur couplée à un plancher chauffant',
-          'une chaudière biomasse desservant un réseau de chaleur de quartier',
-          'une installation mixte chaudière + PAC avec appoint électrique'
+        const lieu = pick([
+          { t: 'd\'un pavillon, relié à une PAC', v: [2, 6], h: [42, 50], d: [6, 12] },
+          { t: 'd\'une chaufferie à bois, dans une ferme', v: [10, 40], h: [75, 85], d: [20, 35] },
+          { t: 'd\'un gymnase, relié à une PAC', v: [8, 20], h: [44, 52], d: [6, 14] }
         ]);
-        const calcType = pick(['QDepuisV', 'VDepuisQ']);
-
-        if (calcType === 'QDepuisV') {
-          const V = pick([200, 300, 500, 800, 1000, 1500, 2000]);
-          const dTheta = rand(10, 20);
-          const Q_kJ = parseFloat((V * 4.18 * dTheta).toFixed(1));
-          const Q_kWh = parseFloat((Q_kJ / 3600).toFixed(2));
-          return {
-            statement: `Dans ${contexte}, un ballon tampon de $V = ${V}$ L exploite un écart de température $\\Delta\\theta = ${dTheta}$ K ($c_{eau} = 4{,}18$ kJ/(kg·K)).<br/><br/>Calcule l'énergie stockée dans ce ballon, en kWh (arrondie au centième).`,
-            answer: Q_kWh,
-            tolerance: 0.3,
-            unit: 'kWh',
-            hint: 'Calcule d\'abord $Q = m \\times c_{eau} \\times \\Delta\\theta$ en kJ (avec $m \\approx V$ en kg), puis convertis en kWh en divisant par $3\\,600$.',
-            solution: [
-              `$Q = m \\times c_{eau} \\times \\Delta\\theta = ${V} \\times 4{,}18 \\times ${dTheta} = ${fr(Q_kJ, 1)}$ kJ.`,
-              `Conversion en kWh : $Q = ${fr(Q_kJ, 1)}/3\\,600 \\approx ${fr(Q_kWh, 2)}$ kWh.`
-            ]
-          };
-        }
-
-        const Q_kWh_cible = randFloat(5, 25, 1);
-        const dTheta2 = rand(10, 20);
-        const Q_kJ_cible = parseFloat((Q_kWh_cible * 3600).toFixed(1));
-        const V_necessaire = Math.round(Q_kJ_cible / (4.18 * dTheta2));
+        const v = 100 * rand(...lieu.v);
+        const h = rand(...lieu.h), d = rand(...lieu.d), b = h - d;
+        const kj = Math.round(v * 4.18 * d);
+        const e = parseFloat((kj / 3600).toFixed(1));
         return {
-          statement: `Dans ${contexte}, on souhaite qu'un ballon tampon puisse stocker $Q = ${fr(Q_kWh_cible, 1)}$ kWh, avec un écart de température exploité $\\Delta\\theta = ${dTheta2}$ K ($c_{eau} = 4{,}18$ kJ/(kg·K)).<br/><br/>Calcule le volume de ballon $V$ nécessaire (en L, arrondi à l'entier).`,
-          answer: V_necessaire,
-          tolerance: 15,
-          unit: 'L',
-          hint: 'Convertis d\'abord $Q$ en kJ, puis isole $m$ (assimilé à $V$) dans $Q = m \\times c_{eau} \\times \\Delta\\theta$.',
+          statement: `Le ballon tampon ${lieu.t}, contient ${nb(v)} L d'eau. Quand il est chargé, l'eau est à ${h} °C. Sous ${b} °C, elle n'est plus assez chaude pour les émetteurs.<br/><br/>L'exploitant veut connaître la réserve de chaleur disponible quand la machine est arrêtée. On prend 4,18 kJ/(kg·K) pour la capacité thermique massique de l'eau, et 1 L d'eau pèse 1 kg.<br/><br/><strong>Quelle est l'énergie utilisable, en kWh, arrondie au dixième ?</strong>`,
+          answer: e, tolerance: Math.max(0.06, 0.01 * e), unit: 'kWh',
+          pieges: [v * 4.18 * h / 3600, kj, kj / 1000],
+          hint: 'Seul l\'écart entre l\'eau chargée et la température minimale compte. Le calcul donne des kilojoules : il reste à les convertir en kWh.',
           solution: [
-            `$Q$ en kJ : $${fr(Q_kWh_cible, 1)} \\times 3\\,600 = ${fr(Q_kJ_cible, 1)}$ kJ.`,
-            `Volume nécessaire : $V = Q/(c_{eau}\\times\\Delta\\theta) = ${fr(Q_kJ_cible, 1)}/(4{,}18 \\times ${dTheta2}) \\approx ${V_necessaire}$ L.`
+            `Écart de température utilisable :$$\\Delta\\theta = ${h} - ${b} = ${d}\\ \\text{K}$$`,
+            `Énergie en kilojoules :$$\\begin{aligned} Q &= m \\times c \\times \\Delta\\theta \\\\[4pt] Q &= ${v} \\times 4{,}18 \\times ${d} \\\\[4pt] Q &= ${kj}\\ \\text{kJ} \\end{aligned}$$`,
+            `Conversion en kWh :$$Q = \\dfrac{${kj}}{3600} = ${fr(e, 1)}\\ \\text{kWh}$$`
           ]
         };
       }
     },
-
-    probleme: {
-      context: 'Une chaufferie collective alimente deux circuits d\'émission (radiateurs et plancher chauffant) à partir d\'une pompe à chaleur. Pour limiter les cycles courts de la PAC, on installe un ballon tampon exploitant un écart de température $\\Delta\\theta = 12$ K. On souhaite que ce ballon puisse couvrir, à lui seul, un besoin ponctuel de $Q = 10$ kWh le temps que la PAC redémarre ($c_{eau} = 4{,}18$ kJ/(kg·K)).',
-      tasks: [
-        'Convertir le besoin $Q = 10$ kWh en kJ.',
-        'Calculer le volume de ballon tampon $V$ nécessaire pour couvrir ce besoin avec $\\Delta\\theta = 12$ K.',
-        'Le fabricant propose des ballons de $500$ L. Combien de ballons faut-il installer (au minimum) pour atteindre ce volume ?',
-        'Expliquer, en une phrase, pourquoi ce ballon tampon ne remplace pas un stockage électrique par batterie en cas de coupure secteur de la PAC.'
-      ],
-      solutions: [
-        '$Q = 10 \\times 3\\,600 = 36\\,000$ kJ.',
-        '$V = Q/(c_{eau}\\times\\Delta\\theta) = 36\\,000/(4{,}18\\times12) \\approx 717{,}7$ L.',
-        '$717{,}7/500 \\approx 1{,}4$, donc il faut au minimum <strong>$2$ ballons</strong> de $500$ L (soit $1\\,000$ L) pour couvrir ce besoin.',
-        'Le ballon tampon stocke uniquement de la <strong>chaleur</strong> : si la PAC (et donc sa pompe de circulation, ses auxiliaires électriques) est privée d\'électricité par une coupure secteur, seule une <strong>ASI ou une batterie</strong> (stockage électrique, module « Domaines d\'applications (GTB) ») peut maintenir le système opérationnel — le ballon tampon n\'a aucune action sur l\'alimentation électrique de l\'installation.'
-      ],
-      finalAnswer: 'Il faut au minimum $2$ ballons de $500$ L (soit $1\\,000$ L) pour couvrir ce besoin ponctuel de $10$ kWh avec un écart de $12$ K ; mais ce stockage thermique ne protège en rien contre une coupure électrique, qui relève d\'un stockage électrique dédié (ASI/batterie).'
+    {
+      titre: 'Volume d\'un ballon contre les courts cycles',
+      source: null,
+      generate() {
+        const lieu = pick([
+          { t: 'd\'une maison de santé', p: [14, 24], b: [3, 6], d: [5, 8] },
+          { t: 'd\'une salle polyvalente', p: [25, 45], b: [5, 12], d: [5, 8] },
+          { t: 'd\'un petit hôtel', p: [18, 35], b: [6, 10], d: [5, 7] }
+        ]);
+        const p = rand(...lieu.p), b = rand(...lieu.b), s = p - b, t = pick([6, 8, 10]), d = rand(...lieu.d);
+        const v = Math.round(s * t * 60 / (4.18 * d));
+        return {
+          statement: `La PAC ${lieu.t} ne peut pas descendre sous ${p} kW. Par temps doux, le bâtiment ne demande plus que ${b} kW. Le fabricant exige au moins ${t} minutes de marche à chaque démarrage.<br/><br/>L'installateur prévoit un ballon tampon dont l'eau peut se réchauffer de ${d} K. Il néglige l'eau contenue dans les tuyaux. On prend 4,18 kJ/(kg·K) pour l'eau, et 1 L pèse 1 kg.<br/><br/><strong>Quel volume minimal faut-il, en litres, arrondi à l'unité ?</strong>`,
+          answer: v, tolerance: Math.max(2, 0.01 * v), unit: 'L',
+          pieges: [p * t * 60 / (4.18 * d), s * t / (4.18 * d), b * t * 60 / (4.18 * d)].filter(x => Math.abs(x - v) > 0.05 * v),
+          hint: 'Le ballon reçoit seulement le surplus : ce que la PAC produit moins ce que le bâtiment consomme. Pense à mettre la durée en secondes.',
+          solution: [
+            `Puissance en surplus :$$P = ${p} - ${b} = ${s}\\ \\text{kW}$$`,
+            `Énergie à absorber pendant ${t} minutes, soit ${t * 60} s :$$Q = ${s} \\times ${t * 60} = ${s * t * 60}\\ \\text{kJ}$$`,
+            `Masse d'eau nécessaire :$$\\begin{aligned} m &= \\dfrac{Q}{c \\times \\Delta\\theta} \\\\[8pt] m &= \\dfrac{${s * t * 60}}{4{,}18 \\times ${d}} = ${v}\\ \\text{kg} \\end{aligned}$$`,
+            `Il faut donc au moins ${v} L. On choisit le volume du commerce juste au-dessus.`
+          ]
+        };
+      }
     },
-
-    evaluation: {
-      title: 'Évaluation — Stockage de l\'énergie',
-      duration: '20 min',
-      questions: [
-        {
-          statement: 'Un ballon tampon de $V = 750$ L exploite un écart $\\Delta\\theta = 10$ K ($c_{eau}=4{,}18$ kJ/(kg·K)). Calculer l\'énergie stockée, en kJ.',
-          type: 'numeric',
-          answer: 31350,
-          tolerance: 200,
-          unit: 'kJ',
-          points: 3,
-          correction: '$Q = 750 \\times 4{,}18 \\times 10 = 31\\,350$ kJ.'
-        },
-        {
-          statement: 'Convertir cette énergie de $31\\,350$ kJ en kWh (arrondie au dixième).',
-          type: 'numeric',
-          answer: 8.7,
-          tolerance: 0.3,
-          unit: 'kWh',
-          points: 2,
-          correction: '$31\\,350/3\\,600 \\approx 8{,}7$ kWh.'
-        },
-        {
-          statement: 'Pour stocker $Q = 15$ kWh avec un écart $\\Delta\\theta = 15$ K, calculer le volume de ballon nécessaire (en L, arrondi à l\'entier).',
-          type: 'numeric',
-          answer: 861,
-          tolerance: 20,
-          unit: 'L',
-          points: 3,
-          correction: '$Q = 15\\times3\\,600=54\\,000$ kJ. $V = 54\\,000/(4{,}18\\times15) \\approx 861$ L.'
-        },
-        {
-          statement: 'Le ballon tampon hydraulique et une batterie associée à une installation photovoltaïque partagent le même principe général, qui est de :',
-          type: 'multiple-choice',
-          options: [
-            'Stocker exactement la même forme d\'énergie',
-            'Découpler le moment de la production de celui de la consommation, malgré des technologies très différentes',
-            'Fonctionner uniquement en hiver',
-            'Éliminer tout besoin de régulation dans l\'installation'
-          ],
-          answer: 1,
-          points: 2,
-          correction: 'Ballon tampon (chaleur sensible) et batterie (énergie électrochimique) stockent des formes d\'énergie différentes, mais répondent au même besoin : découpler production et consommation dans le temps.'
-        },
-        {
-          statement: 'Pourquoi ne faut-il pas appliquer la formule $Q = m \\times L_f$ pour calculer l\'énergie stockée dans un ballon tampon hydraulique classique ?',
-          type: 'multiple-choice',
-          options: [
-            'Parce que l\'eau du ballon ne change pas d\'état : c\'est un stockage de chaleur sensible, pas latente',
-            'Parce que $L_f$ ne s\'applique qu\'à l\'électricité',
-            'Parce que le ballon tampon ne contient pas d\'eau',
-            'Parce que cette formule est réservée aux ballons de plus de 1000 L'
-          ],
-          answer: 0,
-          points: 3,
-          correction: 'Dans un ballon tampon classique, l\'eau reste liquide et varie seulement en température : c\'est la formule de la chaleur sensible ($Q=mc\\Delta\\theta$) qui s\'applique, pas celle de la chaleur latente (réservée à un changement d\'état, comme dans le module « Stockage de froid par accumulation de glace »).'
-        }
+    {
+      titre: 'Autonomie d\'une alimentation sans interruption',
+      source: null,
+      generate() {
+        const lieu = pick([
+          { t: 'l\'automate et les alarmes de la chaufferie d\'un hôpital', u: [24, 48], c: [40, 100], p: [15, 45] },
+          { t: 'la baie informatique d\'un lycée', u: [48], c: [80, 200], p: [60, 140] },
+          { t: 'le poste de supervision d\'un centre aquatique', u: [48], c: [40, 100], p: [30, 70] }
+        ]);
+        const u = pick(lieu.u), c = 10 * rand(lieu.c[0] / 10, lieu.c[1] / 10), p = 10 * rand(...lieu.p);
+        const d = pick([50, 60, 80]), r = pick([88, 90, 92]);
+        const e = Math.round(u * c * d / 100 * r / 100);
+        const t = Math.round(e / p * 60);
+        return {
+          statement: `Une alimentation sans interruption protège ${lieu.t}. Ses batteries ont une tension de ${u} V et une capacité de ${c} Ah. Pour les préserver, on ne les décharge jamais de plus de ${d} %. L'onduleur a un rendement de ${r} %, et les appareils consomment ${nb(p)} W.<br/><br/>Le responsable de la maintenance doit savoir de combien de temps il dispose en cas de coupure.<br/><br/><strong>Quelle est l'autonomie, en minutes, arrondie à l'unité ?</strong>`,
+          answer: t, tolerance: Math.max(1, 0.015 * t), unit: 'min',
+          pieges: [u * c / p * 60, u * c * d / 100 / p * 60, u * c * r / 100 / p * 60].filter(x => Math.abs(x - t) > Math.max(1, 0.015 * t)),
+          hint: 'Calcule d\'abord l\'énergie totale des batteries, en Wh. Retire la part que l\'on ne décharge pas, puis les pertes de l\'onduleur.',
+          solution: [
+            `Énergie totale des batteries :$$${u} \\times ${c} = ${u * c}\\ \\text{Wh}$$`,
+            `Énergie disponible pour les appareils :$$${u * c} \\times ${fr(d / 100, 2)} \\times ${fr(r / 100, 2)} = ${e}\\ \\text{Wh}$$`,
+            `Autonomie :$$\\begin{aligned} t &= \\dfrac{${e}}{${p}} \\times 60 \\\\[8pt] t &= ${t}\\ \\text{min} \\end{aligned}$$`,
+            'Avec des batteries âgées ou très froides, l\'autonomie réelle est plus courte.'
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Le ballon tampon d\'un hôtel de ville',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2019',
+      enonce: 'Un hôtel de ville est équipé d\'une PAC réversible. Elle alimente un ballon tampon, qui dessert les ventilo-convecteurs, les radiateurs et la centrale d\'air. En hiver, l\'eau circule à 45 °C ; en été, à 7 °C.<br/><br/>La pompe de la batterie froide de la centrale d\'air est raccordée en bas du ballon. Un stagiaire pense qu\'il s\'agit d\'un défaut de montage.<br/><br/><strong>1. À quoi sert ce ballon ? Que risque la PAC s\'il est supprimé ?<br/>2. Que réponds-tu au stagiaire ?<br/>3. En hiver, où faut-il puiser l\'eau pour les radiateurs ?</strong>',
+      correction: [
+        '<strong>1.</strong> Le ballon stocke de l\'énergie entre la PAC et les émetteurs. Il évite les courts cycles.<br/><br/>Sans lui, la PAC démarrerait et s\'arrêterait sans cesse quand la demande est faible. Son compresseur s\'userait vite et la consommation augmenterait.',
+        '<strong>2.</strong> Le montage est correct. L\'eau froide est plus lourde que l\'eau tiède : elle reste en bas du ballon. La pompe puise donc l\'eau la plus froide. L\'eau réchauffée par la batterie revient en haut.',
+        '<strong>3.</strong> En haut du ballon, là où l\'eau est la plus chaude. L\'eau refroidie par les radiateurs revient en bas.'
+      ]
+    },
+    {
+      titre: 'L\'eau glacée d\'une piscine municipale',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2018',
+      enonce: 'Une PAC déshumidifie l\'air d\'une piscine. Elle produit de l\'eau glacée avec une puissance frigorifique de 76 kW, au régime 5/11 °C. Elle a deux compresseurs identiques, qui démarrent l\'un après l\'autre : elle peut donc fonctionner à 50 % ou à 100 %.<br/><br/>Le bureau d\'études veut au moins 5 minutes de marche avec un seul compresseur, même si la batterie ne demande plus de froid. L\'eau du ballon tampon peut varier de 6 K.<br/><br/><strong>1. Calcule le débit d\'eau glacée à pleine puissance.<br/>2. Calcule le volume minimal du ballon.<br/>3. Avec un seul gros compresseur de 76 kW, quel volume faudrait-il ? Conclus.<br/>4. Pourquoi faut-il calorifuger ce ballon et le vase d\'expansion du circuit ?</strong>',
+      correction: [
+        '<strong>1.</strong> Débit d\'eau glacée :$$q_m = \\dfrac{76}{4{,}18 \\times (11 - 5)} = 3{,}0\\ \\text{kg/s}$$Soit environ 11 m³/h.',
+        '<strong>2.</strong> Un compresseur fournit 38 kW. En 5 minutes, soit 300 s, il faut absorber :$$38 \\times 300 = 11400\\ \\text{kJ}$$Masse d\'eau :$$m = \\dfrac{11400}{4{,}18 \\times 6} = 455\\ \\text{kg}$$Il faut au moins 455 L.',
+        '<strong>3.</strong> L\'énergie à absorber double, donc le volume aussi : environ 910 L.<br/><br/>Partager la puissance entre deux compresseurs réduit de moitié la taille du ballon.',
+        '<strong>4.</strong> Leur paroi est plus froide que l\'air humide de la piscine : l\'eau de l\'air s\'y condenserait, ferait des gouttes et corroderait le métal. Le calorifuge évite cette condensation et limite aussi les pertes de froid.'
       ]
     }
-  });
+  ],
+
+  probleme: {
+    context: 'Une PAC de 12 kW chauffe une bibliothèque qui demande 5 kW en début de soirée. L\'électricité est chère de 18 h à 20 h : la mairie veut arrêter la PAC pendant ces deux heures et chauffer avec un ballon.<br/><br/>L\'eau du ballon peut passer de 47 à 35 °C. Le fournisseur propose des ballons de 500 L. On prend 4,18 kJ/(kg·K) pour l\'eau, et 1 L pèse 1 kg.',
+    tasks: [
+      'Calculer l\'énergie à stocker pour les deux heures, en kWh puis en kJ.',
+      'Calculer le volume d\'eau nécessaire et le nombre de ballons à installer.',
+      'Calculer l\'énergie réellement stockée et la durée d\'arrêt possible.',
+      'Après 20 h, la PAC redémarre à 12 kW pendant que la bibliothèque demande toujours 5 kW. Calculer la durée de recharge.',
+      'Donner deux inconvénients de cette solution.'
+    ],
+    solutions: [
+      'Énergie à stocker :$$Q = 5 \\times 2 = 10\\ \\text{kWh}$$En kilojoules :$$10 \\times 3600 = 36000\\ \\text{kJ}$$',
+      'L\'eau varie de 47 − 35 = 12 K :$$\\begin{aligned} m &= \\dfrac{Q}{c \\times \\Delta\\theta} \\\\[8pt] m &= \\dfrac{36000}{4{,}18 \\times 12} = 718\\ \\text{kg} \\end{aligned}$$Il faut 718 L. Un ballon de 500 L ne suffit pas : il en faut deux, soit 1 000 L.',
+      'Énergie stockée dans 1 000 L :$$\\begin{aligned} Q &= \\dfrac{1000 \\times 4{,}18 \\times 12}{3600} \\\\[8pt] Q &= 13{,}9\\ \\text{kWh} \\end{aligned}$$Durée d\'arrêt possible :$$t = \\dfrac{13{,}9}{5} = 2{,}8\\ \\text{h}$$',
+      'Pendant les deux heures, le ballon a fourni 10 kWh. La puissance disponible pour le recharger est de 12 − 5 = 7 kW :$$t = \\dfrac{10}{7} = 1{,}4\\ \\text{h}$$La recharge dure environ 1 h 26 min.',
+      'La PAC doit chauffer l\'eau à 47 °C pour charger le ballon : son COP baisse par rapport à une eau moins chaude.<br/><br/>Les ballons prennent de la place, coûtent cher et perdent un peu de chaleur, même bien isolés.'
+    ],
+    finalAnswer: 'Il faut stocker 10 kWh, soit 718 L d\'eau : deux ballons de 500 L conviennent et donnent jusqu\'à 2,8 h d\'arrêt. La recharge prend environ 1 h 26 min. L\'économie dépendra de l\'écart de prix de l\'électricité et de la baisse du COP.'
+  }
+});

@@ -1,199 +1,271 @@
 /* =========================================================
    Spark Learning – data/fed-bts/fed-bts-c2-1-moteurs-electriques.js
-   BTS FED — S8-C2-1 Moteurs électriques (asynchrone, EC/brushless)
+   Génie climatique : moteurs électriques
    ========================================================= */
 
 window.MODULES.push({
-    id: 'fed-bts-c2-1-moteurs-electriques',
-    level: 3, subject: 'fed',
-    icon: '🔄',
-    title: 'Moteurs électriques',
-    subtitle: 'Moteur asynchrone (vitesse de synchronisme, glissement), moteurs EC',
-    keywords: ['Moteur asynchrone', 'Vitesse de synchronisme', 'Glissement', 'Moteur EC', 'Brushless', 'Autosynchrone'],
-    physics: 'Ventilateurs de CTA, pompes de circulation, compresseurs : la quasi-totalité des équipements en mouvement d\'une installation de génie climatique sont entraînés par un <strong>moteur électrique</strong>. Comprendre les deux grandes familles disponibles — <strong>asynchrone</strong> et <strong>à commutation électronique (EC)</strong> — permet de choisir le bon moteur selon l\'usage.',
-
-    cours: {
-      intro: 'Le <strong>moteur asynchrone</strong> est, historiquement, le moteur le plus répandu en génie climatique : robuste, simple, peu coûteux, il équipe pompes, ventilateurs et compresseurs depuis des décennies. Son principe de fonctionnement repose sur un champ magnétique tournant créé par le stator, qui entraîne le rotor à une vitesse légèrement <strong>inférieure</strong> à ce champ tournant — d\'où son nom.<br/><br/>Plus récemment, les <strong>moteurs à commutation électronique (EC)</strong>, aussi appelés moteurs <strong>brushless</strong> ou <strong>autosynchrones</strong>, se sont largement répandus sur les ventilateurs de CTA et les circulateurs modernes. Contrairement au moteur asynchrone, un moteur EC est piloté par une électronique intégrée qui synchronise parfaitement la vitesse du rotor avec le champ tournant : il n\'y a alors <strong>aucun glissement</strong>.<br/><br/>Ces deux familles de moteurs se distinguent aussi par leur domaine d\'application privilégié : le moteur asynchrone reste très employé pour des applications à vitesse fixe ou peu variable, tandis que le moteur EC excelle sur les ventilateurs et pompes à <strong>vitesse variable</strong>, où son excellent rendement à charge partielle en fait un choix particulièrement pertinent.',
-      definitions: [
-        { term: 'Moteur asynchrone', def: 'Moteur dont le rotor est entraîné par le champ magnétique tournant créé par le stator, à une vitesse toujours légèrement inférieure à celle de ce champ (d\'où l\'existence d\'un glissement). Robuste et économique, très répandu sur pompes, ventilateurs et compresseurs.' },
-        { term: 'Vitesse de synchronisme $N_s$', def: 'Vitesse de rotation du champ magnétique tournant créé par le stator, exprimée en tr/min : $N_s = 60\\,f/p$, avec $f$ la fréquence du réseau (Hz) et $p$ le nombre de paires de pôles du moteur.' },
-        { term: 'Glissement $g$', def: 'Écart relatif entre la vitesse de synchronisme $N_s$ et la vitesse réelle de rotation du rotor $N$ : $g = (N_s - N)/N_s$. Caractéristique du moteur asynchrone, généralement de quelques % à pleine charge.' },
-        { term: 'Moteur EC (brushless, autosynchrone)', def: 'Moteur à commutation électronique, sans balais, dont une électronique intégrée synchronise en permanence la vitesse du rotor avec le champ tournant : contrairement au moteur asynchrone, il n\'existe <strong>aucun glissement</strong>. Utilisé notamment sur les ventilateurs de CTA et circulateurs à vitesse variable.' }
-      ],
-      method: {
-        title: 'Calculer la vitesse de synchronisme et le glissement d\'un moteur asynchrone',
-        steps: [
-          '<strong>Relever la fréquence</strong> $f$ du réseau (Hz, $50$ Hz en France) et le <strong>nombre de paires de pôles</strong> $p$ du moteur (donnée constructeur, souvent $1$, $2$ ou $3$).',
-          '<strong>Calculer la vitesse de synchronisme</strong> $N_s = 60\\,f/p$ (tr/min).',
-          '<strong>Relever la vitesse réelle</strong> $N$ du rotor en charge (plaque signalétique ou mesure).',
-          '<strong>Calculer le glissement</strong> $g = (N_s - N)/N_s$, généralement exprimé en %.',
-          '<strong>Interpréter</strong> : un glissement nul ($N=N_s$) n\'existe jamais en pratique pour un moteur asynchrone — c\'est précisément l\'existence de ce glissement qui permet au rotor de recevoir un couple.'
-        ]
-      },
-      example: {
-        statement: 'Un moteur asynchrone triphasé possède $p=2$ paires de pôles et est alimenté par un réseau $f=50$ Hz. En pleine charge, sa vitesse réelle mesurée est $N=1450$ tr/min.<br/><br/>Calculer sa vitesse de synchronisme $N_s$, puis son glissement $g$ (en %).',
-        steps: [
-          'Vitesse de synchronisme : $N_s = 60\\,f/p = 60 \\times 50 / 2 = 1500$ tr/min.',
-          'Glissement : $g = (N_s - N)/N_s = (1500 - 1450)/1500 \\approx 0{,}033$, soit environ $3{,}3\\%$.'
-        ],
-        answer: 'Ce moteur tourne à $1450$ tr/min, soit un glissement d\'environ $3{,}3\\%$ par rapport à sa vitesse de synchronisme de $1500$ tr/min — une valeur tout à fait typique pour un moteur asynchrone en pleine charge.'
-      },
-      formulas: [
-        '$N_s = \\dfrac{60\\,f}{p}$ (vitesse de synchronisme, tr/min, avec $f$ en Hz et $p$ le nombre de paires de pôles)',
-        '$g = \\dfrac{N_s - N}{N_s}$ (glissement du moteur asynchrone)'
-      ],
-      diagram: {
-        theme: 'fed',
-        kicker: 'Deux familles de moteurs électriques',
-        title: 'Moteur asynchrone (avec glissement) vs moteur EC (sans glissement)',
-        description: 'Le moteur asynchrone tourne toujours à une vitesse inférieure à la vitesse de synchronisme (glissement), tandis que le moteur EC synchronise parfaitement la vitesse du rotor grâce à son électronique intégrée.',
-        svg: `
-          <svg viewBox="0 0 480 220" role="img" aria-labelledby="c21-graph-title c21-graph-desc">
-            <title id="c21-graph-title">Comparaison moteur asynchrone et moteur EC</title>
-            <desc id="c21-graph-desc">Deux boites cote a cote. A gauche, moteur asynchrone, avec une fleche indiquant une vitesse rotor legerement inferieure a la vitesse de synchronisme du champ tournant, ecart nomme glissement. A droite, moteur EC, avec une fleche indiquant une vitesse rotor egale a la vitesse de synchronisme, ecart nul, pilotee par une electronique integree.</desc>
-
-            <rect class="frame-line" x="30" y="40" width="180" height="140" fill="none"></rect>
-            <text class="label-soft" x="120" y="65" text-anchor="middle">Moteur asynchrone</text>
-            <text class="tick-label" x="120" y="100" text-anchor="middle">Champ tournant : Ns</text>
-            <text class="tick-label" x="120" y="125" text-anchor="middle">Rotor : N &lt; Ns</text>
-            <text class="annotation-label" x="120" y="155" text-anchor="middle">glissement g = (Ns−N)/Ns ≠ 0</text>
-
-            <rect class="frame-line" x="270" y="40" width="180" height="140" fill="none"></rect>
-            <text class="label-soft" x="360" y="65" text-anchor="middle">Moteur EC (brushless)</text>
-            <text class="tick-label" x="360" y="100" text-anchor="middle">Champ tournant : Ns</text>
-            <text class="tick-label" x="360" y="125" text-anchor="middle">Rotor : N = Ns</text>
-            <text class="annotation-label" x="360" y="155" text-anchor="middle">glissement nul (électronique)</text>
-          </svg>
-        `,
-        notes: [
-          'Le moteur <strong>asynchrone</strong> tourne toujours légèrement plus lentement que son champ tournant : c\'est le <strong>glissement</strong> qui rend possible le couple moteur.',
-          'Le moteur <strong>EC</strong>, piloté électroniquement, synchronise en permanence la vitesse du rotor sur le champ tournant : le glissement est nul par construction.',
-          'Cette différence explique pourquoi le moteur EC offre un excellent rendement à charge partielle, ce qui en fait un choix privilégié pour les ventilateurs et pompes à vitesse variable.'
-        ],
-        reading: 'Compare les deux boîtes : à gauche, un écart entre vitesse du champ et vitesse du rotor (glissement) ; à droite, aucun écart (moteur EC synchronisé électroniquement).',
-        caption: 'Le glissement distingue fondamentalement le moteur asynchrone du moteur EC, piloté électroniquement sans glissement.'
-      },
-      recap: [
-        'Le <strong>moteur asynchrone</strong> est entraîné par un champ tournant, à une vitesse toujours inférieure à celui-ci : c\'est le <strong>glissement</strong>.',
-        'Vitesse de synchronisme : $N_s = 60f/p$. Glissement : $g = (N_s-N)/N_s$.',
-        'Le <strong>moteur EC</strong> (brushless, autosynchrone) est piloté électroniquement, sans glissement, contrairement au moteur asynchrone.',
-        'Le moteur EC est particulièrement adapté aux ventilateurs et pompes à <strong>vitesse variable</strong>, grâce à son excellent rendement à charge partielle.',
-        'Le moteur asynchrone reste largement employé pour les applications à vitesse fixe ou peu variable, pour son coût et sa robustesse.'
-      ],
-      piege: 'Ne pas confondre <strong>vitesse de synchronisme</strong> $N_s$ (vitesse du champ tournant, calculée uniquement à partir de $f$ et $p$) et <strong>vitesse réelle</strong> $N$ du rotor (toujours inférieure pour un moteur asynchrone, mesurée ou lue sur plaque signalétique) : le glissement $g$ est précisément l\'écart relatif entre les deux. Attention aussi à ne pas croire qu\'un moteur EC serait simplement « un moteur asynchrone plus performant » : ce sont deux technologies différentes dans leur principe (champ tournant subi avec glissement, contre pilotage électronique synchronisé sans glissement), pas une simple amélioration incrémentale l\'une de l\'autre.'
+  id: 'fed-bts-c2-1-moteurs-electriques',
+  level: 3,
+  subject: 'fed',
+  programmes: ['fed'],
+  title: 'Moteurs électriques',
+  subtitle: 'Moteur asynchrone, moteur à commutation électronique, plaque signalétique',
+  keywords: ['Moteur asynchrone', 'Vitesse de synchronisme', 'Glissement', 'Moteur EC', 'Rendement', 'Plaque signalétique', 'Démarrage'],
+  cours: {
+    intro: 'Dans une chaufferie, les pompes, les ventilateurs et les compresseurs sont tous entraînés par un moteur électrique. Quand l\'un d\'eux tombe en panne, le technicien lit sa plaque signalétique pour commander le bon modèle.<br/><br/>Il doit aussi savoir s\'il vaut mieux remettre un moteur asynchrone ou passer à un moteur à commutation électronique, plus économe à vitesse variable.',
+    principe: '<strong>Moteur asynchrone.</strong> Les enroulements fixes (le stator), alimentés en triphasé, créent un champ magnétique qui tourne. Ce champ fait naître des courants dans la partie mobile (le rotor), qui se met à tourner à sa suite.<br/><br/>Le rotor tourne toujours un peu moins vite que le champ. S\'il le rattrapait, il ne verrait plus le champ varier : plus de courant, donc plus de couple. Cet écart de vitesse s\'appelle le <strong>glissement</strong>. Il augmente quand la charge augmente.<br/><br/><strong>Moteur à commutation électronique (EC).</strong> Le rotor porte des aimants permanents. Une électronique, alimentée par le réseau, pilote le champ pour que le rotor tourne exactement à la même vitesse que lui : il n\'y a pas de glissement. La vitesse se règle directement et le rendement reste élevé à vitesse réduite.<br/><br/><strong>Démarrage.</strong> Un moteur asynchrone branché directement appelle un courant de plusieurs fois son courant nominal. On le limite avec un démarrage étoile-triangle, un démarreur progressif ou un variateur. Le moteur EC démarre en douceur grâce à son électronique.',
+    diagram: {
+      title: 'Couple d\'un moteur asynchrone selon sa vitesse',
+      svg: `
+        <svg viewBox="0 0 360 250" role="img" aria-labelledby="c21-t c21-d">
+        <title id="c21-t">Couple d'un moteur asynchrone selon sa vitesse de rotation</title>
+        <desc id="c21-d">En abscisse la vitesse, en ordonnée le couple. La courbe part du couple de démarrage, monte jusqu'à un maximum, puis chute et s'annule à la vitesse de synchronisme. Le point de fonctionnement se trouve juste avant cette vitesse. L'écart entre les deux vitesses est le glissement.</desc>
+        <path class="axe" d="M36 14V200H350"/>
+        <path class="trait" d="M36 80C100 94 160 90 208 62C238 44 262 44 276 86C284 116 292 160 300 200"/>
+        <path class="pointille" d="M280 104V200M36 104H280M300 60V200"/>
+        <circle class="point" cx="280" cy="104" r="5"/>
+        <text class="texte-doux" x="44" y="22">Couple</text>
+        <text class="texte" x="46" y="70">Démarrage</text>
+        <text class="texte" x="46" y="122">Couple nominal</text>
+        <text class="texte" x="222" y="34" text-anchor="middle">Couple maximal</text>
+        <text class="texte" x="304" y="56">Ns</text>
+        <text class="texte" x="272" y="218" text-anchor="middle">N</text>
+        <path class="chaud" d="M280 188H300"/>
+        <text class="accent" x="268" y="180" text-anchor="end">Glissement</text>
+        <text class="texte-doux" x="350" y="240" text-anchor="end">Vitesse de rotation (tr/min)</text>
+        </svg>`,
+      caption: 'Le moteur tourne à la vitesse N, juste sous la vitesse de synchronisme Ns où le couple serait nul. L\'écart est agrandi pour être visible.'
     },
-
-    quiz: [
-      {
-        q: 'La vitesse de synchronisme d\'un moteur asynchrone se calcule par :',
-        options: ['$N_s = 60\\,f/p$', '$N_s = f/(60\\,p)$', '$N_s = 60\\,p/f$', '$N_s = f\\times p/60$'],
-        answer: 0,
-        correction: '$N_s = 60\\,f/p$, avec $f$ la fréquence du réseau (Hz) et $p$ le nombre de paires de pôles du moteur.'
-      },
-      {
-        q: 'Le glissement d\'un moteur asynchrone traduit :',
-        options: [
-          'Une panne du moteur',
-          'L\'écart relatif entre la vitesse de synchronisme du champ tournant et la vitesse réelle du rotor',
-          'Le rendement électrique du moteur',
-          'Le nombre de paires de pôles du moteur'
-        ],
-        answer: 1,
-        correction: 'Le glissement $g=(N_s-N)/N_s$ traduit l\'écart relatif entre la vitesse du champ tournant et la vitesse réelle du rotor, toujours inférieure pour un moteur asynchrone — c\'est ce qui permet au rotor de recevoir un couple.'
-      },
-      {
-        q: 'Contrairement au moteur asynchrone, un moteur EC (brushless, autosynchrone) :',
-        options: [
-          'Fonctionne uniquement en courant continu sans électronique',
-          'Ne peut pas être utilisé à vitesse variable',
-          'Est piloté par une électronique intégrée qui synchronise le rotor sans glissement',
-          'Nécessite obligatoirement des balais pour fonctionner'
-        ],
-        answer: 2,
-        correction: 'Un moteur EC est piloté par une électronique intégrée qui synchronise en permanence la vitesse du rotor avec le champ tournant, sans aucun glissement — d\'où son excellent rendement, notamment à vitesse variable.'
-      }
+    definitions: [
+      { term: 'Stator et rotor', def: 'Le stator est la partie fixe, qui crée le champ tournant. Le rotor est la partie mobile, reliée à la pompe ou au ventilateur.' },
+      { term: 'Vitesse de synchronisme $N_s$', def: 'Vitesse du champ tournant, en tours par minute. Elle dépend seulement de la fréquence et du nombre de pôles.' },
+      { term: 'Paires de pôles $p$', def: 'Moitié du nombre de pôles du moteur. Un moteur à 4 pôles a 2 paires de pôles.' },
+      { term: 'Glissement $g$', def: 'Écart entre la vitesse du champ et celle du rotor, rapporté à la vitesse du champ. Il vaut quelques pour cent à pleine charge.' },
+      { term: 'Moteur EC', def: 'Moteur à commutation électronique, sans balais, appelé aussi brushless ou autosynchrone. Il équipe beaucoup de circulateurs et de ventilateurs récents.' },
+      { term: 'Puissance nominale', def: 'Puissance mécanique utile disponible sur l\'arbre, inscrite sur la plaque. Ce n\'est pas la puissance prise au réseau.' },
+      { term: 'Classe de rendement IE', def: 'Classement du rendement des moteurs. Plus le chiffre est grand, meilleur est le rendement : un moteur IE3 perd moins qu\'un IE2.' }
     ],
-
-    exercice: {
-      type: 'numeric',
-      generate() {
-        const application = pick([
-          'un ventilateur de CTA',
-          'une pompe de circulation de chauffage',
-          'un compresseur frigorifique',
-          'un moto-ventilateur de condenseur'
+    formulas: [
+      { tex: 'N_s = \\dfrac{60 \\times f}{p}', legende: '$N_s$ : vitesse de synchronisme (tr/min)<br/>$f$ : fréquence d\'alimentation (Hz), 50 Hz sur le réseau<br/>$p$ : nombre de paires de pôles' },
+      { tex: 'g = \\dfrac{N_s - N}{N_s}', legende: '$g$ : glissement (sans unité, à multiplier par 100 pour l\'avoir en %)<br/>$N$ : vitesse réelle du rotor (tr/min)' },
+      { tex: 'P_a = \\dfrac{P_u}{\\eta}', legende: '$P_a$ : puissance électrique absorbée (W)<br/>$P_u$ : puissance mécanique utile, celle de la plaque (W)<br/>$\\eta$ : rendement du moteur' },
+      { tex: 'P_a = \\sqrt{3} \\times U \\times I \\times \\cos\\varphi', legende: 'En triphasé.<br/>$U$ : tension entre phases (V)<br/>$I$ : courant de ligne (A)' }
+    ],
+    method: {
+      title: 'Exploiter la plaque d\'un moteur asynchrone',
+      steps: [
+        'Relever la puissance utile, la vitesse, le rendement, le facteur de puissance et la tension.',
+        'Trouver la vitesse de synchronisme : c\'est la valeur juste au-dessus de la vitesse lue, parmi 3 000, 1 500, 1 000 ou 750 tr/min à 50 Hz.',
+        'En déduire le nombre de paires de pôles, puis le glissement.',
+        'Calculer la puissance absorbée en divisant la puissance utile par le rendement.',
+        'Calculer le courant de ligne pour vérifier le réglage de la protection.'
+      ]
+    },
+    example: {
+      statement: 'La plaque d\'un moteur de pompe indique 4 kW, 1 450 tr/min, 50 Hz, rendement 86 %, facteur de puissance 0,82. Il est alimenté en 400 V triphasé.<br/><br/>Déterminer son nombre de pôles, son glissement, sa puissance absorbée et son courant.',
+      steps: [
+        'La vitesse de synchronisme juste au-dessus de 1 450 tr/min est 1 500 tr/min :$$\\begin{aligned} p &= \\dfrac{60 \\times f}{N_s} \\\\[8pt] p &= \\dfrac{60 \\times 50}{1500} = 2 \\end{aligned}$$Le moteur a 2 paires de pôles, soit 4 pôles.',
+        'Glissement :$$\\begin{aligned} g &= \\dfrac{1500 - 1450}{1500} \\\\[8pt] g &= 0{,}033 = 3{,}3\\ \\% \\end{aligned}$$',
+        'Puissance absorbée :$$\\begin{aligned} P_a &= \\dfrac{P_u}{\\eta} = \\dfrac{4000}{0{,}86} \\\\[8pt] P_a &= 4651\\ \\text{W} \\end{aligned}$$',
+        'Courant de ligne :$$\\begin{aligned} I &= \\dfrac{P_a}{\\sqrt{3} \\times U \\times \\cos\\varphi} \\\\[8pt] I &= \\dfrac{4651}{\\sqrt{3} \\times 400 \\times 0{,}82} \\\\[8pt] I &= 8{,}2\\ \\text{A} \\end{aligned}$$'
+      ],
+      answer: 'Moteur à 4 pôles, glissement de 3,3 %, puissance absorbée de 4,65 kW, courant de 8,2 A.'
+    },
+    piege: '<strong>Prendre la puissance de la plaque pour la puissance consommée.</strong> La plaque donne la puissance utile, sur l\'arbre. Le moteur prend plus au réseau, à cause de ses pertes : il faut diviser par le rendement.<br/><br/>Autre confusion fréquente : le nombre de pôles et le nombre de paires de pôles. Un moteur à 4 pôles tourne vers 1 500 tr/min, pas vers 750.',
+    recap: [
+      'Le champ tournant d\'un moteur asynchrone tourne à la vitesse de synchronisme, fixée par la fréquence et le nombre de paires de pôles.',
+      'Le rotor tourne un peu moins vite : cet écart, le glissement, est nécessaire pour créer le couple.',
+      'Le moteur EC tourne sans glissement et garde un bon rendement à vitesse réduite.',
+      'La plaque indique la puissance utile. La puissance absorbée s\'obtient en divisant par le rendement.',
+      'Le démarrage direct d\'un moteur asynchrone provoque un fort appel de courant.'
+    ]
+  },
+  quiz: [
+    {
+      q: 'Un moteur asynchrone à 2 pôles est alimenté en 50 Hz. Quelle est sa vitesse de synchronisme ?',
+      options: ['1 500 tr/min', '3 000 tr/min', '6 000 tr/min', '50 tr/min'],
+      answer: 1,
+      correction: '2 pôles font 1 paire de pôles :$$N_s = \\dfrac{60 \\times 50}{1} = 3000\\ \\text{tr/min}$$La valeur 1 500 vient de la confusion entre pôles et paires de pôles.'
+    },
+    {
+      q: 'Pourquoi le rotor d\'un moteur asynchrone ne tourne-t-il jamais à la vitesse du champ tournant ?',
+      options: [
+        'Les roulements limitent la vitesse du rotor',
+        'La tension du réseau varie trop souvent',
+        'À cette vitesse, le couple serait nul',
+        'Le rendement deviendrait trop élevé'
+      ],
+      answer: 2,
+      correction: 'Si le rotor suivait exactement le champ, aucun courant n\'y serait créé, donc aucun couple. Les frottements jouent un rôle, mais ce n\'est pas la cause : l\'écart est nécessaire au principe même du moteur.'
+    },
+    {
+      q: 'Un moteur de vitesse de synchronisme 3 000 tr/min tourne à 2 910 tr/min. Quel est son glissement ?',
+      options: ['3 %', '97 %', '9 %', '0,3 %'],
+      answer: 0,
+      correction: '$$g = \\dfrac{3000 - 2910}{3000} = 0{,}03 = 3\\ \\%$$La valeur 97 % est le rapport des deux vitesses, pas leur écart.'
+    },
+    {
+      q: 'Une plaque indique 940 tr/min à 50 Hz. Combien de pôles possède ce moteur asynchrone ?',
+      options: ['2 pôles', '3 pôles', '4 pôles', '6 pôles'],
+      answer: 3,
+      correction: 'La vitesse de synchronisme juste au-dessus est 1 000 tr/min, soit 3 paires de pôles, donc 6 pôles. Répondre 3 revient à donner le nombre de paires.'
+    },
+    {
+      q: 'Une plaque indique 7,5 kW avec un rendement de 90 %. Quelle puissance le moteur prend-il au réseau à pleine charge ?',
+      options: ['6,75 kW', '7,5 kW', '8,33 kW', '0,83 kW'],
+      answer: 2,
+      correction: 'La plaque donne la puissance utile :$$P_a = \\dfrac{7{,}5}{0{,}90} = 8{,}33\\ \\text{kW}$$Multiplier par le rendement donnerait une puissance absorbée plus petite que la puissance utile, ce qui est impossible.'
+    },
+    {
+      q: 'Une plaque porte la mention « Δ 230 V, Y 400 V ». Comment coupler le moteur sur un réseau 400 V entre phases ?',
+      options: ['En étoile', 'En triangle', 'En série', 'En monophasé'],
+      answer: 0,
+      correction: 'Chaque enroulement est prévu pour 230 V. En étoile, il reçoit bien 230 V quand le réseau délivre 400 V entre phases. En triangle, il recevrait 400 V et serait détruit.'
+    },
+    {
+      q: 'Quel avantage un moteur EC apporte-t-il au ventilateur d\'une CTA à débit variable ?',
+      options: [
+        'Il fonctionne sans électronique de commande',
+        'Il garde un bon rendement à vitesse réduite',
+        'Il augmente la pression maximale du réseau',
+        'Il supprime le disjoncteur du départ'
+      ],
+      answer: 1,
+      correction: 'Le débit varie toute la journée : le rendement à vitesse réduite compte beaucoup. L\'électronique est au contraire indispensable au moteur EC, et le départ doit toujours être protégé.'
+    },
+    {
+      q: 'La charge d\'une pompe entraînée par un moteur asynchrone augmente. Que fait la vitesse du moteur ?',
+      options: ['Elle augmente légèrement', 'Elle double avec la charge', 'Elle reste exactement constante', 'Elle diminue légèrement'],
+      answer: 3,
+      correction: 'Pour fournir plus de couple, le glissement augmente, donc le rotor ralentit un peu. La vitesse du champ, elle, reste fixée par la fréquence.'
+    },
+    {
+      q: 'À quoi sert un démarreur progressif sur un gros moteur asynchrone ?',
+      options: [
+        'À limiter l\'appel de courant au démarrage',
+        'À augmenter la vitesse en régime établi',
+        'À améliorer le rendement à pleine charge',
+        'À remplacer la protection magnétothermique'
+      ],
+      answer: 0,
+      correction: 'En démarrage direct, le courant atteint plusieurs fois le courant nominal. Le démarreur le limite pendant la montée en vitesse. Il ne change ni la vitesse finale ni le rendement.'
+    }
+  ],
+  exercices: [
+    {
+      titre: 'Glissement d\'un moteur en charge',
+      source: null,
+      generate(){
+        const cas = pick([
+          { t: 'Au rez-de-chaussée d\'un hôpital, Zoé contrôle le moteur asynchrone d\'un ventilateur de CTA', p: [1, 2, 3] },
+          { t: 'Dans une chaufferie collective, Marc contrôle le moteur asynchrone d\'une pompe de chauffage', p: [1, 2] },
+          { t: 'Dans un entrepôt frigorifique, Awa contrôle le moteur asynchrone d\'un ventilateur de condenseur', p: [2, 3] }
         ]);
-        const p = pick([1, 2, 3]);
-        const Ns = (60 * 50) / p;
-        const glissementPct = randFloat(2, 6, 1);
-        const N = Math.round(Ns * (1 - glissementPct / 100));
-        const gReel = parseFloat((((Ns - N) / Ns) * 100).toFixed(1));
+        const p = pick(cas.p), Ns = 3000 / p;
+        const N = 5 * Math.round(Ns * (1 - randFloat(2.4, 6, 1) / 100) / 5);
+        const g = parseFloat(((Ns - N) / Ns * 100).toFixed(1));
         return {
-          statement: `${application[0].toUpperCase()}${application.slice(1)} est entraîné(e) par un moteur asynchrone triphasé de $p=${p}$ paire(s) de pôles, alimenté par un réseau $f=50$ Hz. Sa vitesse réelle mesurée en charge est $N=${N}$ tr/min.<br/><br/>Calcule la vitesse de synchronisme $N_s$, puis le glissement $g$ de ce moteur (en %, arrondi au dixième).`,
-          answer: gReel,
-          tolerance: 0.3,
-          unit: '%',
-          hint: 'Calcule d\'abord $N_s = 60f/p$, puis $g = (N_s-N)/N_s$.',
+          statement: `${cas.t}. La plaque indique ${2 * p} pôles et 50 Hz. Au tachymètre, le moteur tourne à ${nb(N)} tr/min en charge.<br/><br/>Un glissement anormalement élevé révélerait une surcharge.<br/><br/><strong>Quel est le glissement de ce moteur, en %, arrondi au dixième ?</strong>`,
+          answer: g, tolerance: 0.1, unit: '%',
+          pieges: [N / Ns * 100, Math.abs(Ns / 2 - N) / (Ns / 2) * 100, g / 100],
+          hint: 'Divise le nombre de pôles par 2 pour obtenir le nombre de paires. Calcule ensuite la vitesse du champ tournant, puis l\'écart avec la vitesse mesurée.',
           solution: [
-            `$N_s = 60\\times 50/${p} = ${Ns}$ tr/min.`,
-            `$g = (N_s-N)/N_s = (${Ns}-${N})/${Ns} \\approx ${fr(gReel, 1)}\\%$.`
+            `${2 * p} pôles correspondent à ${p} paire${p > 1 ? 's' : ''} de pôles. Vitesse de synchronisme :$$N_s = \\dfrac{60 \\times 50}{${p}} = ${Ns}\\ \\text{tr/min}$$`,
+            `Glissement :$$\\begin{aligned} g &= \\dfrac{N_s - N}{N_s} \\\\[8pt] g &= \\dfrac{${Ns} - ${N}}{${Ns}} \\end{aligned}$$`,
+            `Résultat :$$g = ${fr(g, 1)}\\ \\%$$`
           ]
         };
       }
     },
-
-    probleme: {
-      context: 'Un exploitant hésite entre deux ventilateurs pour une CTA fonctionnant à débit variable toute l\'année, avec de longues périodes à charge partielle : un ventilateur à moteur asynchrone classique ($p=2$, $f=50$ Hz, vitesse mesurée en charge nominale $N=2880$ tr/min), et un ventilateur à moteur EC.',
-      tasks: [
-        'Calculer la vitesse de synchronisme $N_s$ du moteur asynchrone.',
-        'Calculer son glissement $g$ en charge nominale.',
-        'Quelle serait la valeur du glissement pour le moteur EC équivalent, dans les mêmes conditions de charge ?',
-        'Sachant que la CTA fonctionne majoritairement à charge partielle, quel type de moteur recommander, et pourquoi ?'
-      ],
-      solutions: [
-        '$N_s = 60\\times 50/2 = 3000$ tr/min.',
-        '$g = (3000-2880)/3000 = 120/3000 = 0{,}04$, soit $4\\%$.',
-        'Par définition du moteur EC, piloté électroniquement pour synchroniser exactement la vitesse du rotor avec la consigne, le glissement est <strong>nul</strong> ($g=0\\%$), quelle que soit la charge.',
-        'Pour une CTA fonctionnant majoritairement à <strong>charge partielle</strong> et à <strong>vitesse variable</strong>, le moteur EC est recommandé : son rendement reste élevé même à charge réduite, contrairement à un moteur asynchrone classique dont le rendement se dégrade davantage hors de son point de fonctionnement nominal. Le surcoût à l\'achat d\'un moteur EC est généralement compensé par les économies d\'énergie sur la durée de vie de l\'installation.'
-      ],
-      finalAnswer: 'Moteur asynchrone : $N_s=3000$ tr/min, $g=4\\%$ en charge nominale. Moteur EC : glissement nul par principe. Pour une CTA à charge partielle fréquente, le moteur EC est préférable pour son meilleur rendement en dehors du point nominal.'
+    {
+      titre: 'Courant absorbé par un moteur',
+      source: null,
+      generate(){
+        const cas = pick([
+          { t: 'Une pompe de forage est remplacée dans une exploitation agricole', p: [2.2, 3, 4], e: [80, 86] },
+          { t: 'Le ventilateur d\'extraction d\'un parking est remplacé', p: [5.5, 7.5, 11], e: [86, 91] },
+          { t: 'Le moteur d\'un compresseur de supermarché est remplacé', p: [15, 18.5, 22], e: [89, 93] }
+        ]);
+        const Pu = pick(cas.p), e = rand(cas.e[0], cas.e[1]), c = randFloat(0.8, 0.88, 2);
+        const Pa = Math.round(Pu * 1000 / (e / 100));
+        const I = parseFloat((Pa / (Math.sqrt(3) * 400 * c)).toFixed(1));
+        return {
+          statement: `${cas.t}. La plaque du nouveau moteur triphasé indique ${nb(Pu)} kW, un rendement de ${e} % et un facteur de puissance de ${nb(c, 2)}. Le réseau délivre 400 V entre phases.<br/><br/>L'électricien doit régler la protection du moteur sur son courant nominal.<br/><br/><strong>Quel courant le moteur absorbe-t-il à pleine charge, en A, arrondi au dixième ?</strong>`,
+          answer: I, tolerance: Math.max(0.1, 0.012 * I), unit: 'A',
+          pieges: [Pu * 1000 / (Math.sqrt(3) * 400 * c), Pu * 10 * e / (Math.sqrt(3) * 400 * c), Pa / (400 * c)],
+          hint: 'La plaque donne la puissance utile. Commence par la puissance absorbée, puis utilise la formule du triphasé.',
+          solution: [
+            `Puissance absorbée au réseau :$$\\begin{aligned} P_a &= \\dfrac{P_u}{\\eta} = \\dfrac{${Pu * 1000}}{${fr(e / 100, 2)}} \\\\[8pt] P_a &= ${Pa}\\ \\text{W} \\end{aligned}$$`,
+            `Courant de ligne :$$\\begin{aligned} I &= \\dfrac{P_a}{\\sqrt{3} \\times U \\times \\cos\\varphi} \\\\[8pt] I &= \\dfrac{${Pa}}{\\sqrt{3} \\times 400 \\times ${fr(c, 2)}} \\\\[8pt] I &= ${fr(I, 1)}\\ \\text{A} \\end{aligned}$$`
+          ]
+        };
+      }
     },
-
-    evaluation: {
-      title: 'Évaluation — Moteurs électriques',
-      duration: '15 min',
-      questions: [
-        {
-          statement: 'Un moteur asynchrone a $p=1$ paire de pôles, alimenté en $f=50$ Hz. Calculer sa vitesse de synchronisme $N_s$ (en tr/min).',
-          type: 'numeric',
-          answer: 3000,
-          tolerance: 5,
-          unit: 'tr/min',
-          points: 2,
-          correction: '$N_s = 60\\times 50/1 = 3000$ tr/min.'
-        },
-        {
-          statement: 'Pour ce moteur ($N_s=3000$ tr/min), la vitesse réelle mesurée en charge est $N=2910$ tr/min. Calculer le glissement $g$ (en %).',
-          type: 'numeric',
-          answer: 3,
-          tolerance: 0.3,
-          unit: '%',
-          points: 3,
-          correction: '$g = (3000-2910)/3000 = 90/3000 = 3\\%$.'
-        },
-        {
-          statement: 'Un moteur EC (brushless, autosynchrone) se distingue d\'un moteur asynchrone par :',
-          type: 'multiple-choice',
-          options: [
-            'L\'absence de glissement, grâce à un pilotage électronique intégré',
-            'L\'impossibilité de fonctionner à vitesse variable',
-            'Un fonctionnement uniquement en triphasé haute puissance',
-            'L\'absence totale de champ magnétique tournant'
-          ],
-          answer: 0,
-          points: 2,
-          correction: 'Un moteur EC synchronise en permanence, par électronique intégrée, la vitesse du rotor avec le champ tournant : il n\'y a donc aucun glissement, contrairement au moteur asynchrone.'
-        }
+    {
+      titre: 'Énergie économisée avec un meilleur rendement',
+      source: null,
+      generate(){
+        const cas = pick([
+          { t: 'Le ventilateur de soufflage d\'un hôpital tourne', p: [5.5, 7.5, 11], h: [70, 85] },
+          { t: 'La pompe d\'eau glacée d\'un centre commercial tourne', p: [7.5, 11, 15], h: [30, 45] },
+          { t: 'La pompe de filtration d\'une piscine municipale tourne', p: [4, 5.5, 7.5], h: [60, 80] }
+        ]);
+        const Pu = pick(cas.p), h = 100 * rand(cas.h[0], cas.h[1]);
+        const e1 = rand(82, 86), e2 = e1 + rand(5, 8);
+        const a1 = parseFloat((Pu / e1 * 100).toFixed(2)), a2 = parseFloat((Pu / e2 * 100).toFixed(2));
+        const d = parseFloat((a1 - a2).toFixed(2)), E = Math.round(d * h);
+        return {
+          statement: `${cas.t} ${nb(h)} heures par an. Son moteur fournit ${nb(Pu)} kW sur l'arbre avec un rendement de ${e1} %. L'exploitant étudie un moteur de même puissance utile, au rendement de ${e2} %.<br/><br/>On suppose que le moteur fonctionne toujours à cette puissance.<br/><br/><strong>Quelle énergie électrique ce remplacement économise-t-il chaque année, en kWh ? Arrondis les puissances absorbées au centième de kW.</strong>`,
+          answer: E, tolerance: Math.max(20, 0.05 * E), unit: 'kWh',
+          pieges: [Pu * (e2 - e1) / 100 * h, a1 * h, a2 * h],
+          hint: 'Calcule la puissance absorbée par chaque moteur, puis leur différence. Multiplie enfin par la durée de fonctionnement.',
+          solution: [
+            `Puissance absorbée par le moteur actuel :$$P_{a1} = \\dfrac{${fr(Pu)}}{${fr(e1 / 100, 2)}} = ${fr(a1, 2)}\\ \\text{kW}$$`,
+            `Puissance absorbée par le nouveau moteur :$$P_{a2} = \\dfrac{${fr(Pu)}}{${fr(e2 / 100, 2)}} = ${fr(a2, 2)}\\ \\text{kW}$$`,
+            `Énergie économisée :$$\\begin{aligned} E &= (P_{a1} - P_{a2}) \\times t \\\\[4pt] E &= ${fr(d, 2)} \\times ${h} \\\\[4pt] E &= ${E}\\ \\text{kWh} \\end{aligned}$$`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Plaque du moteur d\'une pompe de piscine',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2018',
+      enonce: 'Pour dimensionner l\'alimentation d\'une pompe de piscine, un technicien relève la plaque du moteur asynchrone triphasé : 2,2 kW, rendement 85 %, 1 380 tr/min, 50 Hz, Δ 230 V, Y 400 V. Le réseau délivre 400 V entre phases.<br/><br/><strong>1. Quelle puissance électrique le moteur absorbe-t-il ?<br/>2. Combien de pôles possède-t-il, et quel est son glissement ?<br/>3. Faut-il le coupler en étoile ou en triangle ?</strong>',
+      correction: [
+        '<strong>1.</strong> 2,2 kW est la puissance utile :$$\\begin{aligned} P_a &= \\dfrac{P_u}{\\eta} = \\dfrac{2{,}2}{0{,}85} \\\\[8pt] P_a &= 2{,}59\\ \\text{kW} \\end{aligned}$$',
+        '<strong>2.</strong> La vitesse de synchronisme juste au-dessus de 1 380 tr/min est 1 500 tr/min. Le moteur a donc 2 paires de pôles, soit 4 pôles.$$\\begin{aligned} g &= \\dfrac{1500 - 1380}{1500} \\\\[8pt] g &= 0{,}08 = 8\\ \\% \\end{aligned}$$',
+        '<strong>3.</strong> En étoile. Chaque enroulement supporte 230 V. Sur un réseau 400 V, le couplage étoile applique 230 V à chaque enroulement ; le triangle lui appliquerait 400 V.'
+      ]
+    },
+    {
+      titre: 'Justifier un moteur à haut rendement',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2022',
+      enonce: 'Le ventilateur de soufflage de la CTA d\'un hangar est entraîné par un moteur asynchrone triphasé à deux pôles, de puissance nominale 5,5 kW. Son rendement est de 87 % et il est piloté par un variateur.<br/><br/>Ton chef de service trouve ce moteur trop cher. On sait que l\'énergie représente plus de 80 % du coût complet d\'un moteur, achat compris.<br/><br/><strong>1. Quelle conversion d\'énergie un moteur électrique réalise-t-il ?<br/>2. Calcule la puissance absorbée et la puissance perdue à pleine charge.<br/>3. Rédige deux ou trois phrases pour justifier ce choix.</strong>',
+      correction: [
+        '<strong>1.</strong> Il convertit de l\'énergie électrique en énergie mécanique. Une partie est perdue en chaleur.',
+        '<strong>2.</strong> Puissance absorbée :$$\\begin{aligned} P_a &= \\dfrac{5{,}5}{0{,}87} \\\\[8pt] P_a &= 6{,}32\\ \\text{kW} \\end{aligned}$$Puissance perdue :$$6{,}32 - 5{,}5 = 0{,}82\\ \\text{kW}$$',
+        '<strong>3.</strong> Exemple de réponse : « Le prix d\'achat est une petite part du coût total du moteur, car l\'énergie en représente plus de 80 %. Un meilleur rendement réduit les pertes pendant toute la durée de service. Associé au variateur, ce moteur s\'adapte au débit nécessaire et le surcoût se rembourse par les économies d\'électricité. »'
       ]
     }
-  });
+  ],
+  probleme: {
+    context: 'L\'exploitant d\'un collège doit remplacer le ventilateur d\'une CTA à débit variable. Le ventilateur actuel a un moteur asynchrone à 2 pôles, alimenté en 50 Hz, qui tourne à 2 880 tr/min à pleine charge.<br/><br/>Un modèle à moteur EC est proposé. En moyenne sur l\'année, le modèle asynchrone absorberait 1,9 kW et le modèle EC 1,4 kW, pendant 3 000 h. L\'électricité coûte 0,18 € par kWh et le modèle EC coûte 900 € de plus.',
+    tasks: [
+      'Calculer la vitesse de synchronisme du moteur asynchrone.',
+      'Calculer son glissement à pleine charge.',
+      'Quel serait le glissement du moteur EC ? Justifier.',
+      'Calculer l\'économie annuelle d\'énergie, puis l\'économie en euros.',
+      'Calculer le temps de retour du surcoût et conseiller l\'exploitant.'
+    ],
+    solutions: [
+      '2 pôles correspondent à 1 paire de pôles :$$N_s = \\dfrac{60 \\times 50}{1} = 3000\\ \\text{tr/min}$$',
+      '$$\\begin{aligned} g &= \\dfrac{3000 - 2880}{3000} \\\\[8pt] g &= 0{,}04 = 4\\ \\% \\end{aligned}$$',
+      'Il serait nul. L\'électronique pilote le champ pour que le rotor tourne exactement à la même vitesse que lui, quelle que soit la charge.',
+      'Énergie économisée :$$(1{,}9 - 1{,}4) \\times 3000 = 1500\\ \\text{kWh}$$Économie annuelle :$$1500 \\times 0{,}18 = 270\\ \\text{€}$$',
+      '$$\\dfrac{900}{270} = 3{,}3\\ \\text{ans}$$Le modèle EC est à conseiller : le surcoût est remboursé en un peu plus de trois ans, bien avant la fin de vie du ventilateur.'
+    ],
+    finalAnswer: 'Le moteur asynchrone a une vitesse de synchronisme de 3 000 tr/min et un glissement de 4 %. Le modèle EC, sans glissement, économise 1 500 kWh par an, soit 270 €. Son surcoût est remboursé en 3,3 ans environ.'
+  }
+});

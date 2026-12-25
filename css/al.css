@@ -254,7 +254,7 @@ body:has(.al) { background: var(--al-fond); }
   .al-suite > span:empty { display: none; }
   .al-saisie .al-btn { width: 100%; }
   .al-enonce { grid-template-columns: auto minmax(0, 1fr); }
-  .al-points { grid-column: 2; }
+  .al-points { grid-column: 2; margin-top: -10px; }
   .al-matiere { display: block; }
   .al-matiere-liens { flex-direction: column; margin-top: 16px; }
 }

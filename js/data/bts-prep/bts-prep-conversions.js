@@ -1,659 +1,340 @@
+/* =========================================================
+   Spark Learning – data/bts-prep/bts-prep-conversions.js
+   Remise à niveau : passer des unités du terrain aux unités de calcul
+   ========================================================= */
+
 window.MODULES.push({
   id: 'bts-prep-conversions',
-  level: 3,
-  subject: 'maths',
-  tag: 'prep',
-  quizShuffle: true,
-  icon: '⚙️',
-  title: 'Conversions d\'Unités Techniques',
-  subtitle: 'Pression, débit, énergie, puissance, température — le vocabulaire du terrain',
-  keywords: ['conversion', 'pression', 'débit', 'énergie', 'puissance', 'température', 'bar', 'kWh', 'litre', 'm3/h'],
-  physics: 'En BTS technique, on jongle constamment entre les unités du fabricant (bar, l/h, °C, kW, tr/min) et les unités SI (Pa, m³/s, K, W, rad/s). Maîtriser ces conversions, c\'est éviter les erreurs de dimensionnement sur le terrain.',
+  level: 3, subject: 'maths',
+  programmes: ['fed', 'gcb'],
+  title: 'Conversions d\'unités techniques',
+  subtitle: 'Pression, débit, énergie, puissance, température et rotation',
+  keywords: ['Conversion', 'Pression', 'Débit', 'Énergie', 'Puissance', 'Température', 'Bar', 'Kilowattheure'],
 
   cours: {
-    intro: `Les catalogues fabricants, les fiches techniques et les normes utilisent souvent des unités différentes de celles du cours.<br/><br/>Un thermicien travaille en kW et en kcal/h, un hydraulicien en bar et en l/min, un électricien en kWh et en kVA.<br/><br/>Ce module rassemble les conversions les plus courantes en BTS, classées par grandeur physique.`,
-
-    definitions: [
-      {
-        term: 'Pression',
-        def: `| De | Vers | Facteur |
-|----|------|---------|
-| 1 bar | Pa | $1 \\times 10^5$ |
-| 1 bar | kPa | 100 |
-| 1 atm | bar | 1,01325 |
-| 1 atm | Pa | $1{,}013 \\times 10^5$ |
-| 1 bar | mbar | 1000 |
-| 1 psi | Pa | 6895 |
-| 1 MPa | bar | 10 |<br/><br/>
-Règle pratique : <strong>1 bar ≈ 10 m de colonne d'eau</strong> (pour la pression hydrostatique : $p = \\rho g h$)`,
-      },
-      {
-        term: 'Débit',
-        def: `| De | Vers | Facteur |
-|----|------|---------|
-| 1 m³/s | l/s | 1000 |
-| 1 m³/h | l/min | $1000/60 \\approx 16{,}67$ |
-| 1 m³/h | m³/s | $1/3600 \\approx 2{,}78 \\times 10^{-4}$ |
-| 1 l/min | m³/h | $1/16{,}67 = 0{,}06$ |`,
-      },
-      {
-        term: 'Énergie',
-        def: `| De | Vers | Facteur |
-|----|------|---------|
-| 1 kWh | MJ | 3,6 |
-| 1 kcal | J | 4186 |
-| 1 kWh | kcal | 860 |
-| 1 BTU | J | 1055 |
-| 1 tep (tonne équivalent pétrole) | kWh | 11 630 |`,
-      },
-      {
-        term: 'Puissance',
-        def: `| De | Vers | Facteur |
-|----|------|---------|
-| 1 kW | kcal/h | 860 |
-| 1 kcal/h | W | $1{,}163$ |
-| 1 ch (cheval-vapeur) | W | 736 |
-| 1 hp (horsepower) | W | 746 |`,
-      },
-      {
-        term: 'Température',
-        def: `| De | Vers | Formule |
-|----|------|---------|
-| °C | K | $T(K) = T(°C) + 273{,}15$ |
-| °C | °F | $T(°F) = T(°C) \\times 1{,}8 + 32$ |
-| °F | °C | $T(°C) = (T(°F) - 32) / 1{,}8$ |`,
-      },
-      {
-        term: 'Vitesse de rotation',
-        def: `| De | Vers | Formule |
-|----|------|---------|
-| tr/min (rpm) | rad/s | $\\omega = n \\times 2\\pi / 60$ |
-| rad/s | tr/min | $n = \\omega \\times 60 / (2\\pi)$ |`,
-      },
-    ],
-
-    method: {
-      title: 'Méthode de conversion par facteur',
-      steps: [
-        'Toujours écrire la conversion comme une multiplication par "1" :<br/>$$Q(\\text{m}^3/\\text{h}) = Q(\\text{l/min}) \\times \\frac{1\\;\\text{m}^3}{1000\\;\\text{l}} \\times \\frac{60\\;\\text{min}}{1\\;\\text{h}} = Q(\\text{l/min}) \\times 0{,}06$$<br/>Cette méthode permet de ne jamais se tromper de sens (multiplier ou diviser).',
-        '<strong>Règle du "passage par le SI"</strong> : quand on ne connaît pas la conversion directe, on passe toujours par l\'unité SI — Unité A → Unité SI → Unité B.',
-      ],
-    },
-
-    example: {
-      statement: 'Quatre exemples de conversions techniques issues de contextes industriels réels.',
-      steps: [
-        '<strong>Exemple 1 — Hydraulique (pompe Grundfos)</strong><br/><br/>Un catalogue indique un débit de $Q = 12\\;\\text{m}^3/\\text{h}$ et une HMT de $45\\;\\text{m}$.<br/>Conversion en l/min : $12\\;\\text{m}^3/\\text{h} \\times \\frac{1000\\;\\text{l}}{\\text{m}^3} \\times \\frac{1\\;\\text{h}}{60\\;\\text{min}} = 200\\;\\text{l/min}$<br/>Conversion HMT en bar : $p = \\rho g h = 1000 \\times 9{,}81 \\times 45 = 441\\,450\\;\\text{Pa} \\approx 4{,}4\\;\\text{bar}$',
-        '<strong>Exemple 2 — Thermique (chaudière industrielle)</strong><br/><br/>Une chaudière délivre $Q = 250\\;\\text{kW}$. Exprimer en kcal/h :<br/>$250\\;\\text{kW} \\times 860\\;\\text{kcal/h par kW} = 215\\,000\\;\\text{kcal/h} = 215\\;\\text{Mcal/h}$',
-        '<strong>Exemple 3 — Électrotechnique (moteur)</strong><br/><br/>Un moteur électrique tourne à $n = 1450\\;\\text{tr/min}$.<br/>$\\omega = 1450 \\times \\dfrac{2\\pi}{60} = 1450 \\times 0{,}1047 = 151{,}8\\;\\text{rad/s}$<br/><br/>Sa puissance utile sur l\'arbre est $P = 5{,}5\\;\\text{kW}$. Son couple moteur : $C = P / \\omega = 5500 / 151{,}8 = 36{,}2\\;\\text{N·m}$',
-        '<strong>Exemple 4 — Climatisation (catalogue Daikin)</strong><br/><br/>Un groupe froid annonce une puissance frigorifique de $P_f = 28\\;\\text{kW}$ et un COP de 3,2.<br/>Puissance électrique absorbée : $P_{\\text{élec}} = P_f / \\text{COP} = 28 / 3{,}2 = 8{,}75\\;\\text{kW}$<br/>En chevaux-vapeur : $P = 8750 / 736 \\approx 11{,}9\\;\\text{ch}$',
-      ],
-      answer: 'La maîtrise des conversions d\'unités permet de passer sans erreur entre les données catalogue et les calculs en SI.',
-    },
-
-    formulas: [
-      '<strong>bar → Pa</strong> : $1\\;\\text{bar} = 10^5\\;\\text{Pa}$',
-      '<strong>m³/h → l/min</strong> : $Q_{\\text{l/min}} = Q_{\\text{m}^3/\\text{h}} \\times \\frac{1000}{60} \\approx 16{,}67 \\times Q$',
-      '<strong>kWh → MJ</strong> : $1\\;\\text{kWh} = 3{,}6\\;\\text{MJ}$',
-      '<strong>kW → kcal/h</strong> : $1\\;\\text{kW} = 860\\;\\text{kcal/h}$',
-      '<strong>°C → K</strong> : $T(K) = T(°C) + 273{,}15$',
-      '<strong>tr/min → rad/s</strong> : $\\omega = n \\times 2\\pi / 60 \\approx n / 9{,}55$',
-      '<strong>HMT → pression</strong> : $p(\\text{Pa}) = \\rho g h \\quad (\\rho_{\\text{eau}} = 1000\\;\\text{kg/m}^3)$',
-    ],
-
+    intro: 'Sur le manomètre, la pression est en bars. Dans le catalogue de la pompe, elle est en mètres d\'eau. Dans la formule de la puissance, il faut des pascals.<br/><br/>Un technicien passe sans cesse d\'une unité à l\'autre. Une conversion oubliée peut conduire à commander un appareil mille fois trop gros ou trop petit.',
+    principe: 'Convertir, c\'est écrire la même grandeur avec une autre unité. La grandeur ne change pas : 1 h et 60 min sont la même durée.<br/><br/><strong>Remplacer l\'unité.</strong> Pour convertir 6 m³/h en litres par minute, on remplace 1 m³ par 1 000 L et 1 h par 60 min :$$6\\ \\dfrac{\\text{m}^3}{\\text{h}} = 6 \\times \\dfrac{1000\\ \\text{L}}{60\\ \\text{min}} = 100\\ \\dfrac{\\text{L}}{\\text{min}}$$<strong>Vérifier le sens.</strong> Avec une unité plus petite, le nombre est plus grand : 1 bar vaut 100 000 Pa, car le pascal est une très petite pression.<br/><br/><strong>Cas à part : la température.</strong> Une température lue sur un thermomètre se convertit en ajoutant un nombre. Un écart de température, lui, a la même valeur en °C et en K.',
     diagram: {
-      theme: 'maths',
-      kicker: 'Réglettes à double échelle',
-      title: 'Deux réglettes graduées : pression et débit',
-      description: 'Chaque réglette aligne verticalement une valeur en unité fabricant (au-dessus) et son équivalent en unité SI ou usuelle (en dessous) — la correspondance se lit à la même abscisse, comme sur une règle à calcul.',
+      title: 'Deux réglettes à double échelle',
       svg: `
-        <svg viewBox="0 0 360 270" role="img" aria-labelledby="bts-conv-title bts-conv-desc">
-          <title id="bts-conv-title">Reglettes de conversion pression et debit</title>
-          <desc id="bts-conv-desc">Deux reglettes graduees superposees : bar vers kilopascal, et metre cube par heure vers litre par minute, avec un exemple de correspondance mis en evidence sur chacune.</desc>
-
-          <text class="label" x="40" y="18">Pression : bar ↔ kPa</text>
-          <line class="axis" x1="40" y1="55" x2="320" y2="55"></line>
-          <line class="axis" x1="40" y1="95" x2="320" y2="95"></line>
-
-          <line class="grid-line" x1="40" y1="50" x2="40" y2="60"></line>
-          <line class="grid-line" x1="40" y1="90" x2="40" y2="100"></line>
-          <line class="grid-line" x1="40" y1="60" x2="40" y2="90"></line>
-          <text class="tick-label" x="40" y="42" text-anchor="middle">0</text>
-          <text class="tick-label" x="40" y="112" text-anchor="middle">0</text>
-
-          <line class="grid-line" x1="86.7" y1="50" x2="86.7" y2="60"></line>
-          <line class="grid-line" x1="86.7" y1="90" x2="86.7" y2="100"></line>
-          <line class="grid-line" x1="86.7" y1="60" x2="86.7" y2="90"></line>
-          <text class="tick-label" x="86.7" y="42" text-anchor="middle">1</text>
-          <text class="tick-label" x="86.7" y="112" text-anchor="middle">100</text>
-
-          <line class="grid-line" x1="133.3" y1="50" x2="133.3" y2="60"></line>
-          <line class="grid-line" x1="133.3" y1="90" x2="133.3" y2="100"></line>
-          <line class="grid-line" x1="133.3" y1="60" x2="133.3" y2="90"></line>
-          <text class="tick-label" x="133.3" y="42" text-anchor="middle">2</text>
-          <text class="tick-label" x="133.3" y="112" text-anchor="middle">200</text>
-
-          <line class="grid-line" x1="180" y1="50" x2="180" y2="60"></line>
-          <line class="grid-line" x1="180" y1="90" x2="180" y2="100"></line>
-          <line class="grid-line" x1="180" y1="60" x2="180" y2="90"></line>
-          <text class="tick-label" x="180" y="42" text-anchor="middle">3</text>
-          <text class="tick-label" x="180" y="112" text-anchor="middle">300</text>
-          <text class="annotation-label" x="180" y="78" text-anchor="middle">× 100</text>
-
-          <line class="grid-line" x1="226.7" y1="50" x2="226.7" y2="60"></line>
-          <line class="grid-line" x1="226.7" y1="90" x2="226.7" y2="100"></line>
-          <line class="grid-line" x1="226.7" y1="60" x2="226.7" y2="90"></line>
-          <text class="tick-label" x="226.7" y="42" text-anchor="middle">4</text>
-          <text class="tick-label" x="226.7" y="112" text-anchor="middle">400</text>
-
-          <line class="grid-line" x1="273.3" y1="50" x2="273.3" y2="60"></line>
-          <line class="grid-line" x1="273.3" y1="90" x2="273.3" y2="100"></line>
-          <line class="grid-line" x1="273.3" y1="60" x2="273.3" y2="90"></line>
-          <text class="tick-label" x="273.3" y="42" text-anchor="middle">5</text>
-          <text class="tick-label" x="273.3" y="112" text-anchor="middle">500</text>
-
-          <line class="grid-line" x1="320" y1="50" x2="320" y2="60"></line>
-          <line class="grid-line" x1="320" y1="90" x2="320" y2="100"></line>
-          <line class="guide-line" x1="320" y1="60" x2="320" y2="90"></line>
-          <circle class="plot-point" cx="320" cy="55" r="4"></circle>
-          <circle class="plot-point-alt" cx="320" cy="95" r="4"></circle>
-          <text class="tick-label" x="320" y="42" text-anchor="middle">6</text>
-          <text class="tick-label" x="320" y="112" text-anchor="middle">600</text>
-          <text class="annotation-label" x="316" y="128" text-anchor="end">6 bar = 600 kPa</text>
-
-          <text class="label-soft" x="4" y="58">bar</text>
-          <text class="label-soft" x="2" y="98">kPa</text>
-
-          <text class="label" x="40" y="160">Débit : m³/h ↔ L/min</text>
-          <line class="axis" x1="40" y1="190" x2="320" y2="190"></line>
-          <line class="axis" x1="40" y1="225" x2="320" y2="225"></line>
-
-          <line class="grid-line" x1="40" y1="185" x2="40" y2="195"></line>
-          <line class="grid-line" x1="40" y1="220" x2="40" y2="230"></line>
-          <line class="grid-line" x1="40" y1="195" x2="40" y2="220"></line>
-          <text class="tick-label" x="40" y="177" text-anchor="middle">0</text>
-          <text class="tick-label" x="40" y="242" text-anchor="middle">0</text>
-
-          <line class="grid-line" x1="86.7" y1="185" x2="86.7" y2="195"></line>
-          <line class="grid-line" x1="86.7" y1="220" x2="86.7" y2="230"></line>
-          <line class="grid-line" x1="86.7" y1="195" x2="86.7" y2="220"></line>
-          <text class="tick-label" x="86.7" y="177" text-anchor="middle">2</text>
-          <text class="tick-label" x="86.7" y="242" text-anchor="middle">33</text>
-          <text class="annotation-label" x="95" y="208" text-anchor="middle">× 16,67</text>
-
-          <line class="grid-line" x1="133.3" y1="185" x2="133.3" y2="195"></line>
-          <line class="grid-line" x1="133.3" y1="220" x2="133.3" y2="230"></line>
-          <line class="grid-line" x1="133.3" y1="195" x2="133.3" y2="220"></line>
-          <text class="tick-label" x="133.3" y="177" text-anchor="middle">4</text>
-          <text class="tick-label" x="133.3" y="242" text-anchor="middle">67</text>
-
-          <line class="grid-line" x1="180" y1="185" x2="180" y2="195"></line>
-          <line class="grid-line" x1="180" y1="220" x2="180" y2="230"></line>
-          <line class="guide-line" x1="180" y1="195" x2="180" y2="220"></line>
-          <circle class="plot-point" cx="180" cy="190" r="4"></circle>
-          <circle class="plot-point-alt" cx="180" cy="225" r="4"></circle>
-          <text class="tick-label" x="180" y="177" text-anchor="middle">6</text>
-          <text class="tick-label" x="180" y="242" text-anchor="middle">100</text>
-          <text class="annotation-label" x="180" y="258" text-anchor="middle">6 m³/h = 100 L/min</text>
-
-          <line class="grid-line" x1="226.7" y1="185" x2="226.7" y2="195"></line>
-          <line class="grid-line" x1="226.7" y1="220" x2="226.7" y2="230"></line>
-          <line class="grid-line" x1="226.7" y1="195" x2="226.7" y2="220"></line>
-          <text class="tick-label" x="226.7" y="177" text-anchor="middle">8</text>
-          <text class="tick-label" x="226.7" y="242" text-anchor="middle">133</text>
-
-          <line class="grid-line" x1="273.3" y1="185" x2="273.3" y2="195"></line>
-          <line class="grid-line" x1="273.3" y1="220" x2="273.3" y2="230"></line>
-          <line class="grid-line" x1="273.3" y1="195" x2="273.3" y2="220"></line>
-          <text class="tick-label" x="273.3" y="177" text-anchor="middle">10</text>
-          <text class="tick-label" x="273.3" y="242" text-anchor="middle">167</text>
-
-          <line class="grid-line" x1="320" y1="185" x2="320" y2="195"></line>
-          <line class="grid-line" x1="320" y1="220" x2="320" y2="230"></line>
-          <line class="grid-line" x1="320" y1="195" x2="320" y2="220"></line>
-          <text class="tick-label" x="320" y="177" text-anchor="middle">12</text>
-          <text class="tick-label" x="320" y="242" text-anchor="middle">200</text>
-
-          <text class="label-soft" x="2" y="193">m³/h</text>
-          <text class="label-soft" x="0" y="228">L/min</text>
-        </svg>
-      `,
-      notes: [
-        'Réglette du haut : <strong>1 bar = 100 kPa</strong> (soit $1 \\times 10^5\\;\\text{Pa}$). Le facteur ×100 est constant sur toute la réglette : 3 bar → 300 kPa, 6 bar → 600 kPa.',
-        'Réglette du bas : <strong>1 m³/h ≈ 16,67 L/min</strong> (car $1000\\;\\text{l} / 60\\;\\text{min}$). Vérification : 12 m³/h → 200 L/min, exactement la valeur citée dans l\'exemple 1 (pompe Grundfos) du cours.',
-        'Les deux correspondances surlignées (6 bar/600 kPa et 6 m³/h/100 L/min) sont aussi les valeurs utilisées dans le quiz — elles servent de repères vérifiés indépendamment avant traçage.'
-      ],
-      reading: 'Sur une réglette double échelle, deux valeurs alignées à la même abscisse sont équivalentes : c\'est le principe d\'une règle à calcul appliqué à deux unités.',
-      caption: 'Repères recalculés indépendamment avant traçage : 1 bar = 100 kPa (facteur exact ×100) et 1 m³/h = 1000/60 ≈ 16,67 L/min (soit 6 m³/h = 100 L/min, 12 m³/h = 200 L/min).'
+        <svg viewBox="0 0 360 236" role="img" aria-labelledby="pco-t pco-d">
+          <title id="pco-t">Réglettes de conversion de la pression et du débit</title>
+          <desc id="pco-d">Première réglette : de 0 à 6 bar au-dessus, de 0 à 600 kPa en dessous. Seconde réglette : de 0 à 6 m³/h au-dessus, de 0 à 100 L/min en dessous. Deux valeurs alignées sont égales.</desc>
+          <text class="texte" x="24" y="18" font-size="13">Pression</text>
+          <text class="texte-doux" x="342" y="18" font-size="13" text-anchor="end">en haut : bar ; en bas : kPa</text>
+          <path class="axe" d="M30 66H330M30 58V74M80 58V74M130 58V74M180 58V74M230 58V74M280 58V74"/>
+          <path class="trait" d="M330 56V76"/>
+          <text class="texte" x="30" y="48" font-size="13" text-anchor="middle">0</text>
+          <text class="texte" x="80" y="48" font-size="13" text-anchor="middle">1</text>
+          <text class="texte" x="130" y="48" font-size="13" text-anchor="middle">2</text>
+          <text class="texte" x="180" y="48" font-size="13" text-anchor="middle">3</text>
+          <text class="texte" x="230" y="48" font-size="13" text-anchor="middle">4</text>
+          <text class="texte" x="280" y="48" font-size="13" text-anchor="middle">5</text>
+          <text class="accent" x="330" y="48" font-size="13" text-anchor="middle">6</text>
+          <text class="texte" x="30" y="92" font-size="13" text-anchor="middle">0</text>
+          <text class="texte" x="80" y="92" font-size="13" text-anchor="middle">100</text>
+          <text class="texte" x="130" y="92" font-size="13" text-anchor="middle">200</text>
+          <text class="texte" x="180" y="92" font-size="13" text-anchor="middle">300</text>
+          <text class="texte" x="230" y="92" font-size="13" text-anchor="middle">400</text>
+          <text class="texte" x="280" y="92" font-size="13" text-anchor="middle">500</text>
+          <text class="accent" x="330" y="92" font-size="13" text-anchor="middle">600</text>
+          <text class="texte" x="24" y="140" font-size="13">Débit</text>
+          <text class="texte-doux" x="342" y="140" font-size="13" text-anchor="end">en haut : m³/h ; en bas : L/min</text>
+          <path class="axe" d="M30 188H330M30 180V196M80 180V196M130 180V196M180 180V196M230 180V196M280 180V196"/>
+          <path class="trait" d="M330 178V198"/>
+          <text class="texte" x="30" y="170" font-size="13" text-anchor="middle">0</text>
+          <text class="texte" x="80" y="170" font-size="13" text-anchor="middle">1</text>
+          <text class="texte" x="130" y="170" font-size="13" text-anchor="middle">2</text>
+          <text class="texte" x="180" y="170" font-size="13" text-anchor="middle">3</text>
+          <text class="texte" x="230" y="170" font-size="13" text-anchor="middle">4</text>
+          <text class="texte" x="280" y="170" font-size="13" text-anchor="middle">5</text>
+          <text class="accent" x="330" y="170" font-size="13" text-anchor="middle">6</text>
+          <text class="texte" x="30" y="214" font-size="13" text-anchor="middle">0</text>
+          <text class="texte" x="80" y="214" font-size="13" text-anchor="middle">17</text>
+          <text class="texte" x="130" y="214" font-size="13" text-anchor="middle">33</text>
+          <text class="texte" x="180" y="214" font-size="13" text-anchor="middle">50</text>
+          <text class="texte" x="230" y="214" font-size="13" text-anchor="middle">67</text>
+          <text class="texte" x="280" y="214" font-size="13" text-anchor="middle">83</text>
+          <text class="accent" x="330" y="214" font-size="13" text-anchor="middle">100</text>
+        </svg>`,
+      caption: 'Deux valeurs placées sur la même graduation sont égales : 6 bar valent 600 kPa, et 6 m³/h valent 100 L/min.'
     },
-
-    recap: [
-      '1 bar = 10⁵ Pa = 100 kPa — 1 MPa = 10 bar',
-      '1 m³/h = 16,67 l/min — 1 l/min = 0,06 m³/h',
-      '1 kWh = 3,6 MJ — 1 kW = 860 kcal/h',
-      '°C → K : ajouter 273,15',
-      'tr/min → rad/s : multiplier par 2π/60 ≈ 0,1047',
+    definitions: [
+      { term: 'Facteur de conversion', def: 'Nombre par lequel on multiplie une valeur pour changer d\'unité. Pour revenir en arrière, on divise par ce même nombre.' },
+      { term: 'Hauteur manométrique (HMT)', def: 'Façon d\'exprimer la pression fournie par une pompe : c\'est la hauteur, en mètres, de la colonne d\'eau que cette pression pourrait soutenir. Repère : 10 m d\'eau correspondent à 1 bar environ.' },
+      { term: 'Pression relative et pression absolue', def: 'Un manomètre indique la pression relative : l\'écart avec la pression atmosphérique. La pression absolue est comptée à partir du vide. On l\'obtient en ajoutant la pression atmosphérique, 1,013 bar environ au niveau de la mer.' },
+      { term: 'Puissance et énergie', def: 'Une puissance (kW) dit à quel rythme un appareil consomme. Une énergie (kWh) dit combien il a consommé pendant une durée. 1 kWh est l\'énergie consommée par un appareil de 1 kW en 1 h.' },
+      { term: 'Puissance active et puissance apparente', def: 'En courant alternatif, la puissance apparente $S$ est en kilovoltampères (kVA) et la puissance active $P$ en kilowatts (kW). On passe de l\'une à l\'autre avec le facteur de puissance : $P = S \\times \\cos\\varphi$.' }
     ],
-
-    piege: `<strong>Pièges fréquents</strong><br/><br/>
-• <strong>l/min vs m³/h</strong> : ne pas confondre les débits volumiques exprimés dans des unités différentes. Utiliser systématiquement le facteur 0,06 (m³/h = l/min × 0,06).<br/><br/>
-• <strong>kW vs kVA</strong> : la puissance active (kW) et la puissance apparente (kVA) ne sont pas identiques. $P(\\text{kW}) = S(\\text{kVA}) \\times \\cos\\varphi$.<br/><br/>
-• <strong>pression relative vs absolue</strong> : les manomètres mesurent la pression relative (par rapport à l'atmosphère). Pression absolue = pression relative + 1,013 bar.<br/><br/>
-• <strong>température : différence vs valeur</strong> : $\\Delta T = 10°\\text{C} = 10\\;\\text{K}$ (les différences se convertissent directement), mais $T = 10°\\text{C} = 283{,}15\\;\\text{K}$ (la valeur absolue nécessite +273,15).`,
+    formulas: [
+      { tex: '1\\ \\text{bar} = 10^5\\ \\text{Pa} = 100\\ \\text{kPa}', legende: 'Pression. Autres repères : 1 MPa = 10 bar, 1 bar = 1 000 mbar et 1 psi ≈ 6 895 Pa.' },
+      { tex: 'p = \\rho \\times g \\times h', legende: 'Passer d\'une hauteur d\'eau à une pression.<br/>$p$ : pression (Pa)<br/>$\\rho$ : masse volumique, 1 000 kg/m³ pour l\'eau froide<br/>$g$ : pesanteur, 9,81 N/kg<br/>$h$ : hauteur (m)' },
+      { tex: '1\\ \\text{m}^3\\text{/h} = \\dfrac{1000}{60}\\ \\text{L/min}', legende: 'Débit : 1 m³/h vaut environ 16,7 L/min.<br/>Pour passer des m³/h aux m³/s, on divise par 3 600.' },
+      { tex: '1\\ \\text{kWh} = 3{,}6\\ \\text{MJ} = 3600\\ \\text{kJ}', legende: 'Énergie. Ancienne unité encore rencontrée : 1 kWh ≈ 860 kcal, donc 1 kW ≈ 860 kcal/h.' },
+      { tex: 'T = \\theta + 273{,}15', legende: '$T$ : température absolue (K)<br/>$\\theta$ : température (°C)<br/>Un écart de 1 °C est égal à un écart de 1 K.' },
+      { tex: '\\theta_{\\text{°F}} = 1{,}8 \\times \\theta_{\\text{°C}} + 32', legende: 'Température en degrés Fahrenheit, présente sur certaines notices étrangères.' },
+      { tex: '\\omega = \\dfrac{2\\pi \\times n}{60}', legende: '$\\omega$ : vitesse angulaire (rad/s)<br/>$n$ : fréquence de rotation (tr/min)' }
+    ],
+    method: {
+      title: 'Convertir sans se tromper de sens',
+      steps: [
+        'Écrire la valeur de départ avec son unité.',
+        'Remplacer chaque unité par son égal dans la nouvelle unité : 1 m³ devient 1 000 L, 1 h devient 60 min.',
+        'Faire le calcul, avec les multiplications au numérateur et les divisions au dénominateur.',
+        'Si l\'on ne connaît pas la conversion directe, passer par l\'unité de base : Pa, m³/s, J, W, K.',
+        'Vérifier le sens : avec une unité plus petite, le nombre doit être plus grand.'
+      ]
+    },
+    example: {
+      statement: 'La fiche d\'une pompe indique un débit de 12 m³/h et une hauteur manométrique de 45 m. Son moteur a une puissance utile de 3 kW et tourne à 2 900 tr/min.<br/><br/>Convertir le débit en L/min et la hauteur en bars. Calculer ensuite le couple du moteur, avec $C = \\dfrac{P}{\\omega}$.',
+      steps: [
+        'Débit :$$q_v = \\dfrac{12 \\times 1000}{60} = 200\\ \\text{L/min}$$',
+        'Hauteur manométrique, d\'abord en pascals :$$\\begin{aligned} p &= \\rho \\times g \\times h \\\\[4pt] p &= 1000 \\times 9{,}81 \\times 45 \\\\[4pt] p &= 441\\,450\\ \\text{Pa} \\end{aligned}$$Puis en bars, en divisant par $10^5$ : $p \\approx 4{,}41$ bar.',
+        'Vitesse angulaire :$$\\omega = \\dfrac{2\\pi \\times 2900}{60} \\approx 303{,}7\\ \\text{rad/s}$$',
+        'Couple, avec la puissance en watts :$$C = \\dfrac{3000}{303{,}7} \\approx 9{,}9\\ \\text{N} \\cdot \\text{m}$$'
+      ],
+      answer: 'La pompe fournit 200 L/min sous 4,41 bar environ, et le couple du moteur est de 9,9 N·m. Le repère « 10 m d\'eau pour 1 bar » donnait 4,5 bar : l\'ordre de grandeur est bon.'
+    },
+    piege: '<strong>Ajouter 273 à un écart de température.</strong> Une eau à 15 °C est à 288,15 K. Mais une eau qui se réchauffe de 15 °C se réchauffe de 15 K, pas de 288 K.<br/><br/><strong>Confondre kW et kWh.</strong> Un appareil de 2 kW qui fonctionne 30 min consomme 1 kWh. On multiplie la puissance par la durée en heures, jamais en minutes.<br/><br/><strong>Laisser des kW ou des tr/min dans une formule.</strong> Pour un couple en N·m, il faut des watts et des rad/s.',
+    recap: [
+      '1 bar = 100 000 Pa = 100 kPa, et 10 m d\'eau correspondent à 1 bar environ.',
+      '1 m³/h vaut environ 16,7 L/min. Pour des m³/s, on divise les m³/h par 3 600.',
+      '1 kWh = 3,6 MJ. Une énergie est une puissance multipliée par une durée.',
+      'On ajoute 273,15 pour convertir une température en kelvins, mais jamais pour un écart.',
+      'Avec une unité plus petite, le nombre est plus grand.'
+    ]
   },
 
   quiz: [
     {
-      q: 'Un débit de $6\\;\\text{m}^3/\\text{h}$ vaut en l/min :',
-      options: ['6 l/min', '100 l/min', '360 l/min', '10 l/min'],
-      answer: 1,
-      correction: '6 m³/h × (1000 l/m³) × (1 h/60 min) = 6000/60 = 100 l/min. Facteur : 1 m³/h = 16,67 l/min.',
-    },
-    {
-      q: 'La pression de 6 bar correspond à :',
-      figure: {
-        svg: `
-          <svg viewBox="0 0 380 140" role="img" aria-labelledby="qconv-bar-title qconv-bar-desc">
-            <title id="qconv-bar-title">Reglette de correspondance entre bar, pascal et megapascal</title>
-            <desc id="qconv-bar-desc">Une reglette a trois lignes alignees verticalement. La ligne du haut donne la pression en bar, celle du milieu la meme valeur en pascals et celle du bas en megapascals. La graduation 6 bar est mise en evidence.</desc>
-            <line class="axis" x1="45" y1="55" x2="350" y2="55"></line>
-            <line class="frame-line" x1="45" y1="49" x2="45" y2="61"></line>
-            <line class="frame-line" x1="121" y1="49" x2="121" y2="61"></line>
-            <line class="frame-line" x1="197" y1="49" x2="197" y2="61"></line>
-            <line class="frame-line" x1="273" y1="49" x2="273" y2="61"></line>
-            <line class="frame-line" x1="349" y1="49" x2="349" y2="61"></line>
-            <text class="annotation-label" x="45" y="42" text-anchor="middle">0</text>
-            <text class="annotation-label" x="121" y="42" text-anchor="middle">2</text>
-            <text class="annotation-label" x="197" y="42" text-anchor="middle">4</text>
-            <text class="annotation-label" x="273" y="42" text-anchor="middle">6</text>
-            <text class="annotation-label" x="349" y="42" text-anchor="middle">8</text>
-            <text class="tick-label" x="45" y="24">bar</text>
-            <text class="tick-label" x="45" y="76">Pa</text>
-            <text class="tick-label" x="121" y="76" text-anchor="middle">2·10⁵</text>
-            <text class="tick-label" x="197" y="76" text-anchor="middle">4·10⁵</text>
-            <text class="tick-label" x="273" y="76" text-anchor="middle">?</text>
-            <text class="tick-label" x="349" y="76" text-anchor="middle">8·10⁵</text>
-            <text class="tick-label" x="45" y="96">MPa</text>
-            <text class="tick-label" x="121" y="96" text-anchor="middle">0,2</text>
-            <text class="tick-label" x="197" y="96" text-anchor="middle">0,4</text>
-            <text class="tick-label" x="273" y="96" text-anchor="middle">?</text>
-            <text class="tick-label" x="349" y="96" text-anchor="middle">0,8</text>
-            <line class="guide-line" x1="273" y1="30" x2="273" y2="100" stroke="var(--secondary)"></line>
-            <circle class="plot-point" cx="273" cy="55" r="6" fill="var(--secondary)"></circle>
-            <text class="tick-label" x="45" y="126">1 bar = 10⁵ Pa = 0,1 MPa</text>
-          </svg>
-        `,
-        caption: 'Réglette à trois échelles alignées : bar, pascal et mégapascal se lisent sur la même verticale.'
-      },
-      options: ['6 Pa', '600 kPa', '60 kPa', '6 MPa'],
-      answer: 1,
-      correction: '6 bar = 6 × 10⁵ Pa = 600 kPa (soit 0,6 MPa).',
-    },
-    {
-      q: 'Un moteur tourne à $n = 3000\\;\\text{tr/min}$. Sa vitesse angulaire en rad/s est :',
-      options: ['$3000\\;\\text{rad/s}$', '$100\\pi \\approx 314\\;\\text{rad/s}$', '$50\\pi \\approx 157\\;\\text{rad/s}$', '$3000/2\\pi \\approx 477\\;\\text{rad/s}$'],
-      answer: 1,
-      correction: 'ω = 3000 × 2π/60 = 6000π/60 = 100π ≈ 314,2 rad/s.',
-    },
-    {
-      q: 'Une température de $-20°\\text{C}$ en kelvin vaut :',
-      options: ['253,15 K', '293,15 K', '-253,15 K', '20 K'],
-      answer: 0,
-      correction: 'T(K) = -20 + 273,15 = 253,15 K.',
-    },
-    {
-      q: 'Un chauffe-eau électrique consomme $P = 2\\;\\text{kW}$ pendant $t = 30\\;\\text{min}$. L\'énergie consommée en kWh est :',
-      options: ['60 kWh', '1 kWh', '3600 kWh', '0,5 kWh'],
-      answer: 1,
-      correction: 'W = P × t = 2 kW × (30/60) h = 2 × 0,5 = 1 kWh.',
-    },
-    {
-      q: 'Une installation frigorifique a une puissance frigorifique de $P_f = 50\\;\\text{kW}$ et un COP = 4. Quelle est la puissance électrique absorbée ?',
-      options: ['200 kW', '54 kW', '12,5 kW', '46 kW'],
+      q: 'Un circulateur fournit 6 m³/h. Quel est ce débit en litres par minute ?',
+      options: ['6 L/min', '10 L/min', '100 L/min', '360 L/min'],
       answer: 2,
-      correction: 'COP = P_f / P_élec ⟹ P_élec = P_f / COP = 50 / 4 = 12,5 kW.',
+      correction: 'On remplace 1 m³ par 1 000 L et 1 h par 60 min :$$q_v = \\dfrac{6 \\times 1000}{60} = 100\\ \\text{L/min}$$Multiplier par 60 au lieu de convertir les m³ conduit à 360.'
     },
     {
-      q: 'La HMT d\'une pompe est de 30 m. La pression correspondante (eau, g = 9,81 m/s²) est :',
-      options: ['30 Pa', '3 bar', '2,94 bar', '30 bar'],
-      answer: 2,
-      correction: 'p = ρgh = 1000 × 9,81 × 30 = 294 300 Pa ≈ 2,94 bar. Approximation courante : 10 m de colonne d\'eau ≈ 1 bar.',
+      q: 'Le réseau d\'eau d\'un immeuble est à 6 bar. À quelle pression cela correspond-il ?',
+      options: ['600 kPa', '60 kPa', '6 MPa', '6 000 Pa'],
+      answer: 0,
+      correction: '1 bar vaut 100 kPa, donc 6 bar valent 600 kPa, soit 0,6 MPa. La valeur 6 MPa correspondrait à 60 bar.'
     },
     {
-      q: 'Une puissance de $P = 100\\;\\text{kW}$ en kcal/h vaut :',
-      options: ['100 kcal/h', '860 kcal/h', '86 000 kcal/h', '1,163 kcal/h'],
-      answer: 2,
-      correction: '1 kW = 860 kcal/h ⟹ 100 kW = 100 × 860 = 86 000 kcal/h.',
+      q: 'Un chauffe-eau de 2 kW fonctionne pendant 30 minutes. Quelle énergie consomme-t-il ?',
+      options: ['60 kWh', '4 kWh', '15 kWh', '1 kWh'],
+      answer: 3,
+      correction: '30 min font 0,5 h :$$E = 2 \\times 0{,}5 = 1\\ \\text{kWh}$$La valeur 60 vient d\'une durée laissée en minutes, et 4 d\'une division au lieu d\'une multiplication.'
     },
     {
-      q: 'Un débit de $Q = 500\\;\\text{l/min}$ vaut en m³/h :',
-      options: ['500 m³/h', '8,33 m³/h', '30 m³/h', '8333 m³/h'],
-      answer: 2,
-      correction: '500 l/min × (1 m³/1000 l) × (60 min/1 h) = 500 × 60/1000 = 30 m³/h. Facteur : Q(m³/h) = Q(l/min) × 0,06.',
-    },
-    {
-      q: 'Une différence de température $\\Delta T = 15°\\text{C}$ vaut en kelvin :',
-      options: ['288,15 K', '15 K', '-258,15 K', '0 K'],
+      q: 'Une pompe a une hauteur manométrique de 30 m d\'eau. Quelle pression fournit-elle environ ?',
+      options: ['0,3 bar', '2,9 bar', '29 bar', '300 bar'],
       answer: 1,
-      correction: 'Pour une DIFFÉRENCE de température, 1°C = 1 K. Donc ΔT = 15°C = 15 K. (Attention : c\'est différent de la valeur absolue T = 15°C = 288,15 K.)',
+      correction: '$$p = 1000 \\times 9{,}81 \\times 30 = 294\\,300\\ \\text{Pa}$$Cela fait 2,9 bar environ. Le repère « 10 m d\'eau pour 1 bar » donne tout de suite l\'ordre de grandeur : 3 bar.'
     },
     {
-      q: 'Un réacteur chimique fonctionne sous une pression de $1{,}5\\;\\text{MPa}$. Cela correspond à :',
-      options: ['15 bar', '1,5 bar', '150 bar', '0,15 bar'],
+      q: 'L\'air se réchauffe de 15 °C en traversant une batterie chaude. Quel est cet écart en kelvins ?',
+      options: ['15 K', '288,15 K', '258,15 K', '27 K'],
       answer: 0,
-      correction: '1 MPa = 10 bar (facteur du tableau des pressions), donc 1,5 MPa = 15 bar.',
+      correction: 'Un écart de 1 °C est égal à un écart de 1 K. On ajoute 273,15 seulement pour une température lue sur un thermomètre. La valeur 27 est cet écart en degrés Fahrenheit.'
     },
     {
-      q: 'Une pompe doseuse de réactifs délivre $Q = 3\\;\\text{l/min}$. Ce débit vaut en m³/h :',
-      options: ['0,18 m³/h', '1,8 m³/h', '18 m³/h', '0,018 m³/h'],
-      answer: 0,
-      correction: 'Q(m³/h) = Q(l/min) × 0,06 = 3 × 0,06 = 0,18 m³/h.',
+      q: 'Une chambre froide est à −20 °C. Quelle est cette température en kelvins ?',
+      options: ['20 K', '293,15 K', '253,15 K', '−253,15 K'],
+      answer: 2,
+      correction: '$$T = -20 + 273{,}15 = 253{,}15\\ \\text{K}$$La valeur 293,15 K correspond à +20 °C : le signe a été oublié. Une température en kelvins n\'est jamais négative.'
     },
     {
-      q: 'La résistance chauffante d\'un bain de traitement chimique consomme $2\\;\\text{kWh}$. Exprimée en kcal, cette énergie vaut :',
-      options: ['1720 kcal', '172 kcal', '8,6 kcal', '17 200 kcal'],
-      answer: 0,
-      correction: '1 kWh = 860 kcal, donc 2 kWh = 2 × 860 = 1720 kcal.',
+      q: 'Un robinet de remplissage débite 500 L/min. Quel est ce débit en m³/h ?',
+      options: ['8,3 m³/h', '30 m³/h', '300 m³/h', '0,5 m³/h'],
+      answer: 1,
+      correction: 'On convertit les litres en m³ et on compte 60 minutes par heure :$$q_v = \\dfrac{500 \\times 60}{1000} = 30\\ \\text{m}^3\\text{/h}$$La valeur 8,3 vient d\'une division par 60.'
     },
     {
-      q: 'La plaque signalétique d\'un compresseur (norme anglo-saxonne) indique $50\\;\\text{ch}$. En kW, cette puissance vaut environ :',
-      options: ['36,8 kW', '50 kW', '68 kW', '3,68 kW'],
-      answer: 0,
-      correction: '1 ch = 736 W, donc 50 ch = 50 × 736 = 36 800 W ≈ 36,8 kW.',
+      q: 'Un moteur tourne à 3 000 tr/min. Quelle est sa vitesse angulaire ?',
+      options: ['50 rad/s', '157 rad/s', '477 rad/s', '314 rad/s'],
+      answer: 3,
+      correction: '$$\\omega = \\dfrac{2\\pi \\times 3000}{60} \\approx 314\\ \\text{rad/s}$$La valeur 50 est le nombre de tours par seconde : il reste à multiplier par $2\\pi$, car un tour fait $2\\pi$ radians.'
     },
     {
-      q: 'L\'azote liquide utilisé pour un essai en chimie est à $-196°\\text{C}$. En kelvin, cette température vaut :',
-      options: ['77,15 K', '196 K', '469,15 K', '-469,15 K'],
+      q: 'Le manomètre d\'un vase d\'expansion indique 3 bar. Quelle est la pression absolue, en prenant 1,013 bar pour la pression atmosphérique ?',
+      options: ['4,013 bar', '1,987 bar', '3 bar', '3,039 bar'],
       answer: 0,
-      correction: 'T(K) = -196 + 273,15 = 77,15 K.',
+      correction: 'Le manomètre est à zéro à l\'air libre. On ajoute donc la pression atmosphérique :$$3 + 1{,}013 = 4{,}013\\ \\text{bar}$$La soustraire donne 1,987 bar, et la multiplier par 3 donne 3,039 bar.'
     },
     {
-      q: 'L\'agitateur d\'un réacteur chimique tourne à $n = 120\\;\\text{tr/min}$. Sa vitesse angulaire est :',
-      options: ['$4\\pi \\approx 12{,}57\\;\\text{rad/s}$', '$120\\;\\text{rad/s}$', '$4\\;\\text{rad/s}$', '$753{,}6\\;\\text{rad/s}$'],
-      answer: 0,
-      correction: 'ω = 120 × 2π/60 = 4π ≈ 12,57 rad/s.',
+      q: 'Une ancienne chaudière porte l\'indication 86 000 kcal/h. Quelle est sa puissance, sachant que 1 kW vaut 860 kcal/h ?',
+      options: ['10 kW', '86 kW', '100 kW', '74 000 kW'],
+      answer: 2,
+      correction: 'On cherche combien de fois 860 kcal/h sont contenus dans 86 000 kcal/h :$$P = \\dfrac{86\\,000}{860} = 100\\ \\text{kW}$$Diviser par 1 000 ne convient pas : le kcal/h n\'est pas le watt.'
     },
     {
-      q: 'Un manomètre installé sur une canalisation indique une pression relative de 3 bar. La pression absolue est :',
-      figure: {
-        svg: `
-          <svg viewBox="0 0 400 170" role="img" aria-labelledby="qconv-abs-title qconv-abs-desc">
-            <title id="qconv-abs-title">Pression relative et pression absolue</title>
-            <desc id="qconv-abs-desc">Deux echelles superposees. L'echelle absolue part du vide parfait a zero bar et passe par la pression atmospherique a 1 bar. L'echelle relative, celle que lit le manometre, prend son zero a la pression atmospherique. Une pression relative de 3 bar correspond donc a une graduation decalee d'un bar sur l'echelle absolue.</desc>
-            <line class="axis" x1="40" y1="60" x2="370" y2="60"></line>
-            <line class="frame-line" x1="40" y1="52" x2="40" y2="68"></line>
-            <line class="frame-line" x1="106" y1="52" x2="106" y2="68"></line>
-            <line class="frame-line" x1="172" y1="52" x2="172" y2="68"></line>
-            <line class="frame-line" x1="238" y1="52" x2="238" y2="68"></line>
-            <line class="frame-line" x1="304" y1="52" x2="304" y2="68"></line>
-            <text class="tick-label" x="40" y="46" text-anchor="middle">0</text>
-            <text class="tick-label" x="106" y="46" text-anchor="middle">1</text>
-            <text class="tick-label" x="172" y="46" text-anchor="middle">2</text>
-            <text class="tick-label" x="238" y="46" text-anchor="middle">3</text>
-            <text class="tick-label" x="304" y="46" text-anchor="middle">4</text>
-            <text class="annotation-label" x="40" y="28">Échelle ABSOLUE (bar)</text>
-            <text class="tick-label" x="40" y="82">vide</text>
-            <text class="tick-label" x="106" y="82" text-anchor="middle">P atmo</text>
-
-            <line class="axis" x1="106" y1="125" x2="370" y2="125" stroke="var(--secondary)"></line>
-            <line class="frame-line" x1="106" y1="117" x2="106" y2="133" stroke="var(--secondary)"></line>
-            <line class="frame-line" x1="172" y1="117" x2="172" y2="133" stroke="var(--secondary)"></line>
-            <line class="frame-line" x1="238" y1="117" x2="238" y2="133" stroke="var(--secondary)"></line>
-            <line class="frame-line" x1="304" y1="117" x2="304" y2="133" stroke="var(--secondary)"></line>
-            <text class="tick-label" x="106" y="147" text-anchor="middle">0</text>
-            <text class="tick-label" x="172" y="147" text-anchor="middle">1</text>
-            <text class="tick-label" x="238" y="147" text-anchor="middle">2</text>
-            <text class="tick-label" x="304" y="147" text-anchor="middle">3</text>
-            <text class="annotation-label" x="106" y="108" fill="var(--secondary)">Échelle RELATIVE — celle du manomètre</text>
-            <circle class="plot-point" cx="304" cy="125" r="7" fill="var(--secondary)"></circle>
-            <line class="guide-line" x1="304" y1="60" x2="304" y2="125"></line>
-            <text class="annotation-label" x="316" y="96">lecture 3 bar</text>
-          </svg>
-        `,
-        caption: 'Le manomètre a son zéro à la pression atmosphérique : les deux échelles sont décalées d\'exactement 1 bar.'
-      },
-      options: ['4,013 bar', '3 bar', '1,987 bar', '3,013 bar'],
-      answer: 0,
-      correction: 'Pression absolue = pression relative + pression atmosphérique = 3 + 1,013 = 4,013 bar.',
+      q: 'Une gaine transporte 0,05 m³ d\'air par seconde. Quel est ce débit en m³/h ?',
+      options: ['3 m³/h', '50 m³/h', '18 m³/h', '180 m³/h'],
+      answer: 3,
+      correction: 'Il y a 3 600 secondes dans une heure :$$q_v = 0{,}05 \\times 3600 = 180\\ \\text{m}^3\\text{/h}$$Multiplier par 60 donne un débit par minute, et par 1 000 un débit en L/s.'
     },
     {
-      q: 'Un moteur a une puissance apparente $S = 10\\;\\text{kVA}$ avec $\\cos\\varphi = 0{,}8$. Sa puissance active est :',
-      options: ['8 kW', '12,5 kW', '10 kW', '1,25 kW'],
-      answer: 0,
-      correction: 'P(kW) = S(kVA) × cosφ = 10 × 0,8 = 8 kW.',
+      q: 'Un moteur absorbe une puissance apparente de 10 kVA avec un facteur de puissance de 0,8. Quelle est sa puissance active ?',
+      options: ['12,5 kW', '8 kW', '10 kW', '10,8 kW'],
+      answer: 1,
+      correction: '$$P = S \\times \\cos\\varphi = 10 \\times 0{,}8 = 8\\ \\text{kW}$$La puissance active ne dépasse jamais la puissance apparente : diviser par 0,8 donnerait 12,5, ce qui est impossible.'
     },
     {
-      q: 'Un débit de $Q = 0{,}05\\;\\text{m}^3/\\text{s}$ vaut en l/s :',
-      options: ['50 l/s', '5 l/s', '0,05 l/s', '500 l/s'],
+      q: 'Un compteur de chaleur indique 2 500 kWh. Quelle est cette énergie en mégajoules ?',
+      options: ['9 000 MJ', '694 MJ', '900 MJ', '9 000 000 MJ'],
       answer: 0,
-      correction: '1 m³/s = 1000 l/s, donc 0,05 m³/s = 0,05 × 1000 = 50 l/s.',
-    },
-    {
-      q: 'Un radiateur électrique importé annonce $10\\,000\\;\\text{BTU}$. En joules, cette énergie vaut :',
-      options: ['10,55 MJ', '1,055 MJ', '105,5 MJ', '10 550 J'],
-      answer: 0,
-      correction: '1 BTU = 1055 J, donc 10 000 BTU = 10 000 × 1055 = 10 550 000 J = 10,55 MJ.',
-    },
+      correction: '1 kWh vaut 3,6 MJ :$$E = 2500 \\times 3{,}6 = 9000\\ \\text{MJ}$$Diviser par 3,6 donne 694 : c\'est l\'opération inverse, pour passer des MJ aux kWh.'
+    }
   ],
 
-  exercice: {
-    type: 'numeric',
-    generate() {
-      const type = pick(['pression_hmt', 'debit_m3h_lmin', 'vitesse_angulaire', 'puissance_thermique', 'temperature_fahrenheit', 'puissance_ch_kw']);
-
-      if (type === 'pression_hmt') {
-        const h = pick([10, 15, 20, 25, 30, 40, 50]);
-        const rho = 1000;
-        const g = 9.81;
-        const p_Pa = rho * g * h;
-        const p_bar = p_Pa / 1e5;
-        const context = pick(['pompe de circulation', 'groupe hydrophore', 'pompe de relevage']);
+  exercices: [
+    {
+      titre: 'Débit à afficher sur un débitmètre',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'règle le circuit de radiateurs d\'une crèche', q: [6, 24] },
+          { t: 'contrôle le réseau d\'eau chaude d\'un gymnase', q: [18, 60] },
+          { t: 'remplit le circuit d\'eau glacée d\'un immeuble de bureaux', q: [30, 95] }
+        ]);
+        const q = rand(c.q[0], c.q[1]) / 10, l = parseFloat((q * 1000 / 60).toFixed(1));
         return {
-          statement: `Une ${context} a une HMT (Hauteur Manométrique Totale) de $h = ${h}\\;\\text{m}$.<br/><br/>Calculez la pression correspondante en bar (eau, $\\rho = 1000\\;\\text{kg/m}^3$, $g = 9{,}81\\;\\text{m/s}^2$). Arrondir à 0,01 bar.`,
-          answer: parseFloat(p_bar.toFixed(2)),
-          tolerance: 0.01,
-          unit: 'bar',
-          hint: `$p = \\rho g h$ en Pa, puis diviser par $10^5$.`,
-          solution: [`$p = 1000 \\times 9{,}81 \\times ${h} = ${p_Pa.toFixed(0)}\\;\\text{Pa} = ${fr(p_bar, 2)}\\;\\text{bar}$`],
+          statement: `Camille ${c.t}. Le bureau d'études a prévu un débit de ${nb(q, 1)} m³/h. Mais le débitmètre installé sur la conduite est gradué en litres par minute.<br/><br/>Camille doit donc convertir le débit avant de tourner la vanne.<br/><br/><strong>Quelle valeur doit-on lire sur le débitmètre, en L/min, arrondie au dixième ?</strong>`,
+          answer: l, tolerance: Math.max(0.1, 0.005 * l), unit: 'L/min',
+          pieges: [q * 1000, q * 60, q * 60 / 1000, q / 60],
+          hint: 'Remplace 1 m³ par 1 000 L, puis 1 h par 60 min. Le nombre de litres est au numérateur, le nombre de minutes au dénominateur.',
+          solution: [
+            'On remplace les unités : 1 m³ devient 1 000 L et 1 h devient 60 min.',
+            `$$\\begin{aligned} q_v &= \\dfrac{${fr(q, 1)} \\times 1000}{60} \\\\[8pt] q_v &\\approx ${fr(l, 1)}\\ \\text{L/min} \\end{aligned}$$`
+          ]
         };
       }
-
-      if (type === 'debit_m3h_lmin') {
-        const Q_m3h = pick([1.8, 2.4, 3, 4.8, 6, 7.2, 9, 12, 15, 18, 24]);
-        const Q_lmin = Q_m3h * 1000 / 60;
-        const context = pick(['installation sanitaire d\'un hôtel', 'réseau de sprinklers', 'circuit de refroidissement', 'réseau d\'irrigation']);
-        return {
-          statement: `Le débit de conception d'un ${context} est de $Q = ${fr(Q_m3h)}\\;\\text{m}^3/\\text{h}$.<br/><br/>Exprimer ce débit en l/min (arrondir à 0,1 l/min).`,
-          answer: parseFloat(Q_lmin.toFixed(1)),
-          tolerance: 0.1,
-          unit: 'l/min',
-          hint: `Multiplier par 1000 (m³→l) et diviser par 60 (h→min).`,
-          solution: [`$Q = ${fr(Q_m3h)} \\times \\dfrac{1000}{60} = ${fr(Q_lmin, 1)}\\;\\text{l/min}$`],
-        };
-      }
-
-      if (type === 'vitesse_angulaire') {
-        const n = pick([750, 1000, 1450, 1500, 2900, 3000]);
-        const omega = n * 2 * Math.PI / 60;
-        const context = pick(['moteur asynchrone triphasé', 'moteur de pompe', 'compresseur frigorifique']);
-        return {
-          statement: `Un ${context} tourne à $n = ${n}\\;\\text{tr/min}$.<br/><br/>Calculez la vitesse angulaire $\\omega$ en rad/s (arrondir à 0,1 rad/s).`,
-          answer: parseFloat(omega.toFixed(1)),
-          tolerance: 0.2,
-          unit: 'rad/s',
-          hint: `$\\omega = n \\times \\dfrac{2\\pi}{60}$`,
-          solution: [`$\\omega = ${n} \\times \\dfrac{2\\pi}{60} = ${n} \\times 0{,}1047 = ${fr(omega, 1)}\\;\\text{rad/s}$`],
-        };
-      }
-
-      if (type === 'puissance_thermique') {
-        const P_kW = pick([10, 15, 20, 25, 30, 40, 50]);
-        const P_kcalh = P_kW * 860;
-        const context = pick(['chaudière murale industrielle', 'centrale de traitement d\'air', 'plancher chauffant basse température']);
-        return {
-          statement: `Une ${context} délivre une puissance thermique de $P = ${P_kW}\\;\\text{kW}$.<br/><br/>Exprimer cette puissance en kcal/h.`,
-          answer: P_kcalh,
-          tolerance: 0,
-          unit: 'kcal/h',
-          hint: `$1\\;\\text{kW} = 860\\;\\text{kcal/h}$.`,
-          solution: [`$P = ${P_kW} \\times 860 = ${P_kcalh}\\;\\text{kcal/h}$`],
-        };
-      }
-
-      if (type === 'temperature_fahrenheit') {
-        const T_C = pick([20, 25, 30, 40, 50, 60, 80, 100]);
-        const T_F = T_C * 1.8 + 32;
-        const context = pick(['four de traitement thermique', 'étuve de séchage industrielle', 'chambre climatique d\'essais']);
-        return {
-          statement: `Un ${context} affiche une consigne de température de $T = ${T_C}°\\text{C}$.<br/><br/>Convertir cette température en degrés Fahrenheit (°F).`,
-          answer: T_F,
-          tolerance: 0,
-          unit: '°F',
-          hint: `$T(°F) = T(°C) \\times 1{,}8 + 32$`,
-          solution: [`$T = ${T_C} \\times 1{,}8 + 32 = ${T_C * 1.8} + 32 = ${T_F}°\\text{F}$`],
-        };
-      }
-
-      // puissance_ch_kw
-      const P_ch = pick([50, 75, 100, 150, 200, 300]);
-      const P_kW_ch = P_ch * 736 / 1000;
-      const context = pick(['moteur diesel de groupe électrogène', 'moteur thermique de compresseur mobile', 'moteur de tractopelle']);
-      return {
-        statement: `Un ${context} développe une puissance de $P = ${P_ch}\\;\\text{ch}$ (chevaux-vapeur).<br/><br/>Convertir cette puissance en kW (arrondir à 0,1 kW).`,
-        answer: parseFloat(P_kW_ch.toFixed(1)),
-        tolerance: 0.1,
-        unit: 'kW',
-        hint: `$1\\;\\text{ch} = 736\\;\\text{W}$.`,
-        solution: [`$P = ${P_ch} \\times 736 = ${P_ch * 736}\\;\\text{W} = ${fr(P_kW_ch, 1)}\\;\\text{kW}$`],
-      };
     },
-  },
+    {
+      titre: 'De la hauteur d\'eau à la pression',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'Le surpresseur d\'un immeuble', h: [20, 48], u: 'Le manomètre placé sur le refoulement est gradué en bars.' },
+          { t: 'La pompe de relevage d\'un sous-sol', h: [6, 16], u: 'Le tube prévu a une pression maximale donnée en bars.' },
+          { t: 'La pompe d\'un puits de jardin', h: [25, 55], u: 'Le réglage du contacteur de pression se fait en bars.' }
+        ]);
+        const h = rand(c.h[0], c.h[1]), p = parseFloat((9810 * h / 100000).toFixed(2));
+        return {
+          statement: `${c.t} doit fournir une hauteur manométrique de ${h} m d'eau. ${c.u}<br/><br/>Rayan utilise la formule $p = \\rho \\times g \\times h$, avec une masse volumique de 1 000 kg/m³ et $g = 9{,}81\\ \\text{N/kg}$.<br/><br/><strong>Quelle est la pression correspondante, en bar, arrondie au centième ?</strong>`,
+          answer: p, tolerance: 0.01, unit: 'bar',
+          pieges: [p * 10, p / 10, h, p * 100],
+          hint: 'La formule donne des pascals. Un bar vaut 100 000 Pa.',
+          solution: [
+            `Pression en pascals :$$\\begin{aligned} p &= 1000 \\times 9{,}81 \\times ${h} \\\\[4pt] p &= ${9810 * h}\\ \\text{Pa} \\end{aligned}$$`,
+            `Pression en bars :$$p = \\dfrac{${9810 * h}}{100\\,000} \\approx ${fr(p, 2)}\\ \\text{bar}$$`,
+            `Contrôle : 10 m d'eau font environ 1 bar, donc ${h} m font environ ${nb(h / 10, 1)} bar.`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Du compteur de gaz à la facture',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'd\'une boulangerie', v: [60, 150] },
+          { t: 'd\'une maison individuelle en hiver', v: [12, 30] },
+          { t: 'de la chaufferie d\'une école', v: [200, 500] }
+        ]);
+        const v = 10 * rand(c.v[0], c.v[1]), k = randFloat(10.8, 11.4, 1), prix = rand(8, 12) / 100;
+        const e = parseFloat((v * k).toFixed(0)), f = Math.round(e * prix);
+        return {
+          statement: `Sofia vérifie la dépense de gaz ${c.t}. En un mois, le compteur a enregistré ${nb(v)} m³. Le fournisseur indique que 1 m³ de gaz apporte ${nb(k, 1)} kWh, et il facture ${nb(prix, 2)} € par kWh.<br/><br/>Sofia laisse de côté l'abonnement et ne calcule que le prix du gaz consommé.<br/><br/><strong>Quel est le montant à payer, en €, arrondi à l'unité ?</strong>`,
+          answer: f, tolerance: Math.max(1, Math.round(0.005 * f)), unit: '€',
+          pieges: [v * prix, v / k * prix, e, v * k / prix],
+          hint: 'Le prix est donné par kWh, pas par m³. Commence par convertir le volume de gaz en énergie.',
+          solution: [
+            `Énergie consommée :$$E = ${v} \\times ${fr(k, 1)} = ${e}\\ \\text{kWh}$$`,
+            `Montant à payer, en euros :$$C = ${e} \\times ${fr(prix, 2)} \\approx ${f}$$`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Couple d\'un moteur',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'le ventilateur d\'une centrale de traitement d\'air', p: [2.2, 3, 4, 5.5], n: [1430, 1470] },
+          { t: 'une pompe de chaufferie', p: [1.5, 2.2, 3, 4], n: [2860, 2930] },
+          { t: 'le ventilateur d\'une tour de refroidissement', p: [4, 5.5, 7.5], n: [950, 975] }
+        ]);
+        const p = pick(c.p), n = 5 * rand(c.n[0] / 5, c.n[1] / 5);
+        const w = parseFloat((2 * Math.PI * n / 60).toFixed(1)), m = parseFloat((1000 * p / w).toFixed(1));
+        return {
+          statement: `Un technicien remplace le moteur qui entraîne ${c.t}. La plaque de l'ancien moteur indique une puissance utile de ${nb(p, 1)} kW et une fréquence de rotation de ${nb(n)} tr/min.<br/><br/>Pour choisir l'accouplement, il a besoin du couple, donné par $C = \\dfrac{P}{\\omega}$ avec $P$ en watts et $\\omega$ en rad/s.<br/><br/><strong>Quel est le couple du moteur, en N·m, arrondi au dixième ?</strong>`,
+          answer: m, tolerance: Math.max(0.1, 0.006 * m), unit: 'N·m',
+          pieges: [1000 * p / n, p / w, 60000 * p / n],
+          hint: 'Deux conversions sont à faire avant le calcul : les kW en W, puis les tr/min en rad/s. Un tour fait $2\\pi$ radians et une minute 60 secondes.',
+          solution: [
+            `Vitesse angulaire :$$\\omega = \\dfrac{2\\pi \\times ${n}}{60} \\approx ${fr(w, 1)}\\ \\text{rad/s}$$`,
+            `Couple, avec $P = ${Math.round(1000 * p)}\\ \\text{W}$ :$$C = \\dfrac{${Math.round(1000 * p)}}{${fr(w, 1)}} \\approx ${fr(m, 1)}\\ \\text{N} \\cdot \\text{m}$$`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Pressions et températures dans une chambre froide',
+      type: 'libre',
+      source: null,
+      enonce: 'Dans une chambre froide, l\'air est à −18 °C. Le couloir voisin est à 22 °C. Sur la machine frigorifique, un manomètre indique une pression relative de 3,2 bar. La pression atmosphérique est de 1,013 bar.<br/><br/>Pour utiliser les tables du fluide frigorigène, il faut la pression absolue en MPa.<br/><br/><strong>1. Convertis en kelvins la température de la chambre et celle du couloir.<br/>2. Calcule l\'écart entre les deux, en °C puis en K. Que remarques-tu ?<br/>3. Calcule la pression absolue, en bar puis en MPa.</strong>',
+      correction: [
+        '<strong>1.</strong> On ajoute 273,15 :$$\\begin{aligned} T_{\\text{chambre}} &= -18 + 273{,}15 = 255{,}15\\ \\text{K} \\\\[4pt] T_{\\text{couloir}} &= 22 + 273{,}15 = 295{,}15\\ \\text{K} \\end{aligned}$$',
+        '<strong>2.</strong> En degrés Celsius :$$22 - (-18) = 40\\ \\text{°C}$$En kelvins :$$295{,}15 - 255{,}15 = 40\\ \\text{K}$$Les deux écarts sont égaux. Le nombre 273,15 a été ajouté aux deux températures, et il disparaît dans la soustraction.',
+        '<strong>3.</strong> On ajoute la pression atmosphérique :$$p = 3{,}2 + 1{,}013 = 4{,}213\\ \\text{bar}$$1 MPa vaut 10 bar, donc :$$p = \\dfrac{4{,}213}{10} \\approx 0{,}421\\ \\text{MPa}$$'
+      ]
+    },
+    {
+      titre: 'Lire une notice étrangère',
+      type: 'libre',
+      source: null,
+      enonce: 'Un hôtel a reçu un climatiseur dont la notice est en unités anglo-saxonnes. Elle indique une puissance frigorifique de 12 000 BTU/h, une température extérieure maximale de 104 °F et une pression d\'essai du circuit frigorifique de 500 psi.<br/><br/>On donne 1 BTU = 1 055 J et 1 psi = 6 895 Pa.<br/><br/><strong>1. Convertis la puissance en kW.<br/>2. Convertis la température en °C.<br/>3. Convertis la pression en bar.</strong>',
+      correction: [
+        '<strong>1.</strong> On remplace 1 BTU par 1 055 J et 1 h par 3 600 s :$$\\begin{aligned} P &= \\dfrac{12\\,000 \\times 1055}{3600} \\\\[8pt] P &\\approx 3517\\ \\text{W} \\end{aligned}$$Le climatiseur a une puissance de 3,5 kW environ.',
+        '<strong>2.</strong> On part de $\\theta_{\\text{°F}} = 1{,}8 \\times \\theta_{\\text{°C}} + 32$ et on isole la température en °C :$$\\begin{aligned} \\theta_{\\text{°C}} &= \\dfrac{\\theta_{\\text{°F}} - 32}{1{,}8} \\\\[8pt] \\theta_{\\text{°C}} &= \\dfrac{104 - 32}{1{,}8} = 40\\ \\text{°C} \\end{aligned}$$On soustrait 32 avant de diviser.',
+        '<strong>3.</strong> On passe par le pascal :$$p = 500 \\times 6895 = 3\\,447\\,500\\ \\text{Pa}$$En divisant par 100 000, on trouve 34,5 bar environ.'
+      ]
+    }
+  ],
 
   probleme: {
-    context: `Un technicien en maintenance effectue la mise en service d'une installation de climatisation d'un local industriel. Les données du catalogue du groupe froid (marque Daikin) sont :<br/><br/>
-• Puissance frigorifique : $P_f = 35\\;\\text{kW}$<br/>
-• COP nominal : 3,8<br/>
-• Débit d'air traité : $Q_a = 5400\\;\\text{m}^3/\\text{h}$<br/>
-• Température d'air soufflé : $T_s = 14°\\text{C}$<br/>
-• Température d'air repris : $T_r = 26°\\text{C}$<br/>
-• Vitesse de rotation du compresseur : $n = 2900\\;\\text{tr/min}$`,
+    context: 'Un climatiseur de gaine rafraîchit un plateau de bureaux. Il traite 5 400 m³ d\'air par heure. L\'air est repris à 26 °C et soufflé à 14 °C.<br/><br/>La fiche technique annonce une puissance frigorifique de 24 kW et une efficacité frigorifique (EER) de 3,2 : c\'est le rapport entre la puissance frigorifique et la puissance électrique absorbée.<br/><br/>On prend une masse volumique de l\'air de 1,2 kg/m³ et une capacité thermique massique de 1 006 J/(kg·K).',
     figure: {
       svg: `
-        <svg viewBox="0 0 450 210" role="img" aria-labelledby="pb-conv-title pb-conv-desc">
-          <title id="pb-conv-title">Batterie froide d'une centrale de traitement d'air</title>
-          <desc id="pb-conv-desc">Une gaine horizontale traverse une batterie froide. L'air repris entre a 26 degres a gauche, traverse la batterie qui preleve 35 kilowatts, et ressort souffle a 14 degres a droite. Le debit d'air traite est de 5400 metres cubes par heure. Le groupe froid associe consomme de l'electricite avec un COP de 3,8.</desc>
-
-          <line class="frame-line" x1="20" y1="50" x2="430" y2="50"></line>
-          <line class="frame-line" x1="20" y1="130" x2="430" y2="130"></line>
-
-          <rect x="180" y="50" width="90" height="80" fill="color-mix(in srgb, var(--primary) 14%, var(--bg-card))" stroke="color-mix(in srgb, var(--primary) 34%, var(--border))"></rect>
-          <line class="grid-line" x1="196" y1="50" x2="196" y2="130"></line>
-          <line class="grid-line" x1="212" y1="50" x2="212" y2="130"></line>
-          <line class="grid-line" x1="228" y1="50" x2="228" y2="130"></line>
-          <line class="grid-line" x1="244" y1="50" x2="244" y2="130"></line>
-          <line class="grid-line" x1="260" y1="50" x2="260" y2="130"></line>
-          <text class="annotation-label" x="225" y="40" text-anchor="middle">Batterie froide</text>
-
-          <line class="graph-line" x1="40" y1="70" x2="150" y2="70" stroke="var(--secondary)"></line>
-          <line class="graph-line" x1="40" y1="110" x2="150" y2="110" stroke="var(--secondary)"></line>
-          <polygon points="150,64 166,70 150,76" fill="var(--secondary)"></polygon>
-          <polygon points="150,104 166,110 150,116" fill="var(--secondary)"></polygon>
-          <text class="annotation-label" x="90" y="94" text-anchor="middle" fill="var(--secondary)">Air repris</text>
-          <text class="annotation-label" x="90" y="164" text-anchor="middle">Tr = 26 °C</text>
-
-          <line class="graph-line" x1="285" y1="70" x2="395" y2="70" stroke="var(--accent)"></line>
-          <line class="graph-line" x1="285" y1="110" x2="395" y2="110" stroke="var(--accent)"></line>
-          <polygon points="395,64 411,70 395,76" fill="var(--accent)"></polygon>
-          <polygon points="395,104 411,110 395,116" fill="var(--accent)"></polygon>
-          <text class="annotation-label" x="345" y="94" text-anchor="middle" fill="var(--accent)">Air soufflé</text>
-          <text class="annotation-label" x="345" y="164" text-anchor="middle">Ts = 14 °C</text>
-
-          <line class="curve-main" x1="225" y1="180" x2="225" y2="140"></line>
-          <polygon points="219,148 225,134 231,148" fill="var(--primary)"></polygon>
-          <text class="annotation-label" x="225" y="196" text-anchor="middle">Pf = 35 kW extraits</text>
-
-          <text class="tick-label" x="20" y="20">Débit traité Qa = 5400 m³/h   —   COP nominal 3,8   —   compresseur n = 2900 tr/min</text>
-        </svg>
-      `,
-      caption: 'La batterie froide extrait $P_f$ de l\'air qui la traverse : l\'air perd 12 K entre la reprise et le soufflage.'
+        <svg viewBox="0 0 360 176" role="img" aria-labelledby="pcop-t pcop-d">
+          <title id="pcop-t">Passage de l'air dans la batterie froide</title>
+          <desc id="pcop-d">Une gaine horizontale contient une batterie froide. L'air repris arrive par la gauche à 26 °C et ressort à droite à 14 °C, avec un débit de 5 400 m³/h.</desc>
+          <path class="trait-doux" d="M16 50H344M16 116H344"/>
+          <rect class="froid" x="156" y="50" width="48" height="66"/>
+          <path class="froid" d="M156 116L204 50"/>
+          <text class="texte" x="180" y="40" font-size="13" text-anchor="middle">Batterie froide</text>
+          <path class="chaud" d="M40 94H130M121 89L131 94L121 99"/>
+          <path class="froid" d="M226 94H316M307 89L317 94L307 99"/>
+          <text class="texte" x="84" y="76" font-size="13" text-anchor="middle">Repris : 26 °C</text>
+          <text class="texte" x="274" y="76" font-size="13" text-anchor="middle">Soufflé : 14 °C</text>
+          <text class="texte-doux" x="180" y="146" font-size="13" text-anchor="middle">Débit d'air : 5 400 m³/h</text>
+        </svg>`,
+      caption: 'L\'air cède sa chaleur à la batterie froide et perd 12 °C.'
     },
     tasks: [
-      'Calculer la puissance électrique absorbée par le compresseur $P_{\\text{élec}}$ en kW.',
-      'Convertir le débit d\'air en m³/s, puis calculer la puissance thermique extraite de l\'air $P_f = \\dot{m}_a \\times c_{pa} \\times \\Delta T$ (avec $\\rho_{\\text{air}} = 1{,}2\\;\\text{kg/m}^3$, $c_{pa} = 1006\\;\\text{J/(kg·K)}$). Comparer au catalogue.',
-      'Convertir la température d\'air soufflé en kelvin.',
-      'Calculer la vitesse angulaire du compresseur en rad/s.',
+      'Convertir le débit d\'air en m³/s, puis calculer le débit massique en kg/s.',
+      'Calculer la puissance nécessaire pour refroidir l\'air de 26 °C à 14 °C, avec $P = q_m \\times c \\times \\Delta\\theta$. Donner le résultat en kW.',
+      'Comparer cette puissance à celle de la fiche technique. À quoi peut servir la différence ?',
+      'Calculer la puissance électrique absorbée à pleine puissance.',
+      'En juillet, l\'appareil fonctionne l\'équivalent de 120 h à pleine puissance. Calculer l\'énergie consommée, en kWh puis en MJ.'
     ],
     solutions: [
-      `$P_{\\text{élec}} = \\dfrac{P_f}{\\text{COP}} = \\dfrac{35}{3{,}8} \\approx 9{,}21\\;\\text{kW}$`,
-      `$Q_a = 5400 / 3600 = 1{,}5\\;\\text{m}^3/\\text{s}$<br/>$\\dot{m}_a = \\rho Q = 1{,}2 \\times 1{,}5 = 1{,}8\\;\\text{kg/s}$<br/>$\\Delta T = 26 - 14 = 12\\;\\text{K}$<br/>$P_f = 1{,}8 \\times 1006 \\times 12 = 21\\,729\\;\\text{W} \\approx 21{,}7\\;\\text{kW}$<br/>Écart avec catalogue : 35 - 21,7 = 13,3 kW. Une partie de la puissance frigorifique compense les apports de chaleur (murs, personnes, équipements), l'air traité ne représente qu'une partie de la charge totale.`,
-      `$T_s(K) = 14 + 273{,}15 = 287{,}15\\;\\text{K}$`,
-      `$\\omega = 2900 \\times \\dfrac{2\\pi}{60} = 2900 \\times 0{,}1047 \\approx 303{,}7\\;\\text{rad/s}$`,
+      'Débit volumique :$$q_v = \\dfrac{5400}{3600} = 1{,}5\\ \\text{m}^3\\text{/s}$$Débit massique :$$q_m = 1{,}2 \\times 1{,}5 = 1{,}8\\ \\text{kg/s}$$',
+      'L\'écart de température est de 12 °C, donc de 12 K :$$\\begin{aligned} P &= 1{,}8 \\times 1006 \\times 12 \\\\[4pt] P &\\approx 21\\,730\\ \\text{W} \\approx 21{,}7\\ \\text{kW} \\end{aligned}$$',
+      'La fiche annonce 24 kW, soit 2,3 kW de plus. En se refroidissant, l\'air humide peut perdre de l\'eau, qui se condense sur la batterie : cela demande aussi de la puissance. Le reste est une réserve.',
+      'L\'EER est la puissance frigorifique divisée par la puissance électrique :$$\\begin{aligned} P_{\\text{élec}} &= \\dfrac{P_f}{EER} \\\\[8pt] P_{\\text{élec}} &= \\dfrac{24}{3{,}2} = 7{,}5\\ \\text{kW} \\end{aligned}$$',
+      'Énergie en kWh :$$E = 7{,}5 \\times 120 = 900\\ \\text{kWh}$$En MJ :$$E = 900 \\times 3{,}6 = 3240\\ \\text{MJ}$$'
     ],
-    finalAnswer: 'Puissance électrique : 9,2 kW. Débit en m³/s : 1,5. Température soufflée : 287,15 K. Vitesse angulaire : 303,7 rad/s.',
-  },
-
-  evaluation: {
-    title: 'Évaluation — Conversions Techniques',
-    duration: '20 min',
-    questions: [
-      {
-        statement: 'Un réseau de distribution d\'eau est sous une pression de $4{,}5$ bar. Exprimer cette pression <strong>en kPa</strong>.',
-        type: 'numeric',
-        answer: 450,
-        tolerance: 1,
-        unit: 'kPa',
-        points: 2,
-        correction: 'On passe par l\'unité SI :<br/><br/>$4{,}5\\;\\text{bar} = 4{,}5 \\times 10^5\\;\\text{Pa} = 450\\,000\\;\\text{Pa}$<br/><br/>Puis $1\\;\\text{kPa} = 10^3\\;\\text{Pa}$ :<br/><br/>$450\\,000\\;\\text{Pa} = \\mathbf{450\\;\\text{kPa}} = 0{,}45\\;\\text{MPa}$.<br/><br/>Repère de terrain : <strong>1 bar ≈ 100 kPa ≈ 10 m de colonne d\'eau</strong>.',
-      },
-      {
-        statement: 'Un ventilateur de CTA souffle un débit $Q = 8000\\;\\text{m}^3/\\text{h}$. Convertir ce débit <strong>en m³/s</strong> (2 décimales).',
-        type: 'numeric',
-        answer: 2.22,
-        tolerance: 0.02,
-        unit: 'm³/s',
-        points: 2,
-        correction: 'Une heure vaut 3600 secondes :<br/><br/>$Q = \\dfrac{8000}{3600} \\approx \\mathbf{2{,}22\\;\\text{m}^3/\\text{s}}$<br/><br/>En litres par minute : $Q = 8000 \\times \\dfrac{1000}{60} \\approx 133\\,333\\;\\text{l/min}$.<br/><br/>Le débit en m³/h est l\'unité des catalogues ; le m³/s est l\'unité de calcul (celle qui donne directement une vitesse en m/s quand on divise par une section en m²).',
-      },
-      {
-        statement: 'Un moteur triphasé de $P = 7{,}5\\;\\text{kW}$ tourne à $n = 1450\\;\\text{tr/min}$. Calculer le couple sur l\'arbre $C = P/\\omega$ (en N·m, 1 décimale).',
-        figure: {
-          svg: `
-            <svg viewBox="0 0 340 160" role="img" aria-labelledby="ev-conv-title ev-conv-desc">
-              <title id="ev-conv-title">Du regime en tours par minute a la vitesse angulaire</title>
-              <desc id="ev-conv-desc">Un arbre moteur en rotation est represente par un cercle avec une fleche circulaire. Une chaine de conversion montre le passage des tours par minute aux radians par seconde par multiplication par deux pi puis division par soixante, avant le calcul du couple.</desc>
-              <circle cx="70" cy="72" r="34" fill="color-mix(in srgb, var(--diagram-accent) 14%, var(--bg-card))" stroke="color-mix(in srgb, var(--diagram-accent) 42%, var(--border))" stroke-width="2.5"></circle>
-              <circle class="plot-point" cx="70" cy="72" r="5"></circle>
-              <path class="curve-main" fill="none" d="M 70 34 A 38 38 0 1 1 34 84"></path>
-              <polygon points="30,94 44,80 46,96" fill="var(--primary)"></polygon>
-              <text class="tick-label" x="70" y="128" text-anchor="middle">arbre moteur</text>
-              <text class="annotation-label" x="70" y="20" text-anchor="middle">n = 1450 tr/min</text>
-              <line class="graph-line" x1="112" y1="72" x2="146" y2="72" stroke="var(--secondary)"></line>
-              <polygon points="156,72 138,65 138,79" fill="var(--secondary)"></polygon>
-              <text class="annotation-label" x="170" y="56">ω = n × 2π / 60</text>
-              <text class="tick-label" x="170" y="76">en rad/s</text>
-              <line class="grid-line" x1="170" y1="88" x2="325" y2="88"></line>
-              <text class="annotation-label" x="170" y="110">C = P / ω</text>
-              <text class="tick-label" x="170" y="130">avec P en watts, pas en kW</text>
-            </svg>
-          `,
-          caption: 'Deux conversions avant le calcul : les tr/min en rad/s, et les kW en W.'
-        },
-        type: 'numeric',
-        answer: 49.4,
-        tolerance: 0.5,
-        unit: 'N·m',
-        points: 4,
-        correction: 'Il faut d\'abord convertir la vitesse de rotation en <strong>rad/s</strong> :<br/><br/>$\\omega = n \\times \\dfrac{2\\pi}{60} = 1450 \\times \\dfrac{2\\pi}{60} \\approx 151{,}8\\;\\text{rad/s}$<br/><br/>Puis, avec $P$ en watts :<br/><br/>$C = \\dfrac{P}{\\omega} = \\dfrac{7500}{151{,}8} \\approx \\mathbf{49{,}4\\;\\text{N·m}}$<br/><br/>Double piège classique : oublier de passer les kW en W, et diviser par $n$ en tr/min au lieu de $\\omega$ en rad/s.',
-      },
-      {
-        statement: 'Un climatiseur consomme $P_{\\text{élec}} = 2\\;\\text{kW}$ et produit $P_f = 7\\;\\text{kW}$ de froid. Exprimer la puissance frigorifique <strong>en kcal/h</strong>.',
-        type: 'numeric',
-        answer: 6020,
-        tolerance: 40,
-        unit: 'kcal/h',
-        points: 3,
-        correction: 'Le facteur de conversion usuel est $1\\;\\text{kW} \\approx 860\\;\\text{kcal/h}$ :<br/><br/>$P_f = 7 \\times 860 = \\mathbf{6020\\;\\text{kcal/h}}$<br/><br/>Au passage, l\'efficacité frigorifique vaut $\\text{COP} = \\dfrac{P_f}{P_{\\text{élec}}} = \\dfrac{7}{2} = 3{,}5$ : la machine déplace 3,5 fois plus d\'énergie thermique qu\'elle ne consomme d\'électricité — c\'est un transfert, pas une création.',
-      },
-    ],
-  },
+    finalAnswer: 'Le débit est de 1,5 m³/s, soit 1,8 kg/s. Refroidir l\'air demande 21,7 kW, et l\'appareil de 24 kW suffit si l\'eau condensée demande moins de 2,3 kW. Il absorbe 7,5 kW d\'électricité à pleine puissance et consomme 900 kWh en juillet.'
+  }
 });

@@ -1,270 +1,329 @@
 /* =========================================================
-   Spark Learning – data/si-bts/si-bts-gestion-energie.js
-   Extrait de si-bts.js (découpage automatique)
+   Spark Learning – data/fed-bts/si-bts-gestion-energie.js
+   Génie climatique : bilan et efficacité énergétique d'une installation
    ========================================================= */
 
 window.MODULES.push({
-    id: 'si-bts-gestion-energie',
-    level: 3, subject: 'si',
-    icon: '🌱',
-    title: 'Gestion de l\'Énergie',
-    subtitle: 'Bilan de puissance, rendement global, stockage',
-    keywords: ['Bilan énergétique', 'Rendement global', 'Pertes Joule', 'Batterie', 'Supercondensateur'],
-    physics: 'La gestion de l\'énergie est un enjeu central : réduire les pertes, dimensionner les stockages (batteries, supercondensateurs), optimiser l\'efficacité des chaînes de conversion dans les systèmes industriels et embarqués.',
-
-    cours: {
-      intro: 'Tout système technique transforme de l\'énergie. À chaque conversion, une partie est dissipée (Joule, frottements, pertes fer). Le <strong>rendement</strong> $\\eta = P_u / P_a$ mesure l\'efficacité.<br/><br/>Pour une <strong>chaîne de conversion</strong> (batterie → variateur → moteur → réducteur → charge), le rendement global est le produit des rendements : $\\eta_g = \\eta_1 \\times \\eta_2 \\times \\cdots \\times \\eta_n$. Il est toujours inférieur au plus petit rendement individuel.<br/><br/>Les <strong>pertes Joule</strong> $P_J = RI^2$ sont proportionnelles au carré du courant. C\'est pourquoi le transport d\'électricité se fait en haute tension (courant faible). Doubler le courant quadruple les pertes.<br/><br/>Le <strong>stockage d\'énergie</strong> est dimensionné par :<br/>- Condensateur / supercondensateur : $E = \\frac{1}{2}CV^2$ (énergie proportionnelle à $V^2$)<br/>- Inductance : $E = \\frac{1}{2}LI^2$<br/>- Batterie : $E = Q \\times U$ (capacité en Ah $\\times$ tension). Le <strong>C-rate</strong> indique le régime de charge/décharge : $1C$ = décharge en 1h, $2C$ = en 30 min, $0{,}5C$ = en 2h. Le courant correspondant est $I = C\\text{-rate} \\times Q$.<br/><br/>Un bilan de puissance complet identifie chaque source de pertes pour optimiser le système.',
-      definitions: [
-        { term: 'Rendement $\\eta$', def: '$\\eta = P_u / P_a$. Sans dimension, entre 0 et 1. Le complément $1 - \\eta$ est la fraction perdue en chaleur, frottements, etc.' },
-        { term: 'Rendement global $\\eta_g$', def: '$\\eta_g = \\eta_1 \\times \\eta_2 \\times \\cdots \\times \\eta_n$. Produit (pas somme ni moyenne) des rendements de chaque étage.' },
-        { term: 'Pertes Joule $P_J$', def: '$P_J = RI^2$. Proportionnelles au carré du courant. Principale source de pertes dans les machines électriques et les câbles.' },
-        { term: 'Énergie d\'un condensateur', def: '$E = \\frac{1}{2}CV^2$. Pour les supercondensateurs : $C$ de 1 à 3000 F, $V$ de 2{,}5 à 3 V par cellule. Forte puissance, énergie modérée.' },
-        { term: 'Capacité batterie et C-rate', def: 'Capacité $Q$ en Ah. Énergie : $E = Q \\times U$ (Wh). C-rate : $1C$ = $Q$ en 1h. $I = C\\text{-rate} \\times Q$. Ex. : batterie 100 Ah à $2C$ → $I = 200$ A, décharge en 30 min.' }
-      ],
-      method: {
-        title: 'Réaliser un bilan de puissance complet',
-        steps: [
-          '<strong>Chaîne d\'étages</strong> : Identifier chaque étage de la chaîne et son rendement.<br/><strong>Exemple :</strong> Batterie ($\\eta_1 = 95\\%$) → Variateur ($\\eta_2 = 98\\%$) → Moteur ($\\eta_3 = 90\\%$) → Réducteur ($\\eta_4 = 85\\%$).',
-          '<strong>Rendement global</strong> : Calculer le rendement global : $\\eta_g = 0{,}95 \\times 0{,}98 \\times 0{,}90 \\times 0{,}85 = 0{,}712 = 71{,}2\\%$.',
-          '<strong>Puissance absorbée et pertes</strong> : Calculer la puissance absorbée : $P_a = P_u / \\eta_g$.<br/><strong>Exemple :</strong> $P_u = 500$ W → $P_a = 500 / 0{,}712 = 702$ W. Pertes : $P_a - P_u = 202$ W.',
-          '<strong>Autonomie du système</strong> : Dimensionner le stockage : autonomie $= E_{\\text{batterie}} / P_a$.<br/><strong>Exemple :</strong> Batterie 48 V, 100 Ah → $E = 4800$ Wh. Autonomie $= 4800/702 = 6{,}84$ h.'
-        ]
-      },
-      example: {
-        statement: 'Un véhicule électrique : batterie 48 V / 100 Ah, chaîne $\\eta_1 = 96\\%$ (batterie), $\\eta_2 = 97\\%$ (onduleur), $\\eta_3 = 92\\%$ (moteur). Puissance utile à la roue : $P_u = 5$ kW. Calculer le rendement global, la puissance absorbée, les pertes et l\'autonomie.',
-        steps: [
-          '$\\eta_g = 0{,}96 \\times 0{,}97 \\times 0{,}92 = 0{,}857 = 85{,}7\\%$.',
-          '$P_a = P_u / \\eta_g = 5000 / 0{,}857 = 5834$ W.',
-          'Pertes : $P_a - P_u = 5834 - 5000 = 834$ W.',
-          'Énergie batterie : $E = Q \\times U = 100 \\times 48 = 4800$ Wh. Autonomie : $4800 / 5834 = 0{,}823$ h $\\approx 49$ min.'
-        ],
-        answer: '$\\eta_g = 85{,}7\\%$, $P_a = 5{,}83$ kW, pertes $= 834$ W, autonomie $\\approx 49$ min.'
-      },
-      formulas: [
-        '$\\eta = \\dfrac{P_u}{P_a}$ (rendement)',
-        '$\\eta_g = \\eta_1 \\times \\eta_2 \\times \\cdots \\times \\eta_n$',
-        '$P_{\\text{pertes}} = P_a - P_u = P_a(1 - \\eta)$',
-        '$P_J = R \\times I^2$ (pertes Joule)',
-        '$E = \\dfrac{1}{2}CV^2$ (condensateur/supercap)',
-        '$E = \\dfrac{1}{2}LI^2$ (inductance)',
-        '$E = Q \\times U$ (batterie, en Wh)'
-      ],
-      diagram: {
-        theme: 'si',
-        kicker: 'Diagramme de Ragone',
-        title: 'Comparer les technologies de stockage sur un graphe log-log puissance / énergie',
-        description: 'Le <strong>diagramme de Ragone</strong> place chaque technologie selon sa puissance massique (axe vertical) et son énergie massique (axe horizontal), toutes deux en <strong>échelle logarithmique</strong>. Les zones reprennent exactement les plages du tableau du cours.',
-        svg: `
-          <svg viewBox="0 0 360 240" role="img" aria-labelledby="ragone-graph-title ragone-graph-desc">
-            <title id="ragone-graph-title">Diagramme de Ragone des technologies de stockage</title>
-            <desc id="ragone-graph-desc">Le graphique log-log montre la puissance massique en fonction de l'energie massique pour la batterie Li-ion, le supercondensateur et le volant d'inertie.</desc>
-            <line class="grid-line" x1="52" y1="34" x2="316" y2="34"></line>
-            <line class="grid-line" x1="52" y1="85" x2="316" y2="85"></line>
-            <line class="grid-line" x1="52" y1="135" x2="316" y2="135"></line>
-            <line class="grid-line" x1="52" y1="186" x2="316" y2="186"></line>
-            <line class="grid-line" x1="52" y1="34" x2="52" y2="186"></line>
-            <line class="grid-line" x1="140" y1="34" x2="140" y2="186"></line>
-            <line class="grid-line" x1="228" y1="34" x2="228" y2="186"></line>
-            <line class="grid-line" x1="316" y1="34" x2="316" y2="186"></line>
-            <line class="axis" x1="52" y1="186" x2="330" y2="186"></line>
-            <line class="axis" x1="52" y1="194" x2="52" y2="24"></line>
-            <rect x="113.5" y="75.8" width="42" height="24.1" rx="3" fill="color-mix(in srgb, var(--diagram-accent) 75%, white)" opacity="0.5"></rect>
-            <rect x="140" y="99.9" width="61.5" height="35.4" rx="3" fill="color-mix(in srgb, var(--diagram-accent) 45%, white)" opacity="0.5"></rect>
-            <rect x="243.5" y="135.3" width="19.5" height="30.5" rx="3" fill="var(--diagram-accent)" opacity="0.5"></rect>
-            <circle class="plot-point-alt" cx="134.5" cy="87.8" r="5"></circle>
-            <circle class="plot-point-alt" cx="170.8" cy="117.6" r="5"></circle>
-            <circle class="plot-point" cx="253.3" cy="150.6" r="6"></circle>
-            <text class="annotation-label" x="88" y="70">Supercondensateur</text>
-            <text class="annotation-label" x="146" y="152">Volant d'inertie</text>
-            <text class="annotation-label" x="214" y="180">Batterie Li-ion</text>
-            <text class="axis-label" x="333" y="190">E</text>
-            <text class="axis-label" x="58" y="22">P</text>
-            <text class="tick-label" x="52" y="203" text-anchor="middle">1</text>
-            <text class="tick-label" x="140" y="203" text-anchor="middle">10</text>
-            <text class="tick-label" x="228" y="203" text-anchor="middle">100</text>
-            <text class="tick-label" x="316" y="203" text-anchor="middle">1000</text>
-            <text class="tick-label" x="34" y="190">100</text>
-            <text class="tick-label" x="20" y="139">1000</text>
-            <text class="tick-label" x="12" y="89">10000</text>
-            <text class="tick-label" x="4" y="38">100000</text>
-          </svg>
-        `,
-        notes: [
-          'La <strong>batterie Li-ion</strong> stocke beaucoup d\'énergie ($150$ à $250$ Wh/kg) mais la restitue relativement lentement ($250$ à $1000$ W/kg) : elle occupe la zone la plus à droite, en bas.',
-          'Le <strong>supercondensateur</strong> restitue une puissance très élevée ($5000$ à $15\\,000$ W/kg) mais avec une énergie massique faible ($5$ à $15$ Wh/kg) : il occupe la zone la plus haute, à gauche.',
-          'Le <strong>volant d\'inertie</strong> occupe une position intermédiaire ($10$ à $50$ Wh/kg, $1000$ à $5000$ W/kg), entre les deux précédentes.'
-        ],
-        reading: 'Sur un diagramme de Ragone, plus un point est <strong>haut</strong>, plus la technologie restitue de puissance rapidement ; plus il est à <strong>droite</strong>, plus elle stocke d\'énergie sur la durée. Aucune technologie ne cumule les deux avantages : c\'est tout l\'enjeu du choix de stockage.',
-        caption: 'Positionnement des trois technologies de stockage du tableau du cours sur le diagramme de Ragone (échelles logarithmiques en abscisse et en ordonnée).'
-      },
-      recap: [
-        'Le rendement global est un PRODUIT (pas une moyenne) : $\\eta_g = \\prod \\eta_i$.',
-        'Les pertes Joule $P_J = RI^2$ sont proportionnelles au carré du courant.',
-        'Condensateur : $E = \\frac{1}{2}CV^2$ (forte puissance, faible énergie). Batterie : $E = QU$ (forte énergie, puissance limitée).',
-        'Le C-rate caractérise le régime de décharge : $1C$ = 1h, $2C$ = 30 min.',
-        'Un bilan complet identifie chaque source de pertes pour optimiser le rendement global.'
-      ],
-      piege: 'Le rendement global est un PRODUIT, pas une moyenne. 3 étages à $90\\%$ donnent $\\eta_g = 0{,}9^3 = 72{,}9\\%$ (pas $90\\%$!). De même, ne pas confondre $E = \\frac{1}{2}CV^2$ (condensateur) et $E = QU$ (batterie) : les supercondensateurs ont beaucoup de puissance mais peu d\'énergie, les batteries c\'est l\'inverse.'
+  id: 'si-bts-gestion-energie',
+  level: 3,
+  subject: 'fed',
+  programmes: ['fed', 'gcb'],
+  title: 'Bilan et efficacité énergétique d\'une installation',
+  subtitle: 'Suivre les consommations, choisir des indicateurs et décider des actions d\'économie',
+  keywords: [
+    'Bilan énergétique',
+    'Suivi des consommations',
+    'Indicateur',
+    'Signature énergétique',
+    'Rendement global',
+    'Temps de retour',
+    'Autoconsommation'
+  ],
+  cours: {
+    intro: 'Un technicien d\'exploitation suit vingt écoles d\'une même ville. L\'une d\'elles consomme 15 % de gaz de plus que l\'an dernier. Est-ce une dérive de la chaudière, ou simplement un hiver plus froid ?<br/><br/>Pour répondre, il lui faut des relevés, des indicateurs comparables et une méthode.',
+    principe: '<strong>Compter.</strong> On ne pilote que ce que l\'on mesure. On relève les compteurs chaque mois et on classe les consommations par usage : chauffage, eau chaude, ventilation, éclairage.<br/><br/><strong>Comparer.</strong> Une consommation seule ne dit rien. On la rapporte à la surface pour comparer deux bâtiments. On la rapporte aux <strong>degrés jours unifiés (DJU)</strong>, qui mesurent la rigueur du climat, pour comparer deux hivers.<br/><br/><strong>Repérer les dérives.</strong> Si l\'on trace la consommation de chaque mois selon les DJU, les points se rangent près d\'une droite : c\'est la <strong>signature énergétique</strong>. Un point nettement au-dessus signale un problème.<br/><br/><strong>Agir.</strong> On commence par les réglages, qui ne coûtent presque rien : horaires, consignes, débits. On passe ensuite aux équipements, en regardant le rendement de toute la chaîne. Puis on chiffre l\'économie et le temps de retour.<br/><br/><strong>Vérifier.</strong> Après les travaux, on compare de nouveau, avec les mêmes indicateurs.',
+    diagram: {
+      title: 'Signature énergétique d\'un bâtiment',
+      svg: `
+        <svg viewBox="0 0 360 260" role="img" aria-labelledby="sge-t sge-d">
+        <title id="sge-t">Signature énergétique d'un bâtiment chauffé</title>
+        <desc id="sge-d">En abscisse les degrés jours du mois, en ordonnée la consommation du mois. Les points mensuels sont proches d'une droite croissante. La droite coupe l'axe vertical au-dessus de zéro : c'est la consommation qui ne dépend pas du climat. Un point, nettement au-dessus de la droite, signale une dérive.</desc>
+        <path class="axe" d="M36 24V210H348"/>
+        <path class="trait" d="M36 178L330 56"/>
+        <path class="pointille" d="M36 178H200"/>
+        <circle class="point" cx="52" cy="174" r="4.5"/><circle class="point" cx="84" cy="155" r="4.5"/><circle class="point" cx="130" cy="142" r="4.5"/><circle class="point" cx="176" cy="117" r="4.5"/><circle class="point" cx="262" cy="87" r="4.5"/><circle class="point" cx="304" cy="64" r="4.5"/>
+        <path class="chaud" d="M214 58L224 68M224 58L214 68M219 72V98"/>
+        <text class="texte" x="206" y="52" text-anchor="end">Mois en dérive</text>
+        <text class="texte" x="262" y="122">Droite de</text>
+        <text class="texte" x="262" y="139">référence</text>
+        <text class="texte" x="92" y="198">Part indépendante du climat</text>
+        <text class="texte-doux" x="44" y="22">Consommation du mois (kWh)</text>
+        <text class="texte-doux" x="348" y="236" text-anchor="end">Degrés jours du mois (DJU)</text>
+        </svg>`,
+      caption: 'Chaque point est un mois. La croix, loin au-dessus de la droite, demande une recherche de cause.'
     },
-
-    quiz: [
-      {
-        q: 'Le rendement global de 3 étages ($\\eta_1 = 95\\%$, $\\eta_2 = 90\\%$, $\\eta_3 = 85\\%$) est :',
-        options: [
-          '$\\eta_g = 95 + 90 + 85 = 270\\%$',
-          '$\\eta_g = (95 + 90 + 85)/3 = 90\\%$',
-          '$\\eta_g = 0{,}95 \\times 0{,}90 \\times 0{,}85 = 72{,}7\\%$',
-          '$\\eta_g = \\min(95, 90, 85) = 85\\%$'
-        ],
-        answer: 2,
-        correction: '$\\eta_g = 0{,}95 \\times 0{,}90 \\times 0{,}85 = 0{,}727 = 72{,}7\\%$. C\'est un produit, pas une somme ni une moyenne.'
-      },
-      {
-        q: 'Un supercondensateur de $C = 100$ F chargé à $V = 2{,}5$ V stocke :',
-        options: [
-          '$E = 100 \\times 2{,}5 = 250$ J',
-          '$E = \\frac{1}{2} \\times 100 \\times 2{,}5^2 = 312{,}5$ J',
-          '$E = \\frac{1}{2} \\times 100 \\times 2{,}5 = 125$ J',
-          '$E = 100 \\times 2{,}5^2 = 625$ J'
-        ],
-        answer: 1,
-        correction: '$E = \\frac{1}{2}CV^2 = \\frac{1}{2} \\times 100 \\times 6{,}25 = 312{,}5$ J. Ne pas oublier le $\\frac{1}{2}$ et le carré de $V$.'
-      },
-      {
-        q: 'Une batterie de 50 Ah à $2C$ délivre un courant de :',
-        options: [
-          '$I = 50$ A pendant 2 h',
-          '$I = 100$ A pendant 30 min',
-          '$I = 25$ A pendant 2 h',
-          '$I = 50$ A pendant 30 min'
-        ],
-        answer: 1,
-        correction: '$2C$ signifie $I = 2 \\times Q = 2 \\times 50 = 100$ A. Durée : $Q / I = 50/100 = 0{,}5$ h $= 30$ min. Le C-rate multiplie directement la capacité pour donner le courant.'
-      }
+    definitions: [
+      { term: 'Énergie finale', def: 'Énergie livrée au bâtiment et comptée au compteur, en kWh.' },
+      { term: 'Énergie primaire', def: 'Énergie prélevée dans la nature pour fournir l\'énergie finale. On l\'obtient en multipliant par un coefficient, fixé par la réglementation et différent selon l\'énergie.' },
+      { term: 'Consommation surfacique', def: 'Consommation annuelle divisée par la surface, en kWh/m². Elle permet de comparer des bâtiments de même usage.' },
+      { term: 'Degrés jours unifiés (DJU)', def: 'Somme, sur une période, des écarts entre une température de référence et la température extérieure moyenne du jour. Plus l\'hiver est froid, plus les DJU sont élevés.' },
+      { term: 'Rendement global', def: 'Rapport entre l\'énergie utile à la fin d\'une chaîne et l\'énergie absorbée au début. Il est égal au produit des rendements.' },
+      { term: 'Taux d\'autoconsommation', def: 'Part de la production photovoltaïque consommée sur place, en %.' },
+      { term: 'Temps de retour', def: 'Durée au bout de laquelle les économies ont remboursé l\'investissement.' }
     ],
-
-    exercice: {
-      type: 'numeric',
-      generate() {
-        const scenario = pick(['rendement', 'supercap', 'batterie']);
-        if (scenario === 'rendement') {
-          const n = rand(2, 4);
-          const etas = [];
-          let etaG = 1;
-          const parts = [];
-          for (let i = 0; i < n; i++) {
-            const e = rand(80, 98);
-            etas.push(e);
-            etaG *= e / 100;
-            parts.push(`$\\eta_${i + 1} = ${e}\\%$`);
-          }
-          const result = parseFloat((etaG * 100).toFixed(1));
-          return {
-            statement: `Une chaîne de conversion a ${n} étages : ${parts.join(', ')}. Calcule le rendement global (en %, arrondi à $0{,}1$).`,
-            answer: result,
-            tolerance: 0.5,
-            unit: '%',
-            hint: '$\\eta_g = \\eta_1 \\times \\eta_2 \\times \\cdots$ Convertis les % en décimaux avant de multiplier.',
-            solution: [
-              `$\\eta_g = ${etas.map(e => String(e / 100).replace('.', '{,}')).join(' \\times ')}$`,
-              `$\\eta_g = ${String(etaG.toFixed(4)).replace('.', '{,}')} = ${String(result).replace('.', '{,}')}\\%$`
-            ]
-          };
-        } else if (scenario === 'supercap') {
-          const C = pick([10, 50, 100, 200, 500]);
-          const V = randFloat(2.0, 5.0, 1);
-          const E = parseFloat((0.5 * C * V * V).toFixed(1));
-          return {
-            statement: `Un supercondensateur de $C = ${C}$ F est chargé à $V = ${String(V).replace('.', '{,}')}$ V. Calcule l'énergie stockée $E = \\frac{1}{2}CV^2$ (en J, arrondi à $0{,}1$).`,
-            answer: E,
-            tolerance: 1,
-            unit: 'J',
-            hint: '$E = \\frac{1}{2}CV^2$. N\'oublie pas le $\\frac{1}{2}$ et le carré de $V$.',
-            solution: [
-              `$E = \\frac{1}{2} \\times ${C} \\times ${String(V).replace('.', '{,}')}^2$`,
-              `$= \\frac{1}{2} \\times ${C} \\times ${String(parseFloat((V * V).toFixed(2))).replace('.', '{,}')}$`,
-              `$= ${String(E).replace('.', '{,}')}$ J`
-            ]
-          };
-        } else {
-          const Q = pick([20, 50, 100, 150]);
-          const U = pick([12, 24, 48]);
-          const E_Wh = Q * U;
-          const E_kWh = parseFloat((E_Wh / 1000).toFixed(1));
-          return {
-            statement: `Une batterie a une capacité $Q = ${Q}$ Ah et une tension $U = ${U}$ V. Calcule l'énergie stockée (en Wh puis en kWh, donne la valeur en kWh arrondie à $0{,}1$).`,
-            answer: E_kWh,
-            tolerance: 0.1,
-            unit: 'kWh',
-            hint: '$E = Q \\times U$ donne le résultat en Wh. Diviser par $1000$ pour obtenir des kWh.',
-            solution: [
-              `$E = Q \\times U = ${Q} \\times ${U} = ${E_Wh}$ Wh`,
-              `$E = ${E_Wh} / 1000 = ${String(E_kWh).replace('.', '{,}')}$ kWh`
-            ]
-          };
-        }
+    formulas: [
+      { tex: 'i = \\dfrac{E}{S}', legende: '$i$ : consommation surfacique (kWh/m² par an)<br/>$E$ : consommation annuelle (kWh)<br/>$S$ : surface (m²)' },
+      { tex: 'E_{\\text{attendue}} = E_1 \\times \\dfrac{DJU_2}{DJU_1}', legende: '$E_{\\text{attendue}}$ : chauffage attendu l\'année 2, sans aucun changement (kWh)<br/>$E_1$ : chauffage de l\'année 1 (kWh)<br/>$DJU_1$, $DJU_2$ : degrés jours des deux années' },
+      { tex: '\\eta_g = \\eta_1 \\times \\eta_2 \\times \\eta_3', legende: '$\\eta_g$ : rendement global de la chaîne<br/>$\\eta_1$, $\\eta_2$, $\\eta_3$ : rendements des étages, en valeur décimale' },
+      { tex: 'TR = \\dfrac{I}{G}', legende: '$TR$ : temps de retour (ans)<br/>$I$ : investissement (€)<br/>$G$ : gain annuel (€ par an)' }
+    ],
+    method: {
+      title: 'Du relevé à la décision',
+      steps: [
+        'Relever les consommations et les séparer par énergie et par usage.',
+        'Calculer la consommation surfacique et la comparer à celle de bâtiments semblables.',
+        'Corriger le chauffage avec les DJU avant de comparer deux années.',
+        'Chercher la cause d\'un écart : horaires, consignes, rendement, fuite, changement d\'usage.',
+        'Chiffrer chaque action : énergie économisée, gain annuel, temps de retour.',
+        'Commencer par les réglages, puis vérifier le résultat avec les mêmes indicateurs.'
+      ]
+    },
+    example: {
+      statement: 'Une école a consommé 180 000 kWh de gaz pour le chauffage l\'an dernier, avec 2 000 DJU. Cette année, elle a consommé 189 000 kWh avec 2 200 DJU.<br/><br/>La consommation a augmenté de 5 %. L\'installation est-elle moins performante ?',
+      steps: [
+        'Consommation attendue cette année, sans changement :$$\\begin{aligned} E_{\\text{attendue}} &= 180000 \\times \\dfrac{2200}{2000} \\\\[8pt] E_{\\text{attendue}} &= 198000\\ \\text{kWh} \\end{aligned}$$',
+        'Écart avec la consommation réelle :$$198000 - 189000 = 9000\\ \\text{kWh}$$',
+        'Écart relatif :$$\\dfrac{9000}{198000} = 0{,}045 = 4{,}5\\ \\%$$'
+      ],
+      answer: 'Non. L\'hiver a été plus froid de 10 %. À climat égal, l\'école a économisé 9 000 kWh, soit 4,5 %.'
+    },
+    piege: '<strong>Comparer deux factures sans tenir compte du climat.</strong> Un hiver doux fait croire à une économie, un hiver froid cache un progrès. On corrige avec les DJU, et seulement la part qui dépend du climat : l\'eau chaude et l\'éclairage ne sont pas concernés.<br/><br/>Autre piège : faire la moyenne des rendements d\'une chaîne. Trois étages à 90 % donnent 73 %, pas 90 %.',
+    recap: [
+      'On mesure d\'abord, par énergie et par usage.',
+      'La consommation surfacique compare des bâtiments, les DJU comparent des hivers.',
+      'La signature énergétique fait apparaître une dérive : le mois concerné s\'écarte de la droite.',
+      'Le rendement global est le produit des rendements de la chaîne.',
+      'Les réglages passent avant les travaux, et chaque action se juge à son gain et à son temps de retour.'
+    ]
+  },
+  quiz: [
+    {
+      q: 'Une école de 2 000 m² consomme 240 000 kWh par an, une autre de 3 000 m² consomme 300 000 kWh. Laquelle est la plus performante ?',
+      options: [
+        'La première, car elle consomme moins au total',
+        'La seconde, avec 100 kWh/m² par an',
+        'La première, avec 120 kWh/m² par an',
+        'Les deux sont équivalentes à surface égale'
+      ],
+      answer: 1,
+      correction: '$$\\dfrac{240000}{2000} = 120 \\qquad \\dfrac{300000}{3000} = 100$$À surface égale, la seconde consomme moins. Le total seul ne permet pas de comparer.'
+    },
+    {
+      q: 'Un bâtiment a consommé 10 % de chauffage en moins, avec un hiver plus doux de 15 % en DJU. Que peut-on conclure ?',
+      options: [
+        'L\'installation est devenue plus efficace',
+        'Les deux effets se compensent exactement',
+        'Les DJU ne concernent que l\'eau chaude',
+        'L\'installation a sans doute dérivé'
+      ],
+      answer: 3,
+      correction: 'À fonctionnement égal, la baisse aurait dû être proche de 15 %. Le bâtiment a donc consommé plus que prévu : il faut chercher la cause.'
+    },
+    {
+      q: 'Un variateur (96 %), un moteur (90 %) et un ventilateur (70 %) se suivent. Quel est le rendement global ?',
+      options: ['60 %', '85 %', '70 %', '256 %'],
+      answer: 0,
+      correction: '$$\\eta_g = 0{,}96 \\times 0{,}90 \\times 0{,}70 = 0{,}60$$85 % est la moyenne des trois. Le rendement global est toujours plus faible que celui du moins bon étage.'
+    },
+    {
+      q: 'Sur une signature énergétique, que représente la consommation lue pour un mois à 0 DJU ?',
+      options: [
+        'Les pertes de la chaudière à l\'arrêt',
+        'La consommation du mois le plus froid',
+        'La part qui ne dépend pas du climat',
+        'L\'économie possible avec des travaux'
+      ],
+      answer: 2,
+      correction: 'Sans besoin de chauffage, il reste l\'eau chaude, les auxiliaires et les pertes de distribution. Une valeur élevée invite à regarder ces usages.'
+    },
+    {
+      q: 'Quelle action d\'économie faut-il étudier en premier dans un immeuble de bureaux ?',
+      options: [
+        'Arrêter la ventilation et réduire le chauffage la nuit',
+        'Remplacer la chaudière par une pompe à chaleur',
+        'Isoler la totalité des façades par l\'extérieur',
+        'Poser des panneaux photovoltaïques en toiture'
+      ],
+      answer: 0,
+      correction: 'Un réglage d\'horaires ne coûte presque rien et agit tout de suite. Les travaux lourds se dimensionnent ensuite, sur des besoins déjà réduits.'
+    },
+    {
+      q: 'Une action coûte 6 000 € et économise 1 500 € par an, avec un entretien supplémentaire de 300 € par an. Quel est le temps de retour ?',
+      options: ['4 ans', '3,3 ans', '5 ans', '20 ans'],
+      answer: 2,
+      correction: 'Le gain réel est de $1500 - 300 = 1200$ € par an :$$\\dfrac{6000}{1200} = 5\\ \\text{ans}$$Oublier l\'entretien donne 4 ans.'
+    },
+    {
+      q: 'Le courant dans un câble est divisé par deux après une meilleure répartition des charges. Que deviennent ses pertes par effet Joule ?',
+      options: [
+        'Elles sont divisées par deux',
+        'Elles sont divisées par quatre',
+        'Elles ne changent pas',
+        'Elles sont multipliées par deux'
+      ],
+      answer: 1,
+      correction: 'Les pertes valent $R \\times I^2$ : elles suivent le carré du courant. Une moitié de courant donne un quart des pertes.'
+    },
+    {
+      q: 'Une installation photovoltaïque produit 50 000 kWh par an, dont 40 000 sont consommés sur place. Le site consomme 200 000 kWh. Quel est le taux d\'autoconsommation ?',
+      options: ['20 %', '25 %', '40 %', '80 %'],
+      answer: 3,
+      correction: 'On compare à la production :$$\\dfrac{40000}{50000} = 80\\ \\%$$20 % est la part de la consommation du site couverte par le soleil : c\'est un autre indicateur.'
+    },
+    {
+      q: 'Pourquoi séparer les relevés par usage, avec des sous-compteurs ?',
+      options: [
+        'Pour réduire l\'abonnement du bâtiment',
+        'Pour savoir où agir en premier',
+        'Pour supprimer le compteur général',
+        'Pour corriger l\'effet du climat'
+      ],
+      answer: 1,
+      correction: 'Un total ne dit pas quel équipement consomme trop. Le compteur ne fait pas d\'économie par lui-même : il montre où chercher.'
+    }
+  ],
+  exercices: [
+    {
+      titre: 'Économie corrigée du climat',
+      source: null,
+      generate(){
+        const cas = pick([
+          { t: 'd\'un gymnase', a: 'le réglage des horaires de chauffage', e: [90, 180] },
+          { t: 'd\'une mairie', a: 'l\'équilibrage des radiateurs', e: [120, 260] },
+          { t: 'd\'un collège', a: 'le remplacement des robinets de radiateurs', e: [350, 700] }
+        ]);
+        let E1, d1, d2, Ea, E2, G;
+        do {
+          E1 = 1000 * rand(cas.e[0], cas.e[1]); d1 = 10 * rand(180, 240); d2 = 10 * rand(180, 240);
+          Ea = Math.round(E1 * d2 / d1); E2 = 1000 * Math.round(Ea * randFloat(0.82, 0.93, 2) / 1000); G = Ea - E2;
+        } while (Math.abs(d1 - d2) < 100 || Math.abs((E1 - E2) - G) < 0.15 * G || Math.abs(E1 - E2 * d1 / d2 - G) < 0.03 * G);
+        return {
+          statement: `L'exploitant ${cas.t} veut vérifier l'effet d'une action : ${cas.a}. L'année d'avant, le chauffage avait consommé ${nb(E1)} kWh, avec ${nb(d1)} DJU. L'année d'après, il a consommé ${nb(E2)} kWh, avec ${nb(d2)} DJU.<br/><br/>Il calcule d'abord ce que le bâtiment aurait consommé sans cette action, avec le climat de la seconde année.<br/><br/><strong>Quelle énergie l'action a-t-elle économisée la seconde année, en kWh ?</strong>`,
+          answer: G, tolerance: Math.max(2, 0.01 * G), unit: 'kWh',
+          pieges: [E1 - E2, E1 - E2 * d1 / d2, Math.round(E1 * d1 / d2) - E2],
+          hint: 'La consommation de chauffage est proportionnelle aux DJU. Ramène la première année au climat de la seconde, puis compare.',
+          solution: [
+            `Consommation attendue sans l'action :$$\\begin{aligned} E_{\\text{attendue}} &= E_1 \\times \\dfrac{DJU_2}{DJU_1} \\\\[8pt] E_{\\text{attendue}} &= ${E1} \\times \\dfrac{${d2}}{${d1}} \\\\[8pt] E_{\\text{attendue}} &= ${Ea}\\ \\text{kWh} \\end{aligned}$$`,
+            `Énergie économisée :$$${Ea} - ${E2} = ${G}\\ \\text{kWh}$$`,
+            `La différence entre les deux relevés, sans correction, serait trompeuse : les deux hivers n'ont pas été aussi froids.`
+          ]
+        };
       }
     },
-
-    probleme: {
-      context: 'Un véhicule électrique embarque une batterie Li-ion ($Q = 100$ Ah, $U = 48$ V) et un pack de supercondensateurs ($C = 60$ F, $V_{\\max} = 48$ V) pour le freinage régénératif. La chaîne de traction a un rendement global $\\eta_g = 82\\%$. Le véhicule roule à puissance utile constante $P_u = 8$ kW.',
-      tasks: [
-        'Calculer l\'énergie stockée dans la batterie ($E_B = Q \\times U$, en kWh) et dans les supercondensateurs ($E_C = \\frac{1}{2}CV^2$, en kJ et en Wh). Comparer.',
-        'Calculer la puissance absorbée $P_a = P_u / \\eta_g$ et l\'autonomie sur batterie seule.',
-        'Le véhicule freine de $60$ km/h à $0$ (masse $m = 800$ kg). L\'énergie cinétique récupérée est $E_k = \\frac{1}{2}mv^2$. Quel pourcentage de $E_k$ peut être absorbé par les supercondensateurs (supposés initialement déchargés) ?'
-      ],
-      solutions: [
-        '$E_B = 100 \\times 48 = 4800$ Wh $= 4{,}8$ kWh. $E_C = \\frac{1}{2} \\times 60 \\times 48^2 = 69\\,120$ J $= 69{,}1$ kJ $= 19{,}2$ Wh. La batterie stocke $4800 / 19{,}2 = 250$ fois plus.',
-        '$P_a = 8000 / 0{,}82 = 9756$ W. Autonomie $= E_B / P_a = 4800 / 9756 = 0{,}492$ h $\\approx 29{,}5$ min.',
-        '$v = 60/3{,}6 = 16{,}67$ m/s. $E_k = \\frac{1}{2} \\times 800 \\times 16{,}67^2 = 111\\,111$ J $= 111{,}1$ kJ. Les supercaps absorbent $69{,}1$ kJ max, soit $69{,}1/111{,}1 = 62{,}2\\%$ de l\'énergie cinétique.'
-      ],
-      finalAnswer: '$E_B = 4{,}8$ kWh, $E_C = 69{,}1$ kJ ($19{,}2$ Wh), autonomie $\\approx 29{,}5$ min, récupération au freinage : $62{,}2\\%$.'
+    {
+      titre: 'Consommation surfacique toutes énergies',
+      source: null,
+      generate(){
+        const cas = pick([
+          { t: 'd\'une bibliothèque', s: [9, 25], g: [60, 100], e: [25, 45] },
+          { t: 'd\'un hôtel', s: [20, 60], g: [90, 150], e: [60, 110] },
+          { t: 'd\'un lycée', s: [80, 150], g: [70, 110], e: [15, 30] }
+        ]);
+        const S = 100 * rand(cas.s[0], cas.s[1]);
+        const g = 100 * Math.round(S * rand(cas.g[0], cas.g[1]) / 100), e = 100 * Math.round(S * rand(cas.e[0], cas.e[1]) / 100);
+        const p = pick([5, 10, 15]), a = Math.round(e * p / 100);
+        const i = parseFloat(((g + e + a) / S).toFixed(1));
+        return {
+          statement: `Le gestionnaire ${cas.t} de ${nb(S)} m² dresse le bilan de l'année. Les factures indiquent ${nb(g)} kWh de gaz et ${nb(e)} kWh d'électricité achetée. Les panneaux solaires ont fourni en plus ${nb(a)} kWh, consommés sur place et absents des factures.<br/><br/>Il veut comparer les besoins réels du bâtiment à ceux d'autres sites, en énergie finale.<br/><br/><strong>Quelle est la consommation surfacique totale, en kWh/m² par an, arrondie au dixième ?</strong>`,
+          answer: i, tolerance: 0.2, unit: 'kWh/m²',
+          pieges: [(g + e) / S, g / S, (g + e - a) / S],
+          hint: 'L\'énergie solaire consommée sur place a bien servi au bâtiment. Additionne toutes les énergies, puis divise par la surface.',
+          solution: [
+            `Énergie totale consommée :$$\\begin{aligned} E &= ${g} + ${e} + ${a} \\\\[4pt] E &= ${g + e + a}\\ \\text{kWh} \\end{aligned}$$`,
+            `Consommation surfacique :$$\\begin{aligned} i &= \\dfrac{${g + e + a}}{${S}} \\\\[8pt] i &= ${fr(i, 1)}\\ \\text{kWh/m²} \\end{aligned}$$`
+          ]
+        };
+      }
     },
-
-    evaluation: {
-      title: 'Évaluation — Gestion de l\'Énergie',
-      duration: '20 min',
-      questions: [
-        {
-          statement: 'Le rendement global de 3 étages ($\\eta_1 = 92\\%$, $\\eta_2 = 95\\%$, $\\eta_3 = 88\\%$) est (en %, arrondi à $0{,}1$) :',
-          type: 'numeric',
-          answer: 76.9,
-          tolerance: 0.5,
-          unit: '%',
-          points: 2,
-          correction: '$\\eta_g = 0{,}92 \\times 0{,}95 \\times 0{,}88 = 0{,}769 = 76{,}9\\%$.'
-        },
-        {
-          statement: 'L\'énergie d\'un condensateur $C = 10$ F à $V = 5$ V est :',
-          type: 'numeric',
-          answer: 125,
-          tolerance: 1,
-          unit: 'J',
-          points: 2,
-          correction: '$E = \\frac{1}{2}CV^2 = \\frac{1}{2} \\times 10 \\times 25 = 125$ J.'
-        },
-        {
-          statement: 'Une batterie de 100 Ah, 24 V. L\'énergie stockée est (en kWh) :',
-          type: 'numeric',
-          answer: 2.4,
-          tolerance: 0.05,
-          unit: 'kWh',
-          points: 3,
-          correction: '$E = Q \\times U = 100 \\times 24 = 2400$ Wh $= 2{,}4$ kWh.'
-        },
-        {
-          statement: 'Les pertes Joule $P_J = RI^2$ : si on double le courant, les pertes sont :',
-          type: 'multiple-choice',
-          options: [
-            'Doublées',
-            'Quadruplées',
-            'Inchangées',
-            'Divisées par 2'
-          ],
-          answer: 1,
-          points: 3,
-          correction: '$P_J = R(2I)^2 = 4RI^2$ : les pertes sont quadruplées. C\'est pourquoi le transport haute tension (faible courant) minimise les pertes.'
-        }
+    {
+      titre: 'Rendement d\'une chaîne de ventilation',
+      source: null,
+      generate(){
+        const cas = pick([
+          { t: 'Dans une piscine', p: [25, 60] },
+          { t: 'Dans un atelier de peinture', p: [40, 110] },
+          { t: 'Dans un petit cinéma', p: [8, 25] }
+        ]);
+        const Pu = rand(cas.p[0], cas.p[1]) / 10, a = rand(94, 97), b = rand(82, 92), c = rand(58, 74);
+        const eg = parseFloat((a * b * c / 1e6).toFixed(3));
+        const Pa = parseFloat((Pu / eg).toFixed(2));
+        return {
+          statement: `${cas.t}, l'air soufflé par la CTA reçoit une puissance utile de ${nb(Pu, 1)} kW. L'électricité passe d'abord par un variateur (rendement ${a} %), puis par le moteur (${b} %) et enfin par le ventilateur (${c} %).<br/><br/>Le technicien veut savoir quelle puissance il devrait lire au compteur électrique.<br/><br/><strong>Quelle puissance électrique la chaîne absorbe-t-elle, en kW, arrondie au centième ? Arrondis le rendement global au millième.</strong>`,
+          answer: Pa, tolerance: Math.max(0.02, 0.01 * Pa), unit: 'kW',
+          pieges: [Pu * eg, Pu / ((a + b + c) / 300), Pu / (c / 100)],
+          hint: 'Le rendement global est le produit des trois rendements. La puissance absorbée est plus grande que la puissance utile.',
+          solution: [
+            `Rendement global :$$\\begin{aligned} \\eta_g &= ${fr(a / 100, 2)} \\times ${fr(b / 100, 2)} \\times ${fr(c / 100, 2)} \\\\[4pt] \\eta_g &= ${fr(eg, 3)} \\end{aligned}$$`,
+            `Puissance absorbée :$$\\begin{aligned} P_a &= \\dfrac{P_u}{\\eta_g} = \\dfrac{${fr(Pu, 1)}}{${fr(eg, 3)}} \\\\[8pt] P_a &= ${fr(Pa, 2)}\\ \\text{kW} \\end{aligned}$$`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Temps de retour d\'une action',
+      source: null,
+      generate(){
+        const cas = pick([
+          { t: 'Le syndic d\'un immeuble', a: 'calorifuger les tuyauteries de la chaufferie', e: [18, 45], i: [3, 6] },
+          { t: 'Le directeur d\'un supermarché', a: 'fermer les vitrines froides avec des portes', e: [60, 140], i: [4, 8] },
+          { t: 'Le responsable d\'une salle de spectacle', a: 'récupérer la chaleur de l\'air extrait', e: [30, 70], i: [6, 10] }
+        ]);
+        const E = 1000 * rand(cas.e[0], cas.e[1]), c = rand(9, 18), m = 50 * rand(3, 10);
+        const eco = E * c / 100, G = eco - m, I = 100 * Math.round(G * randFloat(cas.i[0], cas.i[1], 1) / 100);
+        const t = parseFloat((I / G).toFixed(1));
+        return {
+          statement: `${cas.t} envisage de ${cas.a}. Les travaux coûtent ${nb(I)} € et permettraient d'économiser ${nb(E)} kWh par an. L'énergie est payée ${nb(c / 100, 2)} € par kWh. L'installation demanderait ${m} € d'entretien supplémentaire par an.<br/><br/>On suppose que le prix de l'énergie reste constant.<br/><br/><strong>Quel est le temps de retour, en années, arrondi au dixième ?</strong>`,
+          answer: t, tolerance: 0.1, unit: 'ans',
+          pieges: [I / eco, I / (eco + m), G / I].filter(x => Math.abs(x - t) > 0.12),
+          hint: 'Calcule l\'économie annuelle en euros, puis retire l\'entretien. Divise l\'investissement par ce gain.',
+          solution: [
+            `Économie annuelle d'énergie, en euros :$$${E} \\times ${fr(c / 100, 2)} = ${fr(eco)}\\ \\text{€}$$`,
+            `Gain annuel après entretien :$$${fr(eco)} - ${m} = ${fr(G)}\\ \\text{€}$$`,
+            `Temps de retour :$$\\begin{aligned} TR &= \\dfrac{I}{G} = \\dfrac{${I}}{${fr(G)}} \\\\[8pt] TR &= ${fr(t, 1)}\\ \\text{ans} \\end{aligned}$$`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Comparer deux groupes froids',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2020',
+      enonce: 'Un immeuble de bureaux a besoin en moyenne de 150 kW de froid, 12 heures par jour, pendant 180 jours. Le groupe prévu a une efficacité saisonnière de 4,1 : il fournit 4,1 kWh de froid pour 1 kWh d\'électricité. L\'électricité coûte 0,15 € par kWh.<br/><br/>Son prix est de 151 500 €, avec une remise de 5 %. Un modèle concurrent coûte 149 500 €, sans remise, et ferait économiser 445 € par an sur la facture.<br/><br/><strong>1. Calcule la consommation électrique annuelle du groupe prévu et son coût.<br/>2. Calcule le surcoût du modèle concurrent et son temps de retour.<br/>3. Le client accepte 10 ans au maximum. Que lui conseilles-tu ?</strong>',
+      correction: [
+        '<strong>1.</strong> Énergie de froid produite :$$150 \\times 180 \\times 12 = 324000\\ \\text{kWh}$$Électricité consommée :$$\\dfrac{324000}{4{,}1} = 79024\\ \\text{kWh}$$Coût annuel :$$79024 \\times 0{,}15 = 11854\\ \\text{€}$$',
+        '<strong>2.</strong> Prix du groupe prévu, avec la remise :$$151500 \\times 0{,}95 = 143925\\ \\text{€}$$Surcoût du concurrent :$$149500 - 143925 = 5575\\ \\text{€}$$Temps de retour :$$\\dfrac{5575}{445} = 12{,}5\\ \\text{ans}$$',
+        '<strong>3.</strong> Garder le groupe prévu : 12,5 ans dépassent la limite de 10 ans. L\'économie de 445 € ne représente que 4 % environ de la facture annuelle.'
+      ]
+    },
+    {
+      titre: 'Changer l\'appoint d\'une production solaire',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2021',
+      enonce: 'Un site produit son eau chaude avec des capteurs solaires et un appoint électrique. De novembre à mars, on envisage de remplacer cet appoint par la chaudière bois, qui fonctionne déjà pour le chauffage.<br/><br/>Pendant ces cinq mois, les besoins et la production solaire sont, en kWh :<br/>• novembre : 1 854 et 590 ;<br/>• décembre : 2 338 et 240 ;<br/>• janvier : 3 261 et 690 ;<br/>• février : 2 046 et 450 ;<br/>• mars : 1 726 et 920.<br/><br/>Le kWh coûte 0,08 € à l\'électricité et 0,024 € au bois. La modification coûte 3 000 €.<br/><br/><strong>1. Quelle énergie l\'appoint doit-il fournir de novembre à mars ?<br/>2. Quel est le gain annuel ?<br/>3. Calcule le temps de retour et cite une raison qui pourrait l\'allonger.</strong>',
+      correction: [
+        '<strong>1.</strong> Besoins des cinq mois :$$1854 + 2338 + 3261 + 2046 + 1726 = 11225$$Production solaire :$$590 + 240 + 690 + 450 + 920 = 2890$$Énergie d\'appoint :$$11225 - 2890 = 8335\\ \\text{kWh}$$',
+        '<strong>2.</strong> Gain sur chaque kWh :$$0{,}08 - 0{,}024 = 0{,}056\\ \\text{€}$$Gain annuel :$$8335 \\times 0{,}056 = 467\\ \\text{€}$$',
+        '<strong>3.</strong> $$\\dfrac{3000}{467} = 6{,}4\\ \\text{ans}$$La modification est intéressante si l\'installation doit durer bien plus longtemps. Le temps de retour réel sera plus long à cause du rendement de la chaudière bois et de l\'électricité du circulateur ajouté.'
+      ]
+    },
+    {
+      titre: 'Autoconsommation photovoltaïque d\'un grand site',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2021',
+      enonce: 'Sur une année, un site consomme 2 237 444 kWh d\'électricité. Ses panneaux photovoltaïques produisent 745 719 kWh, dont 598 496 kWh sont consommés sur place. Le reste est vendu.<br/><br/>Le bâtiment a une surface de 28 000 m². Sa consommation était de 150,8 kWh d\'énergie primaire par m² et par an avant les panneaux. Dans cette étude, 1 kWh d\'électricité vaut 2,58 kWh d\'énergie primaire. L\'objectif est de descendre à 90 kWh/m² ou moins.<br/><br/><strong>1. Calcule le taux d\'autoconsommation et la part de la consommation du site couverte par le soleil.<br/>2. Calcule la baisse de consommation en énergie primaire, par m².<br/>3. L\'objectif est-il atteint ?</strong>',
+      correction: [
+        '<strong>1.</strong> Taux d\'autoconsommation :$$\\dfrac{598496}{745719} = 0{,}803 = 80{,}3\\ \\%$$Part de la consommation couverte :$$\\dfrac{598496}{2237444} = 0{,}267 = 26{,}7\\ \\%$$',
+        '<strong>2.</strong> Énergie primaire économisée :$$598496 \\times 2{,}58 = 1544120\\ \\text{kWh}$$Par mètre carré :$$\\dfrac{1544120}{28000} = 55{,}1\\ \\text{kWh/m²}$$',
+        '<strong>3.</strong> Nouvelle consommation :$$150{,}8 - 55{,}1 = 95{,}7\\ \\text{kWh/m²}$$L\'objectif de 90 kWh/m² n\'est pas atteint, mais il ne manque que 5,7 kWh/m². D\'autres actions, comme la réduction de l\'éclairage ou de la ventilation la nuit, peuvent combler cet écart.'
       ]
     }
-  });
+  ],
+  probleme: {
+    context: 'Une école de 2 500 m² a consommé 260 000 kWh de gaz pour le chauffage et 60 000 kWh d\'électricité l\'an dernier, avec 2 100 DJU. Les écoles semblables de la ville consomment en moyenne 105 kWh/m² par an, toutes énergies.<br/><br/>Le gaz coûte 0,10 € par kWh et l\'électricité 0,18 € par kWh. Deux actions sont proposées. Action A : régler les horaires de chauffage, pour 600 €, avec 12 % de gaz économisé. Action B : remplacer l\'éclairage, pour 14 000 €, avec 15 000 kWh d\'électricité économisés par an.',
+    tasks: [
+      'Calculer la consommation surfacique de l\'école et la comparer à la moyenne.',
+      'Calculer le gain annuel et le temps de retour de l\'action A.',
+      'Calculer le gain annuel et le temps de retour de l\'action B.',
+      'L\'action A est réalisée. L\'année suivante, le chauffage consomme 220 000 kWh avec 1 950 DJU. L\'économie annoncée de 12 % est-elle atteinte ?',
+      'Proposer un ordre pour les actions et un moyen de vérifier la seconde.'
+    ],
+    solutions: [
+      '$$\\dfrac{260000 + 60000}{2500} = 128\\ \\text{kWh/m²}$$L\'école dépasse la moyenne de 23 kWh/m², soit 22 %.',
+      'Énergie économisée :$$260000 \\times 0{,}12 = 31200\\ \\text{kWh}$$Gain annuel :$$31200 \\times 0{,}10 = 3120\\ \\text{€}$$Temps de retour :$$\\dfrac{600}{3120} = 0{,}19\\ \\text{an}$$Cela représente un peu plus de deux mois.',
+      'Gain annuel :$$15000 \\times 0{,}18 = 2700\\ \\text{€}$$Temps de retour :$$\\dfrac{14000}{2700} = 5{,}2\\ \\text{ans}$$',
+      'Consommation attendue sans l\'action :$$260000 \\times \\dfrac{1950}{2100} = 241429\\ \\text{kWh}$$Économie réelle :$$\\dfrac{241429 - 220000}{241429} = 0{,}089 = 8{,}9\\ \\%$$L\'économie existe, mais elle n\'atteint pas les 12 % annoncés. Il faut contrôler les horaires et les consignes réellement appliqués.',
+      'L\'action A d\'abord : elle est remboursée en quelques mois. L\'action B ensuite. Pour la vérifier, on pose un sous-compteur sur l\'éclairage et on compare les relevés avant et après, à durée d\'occupation égale.'
+    ],
+    finalAnswer: 'L\'école consomme 128 kWh/m², soit 22 % de plus que la moyenne. Le réglage des horaires est remboursé en deux mois environ, l\'éclairage en 5,2 ans. Après correction du climat, le réglage a économisé 8,9 % au lieu de 12 % : il reste une marge à trouver.'
+  }
+});

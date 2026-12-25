@@ -1,237 +1,296 @@
 /* =========================================================
    Spark Learning – data/fed-bts/fed-bts-b4-2-reseaux-aerauliques.js
-   BTS FED — S8-B4-2 Réseaux aérauliques — composants, ventilateurs, puissance absorbée
+   Génie climatique : réseaux aérauliques
    ========================================================= */
 
 window.MODULES.push({
-    id: 'fed-bts-b4-2-reseaux-aerauliques',
-    level: 3, subject: 'fed',
-    icon: '💨',
-    title: 'Réseaux aérauliques',
-    subtitle: 'Composants, ventilateurs hélicoïdes/centrifuges, puissance absorbée',
-    keywords: ['Gaines', 'Registres', 'Ventilateur centrifuge', 'Ventilateur hélicoïde', 'Puissance aéraulique'],
-    physics: 'Faire circuler de l\'air dans un réseau de gaines demande de vaincre des <strong>pertes de charge</strong> (module « Dynamique des fluides en réseau CVC »), exactement comme pour l\'eau d\'un réseau hydraulique (module « Réseaux hydrauliques ») — sauf que le fluide est de l\'air, et que l\'organe moteur n\'est plus un circulateur mais un <strong>ventilateur</strong>.',
+  id: 'fed-bts-b4-2-reseaux-aerauliques',
+  level: 3, subject: 'fed',
+  programmes: ['fed', 'gcb'],
+  title: 'Réseaux aérauliques',
+  subtitle: 'Gaines, ventilateurs et puissance absorbée',
+  keywords: ['Gaine', 'Registre', 'Ventilateur centrifuge', 'Ventilateur hélicoïde', 'Puissance aéraulique', 'Vitesse variable'],
 
-    cours: {
-      intro: 'Un <strong>réseau aéraulique</strong> distribue de l\'air (traitement d\'air, module « Traitement d\'air » ; ventilation, module « Ventilation ») via un ensemble de composants : <strong>gaines</strong> (rigides ou souples), <strong>registres</strong> (réglage de débit), <strong>filtres</strong> (qualité d\'air), <strong>diffuseurs</strong> (soufflage dans le local) et <strong>pièges à son</strong> (atténuation acoustique, module « Acoustique appliquée »).<br/><br/>Le moteur de ce réseau est un <strong>ventilateur</strong>, dont il existe deux grandes familles constructives : le ventilateur <strong>hélicoïde</strong> (hélice simple, adapté aux faibles pertes de charge, par exemple une extraction directe en façade) et le ventilateur <strong>centrifuge</strong> (roue à aubes, capable de vaincre des pertes de charge plus importantes, adapté aux réseaux de gaines longs avec filtres et batteries).<br/><br/>Comme pour un circulateur hydraulique, la consommation électrique d\'un ventilateur dépend directement du <strong>débit d\'air</strong> à fournir et de la <strong>perte de charge totale</strong> du réseau à vaincre — le principe est rigoureusement le même qu\'en hydraulique (module « Réseaux hydrauliques »), seule la nature du fluide change.',
-      definitions: [
-        { term: 'Ventilateur hélicoïde', def: 'Ventilateur à hélice simple, monté directement dans le flux d\'air (souvent en paroi ou en gaine courte), adapté aux faibles pertes de charge et aux grands débits à basse pression.' },
-        { term: 'Ventilateur centrifuge', def: 'Ventilateur à roue à aubes, qui accélère l\'air radialement avant de le rediriger vers la sortie, capable de vaincre des pertes de charge plus élevées — adapté aux réseaux de gaines longs, avec filtres, batteries ou pièges à son.' },
-        { term: 'Registre', def: 'Organe de réglage manuel ou motorisé qui ajuste le débit d\'air dans une gaine, utilisé notamment pour l\'équilibrage du réseau.' },
-        { term: 'Piège à son', def: 'Élément de gaine garni d\'un matériau absorbant, destiné à atténuer le niveau sonore transmis par le réseau (dimensionnement au module « Acoustique appliquée »).' },
-        { term: 'Puissance aéraulique $P_{\\text{aer}}$', def: 'Puissance mécanique que le ventilateur transmet réellement à l\'air : $P_{\\text{aer}} = \\Delta P \\times Q_v$, avec $\\Delta P$ la perte de charge totale du réseau (Pa) et $Q_v$ le débit volumique (m³/s).' },
-        { term: 'Puissance absorbée $P_{\\text{abs}}$', def: 'Puissance électrique réellement consommée par le ventilateur : $P_{\\text{abs}} = P_{\\text{aer}}/\\eta$, avec $\\eta$ le rendement global (moteur + roue), typiquement $0{,}4$ à $0{,}7$ selon la technologie et le point de fonctionnement.' }
-      ],
-      method: {
-        title: 'Calculer la puissance absorbée d\'un ventilateur',
-        steps: [
-          '<strong>Déterminer le point de fonctionnement</strong> du réseau (débit $Q_v$ et perte de charge totale $\\Delta P$), comme au module « Dynamique des fluides en réseau CVC ».',
-          '<strong>Convertir le débit</strong> en m³/s si besoin (division par $3\\,600$ à partir de m³/h).',
-          '<strong>Calculer la puissance aéraulique</strong> $P_{\\text{aer}} = \\Delta P \\times Q_v$.',
-          '<strong>Diviser par le rendement</strong> $\\eta$ du ventilateur pour obtenir la puissance absorbée $P_{\\text{abs}} = P_{\\text{aer}}/\\eta$.',
-          '<strong>Choisir la technologie</strong> (hélicoïde ou centrifuge) selon l\'ordre de grandeur de $\\Delta P$ : un hélicoïde convient à de faibles pertes de charge, un centrifuge devient nécessaire dès que le réseau se complexifie (filtres, batteries, longueur importante).'
-        ]
-      },
-      example: {
-        statement: 'Une centrale de traitement d\'air doit fournir un débit $Q_v=1\\,500$ m³/h contre une perte de charge totale $\\Delta P=250$ Pa (réseau avec filtres et batterie), avec un rendement global du ventilateur $\\eta=0{,}55$.<br/><br/>Calculer la puissance aéraulique puis la puissance absorbée de ce ventilateur.',
-        steps: [
-          'Conversion du débit : $Q_v = 1\\,500/3\\,600 \\approx 0{,}417$ m³/s.',
-          '$P_{\\text{aer}} = \\Delta P \\times Q_v = 250 \\times 0{,}417 \\approx 104{,}2$ W.',
-          '$P_{\\text{abs}} = P_{\\text{aer}}/\\eta = 104{,}2/0{,}55 \\approx 189{,}5$ W.'
-        ],
-        answer: '$P_{\\text{abs}} \\approx 189{,}5$ W : une perte de charge de $250$ Pa (filtres + batterie) justifie ici un ventilateur <strong>centrifuge</strong> plutôt qu\'un hélicoïde, qui ne serait pas capable de vaincre une telle résistance à ce débit.'
-      },
-      formulas: [
-        '$P_{\\text{aer}} = \\Delta P \\times Q_v$ (puissance aéraulique, en W, avec $\\Delta P$ en Pa et $Q_v$ en m³/s)',
-        '$P_{\\text{abs}} = P_{\\text{aer}}/\\eta$ (puissance absorbée, en W)'
-      ],
-      diagram: {
-        theme: 'fed',
-        kicker: 'Deux technologies de ventilateur',
-        title: 'Hélicoïde (faible ΔP) contre centrifuge (ΔP plus élevée)',
-        description: 'Le domaine d\'emploi typique d\'un ventilateur hélicoïde se limite aux faibles pertes de charge, tandis que le ventilateur centrifuge couvre une plage de pertes de charge beaucoup plus large, au prix d\'un encombrement et d\'un coût généralement supérieurs.',
-        svg: `
-          <svg viewBox="0 0 480 240" role="img" aria-labelledby="aer-graph-title aer-graph-desc">
-            <title id="aer-graph-title">Domaines d'emploi compares helicoide et centrifuge</title>
-            <desc id="aer-graph-desc">Graphique perte de charge en fonction du debit. Une bande basse et etroite en hauteur represente le domaine d'emploi du ventilateur helicoide, limite aux faibles pertes de charge. Une bande plus haute et plus large represente le domaine d'emploi du ventilateur centrifuge, capable de couvrir des pertes de charge nettement superieures.</desc>
-
-            <line class="frame-line" x1="55" y1="220" x2="440" y2="220"></line>
-            <line class="guide-line" x1="55" y1="20" x2="55" y2="220"></line>
-
-            <!-- domaine helicoide -->
-            <rect class="frame-line" x="70" y="185" width="200" height="30" fill="none"></rect>
-            <text class="label-soft" x="170" y="204" text-anchor="middle">Hélicoïde</text>
-
-            <!-- domaine centrifuge -->
-            <rect class="frame-line" x="70" y="45" width="340" height="130" fill="none"></rect>
-            <text class="label-soft" x="240" y="70" text-anchor="middle">Centrifuge</text>
-
-            <text class="label-soft" x="245" y="235" text-anchor="middle">Débit Qv</text>
-            <text class="label-soft" x="50" y="15" text-anchor="start">Perte de charge ΔP</text>
-          </svg>
-        `,
-        notes: [
-          'Le domaine du <strong>ventilateur hélicoïde</strong> reste limité aux faibles pertes de charge : au-delà, il ne parvient plus à maintenir le débit voulu.',
-          'Le domaine du <strong>ventilateur centrifuge</strong> couvre une plage bien plus large, en débit comme en perte de charge.',
-          'Le choix entre les deux dépend directement du réseau à desservir : longueur de gaine, nombre de filtres et batteries, présence de pièges à son.'
-        ],
-        reading: 'Compare la hauteur des deux domaines : plus la perte de charge du réseau est élevée, plus on sort du domaine d\'emploi de l\'hélicoïde pour entrer dans celui du centrifuge.',
-        caption: 'Domaines d\'emploi comparés d\'un ventilateur hélicoïde et d\'un ventilateur centrifuge, selon débit et perte de charge.'
-      },
-      recap: [
-        'Un réseau aéraulique combine <strong>gaines</strong>, <strong>registres</strong>, <strong>filtres</strong>, <strong>diffuseurs</strong> et <strong>pièges à son</strong>.',
-        'Le <strong>ventilateur hélicoïde</strong> convient aux faibles pertes de charge ; le <strong>ventilateur centrifuge</strong> couvre une plage bien plus large.',
-        'Puissance aéraulique utile : $P_{\\text{aer}} = \\Delta P \\times Q_v$, avec $\\Delta P$ en Pa et $Q_v$ en m³/s.',
-        'Puissance réellement absorbée : $P_{\\text{abs}} = P_{\\text{aer}}/\\eta$, toujours supérieure à $P_{\\text{aer}}$.',
-        'Le principe est rigoureusement identique à celui d\'un circulateur hydraulique (module « Réseaux hydrauliques ») : seule la nature du fluide (air contre eau) et les unités ($\\Delta P$ en Pa plutôt qu\'en m CE) changent.'
-      ],
-      piege: 'Le piège classique est de vouloir réutiliser directement $\\rho \\times g \\times Q \\times H$ (formule hydraulique du module « Réseaux hydrauliques ») pour un réseau d\'air : la perte de charge aéraulique se donne directement en <strong>pascals (Pa)</strong>, pas en mètres de colonne de fluide, donc la formule se simplifie en $P_{\\text{aer}} = \\Delta P \\times Q_v$ sans terme $\\rho \\times g$ séparé (il est déjà implicitement contenu dans le $\\Delta P$ exprimé en Pa). Ne pas non plus confondre le débit $Q_v$ en m³/s (utilisé dans la formule) avec le débit en m³/h couramment affiché sur les catalogues constructeurs — la conversion ($/3\\,600$) est indispensable avant tout calcul.'
+  cours: {
+    intro: 'Une salle de réunion reçoit trop peu d\'air et la bouche de soufflage siffle. La gaine est-elle trop petite, le filtre encrassé ou le ventilateur mal réglé ?<br/><br/>Pour répondre, le technicien suit le trajet de l\'air, du ventilateur jusqu\'à la bouche, et compare les débits, les vitesses et les pressions aux valeurs prévues.',
+    principe: 'Un ventilateur donne de la pression à l\'air. Cette pression compense les pertes de charge des filtres, des batteries, des gaines et des bouches.<br/><br/><strong>Vitesse et bruit.</strong> Pour un même débit, une gaine étroite oblige l\'air à aller plus vite : les pertes de charge et le bruit augmentent. On choisit donc le diamètre à partir d\'une vitesse maximale.<br/><br/><strong>Deux familles de ventilateurs.</strong> Le ventilateur hélicoïde pousse l\'air dans l\'axe de son hélice : il convient aux grands débits sous faible pression, comme une extraction en paroi. Le ventilateur centrifuge aspire l\'air au centre de sa roue et le rejette sur le côté : il donne plus de pression et convient aux réseaux de gaines avec filtres et batteries.<br/><br/><strong>Équilibrage.</strong> Les registres freinent les branches favorisées, proches du ventilateur, pour que chaque bouche reçoive son débit.<br/><br/><strong>Vitesse variable.</strong> Quand on ralentit un ventilateur sur un réseau donné, le débit baisse comme la vitesse, la pression comme son carré et la puissance comme son cube.',
+    diagram: {
+      title: 'Le trajet de l\'air dans un réseau de soufflage',
+      svg: `
+        <svg viewBox="0 0 360 230" role="img" aria-labelledby="ra-t ra-d">
+          <title id="ra-t">Schéma d'un réseau de soufflage</title>
+          <desc id="ra-d">L'air entre à gauche dans une gaine. Il traverse un filtre, une batterie, un ventilateur puis un piège à son. La gaine alimente deux branches verticales. Chaque branche porte un registre et se termine par un diffuseur.</desc>
+          <path class="trait-doux" d="M24 70H336V186M24 110H234V186M264 186V110H306V186"/>
+          <path class="froid" d="M2 90H20M13 85L20 90L13 95"/>
+          <path class="trait" d="M46 70V110M64 70V110M46 70L64 80L46 90L64 100L46 110"/>
+          <path class="trait" d="M95 70H115V110H95ZM95 110L115 70"/>
+          <circle class="trait" cx="158" cy="90" r="17"/>
+          <path class="trait" d="M150 75L175 90L150 105"/>
+          <path class="trait" d="M196 70H226V80H196ZM196 100H226V110H196ZM200 80L206 70M210 80L216 70M200 110L206 100M210 110L216 100"/>
+          <path class="trait" d="M236 156L262 140M308 156L334 140"/>
+          <circle class="point" cx="249" cy="148" r="3"/>
+          <circle class="point" cx="321" cy="148" r="3"/>
+          <path class="trait" d="M234 186L226 198H272L264 186ZM306 186L298 198H344L336 186Z"/>
+          <text class="texte" x="52" y="58" font-size="13" text-anchor="middle">Filtre</text>
+          <text class="texte" x="105" y="58" font-size="13" text-anchor="middle">Batterie</text>
+          <text class="texte" x="211" y="58" font-size="13" text-anchor="middle">Piège à son</text>
+          <text class="texte" x="156" y="128" font-size="13" text-anchor="middle">Ventilateur</text>
+          <text class="texte" x="224" y="154" font-size="13" text-anchor="end">Registres</text>
+          <text class="texte" x="285" y="218" font-size="13" text-anchor="middle">Diffuseurs</text>
+        </svg>`,
+      caption: 'Réseau de soufflage : le ventilateur compense les pertes de charge de tous les éléments placés sur le trajet de l\'air.'
     },
-
-    quiz: [
-      {
-        q: 'Un ventilateur hélicoïde, comparé à un ventilateur centrifuge, est plutôt adapté à :',
-        options: [
-          'Des réseaux longs avec filtres et batteries, à perte de charge élevée',
-          'Des applications à faible perte de charge, comme une extraction directe en façade',
-          'Uniquement les réseaux d\'eau glacée',
-          'Le dimensionnement d\'un vase d\'expansion'
-        ],
-        answer: 1,
-        correction: 'Le ventilateur hélicoïde convient aux faibles pertes de charge ; dès que le réseau se complexifie (filtres, batteries, longueur), le ventilateur centrifuge devient nécessaire.'
-      },
-      {
-        q: 'La formule $P_{\\text{aer}} = \\Delta P \\times Q_v$ donne :',
-        options: [
-          'La puissance absorbée directement, sans tenir compte du rendement',
-          'La puissance aéraulique utile, réellement transmise à l\'air',
-          'Le débit volumique du réseau',
-          'La perte de charge totale du réseau'
-        ],
-        answer: 1,
-        correction: 'Cette formule donne la puissance aéraulique utile ; la puissance électrique réellement absorbée s\'obtient en divisant par le rendement $\\eta$ du ventilateur.'
-      },
-      {
-        q: 'Un piège à son, dans un réseau aéraulique, a pour fonction principale de :',
-        options: [
-          'Filtrer les particules de l\'air',
-          'Atténuer le niveau sonore transmis par le réseau de gaines',
-          'Augmenter le débit d\'air',
-          'Remplacer un registre de réglage'
-        ],
-        answer: 1,
-        correction: 'Le piège à son est garni d\'un matériau absorbant destiné à réduire la transmission acoustique dans le réseau de gaines, en complément du travail vu au module « Acoustique appliquée ».'
-      }
+    definitions: [
+      { term: 'Perte de charge $\\Delta p$', def: 'Baisse de pression de l\'air due aux frottements et aux obstacles, en pascals (Pa). Celle d\'un filtre augmente quand il s\'encrasse.' },
+      { term: 'Registre', def: 'Volet réglable, manuel ou motorisé, qui freine l\'air dans une gaine. Il sert à équilibrer le réseau ou à fermer une branche.' },
+      { term: 'Diffuseur', def: 'Bouche qui répartit l\'air soufflé dans le local. Son choix évite les courants d\'air et le bruit.' },
+      { term: 'Piège à son', def: 'Tronçon de gaine garni d\'un matériau absorbant. Il réduit le bruit du ventilateur transmis dans les gaines.' },
+      { term: 'Puissance aéraulique $P_{\\text{aér}}$', def: 'Puissance réellement donnée à l\'air par le ventilateur. Elle dépend du débit et de la pression.' },
+      { term: 'Pressostat différentiel', def: 'Appareil qui compare la pression avant et après un filtre et signale un encrassement quand l\'écart dépasse son réglage.' }
     ],
+    formulas: [
+      { tex: 'q_v = v \\times S \\qquad S = \\dfrac{\\pi \\times d^2}{4}', legende: '$q_v$ : débit volumique (m³/s)<br/>$v$ : vitesse moyenne de l\'air (m/s)<br/>$S$ : section de passage (m²)<br/>$d$ : diamètre intérieur d\'une gaine circulaire (m)' },
+      { tex: 'P_{\\text{aér}} = \\Delta p \\times q_v', legende: '$P_{\\text{aér}}$ : puissance aéraulique (W)<br/>$\\Delta p$ : pression fournie par le ventilateur (Pa)<br/>$q_v$ : débit volumique (m³/s)' },
+      { tex: 'P_{\\text{abs}} = \\dfrac{P_{\\text{aér}}}{\\eta}', legende: '$P_{\\text{abs}}$ : puissance électrique absorbée (W)<br/>$\\eta$ : rendement global du ventilateur et de son moteur, sans unité' },
+      { tex: '\\dfrac{q_{v2}}{q_{v1}} = \\dfrac{n_2}{n_1} \\qquad \\dfrac{P_2}{P_1} = \\left(\\dfrac{n_2}{n_1}\\right)^3', legende: '$n_1$, $n_2$ : vitesses de rotation avant et après le changement (tr/min)<br/>$P_1$, $P_2$ : puissances correspondantes (W)<br/>Valable pour un même réseau et un rendement constant' }
+    ],
+    method: {
+      title: 'Calculer la puissance absorbée par un ventilateur',
+      steps: [
+        'Relever le débit et la somme des pertes de charge : filtres, batteries, gaines, pièges à son et bouches.',
+        'Convertir le débit en m³/s : diviser les m³/h par 3 600.',
+        'Multiplier la pression en pascals par le débit en m³/s pour obtenir la puissance aéraulique.',
+        'Diviser par le rendement global pour obtenir la puissance absorbée.',
+        'Vérifier que la puissance absorbée est plus grande que la puissance aéraulique.'
+      ]
+    },
+    example: {
+      statement: 'Le ventilateur d\'une centrale de traitement d\'air souffle 1 500 m³/h dans un réseau dont les pertes de charge totales valent 250 Pa. Son rendement global est de 0,55.<br/><br/>Calculer la puissance donnée à l\'air, puis la puissance électrique absorbée.',
+      steps: [
+        'Débit en m³/s :$$q_v = \\dfrac{1500}{3600} = 0{,}417\\ \\text{m}^3\\text{/s}$$',
+        'Puissance aéraulique :$$\\begin{aligned} P_{\\text{aér}} &= \\Delta p \\times q_v \\\\[4pt] P_{\\text{aér}} &= 250 \\times 0{,}417 = 104\\ \\text{W} \\end{aligned}$$',
+        'Puissance absorbée :$$P_{\\text{abs}} = \\dfrac{104}{0{,}55} = 189\\ \\text{W}$$'
+      ],
+      answer: 'Le ventilateur donne 104 W à l\'air et absorbe environ 189 W. Avec un filtre et une batterie sur le trajet, un ventilateur centrifuge est le choix habituel.'
+    },
+    piege: '<strong>Reprendre la formule des pompes avec $\\rho \\times g \\times H$ en y mettant des pascals.</strong> Dans une pompe, la hauteur est en mètres : le produit $\\rho \\times g \\times H$ sert justement à la transformer en pression.<br/><br/>Pour l\'air, la pression est déjà donnée en pascals. On la multiplie directement par le débit en m³/s.',
+    recap: [
+      'Le diamètre d\'une gaine se choisit avec le débit et une vitesse maximale, pour limiter le bruit et les pertes de charge.',
+      'L\'hélicoïde convient aux faibles pressions, le centrifuge aux réseaux avec gaines, filtres et batteries.',
+      'La puissance aéraulique est le produit de la pression en pascals par le débit en m³/s.',
+      'La puissance absorbée s\'obtient en divisant par le rendement : elle est toujours la plus grande.',
+      'Réduire un peu la vitesse d\'un ventilateur réduit beaucoup sa consommation, car la puissance varie comme le cube de la vitesse.'
+    ]
+  },
 
-    exercice: {
-      type: 'numeric',
+  quiz: [
+    {
+      q: 'Un atelier a besoin d\'une extraction en paroi, sans gaine : grand débit et très faible perte de charge. Quel ventilateur convient le mieux ?',
+      options: [
+        'Un centrifuge, car il fournit le plus de pression',
+        'Un hélicoïde, adapté aux faibles pressions',
+        'Un centrifuge, car il est le seul à extraire l\'air',
+        'Un hélicoïde, car il accepte un filtre très fin'
+      ],
+      answer: 1,
+      correction: 'Sans gaine ni filtre, la pression à vaincre est très faible : l\'hélicoïde donne un grand débit pour un coût réduit. Le centrifuge fonctionnerait, mais sa pression ne servirait pas ici.'
+    },
+    {
+      q: 'Un ventilateur fournit 1 800 m³/h sous 200 Pa. Quelle puissance donne-t-il à l\'air ?',
+      options: ['360 W', '9 W', '100 W', '400 W'],
+      answer: 2,
+      correction: '1 800 m³/h correspondent à 0,5 m³/s :$$P_{\\text{aér}} = 200 \\times 0{,}5 = 100\\ \\text{W}$$La valeur 360 vient du produit de 200 par 1 800 divisé par 1 000, sans conversion en m³/s.'
+    },
+    {
+      q: 'Le filtre d\'une CTA s\'encrasse et le ventilateur tourne toujours à la même vitesse. Que constate-t-on ?',
+      options: [
+        'La perte de charge du filtre baisse et le débit d\'air monte',
+        'La perte de charge du filtre monte et le débit d\'air monte',
+        'La perte de charge du filtre baisse et le débit d\'air baisse',
+        'La perte de charge du filtre monte et le débit d\'air baisse'
+      ],
+      answer: 3,
+      correction: 'Le filtre encrassé freine davantage l\'air : le réseau devient plus résistant et le point de fonctionnement se déplace vers un débit plus faible. C\'est pourquoi on surveille l\'écart de pression de part et d\'autre du filtre.'
+    },
+    {
+      q: 'On divise par deux le diamètre d\'une gaine circulaire sans changer le débit. Que devient la vitesse de l\'air ?',
+      options: [
+        'Elle est multipliée par quatre',
+        'Elle est multipliée par deux',
+        'Elle est divisée par deux',
+        'Elle est divisée par quatre'
+      ],
+      answer: 0,
+      correction: 'La section dépend du carré du diamètre : elle est divisée par quatre. À débit égal, la vitesse est donc multipliée par quatre. Le facteur deux vient de l\'oubli du carré.'
+    },
+    {
+      q: 'Un ventilateur à vitesse variable passe de 100 % à 50 % de sa vitesse, sur le même réseau. Vers quelle valeur tend sa puissance ?',
+      options: [
+        'La moitié de la puissance initiale',
+        'Le huitième de la puissance initiale',
+        'Le quart de la puissance initiale',
+        'Le seizième de la puissance initiale'
+      ],
+      answer: 1,
+      correction: 'La puissance varie comme le cube de la vitesse :$$0{,}5^3 = 0{,}125 = \\dfrac{1}{8}$$Le quart correspond à la pression, qui varie comme le carré. En pratique, le rendement baisse un peu et le gain est légèrement plus faible.'
+    },
+    {
+      q: 'Les bouches proches du ventilateur soufflent trop et les bouches éloignées pas assez. Quel réglage faut-il faire ?',
+      options: [
+        'Fermer en partie les registres des branches éloignées',
+        'Remplacer les pièges à son des branches éloignées',
+        'Fermer en partie les registres des branches proches',
+        'Réduire la vitesse du ventilateur de l\'installation'
+      ],
+      answer: 2,
+      correction: 'On freine les branches favorisées pour répartir l\'air vers les autres : c\'est l\'équilibrage. Réduire la vitesse du ventilateur ferait baisser tous les débits, y compris ceux qui manquent déjà.'
+    },
+    {
+      q: 'Où faut-il placer les deux prises de pression d\'un pressostat qui surveille un filtre ?',
+      options: [
+        'Une avant le filtre et une après le filtre',
+        'Une avant le ventilateur et une après la batterie',
+        'Les deux dans la gaine, juste avant le filtre',
+        'Une dans la gaine et une dans le local soufflé'
+      ],
+      answer: 0,
+      correction: 'L\'encrassement se lit sur la perte de charge du filtre seul, donc sur l\'écart entre son amont et son aval. Une prise plus éloignée ajouterait les pertes de charge d\'autres éléments.'
+    },
+    {
+      q: 'Un ventilateur donne 120 W à l\'air et absorbe 200 W sur le réseau électrique. Quel est son rendement global ?',
+      options: ['1,67', '0,80', '0,40', '0,60'],
+      answer: 3,
+      correction: 'Le rendement est la puissance utile divisée par la puissance absorbée :$$\\eta = \\dfrac{120}{200} = 0{,}60$$Le rapport inverse donne 1,67, impossible pour un rendement. La valeur 0,40 est la part perdue.'
+    },
+    {
+      q: 'Pourquoi limite-t-on la vitesse de l\'air dans la gaine qui alimente une bouche de soufflage ?',
+      options: [
+        'Pour augmenter la pression fournie par le ventilateur',
+        'Pour limiter le bruit produit dans le local desservi',
+        'Pour diminuer la section de la gaine à installer',
+        'Pour réduire le débit d\'air neuf apporté aux occupants'
+      ],
+      answer: 1,
+      correction: 'Une vitesse élevée crée du bruit à la bouche et augmente les pertes de charge. Limiter la vitesse demande au contraire une gaine plus grande ; le débit d\'air neuf, lui, est fixé par le besoin des occupants.'
+    }
+  ],
+
+  exercices: [
+    {
+      titre: 'Diamètre d\'une gaine de soufflage',
+      source: null,
       generate() {
-        const contexte = pick([
-          'une CTA desservant un plateau de bureaux',
-          'un réseau d\'extraction d\'une cuisine collective',
-          'une VMC double flux d\'un bâtiment tertiaire',
-          'un réseau de soufflage d\'une salle de classe'
+        const c = pick([
+          { t: 'la gaine qui alimente la bouche d\'une salle de réunion', q: [40, 80], v: [2.5, 3, 3.5] },
+          { t: 'la gaine principale d\'un restaurant d\'entreprise', q: [200, 400], v: [5, 5.5, 6] },
+          { t: 'la gaine de soufflage d\'une bibliothèque', q: [90, 180], v: [3.5, 4, 4.5] }
         ]);
-        const Qm3h = rand(600, 3000);
-        const dP = rand(80, 350);
-        const eta = randFloat(0.4, 0.65, 2);
-        const Qs = Qm3h / 3600;
-        const Paer = dP * Qs;
-        const Pabs = parseFloat((Paer / eta).toFixed(1));
+        const q = 10 * rand(c.q[0], c.q[1]), v = pick(c.v);
+        const qs = parseFloat((q / 3600).toFixed(3));
+        const s = parseFloat((qs / v).toFixed(4));
+        const d = Math.round(1000 * Math.sqrt(4 * s / Math.PI));
         return {
-          statement: `Dans ${contexte}, le point de fonctionnement impose un débit $Q_v=${Qm3h}$ m³/h contre une perte de charge totale $\\Delta P=${dP}$ Pa. Le rendement global du ventilateur est $\\eta=${fr(eta, 2)}$.<br/><br/>Calcule la puissance absorbée $P_{\\text{abs}}$ de ce ventilateur (en W, arrondie à l'unité).`,
-          answer: Math.round(Pabs),
-          tolerance: 4,
-          unit: 'W',
-          hint: 'Convertis $Q_v$ en m³/s ($/3\\,600$), calcule $P_{\\text{aer}} = \\Delta P \\times Q_v$, puis divise par $\\eta$.',
+          statement: `Yanis dimensionne ${c.t}. Elle doit transporter ${nb(q)} m³/h d'air. Pour limiter le bruit, la vitesse de l'air ne doit pas dépasser ${nb(v, 1)} m/s. La gaine est circulaire.<br/><br/><strong>Quel est le diamètre intérieur minimal de la gaine, en millimètres, arrondi à l'unité ?</strong>`,
+          answer: d, tolerance: Math.max(3, 0.012 * d), unit: 'mm',
+          pieges: [d / 2, 1000 * Math.sqrt(s), 1000 * s, 1000 * Math.sqrt(4 * s)],
+          hint: 'Convertis le débit en m³/s, calcule la section, puis remonte au diamètre avec la formule de l\'aire d\'un disque.',
           solution: [
-            `Débit converti : $Q_v = ${Qm3h}/3\\,600 \\approx ${fr(Qs, 4)}$ m³/s.`,
-            `$P_{\\text{aer}} = ${dP} \\times ${fr(Qs, 4)} \\approx ${fr(Paer, 1)}$ W.`,
-            `$P_{\\text{abs}} = P_{\\text{aer}}/\\eta \\approx ${fr(Paer, 1)}/${fr(eta, 2)} \\approx ${fr(Pabs, 1)}$ W.`
+            `Débit en m³/s :$$q_v = \\dfrac{${q}}{3600} = ${fr(qs, 3)}\\ \\text{m}^3\\text{/s}$$`,
+            `Section minimale :$$S = \\dfrac{q_v}{v} = \\dfrac{${fr(qs, 3)}}{${fr(v, 1)}} = ${fr(s, 4)}\\ \\text{m}^2$$`,
+            `Diamètre :$$\\begin{aligned} d &= \\sqrt{\\dfrac{4 \\times S}{\\pi}} \\\\[8pt] d &= \\sqrt{\\dfrac{4 \\times ${fr(s, 4)}}{\\pi}} \\\\[8pt] d &= ${fr(d / 1000, 3)}\\ \\text{m} = ${d}\\ \\text{mm} \\end{aligned}$$`,
+            'On prend ensuite le diamètre normalisé juste au-dessus : la vitesse sera un peu plus faible que la limite.'
           ]
         };
       }
     },
-
-    probleme: {
-      context: 'Une CTA double flux dessert un bâtiment tertiaire avec un débit de soufflage $Q_v=2\\,400$ m³/h contre une perte de charge totale $\\Delta P=300$ Pa (gaines + filtres + batterie + récupérateur, module « Ventilation »). Deux ventilateurs sont comparés : un modèle standard ($\\eta=0{,}45$) et un modèle à haut rendement, roue à aubes inclinées vers l\'arrière ($\\eta=0{,}68$).',
-      tasks: [
-        'Calculer la puissance aéraulique utile $P_{\\text{aer}}$ du réseau.',
-        'Calculer la puissance absorbée $P_{\\text{abs}}$ pour le ventilateur standard.',
-        'Calculer la puissance absorbée $P_{\\text{abs}}$ pour le ventilateur à haut rendement.',
-        'Le bâtiment fonctionne $10$ h/jour, $250$ jours/an à ce point de fonctionnement. Calculer l\'économie annuelle d\'énergie électrique (en kWh) permise par le ventilateur à haut rendement.'
-      ],
-      solutions: [
-        '$Q_v = 2\\,400/3\\,600 \\approx 0{,}667$ m³/s. $P_{\\text{aer}} = 300\\times0{,}667 \\approx 200{,}1$ W.',
-        '$P_{\\text{abs,standard}} = 200{,}1/0{,}45 \\approx 444{,}7$ W.',
-        '$P_{\\text{abs,haut rendement}} = 200{,}1/0{,}68 \\approx 294{,}3$ W.',
-        'Écart de puissance : $444{,}7-294{,}3 = 150{,}4$ W. Fonctionnement annuel : $10\\times250=2\\,500$ h. Économie : $150{,}4\\times2\\,500 = 376\\,000$ Wh $\\approx 376$ kWh/an.'
-      ],
-      finalAnswer: 'Le ventilateur à haut rendement consomme environ $294$ W contre $445$ W pour le modèle standard, soit une économie d\'environ $376$ kWh par an pour cette CTA — un écart qui pèse directement sur la facture électrique du bâtiment tertiaire.'
+    {
+      titre: 'Puissance absorbée par un ventilateur',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'le ventilateur de soufflage d\'un plateau de bureaux', q: [30, 80], p: [30, 60], e: [0.5, 0.65] },
+          { t: 'le ventilateur d\'extraction d\'une cuisine collective', q: [25, 60], p: [25, 45], e: [0.4, 0.55] },
+          { t: 'le ventilateur d\'une salle de classe ventilée en double flux', q: [6, 9], p: [15, 25], e: [0.35, 0.5] }
+        ]);
+        const q = 100 * rand(c.q[0], c.q[1]), p = 10 * rand(c.p[0], c.p[1]), e = randFloat(c.e[0], c.e[1], 2);
+        const qs = parseFloat((q / 3600).toFixed(3));
+        const pa = parseFloat((p * qs).toFixed(1));
+        const r = Math.round(pa / e);
+        return {
+          statement: `Emma prépare un audit énergétique. Elle étudie ${c.t}. Il fournit ${nb(q)} m³/h et les pertes de charge totales du réseau atteignent ${p} Pa. Son rendement global est de ${nb(e, 2)}.<br/><br/><strong>Quelle puissance électrique le ventilateur absorbe-t-il, en W, arrondie à l'unité ?</strong>`,
+          answer: r, tolerance: Math.max(2, 0.012 * r), unit: 'W',
+          pieges: [pa, pa * e, pa / e * 3.6],
+          hint: 'Le débit doit être en m³/s et la pression en Pa. Une fois la puissance donnée à l\'air calculée, tiens compte du rendement.',
+          solution: [
+            `Débit en m³/s :$$q_v = \\dfrac{${q}}{3600} = ${fr(qs, 3)}\\ \\text{m}^3\\text{/s}$$`,
+            `Puissance aéraulique :$$P_{\\text{aér}} = ${p} \\times ${fr(qs, 3)} = ${fr(pa, 1)}\\ \\text{W}$$`,
+            `Puissance absorbée :$$P_{\\text{abs}} = \\dfrac{${fr(pa, 1)}}{${fr(e, 2)}} = ${r}\\ \\text{W}$$`
+          ]
+        };
+      }
     },
-
-    evaluation: {
-      title: 'Évaluation — Réseaux aérauliques',
-      duration: '20 min',
-      questions: [
-        {
-          statement: 'Un ventilateur fournit $Q_v=1\\,000$ m³/h contre $\\Delta P=180$ Pa. Calculer la puissance aéraulique $P_{\\text{aer}}$ (en W, arrondie à l\'unité).',
-          type: 'numeric',
-          answer: 50,
-          tolerance: 3,
-          unit: 'W',
-          points: 3,
-          correction: '$Q_v=1\\,000/3\\,600\\approx0{,}278$ m³/s. $P_{\\text{aer}}=180\\times0{,}278\\approx50$ W.'
-        },
-        {
-          statement: 'Pour cette puissance aéraulique, avec un rendement $\\eta=0{,}5$, calculer la puissance absorbée $P_{\\text{abs}}$ (en W, arrondie à l\'unité).',
-          type: 'numeric',
-          answer: 100,
-          tolerance: 5,
-          unit: 'W',
-          points: 3,
-          correction: '$P_{\\text{abs}}=50/0{,}5=100$ W.'
-        },
-        {
-          statement: 'Un ventilateur centrifuge, comparé à un ventilateur hélicoïde, est mieux adapté aux réseaux à perte de charge élevée car :',
-          type: 'multiple-choice',
-          options: [
-            'Sa roue à aubes accélère l\'air radialement, ce qui lui permet de vaincre des pertes de charge plus importantes',
-            'Il ne consomme jamais d\'électricité',
-            'Il ne peut fonctionner qu\'à très faible débit',
-            'Il remplace systématiquement les filtres du réseau'
-          ],
-          answer: 0,
-          points: 2,
-          correction: 'La roue à aubes d\'un ventilateur centrifuge accélère l\'air radialement avant redirection, ce qui lui permet de développer une pression plus élevée et donc de vaincre des pertes de charge plus importantes qu\'un hélicoïde.'
-        },
-        {
-          statement: 'Un registre, dans un réseau aéraulique, sert principalement à :',
-          type: 'multiple-choice',
-          options: [
-            'Filtrer les poussières de l\'air',
-            'Régler le débit d\'air dans une gaine, notamment pour l\'équilibrage du réseau',
-            'Atténuer le niveau sonore',
-            'Remplacer le ventilateur'
-          ],
-          answer: 1,
-          points: 2,
-          correction: 'Le registre est un organe de réglage de débit, manuel ou motorisé, utilisé pour équilibrer le réseau entre ses différentes branches.'
-        },
-        {
-          statement: 'Pourquoi ne peut-on pas appliquer directement la formule hydraulique $P=\\rho \\times g \\times Q \\times H$ (module « Réseaux hydrauliques ») à un réseau aéraulique ?',
-          type: 'multiple-choice',
-          options: [
-            'Parce que l\'air n\'a pas de masse volumique',
-            'Parce que la perte de charge aéraulique se donne déjà en pascals, unité de pression, ce qui simplifie directement la formule en $P_{\\text{aer}}=\\Delta P \\times Q_v$',
-            'Parce que les ventilateurs n\'ont pas de rendement',
-            'Parce que le débit d\'air ne peut jamais être converti en m³/s'
-          ],
-          answer: 1,
-          points: 3,
-          correction: 'La perte de charge d\'un réseau aéraulique est directement exprimée en Pa (contrairement à la hauteur manométrique hydraulique, en m de colonne d\'eau) : la formule se simplifie donc en $P_{\\text{aer}}=\\Delta P \\times Q_v$, sans terme $\\rho \\times g$ séparé.'
-        }
+    {
+      titre: 'Ralentir un ventilateur',
+      source: null,
+      generate() {
+        const c = pick([
+          { t: 'd\'un cinéma', m: 'pendant les séances peu remplies', p: [15, 40] },
+          { t: 'd\'un centre commercial', m: 'le matin, avant l\'arrivée des clients', p: [40, 75] },
+          { t: 'd\'une salle de sport', m: 'aux heures creuses', p: [8, 18] }
+        ]);
+        const p = 100 * rand(c.p[0], c.p[1]), k = 5 * rand(12, 18);
+        const r = Math.round(p * Math.pow(k / 100, 3));
+        return {
+          statement: `L'exploitant ${c.t} veut réduire la vitesse du ventilateur de soufflage ${c.m}. À pleine vitesse, ce ventilateur absorbe ${nb(p)} W. Le variateur le ferait tourner à ${k} % de sa vitesse maximale, sur le même réseau. On suppose que le rendement ne change pas.<br/><br/><strong>Quelle puissance le ventilateur absorberait-il à vitesse réduite, en W, arrondie à l'unité ?</strong>`,
+          answer: r, tolerance: Math.max(2, 0.01 * r), unit: 'W',
+          pieges: [p * k / 100, p * Math.pow(k / 100, 2), p * (1 - Math.pow(k / 100, 3))].filter(x => Math.abs(x - r) > Math.max(2, 0.01 * r)),
+          hint: 'Quand la vitesse change, le débit, la pression et la puissance ne varient pas de la même façon. Cherche dans le cours celle qui suit le cube.',
+          solution: [
+            `Rapport des vitesses :$$\\dfrac{n_2}{n_1} = ${fr(k / 100, 2)}$$`,
+            `La puissance varie comme le cube de ce rapport :$$\\begin{aligned} P_2 &= P_1 \\times \\left(\\dfrac{n_2}{n_1}\\right)^3 \\\\[8pt] P_2 &= ${p} \\times ${fr(k / 100, 2)}^3 \\\\[4pt] P_2 &= ${r}\\ \\text{W} \\end{aligned}$$`,
+            `Le débit, lui, ne descend qu'à ${k} % de sa valeur initiale.`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Une bouche trop bruyante',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2020',
+      enonce: 'Une salle de réunion accueille 20 personnes. Le bureau d\'études prévoit 30 m³/h d\'air neuf par personne. Pour limiter le bruit, la vitesse de l\'air ne doit pas dépasser 3 m/s dans la gaine circulaire qui arrive à la bouche.<br/><br/>Sur le chantier, l\'installateur ne dispose que d\'une gaine de 200 mm de diamètre.<br/><br/><strong>1. Calcule le débit d\'air à souffler.<br/>2. Calcule le diamètre minimal de la gaine.<br/>3. Calcule la vitesse de l\'air dans la gaine de 200 mm. Que conseilles-tu à l\'installateur ?</strong>',
+      correction: [
+        '<strong>1.</strong> Débit d\'air :$$q_v = 20 \\times 30 = 600\\ \\text{m}^3\\text{/h}$$soit, en m³/s :$$q_v = \\dfrac{600}{3600} = 0{,}167\\ \\text{m}^3\\text{/s}$$',
+        '<strong>2.</strong> Section minimale :$$S = \\dfrac{0{,}167}{3} = 0{,}0557\\ \\text{m}^2$$Diamètre minimal :$$\\begin{aligned} d &= \\sqrt{\\dfrac{4 \\times 0{,}0557}{\\pi}} \\\\[8pt] d &= 0{,}27\\ \\text{m} \\end{aligned}$$',
+        '<strong>3.</strong> Section de la gaine de 200 mm :$$S = \\dfrac{\\pi \\times 0{,}2^2}{4} = 0{,}0314\\ \\text{m}^2$$Vitesse de l\'air :$$v = \\dfrac{0{,}167}{0{,}0314} = 5{,}3\\ \\text{m/s}$$La vitesse dépasse nettement 3 m/s : la bouche serait bruyante. Il faut commander une gaine d\'au moins 270 mm, ou répartir l\'air sur deux bouches.'
+      ]
+    },
+    {
+      titre: 'Détecter un filtre encrassé',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2025',
+      enonce: 'La centrale double flux d\'un centre aquatique souffle 7 000 m³/h. Son filtre est placé dans une conduite horizontale de section constante. La documentation indique que le filtre doit être remplacé quand sa perte de charge atteint 150 Pa.<br/><br/>Un capteur mesure la différence de pression de part et d\'autre du filtre. Le ventilateur a un rendement global de 0,60. On suppose que sa vitesse est réglée pour garder un débit constant.<br/><br/><strong>1. Compare les vitesses de l\'air juste avant et juste après le filtre.<br/>2. Pourquoi la différence de pression suffit-elle à détecter l\'encrassement ?<br/>3. Quelle puissance électrique le ventilateur consomme-t-il pour vaincre un filtre à 150 Pa ?</strong>',
+      correction: [
+        '<strong>1.</strong> Le débit est le même avant et après le filtre, et la section est constante. La vitesse est donc la même des deux côtés.',
+        '<strong>2.</strong> La vitesse et l\'altitude sont identiques avant et après le filtre. D\'après la relation de Bernoulli, la seule cause de la baisse de pression est la perte de charge du filtre.<br/><br/>Quand le filtre s\'encrasse, sa perte de charge augmente, donc la différence de pression mesurée augmente aussi.',
+        '<strong>3.</strong> Débit en m³/s :$$q_v = \\dfrac{7000}{3600} = 1{,}94\\ \\text{m}^3\\text{/s}$$Puissance donnée à l\'air pour traverser le filtre :$$P_{\\text{aér}} = 150 \\times 1{,}94 = 291\\ \\text{W}$$Puissance électrique :$$P_{\\text{abs}} = \\dfrac{291}{0{,}60} = 485\\ \\text{W}$$Un filtre encrassé coûte donc cher en électricité : son remplacement est aussi une action d\'économie d\'énergie.'
       ]
     }
-  });
+  ],
+
+  probleme: {
+    context: 'La centrale double flux d\'un bâtiment de bureaux souffle 2 400 m³/h. Les gaines, le filtre propre, la batterie et le récupérateur créent une perte de charge totale de 300 Pa.<br/><br/>Deux ventilateurs centrifuges sont proposés : un modèle standard, de rendement 0,45, et un modèle à haut rendement, de rendement 0,68. La centrale fonctionne 10 h par jour, 250 jours par an.',
+    tasks: [
+      'Calculer la puissance aéraulique nécessaire.',
+      'Calculer la puissance absorbée par chaque ventilateur.',
+      'Calculer l\'énergie économisée en un an avec le modèle à haut rendement.',
+      'Le filtre s\'encrasse et ajoute 100 Pa. Le variateur maintient le débit. Calculer la nouvelle puissance absorbée par le modèle à haut rendement et conclure pour la maintenance.'
+    ],
+    solutions: [
+      'Débit en m³/s :$$q_v = \\dfrac{2400}{3600} = 0{,}667\\ \\text{m}^3\\text{/s}$$Puissance aéraulique :$$P_{\\text{aér}} = 300 \\times 0{,}667 = 200\\ \\text{W}$$',
+      'Modèle standard :$$P_{\\text{abs}} = \\dfrac{200}{0{,}45} = 444\\ \\text{W}$$Modèle à haut rendement :$$P_{\\text{abs}} = \\dfrac{200}{0{,}68} = 294\\ \\text{W}$$',
+      'Durée de fonctionnement :$$10 \\times 250 = 2500\\ \\text{h}$$Énergie économisée :$$\\begin{aligned} E &= (444 - 294) \\times 2500 \\\\[4pt] E &= 375\\,000\\ \\text{Wh} = 375\\ \\text{kWh} \\end{aligned}$$',
+      'La perte de charge totale devient 400 Pa :$$\\begin{aligned} P_{\\text{aér}} &= 400 \\times 0{,}667 = 267\\ \\text{W} \\\\[4pt] P_{\\text{abs}} &= \\dfrac{267}{0{,}68} = 393\\ \\text{W} \\end{aligned}$$Le ventilateur absorbe 99 W de plus, soit un tiers en plus. Il faut surveiller la perte de charge du filtre et le remplacer à temps.'
+    ],
+    finalAnswer: 'Le modèle à haut rendement absorbe 294 W au lieu de 444 W et économise 375 kWh par an. Un filtre encrassé fait perdre une bonne partie de ce gain : le choix du matériel et la maintenance comptent tous les deux.'
+  }
+});

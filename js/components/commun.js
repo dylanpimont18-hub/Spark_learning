@@ -107,8 +107,18 @@ function alTypographie(zone) {
   }
 }
 
+// Une équation un peu plus large que l'écran est réduite (78 % au plus) ; au-delà, elle défile.
+function alAjusterEquations(zone) {
+  zone.querySelectorAll('.katex-display').forEach(e => {
+    e.style.fontSize = '';
+    if (e.clientWidth && e.scrollWidth > e.clientWidth) e.style.fontSize = Math.max(0.78, (e.clientWidth - 2) / e.scrollWidth) + 'em';
+  });
+}
+window.addEventListener('resize', () => { const z = document.querySelector('.al'); if (z) alAjusterEquations(z); });
+
 function alApresRendu(zone) {
   renderMath(zone);
+  alAjusterEquations(zone);
   if (zone.querySelector('.al') || zone.closest('.al')) alTypographie(zone);
   Reponse.monter(zone);
   if (typeof suivreSommaire === 'function') suivreSommaire(zone);
