@@ -21,7 +21,7 @@ window.SUJETS.push({
     },
     {
       titre: 'Document 3. Résistance thermique',
-      html: 'Pour une couche d\'épaisseur $e$ (m) et de conductivité $\\lambda$ (W/(m·K)) :$$R = \\dfrac{e}{\\lambda}$$La résistance d\'une paroi, en m²·K/W, est la somme des résistances de ses couches et des résistances superficielles.<br/><br/>Pour un mur extérieur : $R_{\\text{si}} = 0{,}130\\ \\text{m²\\cdot K/W}$ côté intérieur et $R_{\\text{se}} = 0{,}040\\ \\text{m²\\cdot K/W}$ côté extérieur.<br/><br/>Flux thermique perdu à travers une paroi, en watts :$$\\Phi = \\dfrac{S \\times \\Delta \\theta}{R}$$'
+      html: 'Pour une couche d\'épaisseur $e$ (m) et de conductivité $\\lambda$ (W/(m·K)) :$$R = \\dfrac{e}{\\lambda}$$La résistance d\'une paroi, en m²·K/W, est la somme des résistances de ses couches et des résistances superficielles.<br/><br/>Pour un mur extérieur : $R_{\\text{si}} = 0{,}130\\ \\text{m²·K/W}$ côté intérieur et $R_{\\text{se}} = 0{,}040\\ \\text{m²·K/W}$ côté extérieur.<br/><br/>Flux thermique perdu à travers une paroi, en watts :$$\\Phi = \\dfrac{S \\times \\Delta \\theta}{R}$$'
     },
     {
       titre: 'Document 4. Combustion du gaz naturel',
@@ -119,7 +119,7 @@ window.SUJETS.push({
           documents: [0],
           points: 1,
           correction: [
-            'Déperditions totales :$$\\begin{aligned} \\Phi_{\\text{tot}} &= 226\\,343 + 38\\,613 \\\\[8pt] \\quad + 32\\,238 + 36\\,086 \\\\[8pt] \\Phi_{\\text{tot}} &= 333\\,280 \\ \\text{W} \\end{aligned}$$Soit environ 333 kW : on retrouve l\'ordre de grandeur annoncé.',
+            'Déperditions totales :$$\\begin{aligned} \\Phi_{\\text{tot}} &= 226\\,343 + 38\\,613 \\\\[8pt] &\\quad + 32\\,238 + 36\\,086 \\\\[8pt] \\Phi_{\\text{tot}} &= 333\\,280 \\ \\text{W} \\end{aligned}$$Soit environ 333 kW : on retrouve l\'ordre de grandeur annoncé.',
             'Part des parois :$$\\begin{aligned} p &= \\dfrac{226\\,343}{333\\,280} \\\\[8pt] p &\\approx 0{,}68 \\end{aligned}$$Les parois représentent environ <strong>68 %</strong> des déperditions, soit plus des deux tiers. Isoler les parois est donc la première action à mener.'
           ]
         },
@@ -129,7 +129,7 @@ window.SUJETS.push({
           points: 1.5,
           correction: [
             'Résistance de chaque couche :$$\\begin{aligned} R_{\\text{pierre}} &= \\dfrac{0{,}80}{1{,}400} \\approx 0{,}571 \\\\[8pt] R_{\\text{isolant}} &= \\dfrac{0{,}15}{0{,}038} \\approx 3{,}947 \\\\[8pt] R_{\\text{plaque}} &= \\dfrac{0{,}026}{0{,}250} = 0{,}104 \\end{aligned}$$',
-            'On ajoute les deux résistances superficielles :$$\\begin{aligned} R_1 &= 0{,}130 + 0{,}571 + 3{,}947 \\\\[8pt] \\quad + 0{,}104 + 0{,}040 \\\\[8pt] R_1 &\\approx 4{,}79 \\ \\text{m²\\cdot K/W} \\end{aligned}$$La paroi 1 a une résistance d\'environ <strong>4,79 m²·K/W</strong>. L\'isolant en apporte plus de 80 % à lui seul.'
+            'On ajoute les deux résistances superficielles :$$\\begin{aligned} R_1 &= 0{,}130 + 0{,}571 + 3{,}947 \\\\[8pt] &\\quad + 0{,}104 + 0{,}040 \\\\[8pt] R_1 &\\approx 4{,}79 \\ \\text{m²·K/W} \\end{aligned}$$La paroi 1 a une résistance d\'environ <strong>4,79 m²·K/W</strong>. L\'isolant en apporte plus de 80 % à lui seul.'
           ]
         },
         {
@@ -139,7 +139,7 @@ window.SUJETS.push({
           correction: [
             'Paroi 1 :$$\\begin{aligned} \\Phi_1 &= \\dfrac{1\\,108 \\times 15}{4{,}79} \\\\[8pt] \\Phi_1 &\\approx 3\\,470 \\ \\text{W} \\end{aligned}$$',
             'Paroi 5 :$$\\begin{aligned} \\Phi_5 &= \\dfrac{475 \\times 15}{0{,}813} \\\\[8pt] \\Phi_5 &\\approx 8\\,764 \\ \\text{W} \\end{aligned}$$',
-            'Total :$$\\begin{aligned} \\Phi &= 3\\,470 + 223 + 0 \\\\[8pt] \\quad + 3\\,235 + 8\\,764 \\\\[8pt] \\Phi &= 15\\,692 \\ \\text{W} \\end{aligned}$$Les cinq parois perdent environ <strong>15,7 kW</strong>.',
+            'Total :$$\\begin{aligned} \\Phi &= 3\\,470 + 223 + 0 \\\\[8pt] &\\quad + 3\\,235 + 8\\,764 \\\\[8pt] \\Phi &= 15\\,692 \\ \\text{W} \\end{aligned}$$Les cinq parois perdent environ <strong>15,7 kW</strong>.',
             'Ce total est bien plus faible que les 226 kW du document 1. Ces cinq parois ne forment pas toute l\'enveloppe, et 15 K est un écart moyen, plus petit que l\'écart de dimensionnement.'
           ]
         },

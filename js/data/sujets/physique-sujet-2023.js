@@ -209,7 +209,7 @@ window.SUJETS.push({
           points: 2,
           correction: [
             'On ajoute la pondération A au niveau de chaque bande :<table><thead><tr><th>Fréquence (Hz)</th><th>125</th><th>250</th><th>500</th><th>1 000</th><th>2 000</th><th>4 000</th></tr></thead><tbody><tr><td>Niveau (dB(A))</td><td>47,9</td><td>62,9</td><td>68,8</td><td>69,0</td><td>67,2</td><td>58,0</td></tr></tbody></table>',
-            'Niveau total :$$N_{\\text{tot}} = 10 \\times \\log(10^{4{,}79} + 10^{6{,}29} + 10^{6{,}88} + 10^{6{,}90} + 10^{6{,}72} + 10^{5{,}80})$$$$\\begin{aligned} N_{\\text{tot}} &= 10 \\times \\log(2{,}34 \\times 10^7) \\\\[8pt] N_{\\text{tot}} &\\approx 73{,}7 \\ \\text{dB(A)} \\end{aligned}$$La machine produit un niveau total d\'environ <strong>73,7 dB(A)</strong>. Les niveaux en décibels ne s\'additionnent jamais directement.'
+            'Niveau total :$$\\begin{aligned} N_{\\text{tot}} &= 10 \\times \\log(10^{4{,}79} + 10^{6{,}29} \\\\[8pt] &\\quad + 10^{6{,}88} + 10^{6{,}90} \\\\[8pt] &\\quad + 10^{6{,}72} + 10^{5{,}80}) \\end{aligned}$$$$\\begin{aligned} N_{\\text{tot}} &= 10 \\times \\log(2{,}34 \\times 10^7) \\\\[8pt] N_{\\text{tot}} &\\approx 73{,}7 \\ \\text{dB(A)} \\end{aligned}$$La machine produit un niveau total d\'environ <strong>73,7 dB(A)</strong>. Les niveaux en décibels ne s\'additionnent jamais directement.'
           ]
         },
         {

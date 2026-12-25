@@ -50,14 +50,14 @@ window.MODULES.push({
           <text class="texte" x="93" y="256" font-size="13">0,02 (propane)</text>
           <text class="accent" x="209" y="18" font-size="13" text-anchor="middle">seuil 2 500</text>
         </svg>`,
-      caption: 'GWP des fluides, d\'après les valeurs du règlement (UE) 2024/573. Au-dessus de 2 500, le fluide neuf est interdit pour l\'entretien courant des machines.'
+      caption: 'GWP des fluides, donnés ou calculés avec les valeurs du règlement (UE) 2024/573. Au-dessus de 2 500, le fluide neuf est interdit pour l\'entretien courant des machines.'
     },
     definitions: [
       { term: 'GWP (PRP)', def: 'Potentiel de réchauffement planétaire : effet de serre de 1 kg de fluide rejeté, comparé à celui de 1 kg de CO₂, sur 100 ans. Il n\'a pas d\'unité.' },
       { term: 'Tonne équivalent CO₂', def: 'Masse de fluide, en tonnes, multipliée par son GWP. Elle permet de comparer des machines qui n\'ont pas le même fluide.' },
       { term: 'HFC et HFO', def: 'Fluides fluorés de synthèse sans chlore. Les HFC ont souvent un GWP élevé. Les HFO se dégradent vite dans l\'air, d\'où leur GWP très faible.' },
       { term: 'TEWI', def: 'Bilan des émissions d\'une machine sur toute sa vie : fuites, pertes au démontage et CO₂ de l\'électricité consommée.' },
-      { term: 'Attestation d\'aptitude', def: 'Elle concerne une <strong>personne</strong>. Elle prouve, après une évaluation, que le technicien sait manipuler les fluides de sa catégorie.' },
+      { term: 'Attestation d\'aptitude', def: 'Elle concerne une <strong>personne</strong>. Elle prouve, après une évaluation, que le technicien sait manipuler les fluides de sa catégorie. Les catégories européennes (A1, A2, B, C, D, E) remplacent les anciennes catégories I à IV.' },
       { term: 'Attestation de capacité', def: 'Elle concerne une <strong>entreprise</strong>. Un organisme agréé la délivre si le personnel est attesté et si l\'outillage convient. Elle est valable 5 ans au plus.' },
       { term: 'Fiche d\'intervention', def: 'Document rempli à chaque manipulation de fluide : opérateur, équipement, nature de l\'opération, masses chargées et récupérées, destination du fluide récupéré.' }
     ],

@@ -57,8 +57,8 @@ window.SUJETS.push({
           <text class="texte" x="296" y="148" font-size="13">0,001</text>
           <path class="trait-doux" d="M50.0 68.2L62.0 77.3L74.0 86.0L86.0 94.3L98.0 102.2L110.0 109.7L122.0 116.8L134.0 123.4L146.0 129.5L158.0 135.2L170.0 140.4L182.0 145.0L194.0 149.2L206.0 152.9L218.0 156.1L230.0 158.9L242.0 161.3L254.0 163.3L266.0 165.0L278.0 166.4L290.0 167.5"/>
           <text class="texte" x="296" y="172" font-size="13">0,0005</text>
-          <path class="trait" d="M50.0 71.4L62.0 81.0L74.0 90.4L86.0 99.5L98.0 108.3L110.0 116.9L122.0 125.2L134.0 133.2L146.0 141.0L158.0 148.4L170.0 155.6L182.0 162.4L194.0 169.0L206.0 175.2L218.0 181.0L230.0 186.5L242.0 191.6L254.0 196.3L266.0 200.5L278.0 204.4L290.0 207.8"/>
-          <text class="accent" x="296" y="212.3" font-size="13">0,0001</text>
+          <path class="trait-doux" d="M50.0 71.4L62.0 81.0L74.0 90.4L86.0 99.5L98.0 108.3L110.0 116.9L122.0 125.2L134.0 133.2L146.0 141.0L158.0 148.4L170.0 155.6L182.0 162.4L194.0 169.0L206.0 175.2L218.0 181.0L230.0 186.5L242.0 191.6L254.0 196.3L266.0 200.5L278.0 204.4L290.0 207.8"/>
+          <text class="texte" x="296" y="212.3" font-size="13">0,0001</text>
           <path class="trait-doux" d="M50.0 72.2L62.0 82.0L74.0 91.5L86.0 100.9L98.0 110.0L110.0 118.8L122.0 127.5L134.0 136.0L146.0 144.3L158.0 152.3L170.0 160.3L182.0 168.0L194.0 175.6L206.0 183.0L218.0 190.3L230.0 197.5L242.0 204.5L254.0 211.3L266.0 218.1L278.0 224.7L290.0 231.2"/>
           <text class="texte" x="296" y="235.7" font-size="13">lisse</text>
           <text class="texte-doux" x="6" y="16" font-size="13">Coefficient f</text>
@@ -109,7 +109,7 @@ window.SUJETS.push({
     },
     {
       titre: 'Document 6. Bruit de la ventilation',
-      html: 'Niveaux sonores d\'un seul ventilateur et pondération A, par bande d\'octave :<table><thead><tr><th>Fréquence (Hz)</th><th>63</th><th>125</th><th>250</th><th>500</th><th>1 000</th><th>2 000</th><th>4 000</th><th>8 000</th></tr></thead><tbody><tr><td>Niveau (dB)</td><td>67</td><td>59</td><td>52</td><td>51</td><td>37</td><td>37</td><td>37</td><td>30</td></tr><tr><td>Pondération A (dB)</td><td>−26</td><td>−16</td><td>−9</td><td>−3</td><td>0</td><td>+1</td><td>+1</td><td>−1</td></tr></tbody></table>Niveau global de plusieurs niveaux $L_i$ :$$L = 10 \\times \\log\\left(\\sum 10^{\\frac{L_i}{10}}\\right)$$<strong>Émergence</strong> : différence entre le niveau ambiant (source en marche et bruits de l\'environnement) et le niveau résiduel (source arrêtée).<table><thead><tr><th>Période</th><th>Émergence maximale</th></tr></thead><tbody><tr><td>Jour, de 7 h à 22 h</td><td>5 dB(A)</td></tr><tr><td>Nuit, de 22 h à 7 h</td><td>3 dB(A)</td></tr></tbody></table>'
+      html: 'Niveaux sonores d\'un seul ventilateur et pondération A, par bande d\'octave :<table><thead><tr><th>Fréquence (Hz)</th><th>63</th><th>125</th><th>250</th><th>500</th><th>1 000</th><th>2 000</th><th>4 000</th><th>8 000</th></tr></thead><tbody><tr><td>Niveau (dB)</td><td>67</td><td>59</td><td>52</td><td>51</td><td>37</td><td>37</td><td>31</td><td>30</td></tr><tr><td>Pondération A (dB)</td><td>−26</td><td>−16</td><td>−9</td><td>−3</td><td>0</td><td>+1</td><td>+1</td><td>−1</td></tr></tbody></table>Niveau global de plusieurs niveaux $L_i$ :$$L = 10 \\times \\log\\left(\\sum 10^{\\frac{L_i}{10}}\\right)$$<strong>Émergence</strong> : différence entre le niveau ambiant (source en marche et bruits de l\'environnement) et le niveau résiduel (source arrêtée).<table><thead><tr><th>Période</th><th>Émergence maximale</th></tr></thead><tbody><tr><td>Jour, de 7 h à 22 h</td><td>5 dB(A)</td></tr><tr><td>Nuit, de 22 h à 7 h</td><td>3 dB(A)</td></tr></tbody></table>'
     }
   ],
   parties: [
@@ -180,13 +180,14 @@ window.SUJETS.push({
           <text class="texte" x="296" y="148" font-size="13">0,001</text>
           <path class="trait-doux" d="M50.0 68.2L62.0 77.3L74.0 86.0L86.0 94.3L98.0 102.2L110.0 109.7L122.0 116.8L134.0 123.4L146.0 129.5L158.0 135.2L170.0 140.4L182.0 145.0L194.0 149.2L206.0 152.9L218.0 156.1L230.0 158.9L242.0 161.3L254.0 163.3L266.0 165.0L278.0 166.4L290.0 167.5"/>
           <text class="texte" x="296" y="172" font-size="13">0,0005</text>
-          <path class="trait" d="M50.0 71.4L62.0 81.0L74.0 90.4L86.0 99.5L98.0 108.3L110.0 116.9L122.0 125.2L134.0 133.2L146.0 141.0L158.0 148.4L170.0 155.6L182.0 162.4L194.0 169.0L206.0 175.2L218.0 181.0L230.0 186.5L242.0 191.6L254.0 196.3L266.0 200.5L278.0 204.4L290.0 207.8"/>
-          <text class="accent" x="296" y="212.3" font-size="13">0,0001</text>
+          <path class="trait-doux" d="M50.0 71.4L62.0 81.0L74.0 90.4L86.0 99.5L98.0 108.3L110.0 116.9L122.0 125.2L134.0 133.2L146.0 141.0L158.0 148.4L170.0 155.6L182.0 162.4L194.0 169.0L206.0 175.2L218.0 181.0L230.0 186.5L242.0 191.6L254.0 196.3L266.0 200.5L278.0 204.4L290.0 207.8"/>
+          <text class="texte" x="296" y="212.3" font-size="13">0,0001</text>
           <path class="trait-doux" d="M50.0 72.2L62.0 82.0L74.0 91.5L86.0 100.9L98.0 110.0L110.0 118.8L122.0 127.5L134.0 136.0L146.0 144.3L158.0 152.3L170.0 160.3L182.0 168.0L194.0 175.6L206.0 183.0L218.0 190.3L230.0 197.5L242.0 204.5L254.0 211.3L266.0 218.1L278.0 224.7L290.0 231.2"/>
           <text class="texte" x="296" y="235.7" font-size="13">lisse</text>
           <text class="texte-doux" x="6" y="16" font-size="13">Coefficient f</text>
           <text class="texte-doux" x="354" y="16" font-size="13" text-anchor="end">Rugosité relative</text>
           <text class="texte-doux" x="290" y="294" font-size="13" text-anchor="end">Nombre de Reynolds Re</text>
+          <path class="trait" d="M50.0 71.4L62.0 81.0L74.0 90.4L86.0 99.5L98.0 108.3L110.0 116.9L122.0 125.2L134.0 133.2L146.0 141.0L158.0 148.4L170.0 155.6L182.0 162.4L194.0 169.0L206.0 175.2L218.0 181.0L230.0 186.5L242.0 191.6L254.0 196.3L266.0 200.5L278.0 204.4L290.0 207.8"/>
           <path class="froid" d="M153.9 256V145.7H50"/>
           <circle class="point" cx="153.9" cy="145.7" r="4"/>
         </svg>`,
@@ -352,7 +353,7 @@ window.SUJETS.push({
           documents: [5],
           points: 1,
           correction: [
-            'On ajoute la pondération A au niveau de chaque bande :<table><thead><tr><th>Fréquence (Hz)</th><th>63</th><th>125</th><th>250</th><th>500</th><th>1 000</th><th>2 000</th><th>4 000</th><th>8 000</th></tr></thead><tbody><tr><td>Niveau (dB(A))</td><td>41</td><td>43</td><td>43</td><td>48</td><td>37</td><td>38</td><td>38</td><td>29</td></tr></tbody></table>'
+            'On ajoute la pondération A au niveau de chaque bande :<table><thead><tr><th>Fréquence (Hz)</th><th>63</th><th>125</th><th>250</th><th>500</th><th>1 000</th><th>2 000</th><th>4 000</th><th>8 000</th></tr></thead><tbody><tr><td>Niveau (dB(A))</td><td>41</td><td>43</td><td>43</td><td>48</td><td>37</td><td>38</td><td>32</td><td>29</td></tr></tbody></table>'
           ]
         },
         {
@@ -360,14 +361,14 @@ window.SUJETS.push({
           documents: [5],
           points: 1,
           correction: [
-            'On additionne les puissances de 10, puis on revient en décibels :$$L = 10 \\times \\log(10^{4{,}1} + 2 \\times 10^{4{,}3} + 10^{4{,}8} + 10^{3{,}7} + 2 \\times 10^{3{,}8} + 10^{2{,}9})$$$$\\begin{aligned} L &= 10 \\times \\log(1{,}34 \\times 10^5) \\\\[8pt] L &\\approx 51{,}3 \\ \\text{dB(A)} \\end{aligned}$$Un ventilateur produit un niveau d\'environ <strong>51,3 dB(A)</strong>. La bande de 500 Hz y contribue le plus.'
+            'On additionne les puissances de 10, puis on revient en décibels :$$\\begin{aligned} L &= 10 \\times \\log(10^{4{,}1} + 2 \\times 10^{4{,}3} \\\\[8pt] &\\quad + 10^{4{,}8} + 10^{3{,}7} + 10^{3{,}8} \\\\[8pt] &\\quad + 10^{3{,}2} + 10^{2{,}9}) \\end{aligned}$$$$\\begin{aligned} L &= 10 \\times \\log(1{,}29 \\times 10^5) \\\\[8pt] L &\\approx 51{,}1 \\ \\text{dB(A)} \\end{aligned}$$Un ventilateur produit un niveau d\'environ <strong>51,1 dB(A)</strong>. La bande de 500 Hz y contribue le plus.'
           ]
         },
         {
           enonce: 'Quand on double le nombre de sources identiques, le niveau sonore augmente de 3 dB(A).<br/><br/><strong>Calcule le niveau produit par les quatre ventilateurs en marche.</strong>',
           points: 0.5,
           correction: [
-            'Passer de 1 à 4 ventilateurs revient à doubler deux fois :$$\\begin{aligned} L_4 &= 51{,}3 + 3 + 3 \\\\[8pt] L_4 &= 57{,}3 \\ \\text{dB(A)} \\end{aligned}$$Les quatre ventilateurs produisent environ <strong>57,3 dB(A)</strong>.'
+            'Passer de 1 à 4 ventilateurs revient à doubler deux fois :$$\\begin{aligned} L_4 &= 51{,}1 + 3 + 3 \\\\[8pt] L_4 &= 57{,}1 \\ \\text{dB(A)} \\end{aligned}$$Les quatre ventilateurs produisent environ <strong>57,1 dB(A)</strong>.'
           ]
         },
         {
@@ -376,10 +377,10 @@ window.SUJETS.push({
           points: 1.5,
           correction: [
             'Le niveau ambiant comprend le bruit de la centrale et le bruit résiduel : il faut d\'abord les composer.',
-            'Le jour :$$\\begin{aligned} L_{\\text{jour}} &= 10 \\times \\log(10^{5{,}73} + 10^{5{,}8}) \\\\[8pt] L_{\\text{jour}} &\\approx 60{,}7 \\ \\text{dB(A)} \\\\[8pt] E_{\\text{jour}} &= 60{,}7 - 58 = 2{,}7 \\ \\text{dB(A)} \\end{aligned}$$L\'émergence est inférieure à 5 dB(A) : la limite est <strong>respectée le jour</strong>.',
-            'La nuit :$$\\begin{aligned} L_{\\text{nuit}} &= 10 \\times \\log(10^{5{,}73} + 10^{5{,}5}) \\\\[8pt] L_{\\text{nuit}} &\\approx 59{,}3 \\ \\text{dB(A)} \\\\[8pt] E_{\\text{nuit}} &= 59{,}3 - 55 = 4{,}3 \\ \\text{dB(A)} \\end{aligned}$$L\'émergence est supérieure à 3 dB(A) : la limite <strong>n\'est pas respectée la nuit</strong>.',
+            'Le jour :$$\\begin{aligned} L_{\\text{jour}} &= 10 \\times \\log(10^{5{,}71} + 10^{5{,}8}) \\\\[8pt] L_{\\text{jour}} &\\approx 60{,}6 \\ \\text{dB(A)} \\\\[8pt] E_{\\text{jour}} &= 60{,}6 - 58 = 2{,}6 \\ \\text{dB(A)} \\end{aligned}$$L\'émergence est inférieure à 5 dB(A) : la limite est <strong>respectée le jour</strong>.',
+            'La nuit :$$\\begin{aligned} L_{\\text{nuit}} &= 10 \\times \\log(10^{5{,}71} + 10^{5{,}5}) \\\\[8pt] L_{\\text{nuit}} &\\approx 59{,}2 \\ \\text{dB(A)} \\\\[8pt] E_{\\text{nuit}} &= 59{,}2 - 55 = 4{,}2 \\ \\text{dB(A)} \\end{aligned}$$L\'émergence est supérieure à 3 dB(A) : la limite <strong>n\'est pas respectée la nuit</strong>.',
             'Il faut réduire le bruit la nuit, par exemple en ralentissant les ventilateurs ou en ajoutant des pièges à son.',
-            'L\'erreur tentante est de calculer 57,3 − 55 = 2,3 dB(A). On oublie alors que le bruit résiduel s\'ajoute à celui de la centrale.'
+            'L\'erreur tentante est de calculer 57,1 − 55 = 2,1 dB(A). On oublie alors que le bruit résiduel s\'ajoute à celui de la centrale.'
           ]
         }
       ]

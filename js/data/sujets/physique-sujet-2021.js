@@ -222,7 +222,7 @@ window.SUJETS.push({
           documents: [5],
           points: 1.5,
           correction: [
-            'Masse livrée pendant les deux mois :$$\\begin{aligned} m_{\\text{liv}} &= 27\\,900 + 28\\,580 + 27\\,800 \\\\[8pt] \\quad + 26\\,960 + 27\\,580 \\\\[8pt] m_{\\text{liv}} &= 138\\,820 \\ \\text{kg} \\end{aligned}$$',
+            'Masse livrée pendant les deux mois :$$\\begin{aligned} m_{\\text{liv}} &= 27\\,900 + 28\\,580 + 27\\,800 \\\\[8pt] &\\quad + 26\\,960 + 27\\,580 \\\\[8pt] m_{\\text{liv}} &= 138\\,820 \\ \\text{kg} \\end{aligned}$$',
             'Masse brûlée, à partir des stocks :$$\\begin{aligned} m &= m_{\\text{début}} + m_{\\text{liv}} - m_{\\text{fin}} \\\\[8pt] m &= 30\\,000 + 138\\,820 - 52\\,000 \\\\[8pt] m &= 116\\,820 \\ \\text{kg} \\end{aligned}$$',
             'Moyenne sur 61 jours :$$\\begin{aligned} m_{\\text{moy}} &= \\dfrac{116\\,820}{61} \\\\[8pt] m_{\\text{moy}} &\\approx 1\\,915 \\ \\text{kg par jour} \\end{aligned}$$La chaudière brûle environ <strong>1,9 tonne</strong> de bois par jour, donc moins de 2 tonnes.'
           ]

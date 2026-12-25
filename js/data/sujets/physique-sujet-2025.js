@@ -125,7 +125,7 @@ window.SUJETS.push({
           ]
         },
         {
-          enonce: 'La relation de Bernoulli entre l\'entrée (1) et la sortie (2) du filtre s\'écrit, avec $\\Delta p_{\\text{c}}$ la perte de charge en pascals :$$p_1 + \\rho g z_1 + \\dfrac{1}{2}\\rho v_1^2 = p_2 + \\rho g z_2 + \\dfrac{1}{2}\\rho v_2^2 + \\Delta p_{\\text{c}}$$<strong>Montre que mesurer la différence de pression permet de détecter un filtre encrassé.</strong>',
+          enonce: 'La relation de Bernoulli entre l\'entrée (1) et la sortie (2) du filtre s\'écrit, avec $\\Delta p_{\\text{c}}$ la perte de charge en pascals :$$\\begin{aligned} p_1 &+ \\rho g z_1 + \\dfrac{1}{2}\\rho v_1^2 \\\\[8pt] &= p_2 + \\rho g z_2 + \\dfrac{1}{2}\\rho v_2^2 + \\Delta p_{\\text{c}} \\end{aligned}$$<strong>Montre que mesurer la différence de pression permet de détecter un filtre encrassé.</strong>',
           points: 1.5,
           correction: [
             'Le conduit est horizontal, donc $z_1 = z_2$. La vitesse ne change pas, donc $v_1 = v_2$.',
@@ -152,7 +152,7 @@ window.SUJETS.push({
         {
           enonce: '<strong>Recopie le schéma du document 3 et complète-le pour alimenter l\'épingle avec le couplage prévu. Indique la tension efficace aux bornes de chaque résistance.</strong>',
           documents: [1, 2],
-          points: 1.5,
+          points: 2,
           correction: [
             'Le document 2 impose un couplage en <strong>triangle</strong> : chaque résistance est branchée entre deux phases.',
             `On relie chaque phase à une borne du haut, puis on pose trois barrettes verticales : 1 avec 4, 2 avec 5 et 3 avec 6.
@@ -267,7 +267,7 @@ window.SUJETS.push({
         {
           enonce: '<strong>Calcule le COP chaud du cycle et explique ce que représente cette valeur.</strong>',
           documents: [4],
-          points: 1,
+          points: 1.5,
           correction: [
             'Le COP chaud est le rapport entre la chaleur fournie au condenseur et l\'énergie apportée par le compresseur :$$\\begin{aligned} COP &= \\dfrac{|q_{\\text{c}}|}{w} \\\\[8pt] COP &= \\dfrac{275}{55} \\\\[8pt] COP &= 5{,}0 \\end{aligned}$$',
             'Pour <strong>1 kWh</strong> apporté au fluide par le compresseur, le cycle fournit <strong>5 kWh</strong> de chaleur. Les 4 kWh restants sont pris à l\'air humide par l\'évaporateur.',

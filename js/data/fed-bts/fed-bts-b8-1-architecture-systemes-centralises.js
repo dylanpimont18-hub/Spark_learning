@@ -180,7 +180,7 @@ window.MODULES.push({
         ]);
         const R = c.b - c.a;
         let I, X;
-        do { I = randFloat(6, 16.5, 1); X = parseFloat((c.a + (I - 4) / 16 * R).toFixed(1)); } while (Math.abs(X) < 0.04 * R);
+        do { I = randFloat(6, 16.5, 1); X = parseFloat((c.a + (I - 4) / 16 * R).toFixed(1)); } while (Math.abs(X) < 0.04 * R || (c.u === 'ppm' && X < 450));
         const p0 = c.a ? `${c.a} +` : '', p1 = c.a ? `${c.a} + ${fr((I - 4) / 16 * R, 1)} =` : '';
         return {
           statement: `Pendant une mise en service, Samir contrôle ${c.t}. La fiche technique indique une plage de mesure de ${nb(c.a).replace('-', '−')} à ${nb(c.b)} ${c.u}, pour un signal de 4 à 20 mA. Il branche un milliampèremètre et lit ${nb(I, 1)} mA.<br/><br/>Il veut comparer cette mesure avec la valeur affichée par l'automate.<br/><br/><strong>Quelle valeur l'automate doit-il afficher, en ${c.u}, arrondie au dixième ?</strong>`,

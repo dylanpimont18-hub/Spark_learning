@@ -107,7 +107,7 @@ window.SUJETS.push({
           <title id="gc19-circ-t">Courbes du circulateur selon la tension de commande</title>
           <desc id="gc19-circ-d">Huit courbes donnent la hauteur manométrique en fonction du débit, pour des tensions de 3 à 10 volts. À 3 volts, la hauteur est d'environ 1,2 mètre. À 10 volts, elle est d'environ 4,9 mètres.</desc>
           <path class="axe" d="M44 20V286H352"/>
-          <path class="axe" opacity="0.35" d="M88.4 30V286M132.8 30V286M177.2 30V286M221.6 30V286M266.1 30V286M310.5 30V286M44 234.8H346M44 183.6H346M44 132.4H346M44 81.2H346M44 30H346"/>
+          <path class="axe" opacity="0.35" d="M88.4 30V286M132.8 30V286M177.2 30V286M221.6 30V286M266.1 30V286M310.5 30V286M44 234.8H310.5M44 183.6H310.5M44 132.4H310.5M44 81.2H310.5M44 30H310.5"/>
           <path class="axe" d="M44 286v4"/>
           <text class="texte-doux" x="44" y="304" font-size="13" text-anchor="middle">0</text>
           <path class="axe" d="M88.4 286v4"/>
@@ -374,7 +374,7 @@ window.SUJETS.push({
         },
         {
           enonce: '<strong>Cite deux documents techniques de la centrale d\'air qui doivent figurer dans le dossier des ouvrages exécutés.</strong>',
-          points: 0.25,
+          points: 0.5,
           correction: [
             'Par exemple la notice de fonctionnement et d\'entretien, et le schéma électrique de l\'armoire. On accepte aussi : fiche technique du matériel installé, procès-verbal de mise en service avec les débits mesurés, plan d\'exécution, liste des pièces de rechange.'
           ]
@@ -395,7 +395,7 @@ window.SUJETS.push({
         {
           enonce: 'Le bureau d\'études a finalement supprimé la batterie 2.<br/><br/><strong>Dis si du givre peut apparaître avec la batterie 2, puis sans elle. Explique pourquoi la roue ne sera pas bouchée par le givre, même sans batterie 2.</strong>',
           documents: [3, 4],
-          points: 0.75,
+          points: 1,
           correction: [
             'Avec la batterie 2 : l\'air le plus froid qui touche la roue est à 3 °C et l\'air rejeté est à 6,4 °C. Rien ne descend sous 0 °C, donc le givre ne peut pas se former.',
             'Sans la batterie 2 : l\'air rejeté est à 0,8 °C et la roue touche de l\'air à −4 °C. Sa surface descend sous la température de rosée de l\'air de la salle, 9,3 °C, et par endroits sous 0 °C. De l\'eau peut s\'y condenser et givrer.',
@@ -404,7 +404,7 @@ window.SUJETS.push({
         },
         {
           enonce: 'La centrale est reliée à la supervision. Les points sont : une sonde de CO₂, une sonde de température de soufflage, une sonde de température extérieure, deux variateurs commandés en 0-10 V, trois pressostats de filtre, un thermostat antigel, deux contacts de défaut des ventilateurs, deux registres en tout ou rien, et deux vannes à trois voies ayant chacune une commande d\'ouverture et une commande de fermeture.<br/><br/><strong>Établis le bilan des entrées et des sorties.</strong>',
-          points: 0.75,
+          points: 1,
           correction: [
             '<table><thead><tr><th>Voie</th><th>Points</th><th>Nombre</th></tr></thead><tbody><tr><td>Entrées analogiques</td><td>CO₂, température de soufflage, température extérieure</td><td>3</td></tr><tr><td>Entrées tout ou rien</td><td>3 pressostats, 1 antigel, 2 défauts</td><td>6</td></tr><tr><td>Sorties analogiques</td><td>2 variateurs</td><td>2</td></tr><tr><td>Sorties tout ou rien</td><td>2 registres, 2 vannes × 2 commandes</td><td>6</td></tr></tbody></table>',
             'Il faut 17 voies au total. Une vanne à moteur « 3 points » utilise deux sorties tout ou rien, et non une sortie analogique.'
@@ -477,7 +477,7 @@ window.SUJETS.push({
         {
           enonce: '<strong>Convertis le débit nominal en m³/h et les pertes de charge en mètres d\'eau. Calcule trois autres points de la courbe du réseau, trace-la sur les courbes du circulateur et lis la tension de commande au débit nominal.</strong>',
           documents: [5, 6],
-          points: 0.75,
+          points: 1,
           correction: [
             'Point nominal : $$\\begin{aligned} q_v &= \\dfrac{0{,}4 \\times 3\\,600}{1\\,000} = 1{,}44\\ \\text{m³/h} \\\\[8pt] H &= \\dfrac{35}{9{,}81} = 3{,}57\\ \\text{m} \\end{aligned}$$',
             'Les pertes de charge varient avec le carré du débit : $$\\begin{aligned} H &= 3{,}57 \\times \\left(\\dfrac{q_v}{1{,}44}\\right)^2 \\end{aligned}$$',
@@ -486,7 +486,7 @@ window.SUJETS.push({
                 <title id="gc19-circ2-t">Courbes du circulateur selon la tension de commande</title>
                 <desc id="gc19-circ2-d">Huit courbes donnent la hauteur manométrique en fonction du débit, pour des tensions de 3 à 10 volts. À 3 volts, la hauteur est d'environ 1,2 mètre. À 10 volts, elle est d'environ 4,9 mètres. La courbe du réseau passe par 1,44 mètre cube par heure et 3,57 mètres.</desc>
                 <path class="axe" d="M44 20V286H352"/>
-                <path class="axe" opacity="0.35" d="M88.4 30V286M132.8 30V286M177.2 30V286M221.6 30V286M266.1 30V286M310.5 30V286M44 234.8H346M44 183.6H346M44 132.4H346M44 81.2H346M44 30H346"/>
+                <path class="axe" opacity="0.35" d="M88.4 30V286M132.8 30V286M177.2 30V286M221.6 30V286M266.1 30V286M310.5 30V286M44 234.8H310.5M44 183.6H310.5M44 132.4H310.5M44 81.2H310.5M44 30H310.5"/>
                 <path class="axe" d="M44 286v4"/>
                 <text class="texte-doux" x="44" y="304" font-size="13" text-anchor="middle">0</text>
                 <path class="axe" d="M88.4 286v4"/>
@@ -578,7 +578,7 @@ window.SUJETS.push({
         {
           enonce: '<strong>Trace le graphe d\'ouverture de la vanne en hiver, puis en été. Calcule l\'ouverture à 17 °C en hiver et à 27,5 °C en été.</strong>',
           documents: [8],
-          points: 0.75,
+          points: 1,
           correction: [
             'Hiver : la vanne est fermée à 20 °C et grande ouverte à 20 − 4 = 16 °C.',
             `<figure class="al-figure"><svg viewBox="0 0 360 210" role="img" aria-labelledby="gc19-vh-t gc19-vh-d">
