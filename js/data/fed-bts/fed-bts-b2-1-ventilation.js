@@ -276,7 +276,7 @@ window.MODULES.push({
       correction: [
         '<strong>1.</strong> Nombre de personnes présentes en même temps :$$800 \\times 0{,}35 = 280$$Débit d\'air neuf :$$\\begin{aligned} q_v &= 280 \\times (22 + 3) \\\\[4pt] q_v &= 7000\\ \\text{m}^3\\text{/h} \\end{aligned}$$',
         '<strong>2.</strong> On compare les parts non récupérées :$$\\dfrac{1 - 0{,}54}{1 - 0{,}785} = \\dfrac{0{,}46}{0{,}215} = 2{,}1$$Il reste environ deux fois plus de chaleur à fournir avec l\'échangeur à plaques.',
-        '<strong>3.</strong> Si la roue tombe en panne par grand froid, l\'air neuf arrive sur la batterie à la température extérieure. La batterie de 80 kW peut alors chauffer seule tout l\'air neuf.<br/><br/>Le centre reste ouvert pendant la réparation, et la batterie ne gèle pas.'
+        '<strong>3.</strong> Si la roue tombe en panne par grand froid, l\'air neuf arrive sur la batterie à la température extérieure. La batterie de 80 kW peut alors chauffer seule tout l\'air neuf.<br/><br/>Le centre reste ouvert pendant la réparation, et la batterie ne gèle pas.<br/><br/><strong>Attention :</strong> une roue renvoie un peu d\'air extrait vers l\'air neuf. L\'air des toilettes doit donc partir par un réseau séparé, sans passer par la roue.'
       ]
     }
   ],

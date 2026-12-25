@@ -1,10 +1,10 @@
 /* =========================================================
-   Spark Learning – data/fed-bts/gc-bts-plans-recollement.js
+   Spark Learning – data/fed-bts/gc-bts-plans-recolement.js
    Génie climatique : plans, schémas de principe, plan de récolement, DOE
    ========================================================= */
 
 window.MODULES.push({
-  id: 'gc-bts-plans-recollement',
+  id: 'gc-bts-plans-recolement',
   level: 3, subject: 'fed',
   programmes: ['fed', 'gcb'],
   title: "Plans, schémas et récolement",
@@ -214,7 +214,7 @@ window.MODULES.push({
           a = parseFloat((u * R / c).toFixed(1)); faux = u * n / 100;
         } while (c < 1.5 || Math.abs(a - u) < 0.5);
         return {
-          statement: `Sur le chantier, Yanis n'a qu'une photocopie réduite pour ${p.t}. Le cartouche indique l'échelle 1/${n}, mais le format d'origine n'a pas été respecté à l'impression.<br/><br/>Il repère une cote écrite : ${p.c} vaut ${nb(R, 2)} m. À la règle, cette cote mesure ${nb(c, 1)} cm sur la photocopie. Il mesure ensuite ${p.o} : ${nb(u, 1)} cm.<br/><br/><strong>Quelle est la longueur réelle de ce tronçon, en mètres, arrondie au dixième ?</strong>`,
+          statement: `Sur le chantier, Yanis n'a qu'une photocopie réduite d'${p.t}. Le cartouche indique l'échelle 1/${n}, mais le format d'origine n'a pas été respecté à l'impression.<br/><br/>Il repère une cote écrite : ${p.c} vaut ${nb(R, 2)} m. À la règle, cette cote mesure ${nb(c, 1)} cm sur la photocopie. Il mesure ensuite ${p.o} : ${nb(u, 1)} cm.<br/><br/><strong>Quelle est la longueur réelle de ce tronçon, en mètres, arrondie au dixième ?</strong>`,
           answer: a, tolerance: Math.max(0.1, 0.01 * a), unit: 'm',
           pieges: [faux, u * c / R].filter(q => Math.abs(q - a) > Math.max(0.1, 0.01 * a)),
           hint: "L'échelle du cartouche n'est plus valable. Utilise la cote écrite pour savoir ce que représente 1 cm sur la photocopie.",
@@ -240,7 +240,7 @@ window.MODULES.push({
         const ext = parseFloat(((D + 2 * e) / 1000).toFixed(3));
         const a = parseFloat((H - po - 0.05 - ext - 0.06).toFixed(2));
         return {
-          statement: `Le bureau d'études vérifie une coupe sur ${p.t}. La sous-face de la dalle est à ${nb(H, 2)} m du sol fini. Une poutre dépasse de ${nb(po, 2)} m sous la dalle. Sous cette poutre doit passer ${p.g}, de ${D} mm de diamètre extérieur, entouré d'un isolant de ${e} mm d'épaisseur.<br/><br/>On garde 5 cm entre la poutre et l'isolant. Le faux plafond et son ossature occupent 6 cm sous l'isolant.<br/><br/><strong>Quelle hauteur libre reste-t-il entre le sol et le faux plafond, en mètres, arrondie au centimètre ?</strong>`,
+          statement: `Le bureau d'études vérifie une coupe dans ${p.t}. La sous-face de la dalle est à ${nb(H, 2)} m du sol fini. Une poutre dépasse de ${nb(po, 2)} m sous la dalle. Sous cette poutre doit passer ${p.g}, de ${D} mm de diamètre extérieur, entouré d'un isolant de ${e} mm d'épaisseur.<br/><br/>On garde 5 cm entre la poutre et l'isolant. Le faux plafond et son ossature occupent 6 cm sous l'isolant.<br/><br/><strong>Quelle hauteur libre reste-t-il entre le sol et le faux plafond, en mètres, arrondie au centimètre ?</strong>`,
           answer: a, tolerance: 0.011, unit: 'm',
           pieges: [a + e / 1000, a + po, a + 2 * e / 1000].filter(q => Math.abs(q - a) > 0.02),
           hint: "Descends depuis la dalle en retirant chaque épaisseur. L'isolant entoure le conduit : il compte au-dessus et au-dessous.",
@@ -265,12 +265,12 @@ window.MODULES.push({
         const pe = pick(p.p), L = rand(p.L[0], p.L[1]), z = rand(p.z[0], p.z[1]) / 100;
         const d = parseFloat((pe * L / 100).toFixed(3)), a = parseFloat((z - d).toFixed(2));
         return {
-          statement: `Un plan d'exécution représente ${p.t}. Le tube est accroché au plafond et descend régulièrement. Au départ, vers ${p.d}, son axe est à ${nb(z, 2)} m du sol.<br/><br/>La pente indiquée est de ${nb(pe, 1)} % et la longueur horizontale jusqu'au raccordement, vers ${p.f}, est de ${L} m. Il faut inscrire l'altitude d'arrivée sur le plan de récolement.<br/><br/><strong>À quelle hauteur se trouve l'axe du tube à l'arrivée, en mètres, arrondie au centimètre ?</strong>`,
+          statement: `Un plan d'exécution représente ${p.t}. Le tube est accroché au plafond et descend régulièrement. Au départ, côté amont (${p.d}), son axe est à ${nb(z, 2)} m du sol.<br/><br/>La pente indiquée est de ${nb(pe, pe % 1 ? 1 : 0)} % et la longueur horizontale jusqu'à l'arrivée (${p.f}) est de ${L} m. Il faut inscrire l'altitude d'arrivée sur le plan de récolement.<br/><br/><strong>À quelle hauteur se trouve l'axe du tube à l'arrivée, en mètres, arrondie au centimètre ?</strong>`,
           answer: a, tolerance: 0.011, unit: 'm',
           pieges: [z + d, z - d / 10],
           hint: "Une pente de 1 % correspond à 1 cm de descente par mètre horizontal. Le tube arrive plus bas qu'il n'est parti.",
           solution: [
-            `Pente en écriture décimale :$$${fr(pe, 1)}\\ \\% = ${fr(pe / 100, 3)}$$`,
+            `Pente en écriture décimale :$$${fr(pe, pe % 1 ? 1 : 0)}\\ \\% = ${fr(pe / 100, 3)}$$`,
             `Descente sur la longueur :$$${fr(pe / 100, 3)} \\times ${L} = ${fr(d, 3)}\\ \\text{m}$$`,
             `Altitude d'arrivée :$$z_2 = ${fr(z, 2)} - ${fr(d, 3)} = ${fr(a, 2)}\\ \\text{m}$$`
           ]

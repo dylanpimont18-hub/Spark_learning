@@ -8,7 +8,7 @@ const [sortie, ...ids] = process.argv.slice(2);
 if (!sortie || !ids.length) { console.error('Usage : node scripts/voir-schemas.js <dossier_sortie> <id>…'); process.exit(2); }
 const bac = vm.createContext({ window: { MODULES: [], SUJETS: [] }, console, Math });
 const lire = f => vm.runInContext(fs.readFileSync(f, 'utf8'), bac);
-lire(path.join(DATA, 'helpers.js')); bac.window.SUJETS = []; lire(path.join(DATA, 'figures-exercices.js'));
+lire(path.join(DATA, 'helpers.js')); bac.window.SUJETS = [];
 const css = fs.readFileSync(path.join(RACINE, 'css', 'al.css'), 'utf8');
 (async () => {
   fs.mkdirSync(sortie, { recursive: true });

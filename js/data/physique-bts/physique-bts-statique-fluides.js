@@ -232,7 +232,7 @@ window.MODULES.push({
           solution: [
             `Surface du disque, avec un rayon de ${nb(d / 2, d % 2 ? 1 : 0)} cm :$$S = \\pi \\times ${fr(d / 200, d % 2 ? 3 : 2)}^2 = ${fr(s, 4)}\\ \\text{m}^2$$`,
             `Pression en pascals :$$p = ${fr(p, 1)} \\times 10^5\\ \\text{Pa}$$`,
-            `Force de l'eau :$$\\begin{aligned} F &= p \\times S \\\\[4pt] F &= ${fr(p, 1)} \\times 10^5 \\times ${fr(s, 4)} \\\\[4pt] F &= ${Math.round(f * 1000)}\\ \\text{N} = ${fr(f, 2)}\\ \\text{kN} \\end{aligned}$$`,
+            `Force de l'eau :$$\\begin{aligned} F &= p \\times S \\\\[4pt] F &= ${fr(p, 1)} \\times 10^5 \\times ${fr(s, 4)} \\\\[4pt] F &= ${Math.round(p * 1e5 * s)}\\ \\text{N} = ${fr(f, 2)}\\ \\text{kN} \\end{aligned}$$`,
             `Cette force est celle d'une masse d'environ ${nb(Math.round(f * 1000 / 9.81 / 10) * 10)} kg. On ne desserre jamais une plaque sans avoir fait tomber la pression.`
           ]
         };

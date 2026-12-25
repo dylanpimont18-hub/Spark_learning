@@ -213,7 +213,7 @@ window.MODULES.push({
         const p = pick(cas.p), e = rand(...cas.e), c0 = randFloat(cas.c[0], cas.c[1], 2);
         const pa = Math.round(p * 1000 / (e / 100));
         const i = parseFloat((pa / (Math.sqrt(3) * 400 * c0)).toFixed(1));
-        const c = parseFloat((pa / (Math.sqrt(3) * 400 * i)).toFixed(2));
+        const c = parseFloat((pa / Math.round(Math.sqrt(3) * 400 * i)).toFixed(2));
         return {
           statement: `Le technicien de maintenance remplace le moteur qui entraîne ${cas.t}. La plaque de l'ancien moteur est en partie effacée. On y lit encore : ${nb(p, 1)} kW, ${nb(i, 1)} A, 400 V, rendement ${e} %.<br/><br/>Le facteur de puissance a disparu. Il en a besoin pour estimer la puissance réactive absorbée au régime nominal.<br/><br/><strong>Quel est le facteur de puissance du moteur, arrondi au centième ?</strong>`,
           answer: c, tolerance: 0.012, unit: '',

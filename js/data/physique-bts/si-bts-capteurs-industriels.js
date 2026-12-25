@@ -260,7 +260,7 @@ window.MODULES.push({
       generate() {
         const cas = pick([
           { t: 'le ballon de stockage d\'un hôtel', l: [15, 45] },
-          { t: 'la sonde d\'un capteur solaire en toiture', l: [20, 60] },
+          { t: 'un capteur solaire en toiture', l: [20, 60] },
           { t: 'une chambre froide au fond d\'un entrepôt', l: [30, 80] }
         ]);
         const l = rand(...cas.l), s = pick([0.5, 0.75, 1.5]);

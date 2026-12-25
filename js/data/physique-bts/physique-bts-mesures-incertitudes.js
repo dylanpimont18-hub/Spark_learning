@@ -243,7 +243,7 @@ window.MODULES.push({
           ua = randFloat(...cas.ua, cas.k); ub = randFloat(...cas.ub, cas.k);
           d = parseFloat((xa - xb).toFixed(cas.k)); uc = Math.sqrt(ua * ua + ub * ub);
           z = parseFloat((d / uc).toFixed(1));
-        } while (Math.abs(d / uc - 2) < 0.2 || z < 0.6 || pg().slice(0, 3).filter(p => Math.abs(p - z) > 0.07).length < 1);
+        } while (parseFloat((d / parseFloat(uc.toFixed(cas.k + 2))).toFixed(1)) !== z || Math.abs(d / uc - 2) < 0.2 || z < 0.6 || pg().slice(0, 3).filter(p => Math.abs(p - z) > 0.07).length < 1);
         const pieges = pg().filter(p => Math.abs(p - z) > 0.07);
         return {
           statement: `Lors d'une visite d'entretien, on contrôle ${cas.t}. D'un côté, ${cas.a} indique ${nb(xa, cas.k)} ${cas.un}, avec une incertitude-type de ${nb(ua, cas.k)} ${cas.un}. De l'autre, ${cas.b} indique ${nb(xb, cas.k)} ${cas.un}, avec une incertitude-type de ${nb(ub, cas.k)} ${cas.un}.<br/><br/>Le technicien ne veut remplacer le premier appareil que si l'écart est significatif, c'est-à-dire si l'écart normalisé dépasse 2.<br/><br/><strong>Quel est l'écart normalisé, arrondi au dixième ?</strong>`,

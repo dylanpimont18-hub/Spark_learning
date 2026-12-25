@@ -35,7 +35,7 @@ window.MODULES.push({
           <text class="texte" x="212" y="188" font-size="13">Collecteur en pente</text>
           <text class="texte" x="350" y="230" font-size="13" text-anchor="end">Vers l'égout</text>
         </svg>`,
-      caption: 'L\'évent laisse entrer l\'air dans la chute. Les siphons gardent leur eau et bloquent les odeurs.'
+      caption: 'L\'évent laisse entrer l\'air dans la chute. Les siphons gardent leur eau et bloquent les odeurs. Celui des toilettes est moulé dans la cuvette.'
     },
     definitions: [
       { term: 'Eaux ménagères (eaux grises)', def: 'Eaux des lavabos, douches, baignoires, éviers et machines à laver.' },

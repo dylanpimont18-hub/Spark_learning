@@ -161,7 +161,7 @@ window.MODULES.push({
       generate() {
         const p = pick([
           { t: "la boucle de chauffage d'un étage de bureaux", o: "de tube cuivre", x: [50, 100], cm: [38, 78] },
-          { t: "le réseau de soufflage d'une salle de réunion", o: "de conduit circulaire", x: [20, 50], cm: [42, 95] },
+          { t: "le réseau de soufflage d'une salle de réunion", o: "de conduit circulaire", x: [20, 25], cm: [42, 95] },
           { t: "l'alimentation en eau froide d'un vestiaire", o: "de tube multicouche", x: [50, 100], cm: [30, 66] }
         ]);
         const x = pick(p.x), cm = rand(p.cm[0], p.cm[1]), ch = pick([5, 8, 10, 12]), v = pick([3, 4, 6]);
@@ -169,7 +169,7 @@ window.MODULES.push({
         const L = parseFloat((reel + v * 2.5 + reel * ch / 100 + v * 2.5 * ch / 100).toFixed(1));
         const tot = parseFloat((reel + v * 2.5).toFixed(2));
         return {
-          statement: `Inès réalise le métré de ${p.t}. Sur le plan à l'échelle 1/${x}, elle mesure ${cm} cm de tracé horizontal. Le plan ne montre pas les parties verticales : il y en a ${v}, de 2,50 m chacune.<br/><br/>L'entreprise ajoute toujours ${ch} % à la longueur totale pour les chutes et les coupes.<br/><br/><strong>Quelle longueur ${p.o} faut-il prévoir, en mètres, arrondie au dixième ?</strong>`,
+          statement: `Inès réalise le métré pour ${p.t}. Sur le plan à l'échelle 1/${x}, elle mesure ${cm} cm de tracé horizontal. Le plan ne montre pas les parties verticales : il y en a ${v}, de 2,50 m chacune.<br/><br/>L'entreprise ajoute toujours ${ch} % à la longueur totale pour les chutes et les coupes.<br/><br/><strong>Quelle longueur ${p.o} faut-il prévoir, en mètres, arrondie au dixième ?</strong>`,
           answer: L, tolerance: 0.15, unit: 'm',
           pieges: [tot, reel * (1 + ch / 100), reel * (1 + ch / 100) + v * 2.5].filter(q => Math.abs(q - L) > 0.3),
           hint: "Convertis la longueur du plan en longueur réelle. Ajoute les parties verticales avant d'appliquer le pourcentage de chutes.",
@@ -196,14 +196,14 @@ window.MODULES.push({
         const c = rand(38, 52), e = 10 * rand(p.e[0] / 10, p.e[1] / 10);
         const h = q * tu, mo = parseFloat((h * c).toFixed(1)), M = q * pu, ds = Math.round(M + mo + e);
         return {
-          statement: `Une entreprise chiffre ${p.t}. Elle doit poser ${q} ${p.u}, achetés ${nb(pu)} € HT l'unité, accessoires compris. Le temps unitaire de pose est de ${nb(tu, 2)} h par appareil.<br/><br/>L'équipe compte deux monteurs. Une heure de travail d'un monteur coûte ${c} € à l'entreprise. Il faut aussi prévoir ${nb(e)} € pour ${p.mat}.<br/><br/><strong>Quel est le déboursé sec de cette prestation, en euros, arrondi à l'unité ?</strong>`,
+          statement: `Une entreprise chiffre ${p.t}. Elle doit poser ${q} ${p.u}, au prix d'achat de ${nb(pu)} € HT l'unité, accessoires compris. Le temps unitaire de pose est de ${nb(tu, 2)} h par appareil.<br/><br/>L'équipe compte deux monteurs. Une heure de travail d'un monteur coûte ${c} € à l'entreprise. Il faut aussi prévoir ${nb(e)} € pour ${p.mat}.<br/><br/><strong>Quel est le déboursé sec de cette prestation, en euros, arrondi à l'unité ?</strong>`,
           answer: ds, tolerance: 2, unit: '€',
           pieges: [M + 2 * mo + e, M + mo / 2 + e, M + mo],
           hint: "Le temps unitaire correspond au travail d'un seul ouvrier. Le nombre de monteurs change la durée du chantier, pas le nombre d'heures payées.",
           solution: [
             `Matériaux :$$${q} \\times ${pu} = ${m(M)}\\ \\text{€}$$`,
-            `Heures de main-d'œuvre :$$${q} \\times ${fr(tu, 2)} = ${fr(h, 1)}\\ \\text{h}$$`,
-            `Coût de la main-d'œuvre :$$${fr(h, 1)} \\times ${c} = ${fr(mo, 1).replace(/\B(?=(\d{3})+(?!\d))/g, '\\,')}\\ \\text{€}$$`,
+            `Heures de main-d'œuvre :$$${q} \\times ${fr(tu, 2)} = ${fr(h, h % 1 ? 1 : 0)}\\ \\text{h}$$`,
+            `Coût de la main-d'œuvre :$$${fr(h, h % 1 ? 1 : 0)} \\times ${c} = ${fr(mo, mo % 1 ? 1 : 0).replace(/\B(?=(\d{3})+(?!\d))/g, '\\,')}\\ \\text{€}$$`,
             `Déboursé sec, en ajoutant ${nb(e)} € de matériel :$$D_{\\text{s}} = ${m(ds)}\\ \\text{€}$$`
           ]
         };

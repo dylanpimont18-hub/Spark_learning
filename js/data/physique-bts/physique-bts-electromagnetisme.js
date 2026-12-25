@@ -293,7 +293,7 @@ window.MODULES.push({
         const I = rand(...cas.i), d = pick([5, 8, 10, 15, 20, 25, 30, 40]);
         const b = parseFloat((0.2 * I / (d / 100)).toFixed(1));
         return {
-          statement: `Dans un local technique, un câble de sonde passe à ${d} cm d'un conducteur isolé de ${cas.t}. Ce conducteur transporte ${I} A. L'installateur veut comparer le champ magnétique reçu par la sonde au champ terrestre, d'environ 50 µT.<br/><br/>On assimile le conducteur à un fil droit très long et on néglige l'effet des autres conducteurs.<br/><br/><strong>Quel champ magnétique le conducteur crée-t-il au niveau du câble de sonde, en microteslas (µT), arrondi au dixième ?</strong>`,
+          statement: `Dans un local technique, un câble de sonde passe à ${d} cm d'un conducteur isolé ${de(cas.t)}. Ce conducteur transporte ${I} A. L'installateur veut comparer le champ magnétique reçu par la sonde au champ terrestre, d'environ 50 µT.<br/><br/>On assimile le conducteur à un fil droit très long et on néglige l'effet des autres conducteurs.<br/><br/><strong>Quel champ magnétique le conducteur crée-t-il au niveau du câble de sonde, en microteslas (µT), arrondi au dixième ?</strong>`,
           answer: b, tolerance: Math.max(0.1, 0.012 * b), unit: 'µT',
           pieges: [b / 100, b * 2 * Math.PI, b * d / 100],
           hint: 'Utilise la formule du fil droit, avec la distance en mètres. Les facteurs π se simplifient.',

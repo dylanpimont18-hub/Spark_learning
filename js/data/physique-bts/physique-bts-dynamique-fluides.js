@@ -257,10 +257,10 @@ window.MODULES.push({
         ]);
         const q = parseFloat((rand(cas.q[0], cas.q[1]) / 10).toFixed(1)), h = rand(cas.h[0], cas.h[1]), r = rand(cas.r[0], cas.r[1]);
         const ph = Math.round(9810 * q / 3600 * h);
-        const pa = parseFloat((ph / (r / 100) / 1000).toFixed(2));
+        const pa = Math.round(Math.round(ph / (r / 100)) / 10) / 100;
         return {
           statement: `Le responsable de maintenance contrôle ${cas.t}. Elle débite ${nb(q, 1)} m³/h avec une hauteur manométrique de ${h} m. D'après la notice, le rendement global de la pompe et de son moteur est de ${r} % à ce point de fonctionnement.<br/><br/>On prend 1 000 kg/m³ et 9,81 N/kg.<br/><br/><strong>Quelle puissance électrique la pompe absorbe-t-elle, en kW, arrondie au centième ?</strong>`,
-          answer: pa, tolerance: Math.max(0.006, 0.012 * pa), unit: 'kW',
+          answer: pa, tolerance: Math.max(0.011, 0.012 * pa), unit: 'kW',
           pieges: [ph / 1000, ph * r / 1e5, pa * 3.6],
           hint: 'Calcule la puissance reçue par l\'eau avec le débit en m³/s. La pompe absorbe plus que cette puissance, à cause de ses pertes.',
           solution: [

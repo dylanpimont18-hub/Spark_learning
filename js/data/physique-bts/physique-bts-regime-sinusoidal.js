@@ -175,7 +175,7 @@ window.MODULES.push({
         const pa = Math.round(pu / (n / 100));
         const i = parseFloat((pa / (230 * c)).toFixed(1));
         return {
-          statement: `Avant de choisir une protection, Jade relève la plaque de ${cas.t}. Le moteur est monophasé, sous 230 V. Il fournit une puissance mécanique de ${nb(pu)} W, avec un rendement de ${n} % et un facteur de puissance de ${nb(c, 2)}.<br/><br/><strong>Quel courant le moteur absorbe-t-il en fonctionnement nominal, en ampères, arrondi au dixième ?</strong>`,
+          statement: `Avant de choisir une protection, Jade relève la plaque ${de(cas.t)}. Le moteur est monophasé, sous 230 V. Il fournit une puissance mécanique de ${nb(pu)} W, avec un rendement de ${n} % et un facteur de puissance de ${nb(c, 2)}.<br/><br/><strong>Quel courant le moteur absorbe-t-il en fonctionnement nominal, en ampères, arrondi au dixième ?</strong>`,
           answer: i, tolerance: Math.max(0.06, 0.01 * i), unit: 'A',
           pieges: [pa / 230, pu / (230 * c), pu / 230],
           hint: 'La plaque donne la puissance mécanique. Calcule d\'abord la puissance électrique absorbée avec le rendement, puis le courant avec le facteur de puissance.',
@@ -225,7 +225,7 @@ window.MODULES.push({
         let p1, p2, c, q, s, i, somme;
         do {
           p1 = 10 * rand(...cas.p1); p2 = 10 * rand(...cas.p2); c = randFloat(0.6, 0.8, 2);
-          q = Math.round(p1 * Math.sqrt(1 - c * c) / c);
+          q = Math.round(p1 * parseFloat((Math.sqrt(1 - c * c) / c).toFixed(3)));
           s = Math.round(Math.hypot(p1 + p2, q));
           i = parseFloat((s / 230).toFixed(1));
           somme = p1 / 230 / c + p2 / 230;

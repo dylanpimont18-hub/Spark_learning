@@ -122,7 +122,7 @@
 | Marchés et acteurs | `gc-bts-marches-acteurs` | 🟢 |
 | Chiffrage | `gc-bts-chiffrage` | 🟢 |
 | BIM | `gc-bts-bim` | 🟢 |
-| Plans et recollement | `gc-bts-plans-recollement` | 🟢 |
+| Plans et récolement | `gc-bts-plans-recolement` | 🟢 |
 | Préparation de chantier | `gc-bts-preparation-chantier` | 🟢 |
 | Prévention des risques | `gc-bts-prevention-risques` | 🟢 |
 | Suivi d'affaire | `gc-bts-suivi-affaire` | 🟢 |

@@ -95,7 +95,7 @@ window.SUJETS.push({
     },
     {
       titre: 'Document 6. Impact du fluide frigorigène sur le climat',
-      html: '<p>Le TEWI additionne tous les effets d\'une machine frigorifique sur le climat, en kg équivalent CO₂ :</p>$$\\begin{aligned} TEWI &= PRG \\times f \\times m \\times n \\\\[8pt] &\\quad + PRG \\times m \\times (1 - \\alpha) \\\\[8pt] &\\quad + n \\times E \\times A \\end{aligned}$$<table><thead><tr><th>Grandeur</th><th>Valeur</th></tr></thead><tbody><tr><td>PRG du R410A retenu par l\'étude</td><td>1 924</td></tr><tr><td>f : fuites, en part de la charge et par an</td><td>0,03</td></tr><tr><td>m : charge de fluide</td><td>9,5 kg</td></tr><tr><td>n : durée d\'utilisation</td><td>20 ans</td></tr><tr><td>α : part du fluide récupérée au démontage</td><td>0,75</td></tr><tr><td>E : électricité consommée</td><td>120 000 kWh par an</td></tr><tr><td>A : émission de l\'électricité</td><td>0,13 kg CO₂ par kWh</td></tr></tbody></table><p>Fréquence des contrôles d\'étanchéité indiquée dans le dossier :</p><table><thead><tr><th>Charge, en tonnes équivalent CO₂</th><th>Sans détecteur fixe</th><th>Avec détecteur fixe</th></tr></thead><tbody><tr><td>De 5 à moins de 50</td><td>Tous les ans</td><td>Tous les 2 ans</td></tr><tr><td>De 50 à moins de 500</td><td>Tous les 6 mois</td><td>Tous les ans</td></tr><tr><td>500 et plus</td><td>Tous les 3 mois</td><td>Tous les 6 mois</td></tr></tbody></table>'
+      html: '<p>Le TEWI additionne tous les effets d\'une machine frigorifique sur le climat, en kg équivalent CO₂ :</p>$$\\begin{aligned} TEWI &= PRP \\times f \\times m \\times n \\\\[8pt] &\\quad + PRP \\times m \\times (1 - \\alpha) \\\\[8pt] &\\quad + n \\times E \\times A \\end{aligned}$$<table><thead><tr><th>Grandeur</th><th>Valeur</th></tr></thead><tbody><tr><td>PRP du R410A (règlement européen)</td><td>2 088</td></tr><tr><td>f : fuites, en part de la charge et par an</td><td>0,03</td></tr><tr><td>m : charge de fluide</td><td>9,5 kg</td></tr><tr><td>n : durée d\'utilisation</td><td>20 ans</td></tr><tr><td>α : part du fluide récupérée au démontage</td><td>0,75</td></tr><tr><td>E : électricité consommée</td><td>120 000 kWh par an</td></tr><tr><td>A : émission de l\'électricité</td><td>0,13 kg CO₂ par kWh</td></tr></tbody></table><p>Fréquence des contrôles d\'étanchéité indiquée dans le dossier :</p><table><thead><tr><th>Charge, en tonnes équivalent CO₂</th><th>Sans détecteur fixe</th><th>Avec détecteur fixe</th></tr></thead><tbody><tr><td>De 5 à moins de 50</td><td>Tous les 12 mois</td><td>Tous les 24 mois</td></tr><tr><td>De 50 à moins de 500</td><td>Tous les 6 mois</td><td>Tous les 12 mois</td></tr><tr><td>500 et plus</td><td>Tous les 3 mois</td><td>Tous les 6 mois</td></tr></tbody></table>'
     },
     {
       titre: 'Document 7. Limites de la pompe à chaleur et propriétés de l\'eau glycolée',
@@ -265,12 +265,12 @@ window.SUJETS.push({
           documents: [5],
           points: 1,
           correction: [
-            'Fuites pendant 20 ans : $$\\begin{aligned} T_1 &= 1\\,924 \\times 0{,}03 \\times 9{,}5 \\times 20 \\\\[8pt] T_1 &\\approx 10\\,967\\ \\text{kg} \\end{aligned}$$',
-            'Fluide perdu au démontage : $$\\begin{aligned} T_2 &= 1\\,924 \\times 9{,}5 \\times (1 - 0{,}75) \\\\[8pt] T_2 &\\approx 4\\,570\\ \\text{kg} \\end{aligned}$$',
+            'Fuites pendant 20 ans : $$\\begin{aligned} T_1 &= 2\\,088 \\times 0{,}03 \\times 9{,}5 \\times 20 \\\\[8pt] T_1 &\\approx 11\\,902\\ \\text{kg} \\end{aligned}$$',
+            'Fluide perdu au démontage : $$\\begin{aligned} T_2 &= 2\\,088 \\times 9{,}5 \\times (1 - 0{,}75) \\\\[8pt] T_2 &= 4\\,959\\ \\text{kg} \\end{aligned}$$',
             'Consommation d\'électricité : $$\\begin{aligned} T_3 &= 20 \\times 120\\,000 \\times 0{,}13 \\\\[8pt] T_3 &= 312\\,000\\ \\text{kg} \\end{aligned}$$',
-            '$$\\begin{aligned} TEWI &= 10\\,967 + 4\\,570 + 312\\,000 \\\\[8pt] TEWI &\\approx 327\\,500\\ \\text{kg éq. CO}_2 \\end{aligned}$$',
+            '$$\\begin{aligned} TEWI &= 11\\,902 + 4\\,959 + 312\\,000 \\\\[8pt] TEWI &\\approx 328\\,900\\ \\text{kg éq. CO}_2 \\end{aligned}$$',
             'L\'électricité représente 95 % du total. Le premier levier est donc un bon COP.',
-            'Les pertes de fluide représentent un peu moins de 5 %, soit 15,5 tonnes équivalent CO₂ : il faut les limiter. Une machine qui fuit perd aussi en performance et consomme plus.'
+            'Les pertes de fluide représentent environ 5 %, soit 16,9 tonnes équivalent CO₂ : il faut les limiter. Une machine qui fuit perd aussi en performance et consomme plus.'
           ]
         },
         {
@@ -278,8 +278,8 @@ window.SUJETS.push({
           documents: [5],
           points: 0.75,
           correction: [
-            '$$\\begin{aligned} C &= m \\times PRG \\\\[8pt] C &= 9{,}5 \\times 1\\,924 \\\\[8pt] C &= 18\\,278\\ \\text{kg} \\approx 18{,}3\\ \\text{t éq. CO}_2 \\end{aligned}$$',
-            'La charge est comprise entre 5 et 50 tonnes équivalent CO₂. Le contrôle est à faire tous les ans sans détecteur fixe, et tous les 2 ans avec un détecteur fixe.'
+            '$$\\begin{aligned} C &= m \\times PRP \\\\[8pt] C &= 9{,}5 \\times 2\\,088 \\\\[8pt] C &= 19\\,836\\ \\text{kg} \\approx 19{,}8\\ \\text{t éq. CO}_2 \\end{aligned}$$',
+            'La charge est comprise entre 5 et 50 tonnes équivalent CO₂. Le contrôle est à faire tous les 12 mois sans détecteur fixe, et tous les 24 mois avec un détecteur fixe.'
           ]
         },
         {

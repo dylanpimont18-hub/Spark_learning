@@ -170,7 +170,7 @@ window.MODULES.push({
       correction: "Avec 160 kWh/m², l'énergie donne la classe C. Avec 35 kg/m², les émissions donnent la classe D, de 30 à moins de 50. Le plus mauvais critère l'emporte : l'appartement est en classe D."
     },
     {
-      q: "Un immeuble de bureaux construit en 1985 change sa chaufferie et son isolation, sans extension. Quel texte ne s'applique pas à ce projet ?",
+      q: "Un immeuble de bureaux de 3 000 m², construit en 1985, change sa chaufferie et son isolation, sans extension. Quel texte ne s'applique pas à ce projet ?",
       options: [
         "Les règles de ventilation des locaux de travail",
         "Les exigences de la RE2020 sur les bâtiments neufs",
@@ -274,7 +274,7 @@ window.MODULES.push({
         const cg = Math.round(eg * 0.227), ce = Math.round(ee * 0.079);
         const r = cg - ce;
         return {
-          statement: `Samir propose de remplacer la chaudière à gaz de ${p.t} par une pompe à chaleur. Les besoins de chaleur sont de ${nb(q)} kWh par an. La chaudière a un rendement annuel de ${nb(eta, 2)}. La pompe à chaleur aurait un coefficient de performance saisonnier de ${nb(cop, 1)}.<br/><br/>Son étude retient 0,227 kg d'équivalent CO₂ par kWh de gaz et 0,079 kg par kWh d'électricité utilisée pour le chauffage. Il veut chiffrer le gain pour le client.<br/><br/><strong>Quelle masse de CO₂ équivalent est évitée chaque année, en kg, arrondie à l'unité ?</strong>`,
+          statement: `Samir propose de remplacer la chaudière à gaz d'${p.t} par une pompe à chaleur. Les besoins de chaleur sont de ${nb(q)} kWh par an. La chaudière a un rendement annuel de ${nb(eta, 2)}. La pompe à chaleur aurait un coefficient de performance saisonnier de ${nb(cop, 1)}.<br/><br/>Son étude retient 0,227 kg d'équivalent CO₂ par kWh de gaz et 0,079 kg par kWh d'électricité utilisée pour le chauffage. Il veut chiffrer le gain pour le client.<br/><br/><strong>Quelle masse de CO₂ équivalent est évitée chaque année, en kg, arrondie à l'unité ?</strong>`,
           answer: r, tolerance: Math.max(3, 0.01 * r), unit: 'kg',
           pieges: [q * 0.227 - q * 0.079, eg * 0.227, q * eta * 0.227 - ee * 0.079],
           hint: "Calcule d'abord l'énergie finale consommée par chaque générateur : besoins divisés par le rendement ou par le coefficient de performance. Multiplie ensuite par le facteur d'émission.",

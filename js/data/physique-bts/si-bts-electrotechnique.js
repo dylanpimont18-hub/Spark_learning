@@ -226,7 +226,7 @@ window.MODULES.push({
         do { n = 5 * rand(Math.ceil(ns * 0.925 / 5), Math.floor(ns * 0.98 / 5)); g = parseFloat(((ns - n) / ns * 100).toFixed(1)); }
         while (Math.abs((ns - n) / n * 100 - g) < 0.07);
         return {
-          statement: `Lors d'une visite d'entretien, on mesure au tachymètre la vitesse de rotation de ${cas.t} : ${nb(n)} tr/min. Le moteur est asynchrone, branché directement sur le réseau à 50 Hz, et sa plaque indique ${2 * p} pôles. Le technicien compare son glissement à celui de l'année précédente.<br/><br/><strong>Quel est le glissement du moteur, en %, arrondi au dixième ?</strong>`,
+          statement: `Lors d'une visite d'entretien, on mesure au tachymètre la vitesse de rotation ${de(cas.t)} : ${nb(n)} tr/min. Le moteur est asynchrone, branché directement sur le réseau à 50 Hz, et sa plaque indique ${2 * p} pôles. Le technicien compare son glissement à celui de l'année précédente.<br/><br/><strong>Quel est le glissement du moteur, en %, arrondi au dixième ?</strong>`,
           answer: g, tolerance: 0.055, unit: '%',
           pieges: [(ns - n) / n * 100, n / ns * 100],
           hint: 'Attention : la plaque donne le nombre de pôles, pas le nombre de paires. Calcule la vitesse du champ, puis l\'écart relatif.',

@@ -223,7 +223,8 @@ window.MODULES.push({
           { t: 'Un atelier de menuiserie compare deux contrats d\'électricité', ab: [150, 280], q: [3000, 12000] }
         ]);
         const p1 = rand(14, 19), e = rand(1, 3), p2 = p1 + e, ab2 = 10 * rand(c.ab[0] / 10, c.ab[1] / 10);
-        const q = 100 * rand(c.q[0] / 100, c.q[1] / 100), ab1 = ab2 + q * e / 100;
+        let q, ab1;
+        do { q = 100 * rand(c.q[0] / 100, c.q[1] / 100); ab1 = ab2 + q * e / 100; } while (Math.abs(ab1 / (p1 / 100) - q) < 50);
         return {
           statement: `${c.t} :<br/>• contrat A : abonnement de ${nb(ab1)} € par an, puis ${nb(p1 / 100, 2)} € par kWh ;<br/>• contrat B : abonnement de ${nb(ab2)} € par an, puis ${nb(p2 / 100, 2)} € par kWh.<br/><br/>Le contrat A a un abonnement plus cher, mais un kWh moins cher. Il devient intéressant au-delà d'une certaine consommation.<br/><br/><strong>Pour quelle consommation annuelle les deux contrats coûtent-ils le même prix, en kWh ?</strong>`,
           answer: q, tolerance: 1, unit: 'kWh',

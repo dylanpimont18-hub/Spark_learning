@@ -291,7 +291,7 @@ window.MODULES.push({
           solution: [
             'On note $x$ la part d\'eau de ville. La part d\'eau traitée est $1 - x$, à 0 °f.',
             `Dureté du mélange :$$x \\times ${b} + (1 - x) \\times 0 = ${r}$$`,
-            `On isole $x$ :$$\\begin{aligned} x &= \\dfrac{${r}}{${b}} \\\\[8pt] x &= ${fr(r / b, 2)} = ${x}\\ \\% \\end{aligned}$$`
+            `On isole $x$ :$$\\begin{aligned} x &= \\dfrac{${r}}{${b}} \\\\[8pt] x &= ${fr(x / 100, 2)} = ${x}\\ \\% \\end{aligned}$$`
           ]
         };
       }

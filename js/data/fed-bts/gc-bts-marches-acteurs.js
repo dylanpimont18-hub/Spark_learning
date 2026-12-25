@@ -186,7 +186,7 @@ window.MODULES.push({
           r = ra * pa + rb * pb; est = ea * pa + eb * pb;
         } while (Math.abs(r - est) < 50);
         return {
-          statement: `Une entreprise rénove ${p.t} dans un marché à prix unitaires. Le détail estimatif prévoyait ${ea} ${p.a} et ${eb} m de ${p.b}. À la fin du chantier, le relevé signé indique ${ra} ${p.a} et ${rb} m de ${p.b}.<br/><br/>Le bordereau fixe ${nb(pa)} € HT l'unité pour les premiers et ${nb(pb)} € HT le mètre pour le tube ou le conduit. Le conducteur de travaux prépare la facture finale.<br/><br/><strong>Quel est le montant à facturer, en euros HT ?</strong>`,
+          statement: `Une entreprise rénove ${p.t} dans un marché à prix unitaires. Le détail estimatif prévoyait ${ea} ${p.a} et ${eb} m de ${p.b}. À la fin du chantier, le relevé signé indique ${ra} ${p.a} et ${rb} m de ${p.b}.<br/><br/>Le bordereau fixe ${nb(pa)} € HT l'unité pour le premier poste et ${nb(pb)} € HT le mètre pour le second. Le conducteur de travaux prépare la facture finale.<br/><br/><strong>Quel est le montant à facturer, en euros HT ?</strong>`,
           answer: r, tolerance: 1, unit: '€',
           pieges: [est, ra * pa + eb * pb, ea * pa + rb * pb],
           hint: "Dans un marché à prix unitaires, on paie les quantités réellement exécutées. Les quantités du détail estimatif ne servent pas ici.",

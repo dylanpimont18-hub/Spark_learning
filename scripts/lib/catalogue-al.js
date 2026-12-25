@@ -15,7 +15,7 @@ const COURS = {
     ['Électricité et éclairage', ['fed-bts-c1-1-distribution-bt', 'fed-bts-c2-1-moteurs-electriques', 'fed-bts-c2-2-variation-vitesse', 'fed-bts-c3-gestion-energie-electrique', 'fed-bts-b7-eclairage']],
     ['Énergies renouvelables', ['fed-bts-b6-1-photovoltaique', 'fed-bts-b6-2-eolien', 'fed-bts-b6-3-cogeneration', 'fed-bts-b6-4-pile-combustible']],
     ['Réseaux de communication', ['fed-bts-d1-1-medias-communication', 'fed-bts-d1-2-standards-communication', 'fed-bts-d2-1-reseaux-informatiques', 'fed-bts-d2-2-vdi', 'fed-bts-d2-3-telephonie']],
-    ['Étude et chiffrage d\'une affaire', ['gc-bts-marches-acteurs', 'gc-bts-chiffrage', 'gc-bts-plans-recollement', 'gc-bts-bim']],
+    ['Étude et chiffrage d\'une affaire', ['gc-bts-marches-acteurs', 'gc-bts-chiffrage', 'gc-bts-plans-recolement', 'gc-bts-bim']],
     ['Chantier et mise en service', ['gc-bts-preparation-chantier', 'gc-bts-prevention-risques', 'gc-bts-securite-habilitations', 'gc-bts-suivi-affaire', 'gc-bts-metrologie', 'gc-bts-mise-en-service', 'gc-bts-optimisation']]
   ],
   physique: [

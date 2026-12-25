@@ -215,7 +215,6 @@ const bac = vm.createContext({ window: { MODULES: [], SUJETS: [] }, console, Mat
 const lancer = f => vm.runInContext(fs.readFileSync(f, 'utf8'), bac, { filename: path.relative(RACINE, f) });
 const DATA = path.join(RACINE, 'js', 'data');
 lancer(path.join(DATA, 'helpers.js')); bac.window.SUJETS = [];
-lancer(path.join(DATA, 'figures-exercices.js'));
 const fichiers = [];
 for (const d of fs.readdirSync(DATA, { withFileTypes: true })) if (d.isDirectory()) for (const f of fs.readdirSync(path.join(DATA, d.name))) if (f.endsWith('.js')) fichiers.push(path.join(DATA, d.name, f));
 ids.forEach(id => { if (!fichiers.some(f => path.basename(f, '.js') === id)) dire('ERREUR', id, 'fichier introuvable'); });

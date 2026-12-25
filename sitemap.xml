@@ -289,6 +289,12 @@
     <priority>0.6</priority>
   </url>
   <url>
+    <loc>https://sparklearning.fr/module/gc-bts-fluides-etancheite/cours</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
     <loc>https://sparklearning.fr/module/fed-bts-b11-regulation/cours</loc>
     <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
@@ -415,6 +421,18 @@
     <priority>0.6</priority>
   </url>
   <url>
+    <loc>https://sparklearning.fr/module/gc-bts-plans-recolement/cours</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://sparklearning.fr/module/gc-bts-bim/cours</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
     <loc>https://sparklearning.fr/module/gc-bts-preparation-chantier/cours</loc>
     <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
@@ -434,6 +452,12 @@
   </url>
   <url>
     <loc>https://sparklearning.fr/module/gc-bts-suivi-affaire/cours</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://sparklearning.fr/module/gc-bts-metrologie/cours</loc>
     <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
@@ -836,6 +860,12 @@
   </url>
   <url>
     <loc>https://sparklearning.fr/sujet/gc-sujet-2021</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://sparklearning.fr/sujet/gc-sujet-2020</loc>
     <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
