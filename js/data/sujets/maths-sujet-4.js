@@ -155,7 +155,7 @@ window.SUJETS.push({
     },
     {
       titre: 'Durée de fonctionnement d\'un circulateur',
-      intro: 'La durée de fonctionnement sans panne d\'un circulateur, en heures, est une variable aléatoire $T$ qui suit une loi exponentielle de paramètre $\\lambda$. Sa moyenne, le MTBF, est de 25 000 heures.<br/><br/>On note $R(t) = P(T > t) = \\mathrm{e}^{-\\lambda t}$ la fiabilité à l\'instant $t$. Sa courbe est donnée dans le document 1.',
+      intro: 'On s\'intéresse maintenant à un modèle de circulateur moins fiable que la moyenne du parc. Sa durée de fonctionnement sans panne, en heures, est une variable aléatoire $T$ qui suit une loi exponentielle de paramètre $\\lambda$. Sa moyenne, le MTBF, est de 25 000 heures.<br/><br/>On note $R(t) = P(T > t) = \\mathrm{e}^{-\\lambda t}$ la fiabilité à l\'instant $t$. Sa courbe est donnée dans le document 1.',
       questions: [
         {
           enonce: 'Calcule $\\lambda$ et précise son unité.',

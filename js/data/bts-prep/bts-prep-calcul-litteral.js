@@ -335,7 +335,7 @@ window.MODULES.push({
       'On divise par $q_m \\times c$, puis on ajoute $\\theta_e$ aux deux membres :$$\\begin{aligned} \\dfrac{P}{q_m \\times c} &= \\theta_s - \\theta_e \\\\[8pt] \\theta_s &= \\theta_e + \\dfrac{P}{q_m \\times c} \\end{aligned}$$',
       'La puissance doit être en watts, car $c$ est en J/(kg·K) :$$\\begin{aligned} \\theta_s &= 25 + \\dfrac{3500}{0{,}12 \\times 3800} \\\\[8pt] \\theta_s &= 25 + 7{,}7 = 32{,}7\\ \\text{°C} \\end{aligned}$$',
       'Avec un débit de 0,24 kg/s :$$\\begin{aligned} \\theta_s &= 25 + \\dfrac{3500}{0{,}24 \\times 3800} \\\\[8pt] \\theta_s &= 25 + 3{,}8 = 28{,}8\\ \\text{°C} \\end{aligned}$$Le débit est doublé, donc l\'écart de température est divisé par 2. La chaleur transmise au ballon reste la même : le fluide est moins chaud, mais il en passe deux fois plus.',
-      'On divise les deux membres par $c \\times (\\theta_s - \\theta_e)$ :$$\\begin{aligned} q_m &= \\dfrac{P}{c \\times (\\theta_s - \\theta_e)} \\\\[8pt] q_m &= \\dfrac{3500}{3800 \\times 10} \\\\[8pt] q_m &\\approx 0{,}092\\ \\text{kg/s} \\end{aligned}$$Il faut donc baisser un peu le débit.'
+      'On divise les deux membres par $c \\times (\\theta_s - \\theta_e)$ :$$\\begin{aligned} q_m &= \\dfrac{P}{c \\times (\\theta_s - \\theta_e)} \\\\[8pt] q_m &= \\dfrac{3500}{3800 \\times 10} \\\\[8pt] q_m &\\approx 0{,}092\\ \\text{kg/s} \\end{aligned}$$Il faut donc baisser le débit d\'environ un quart.'
     ],
     finalAnswer: 'Le fluide sort à 32,7 °C avec le débit actuel, et à 28,8 °C si le débit est doublé. Pour un écart de 10 °C, il faut régler un débit de 0,092 kg/s environ.'
   }
