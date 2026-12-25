@@ -1,83 +1,45 @@
 /* =========================================================
    Spark Learning – app.js
-   Routeur SPA, utilitaires (KaTeX, confetti), init
+   Routeur SPA, utilitaires (KaTeX, notifications), init
    ========================================================= */
 
 /* ── KaTeX rendering ── */
-function renderMath() {
-  if (window.renderMathInElement) {
-    try {
-      renderMathInElement(document.getElementById('app'), {
-        delimiters: [
-          { left: '$$', right: '$$', display: true },
-          { left: '$', right: '$', display: false }
-        ],
-        macros: {
-          // KaTeX mappe le caractère unicode « · » vers \cdotp, une commande
-          // math-only qui échoue dans \text{...} : on la redirige vers le
-          // glyphe unicode ⋅ (DOT OPERATOR), valide en mode texte et math.
-          '\\cdotp': '⋅'
-        },
-        throwOnError: false
-      });
-    } catch (e) {
-      console.warn('KaTeX render error:', e);
-    }
+function renderMath(zone) {
+  if (!window.renderMathInElement) return;
+  try {
+    renderMathInElement(zone || document.getElementById('app'), {
+      delimiters: [
+        { left: '$$', right: '$$', display: true },
+        { left: '$', right: '$', display: false }
+      ],
+      macros: {
+        // KaTeX mappe le caractère unicode « · » vers \cdotp, une commande
+        // math-only qui échoue dans \text{...} : on la redirige vers le
+        // glyphe unicode ⋅ (DOT OPERATOR), valide en mode texte et math.
+        '\\cdotp': '⋅'
+      },
+      throwOnError: false
+    });
+  } catch (e) {
+    console.warn('KaTeX render error:', e);
   }
-}
-
-/* ── Confetti ── */
-function createConfetti() {
-  const container = document.createElement('div');
-  container.className = 'confetti-container';
-  for (let i = 0; i < 50; i++) {
-    const piece = document.createElement('div');
-    piece.className = 'confetti-piece';
-    const colors = ['#F4D03F', '#2ECC71', '#48C9B0', '#2C3E50', '#FF6B6B'];
-    piece.style.cssText = `
-      left: ${Math.random() * 100}%;
-      width: ${6 + Math.random() * 8}px;
-      height: ${6 + Math.random() * 8}px;
-      border-radius: ${Math.random() > 0.5 ? '50%' : '2px'};
-      animation-delay: ${Math.random() * 0.8}s;
-      animation-duration: ${2 + Math.random() * 1.5}s;
-      background: ${colors[Math.floor(Math.random() * colors.length)]};
-    `;
-    container.appendChild(piece);
-  }
-  document.body.appendChild(container);
-  setTimeout(() => {
-    if (container.parentNode) container.parentNode.removeChild(container);
-  }, 3500);
 }
 
 /* ── Hash routing helpers ── */
 
-function buildPath(view, data) {
+function buildPath(view, data = {}) {
   switch (view) {
-    case 'home':       return '/';
-    case 'subjects':   return '/subjects';
-    case 'levels':     return `/levels/${data.subject || state.subject || 'maths'}`;
-    case 'modules': {
-      const level = data.level !== undefined ? data.level : state.level;
-      const levelPart = level === 'all' ? 'all' : level;
-      return `/modules/${data.subject || state.subject || 'maths'}/${levelPart}`;
+    case 'modules':    return `/modules/${data.subject || state.subject || 'fed'}`;
+    case 'sujets':     return `/sujets/${data.subject || state.subject || 'fed'}`;
+    case 'module':     return `/module/${data.moduleId || state.moduleId}/${data.tab || state.tab || 'cours'}`;
+    case 'sujet': {
+      const partie = data.partie !== undefined ? data.partie : state.partie;
+      return `/sujet/${data.sujetId || state.sujetId}${partie ? '/' + partie : ''}`;
     }
-    case 'module': {
-      const mid = data.moduleId || state.moduleId;
-      const tab = data.tab || state.tab || 'cours';
-      return `/module/${mid}/${tab}`;
-    }
-    case 'companion': {
-      const mid = data.moduleId || state.moduleId;
-      return mid ? `/companion/${mid}` : '/companion';
-    }
-    case 'flashcards': return `/flashcards/${data.moduleId || state.moduleId}`;
-    case 'chrono':     return `/chrono/${data.moduleId || state.moduleId}`;
     case 'admin':      return '/admin';
     case 'confidentialite': return '/confidentialite';
     case 'contact':    return '/contact';
-    // BTS FED : sommaire des TD (/bts-fed) ou page d'un TD (/bts-fed/td3)
+    // TD Revit : sommaire (/bts-fed) ou page d'un TD (/bts-fed/td3)
     case 'btsfed':     return data.btsTd ? `/bts-fed/${data.btsTd}` : '/bts-fed';
     // Connexion des comptes existants : adresse volontairement absente de l'interface et du sitemap.
     case 'connexion':  return '/connexion';
@@ -85,25 +47,26 @@ function buildPath(view, data) {
   }
 }
 
+const TABS = ['cours', 'quiz', 'exercice', 'probleme'];
+
 function _parseRouteParts(parts) {
+  const matiere = (view, id) => isSubject(id) ? { view, subject: id } : { view: 'home' };
   switch (parts[0]) {
-    case 'subjects': return { view: 'subjects' };
-    case 'levels':   return { view: 'levels', subject: parts[1] || 'maths' };
-    case 'modules':
-      // Rétrocompat : .../modules/1 (ancien format sans subject)
-      if (/^\d+$/.test(parts[1])) return { view: 'modules', subject: 'maths', level: parseInt(parts[1]) };
-      if (parts[2] === 'all') return { view: 'modules', subject: parts[1] || 'maths', level: 'all' };
-      return { view: 'modules', subject: parts[1] || 'maths', level: parseInt(parts[2]) || 1 };
-    case 'module':      return { view: 'module', moduleId: parts[1], tab: parts[2] || 'cours' };
-    case 'companion':   return { view: 'companion', moduleId: parts[1] };
-    case 'flashcards':  return { view: 'flashcards', moduleId: parts[1] };
-    case 'chrono':      return { view: 'chrono', moduleId: parts[1] };
+    // /levels/<matière> et /modules/<matière>/<niveau> : anciennes adresses, sans niveau aujourd'hui.
+    case 'levels':
+    case 'modules':     return matiere('modules', parts[1]);
+    case 'sujets':      return matiere('sujets', parts[1]);
+    case 'module':      return { view: 'module', moduleId: parts[1], tab: TABS.includes(parts[2]) ? parts[2] : 'cours' };
+    // Rubriques retirées (remédiation, cartes, chrono) : on ouvre le cours concerné.
+    case 'companion':
+    case 'flashcards':
+    case 'chrono':      return parts[1] ? { view: 'module', moduleId: parts[1], tab: 'cours' } : { view: 'home' };
+    case 'sujet':       return { view: 'sujet', sujetId: parts[1], partie: parseInt(parts[2], 10) || 0 };
     case 'admin':       return { view: 'admin' };
     case 'confidentialite': return { view: 'confidentialite' };
     case 'contact':     return { view: 'contact' };
     case 'bts-fed':     return { view: 'btsfed', btsTd: parts[1] || null };
     case 'connexion':   return { view: 'connexion' };
-    case 'home':
     default:            return { view: 'home' };
   }
 }
@@ -130,21 +93,10 @@ let _navSequence = 0; // prevents stale async renders
 // que CETTE route vient d'être rendue par le JS.
 window.__sparkRouteReady = false;
 
-// Le catalogue (window.MODULES) est peuplé de façon ASYNCHRONE par ensureAllData()
-// (~30 scripts js/data/ chargés à la volée par js/loader.js). Ces trois vues le lisent
-// SYNCHRONEMENT dans leur render() (js/views/home.js) et n'ont pas de loadPromise dans
-// navigate() : leur tout premier rendu est donc structurellement complet mais VIDE
-// (0 carte matière, "0 modules"), avant d'être re-rendu par _setupStudentApp() une fois
-// ensureAllData() résolu. Pour ces vues, on ne lève le signal de disponibilité qu'après
-// ce re-render — sinon le pré-rendu capture le catalogue vide (il gagne la course, il
-// sérialise ~1 aller-retour CDP après le passage du flag à true).
-// Les vues 'modules'/'module'/… n'apparaissent pas ici : elles attendent déjà leur propre
-// loadPromise dans navigate(), donc leur premier rendu contient déjà leurs données.
-const DATA_DEPENDENT_VIEWS = ['home', 'subjects', 'levels'];
-window.__sparkCatalogReady = false;
-
 function _markRouteReady(view) {
-  if (DATA_DEPENDENT_VIEWS.includes(view) && !window.__sparkCatalogReady) return;
+  // Cours ou sujet au catalogue mais pas chargé (panne réseau) : rien à publier.
+  if (view === 'module' && getModuleInfo(state.moduleId) && !isModuleUnavailable(state.moduleId) && !getModule(state.moduleId)) return;
+  if (view === 'sujet' && getSujetInfo(state.sujetId) && !getSujet(state.sujetId)) return;
   // Données BTS FED absentes (chargement échoué) : la page affichée n'est qu'un message
   // d'indisponibilité, le pré-rendu ne doit pas la publier.
   if (view === 'btsfed' && !window.BTS_FED && !isBtsFedClosedForViewer()) return;
@@ -152,172 +104,81 @@ function _markRouteReady(view) {
 }
 
 function navigate(view, data = {}, options = {}) {
-  // Choix du niveau d'une matière qui a sa propre section (BTS FED, un seul niveau) :
-  // on mène directement à la page de la section, adresse comprise.
-  if (view === 'levels' && isSectionSubject(data.subject || state.subject)) {
-    view = getSubjectDef(data.subject || state.subject).section;
-    data = {};
-    if (options.skipUrlSync) history.replaceState(null, '', buildPath(view, data));
-  }
-  const skipUrlSync = !!options.skipUrlSync;
   window.__sparkRouteReady = false;
 
-  // Cleanup: cancel pending engine timers & remove stale confetti
-  clearEngineTimers();
-  document.querySelectorAll('.confetti-container').forEach(el => el.remove());
-
-  // Stop chrono timer if leaving chrono view
-  if (state.chronoState && state.chronoState.timerId && view !== 'chrono') {
-    clearInterval(state.chronoState.timerId);
-    document.removeEventListener('visibilitychange', _chronoVisibility);
-  }
-
-  // Reset search filters when switching to a different level or subject
-  if (view === 'modules' && (
-    (data.level !== undefined && data.level !== state.level) ||
-    (data.subject !== undefined && data.subject !== state.subject)
-  )) {
-    state.searchQuery = '';
-    state.activeKeywords = [];
-  }
-
-  // Vue réservée aux comptes : inaccessible en mode invité, même par hash direct
-  if (view === 'admin' &&
-      typeof AuthGuard !== 'undefined' && !AuthGuard.isAuthenticated()) {
+  // Administration : réservée au rôle admin (défense en profondeur, en plus des règles Firestore).
+  if (view === 'admin' && typeof AuthGuard !== 'undefined' && !(AuthGuard.isAuthenticated() && AuthGuard.isAdmin())) {
     view = 'home';
   }
 
-  // Admin réservé au rôle admin (défense en profondeur,
-  // en plus des règles Firestore) : sans ce garde, un non-admin accédant directement à /admin
-  // recevait la coquille complète du panneau (onglets, boutons) avec juste les données qui
-  // échouaient ("Missing or insufficient permissions"), au lieu d'être renvoyé vers l'accueil.
-  if (view === 'admin' && typeof AuthGuard !== 'undefined' && !AuthGuard.isAdmin()) {
-    view = 'home';
-  }
+  const memeModule = view === 'module' && state.view === 'module' && data.moduleId === state.moduleId;
+  const memeSujet = view === 'sujet' && state.view === 'sujet' && data.sujetId === state.sujetId;
 
   state.view = view;
   if (data.subject !== undefined) state.subject = data.subject;
-  if (data.level !== undefined) state.level = data.level;
-  if (data.moduleId !== undefined) state.moduleId = data.moduleId;
-  if (data.tab !== undefined) state.tab = data.tab;
-  if (view === 'btsfed') state.btsTd = data.btsTd || null;
-
-  // Reset sub-states on navigation
+  if (view === 'btsfed') { state.btsTd = data.btsTd || null; state.subject = 'fed'; }
   if (view === 'module') {
-    if (data.moduleId) trackRecentModule(data.moduleId);
+    state.moduleId = data.moduleId || state.moduleId;
     state.tab = data.tab || 'cours';
-    if (!data.keepQuiz)       state.quizState = defaultQuizState();
-    if (!data.keepExercice)   state.exerciceState = defaultExerciceState();
-    if (!data.keepProbleme)   state.problemeState = defaultProblemeState();
-    if (!data.keepEvaluation) state.evaluationState = defaultEvaluationState();
+    state.subject = (getModuleInfo(state.moduleId) || {}).subject || null;
+    // Passer du quiz au cours puis revenir garde les réponses données ; changer de cours les efface.
+    if (!memeModule) {
+      state.quizState = defaultQuizState();
+      state.exerciceState = defaultExerciceState();
+      state.problemeState = defaultProblemeState();
+    }
+  }
+  if (view === 'sujet') {
+    state.sujetId = data.sujetId || state.sujetId;
+    state.partie = data.partie || 0;
+    state.subject = (getSujetInfo(state.sujetId) || {}).subject || null;
+    if (!memeSujet) state.sujetState = defaultSujetState();
   }
 
-  // Sync URL (pushState ne déclenche jamais popstate dans le même onglet,
-  // donc pas besoin de flag de suppression comme avec hashchange)
-  if (!skipUrlSync) {
-    history.pushState(null, '', buildPath(view, data));
-  }
+  // pushState ne déclenche jamais popstate dans le même onglet. Au retour arrière ou au premier
+  // affichage, l'adresse est seulement remise en forme (ancienne adresse → adresse actuelle).
+  const adresse = buildPath(view, data);
+  if (!options.skipUrlSync) history.pushState(null, '', adresse);
+  else if (adresse !== window.location.pathname) history.replaceState(null, '', adresse);
 
-  // Lazy loading: check if data needs to be fetched first
   const seq = ++_navSequence;
   let loadPromise = null;
-
-  if (view === 'modules') {
-    const subject = state.subject || 'maths';
-    const level = state.level;
-    if (level === 'all' && typeof ensureAllData === 'function') {
-      loadPromise = ensureAllData();
-    } else if (level && typeof ensureLevelData === 'function') {
-      loadPromise = ensureLevelData(subject, level);
-    }
-  } else if (view === 'module' || view === 'flashcards' || view === 'chrono' || view === 'companion') {
-    const moduleId = data.moduleId || state.moduleId;
-    if (moduleId && !getModule(moduleId) && typeof ensureModuleData === 'function') {
-      loadPromise = ensureModuleData(moduleId);
-    }
-  } else if (view === 'admin') {
-    if (typeof ensureAllData === 'function') {
-      loadPromise = ensureAllData();
-    }
-  } else if (view === 'btsfed') {
-    // Échec de chargement absorbé : la vue affiche alors un message d'indisponibilité
-    // (et _markRouteReady() retient le signal de pré-rendu), au lieu d'un chargement sans fin.
+  if (view === 'module' && !isModuleUnavailable(state.moduleId) && !getModule(state.moduleId)) {
+    loadPromise = ensureModuleData(state.moduleId);
+  } else if (view === 'sujet' && !getSujet(state.sujetId)) {
+    loadPromise = ensureSujetData(state.sujetId);
+  } else if (view === 'btsfed' && !isBtsFedClosedForViewer()) {
     // Page fermée au public (réglage admin) : pas de données des TD, la vue affiche la maintenance.
     // Un admin la voit quand même : on charge alors aussi les réglages (le chemin admin de
     // l'init ne passe pas par _checkMaintenance(), qui les mémorise pour les autres).
-    // Sommaire : il liste aussi les cours de la matière BTS FED (modules js/data/fed-bts/),
-    // y compris pendant la maintenance des TD.
     const loads = [];
-    if (!state.btsTd && typeof ensureLevelData === 'function') loads.push(ensureLevelData('fed', 3).catch(() => {}));
-    if (!isBtsFedClosedForViewer()) {
-      if (!window.BTS_FED && typeof ensureBtsFedData === 'function') loads.push(ensureBtsFedData().catch(() => {}));
-      if (isBtsFedAdmin() && !window.__sparkPlatformSettings) {
-        loads.push(AuthService.getPlatformSettings().then(s => { window.__sparkPlatformSettings = s; }).catch(() => {}));
-      }
+    if (!window.BTS_FED) loads.push(ensureBtsFedData());
+    if (isBtsFedAdmin() && !window.__sparkPlatformSettings) {
+      loads.push(AuthService.getPlatformSettings().then(s => { window.__sparkPlatformSettings = s; }).catch(() => {}));
     }
     if (loads.length) loadPromise = Promise.all(loads);
   }
 
-  // Init specific view states
-  if (view === 'flashcards') {
-    const moduleId = data.moduleId || state.moduleId;
-    if (getModule(moduleId) && typeof initFlashcards === 'function') {
-      initFlashcards(moduleId);
-    }
-  } else if (view === 'chrono') {
-    const moduleId = data.moduleId || state.moduleId;
-    if (getModule(moduleId) && typeof initChrono === 'function') {
-      // Stop previous chrono if any
-      if (state.chronoState && state.chronoState.timerId) {
-        clearInterval(state.chronoState.timerId);
-      }
-      initChrono(moduleId);
-    }
-  }
-
-  const needsAsyncLoad = loadPromise && (
-    (view === 'module' && !getModule(state.moduleId)) ||
-    (view === 'modules') ||
-    (view === 'flashcards' && !getModule(state.moduleId)) ||
-    (view === 'chrono' && !getModule(state.moduleId)) ||
-    (view === 'companion' && state.moduleId && !getModule(state.moduleId)) ||
-    (view === 'admin') ||
-    (view === 'btsfed')
-  );
-
-  if (needsAsyncLoad) {
-    const app = document.getElementById('app');
-    app.innerHTML = renderLoading();
-    updatePageMeta();
-    loadPromise.then(() => {
-      if (_navSequence !== seq) return;
-      if (view === 'module' || view === 'flashcards' || view === 'chrono') {
-        const _mod = getModule(state.moduleId);
-        if (_mod && _mod.subject) state.subject = _mod.subject;
-        if (view === 'flashcards' && typeof initFlashcards === 'function') initFlashcards(state.moduleId);
-        if (view === 'chrono' && typeof initChrono === 'function') initChrono(state.moduleId);
-      }
-      render();
-      updatePageMeta();
-      _markRouteReady(view);
-    });
-  } else {
-    if (loadPromise) loadPromise.catch(() => {});
-    if (view === 'module') {
-      const _mod = getModule(data.moduleId);
-      if (_mod && _mod.subject) state.subject = _mod.subject;
-    }
+  const afficher = () => {
     render();
     updatePageMeta();
     _markRouteReady(view);
+  };
+  if (loadPromise) {
+    document.getElementById('app').innerHTML = renderLoading();
+    updatePageMeta();
+    // Échec absorbé : la vue affiche un message d'indisponibilité, sans signal de pré-rendu.
+    loadPromise.catch(err => console.error('Loader error:', err)).then(() => { if (_navSequence === seq) afficher(); });
+  } else {
+    afficher();
   }
 
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (!options.garderDefilement) window.scrollTo(0, 0);
 }
 
 /* ── Dynamic page metadata (SEO: title, description, canonical, OG, JSON-LD) ── */
 const SITE_BASE_URL = 'https://sparklearning.fr';
-const SITE_DEFAULT_DESCRIPTION = 'Plateforme de rémédiation scientifique : Mathématiques, Physique-Chimie, Sciences de l’Ingénieur — du Collège au BTS.';
+const SITE_DEFAULT_DESCRIPTION = 'Cours, quiz, exercices et sujets d\'entraînement pour le BTS : génie climatique, physique-chimie et mathématiques. Gratuit et sans compte.';
 const SITE_DEFAULT_OG_IMAGE = SITE_BASE_URL + '/images/Logo_noir.jpeg';
 // Vues privées/éphémères sans intérêt pour l'indexation (comptes ou liens à usage unique)
 const NOINDEX_VIEWS = ['admin', 'connexion'];
@@ -362,8 +223,8 @@ function _updateJsonLd(mod) {
     name: mod.title,
     description: mod.subtitle || SITE_DEFAULT_DESCRIPTION,
     learningResourceType: 'Cours interactif',
-    educationalLevel: LEVEL_NAMES[mod.level] || '',
-    about: getSubjectDef(mod.subject || 'maths').label,
+    educationalLevel: 'BTS',
+    about: getSubjectDef(mod.subject).label,
     url: SITE_BASE_URL + buildPath('module', { moduleId: mod.id, tab: 'cours' }),
     isAccessibleForFree: true,
     inLanguage: 'fr'
@@ -377,57 +238,33 @@ function updatePageMeta() {
   let jsonLdModule = null;
 
   switch (state.view) {
-    case 'home':     title = base; break;
-    case 'subjects':
-      title = `Matières — ${base}`;
-      description = 'Choisissez votre matière : Mathématiques, Physique-Chimie ou Sciences de l’Ingénieur, du Collège au BTS.';
-      break;
-    case 'levels': {
-      const s = getSubjectDef(state.subject || 'maths');
-      title = `${s.label} — ${base}`;
-      description = `Modules de ${s.label} du Collège au BTS : cours, quiz et exercices interactifs, gratuits et sans compte.`;
+    case 'modules': {
+      const s = getSubjectDef(state.subject);
+      title = `${s.label} : cours et exercices — ${base}`;
+      description = `${s.label} pour le BTS : cours, quiz, exercices et problèmes corrigés, classés par thème.`;
       break;
     }
-    case 'modules': {
-      const s = getSubjectDef(state.subject || 'maths');
-      if (s.section) {
-        title = `Cours — ${s.label} — ${base}`;
-        description = `${s.label} : cours, quiz et exercices interactifs, classés par thème.`;
-        break;
-      }
-      const levelLabel = state.level === 'all' ? 'Tous niveaux' : (LEVEL_NAMES[state.level] || '');
-      title = `${levelLabel} ${s.label} — ${base}`;
-      description = `${levelLabel} — ${s.label} : liste des modules de cours, quiz et exercices interactifs.`;
+    case 'sujets': {
+      const s = getSubjectDef(state.subject);
+      title = `${s.label} : sujets d'entraînement — ${base}`;
+      description = `${s.label} pour le BTS : sujets complets avec correction détaillée, pour s'entraîner en autonomie.`;
       break;
     }
     case 'module': {
       const mod = getModule(state.moduleId);
       if (mod) {
-        const s = getSubjectDef(mod.subject || 'maths');
-        const levelLabel = LEVEL_NAMES[mod.level] || '';
         title = `${mod.title} — ${base}`;
-        description = mod.subtitle
-          ? `${mod.subtitle} — Cours, quiz et exercices interactifs (${s.label}, ${levelLabel}).`
-          : `Cours, quiz et exercices interactifs sur ${mod.title} (${s.label}, ${levelLabel}).`;
+        description = `${mod.subtitle}. Cours, quiz et exercices corrigés (${getSubjectDef(mod.subject).label}, BTS).`;
         jsonLdModule = mod;
-      } else {
-        title = base;
+      } else if (isModuleRetire(state.moduleId)) title = `Cours retiré — ${base}`;
+      break;
+    }
+    case 'sujet': {
+      const s = getSujet(state.sujetId);
+      if (s) {
+        title = `${s.title} : sujet d'entraînement — ${base}`;
+        description = `${s.resume} Sujet d'entraînement corrigé (${getSubjectDef(s.subject).label}, BTS).`;
       }
-      break;
-    }
-    case 'companion': {
-      const mod = state.moduleId ? getModule(state.moduleId) : null;
-      title = mod ? `Spark Companion — ${mod.title} — ${base}` : `Spark Companion — ${base}`;
-      break;
-    }
-    case 'flashcards': {
-      const mod = getModule(state.moduleId);
-      title = mod ? `Flashcards — ${mod.title} — ${base}` : base;
-      break;
-    }
-    case 'chrono': {
-      const mod = getModule(state.moduleId);
-      title = mod ? `Défi Chrono — ${mod.title} — ${base}` : base;
       break;
     }
     case 'admin':    title = `Administration — ${base}`; break;
@@ -466,8 +303,11 @@ function updatePageMeta() {
 
   document.title = title;
 
-  const url = SITE_BASE_URL + buildPath(state.view, state);
+  // Les rubriques d'un cours et les parties d'un sujet partagent l'adresse de leur première page.
+  const url = SITE_BASE_URL + buildPath(state.view, { ...state, tab: 'cours', partie: 0 });
   const noindex = NOINDEX_VIEWS.includes(state.view) ||
+    (state.view === 'module' && !getModule(state.moduleId)) ||
+    (state.view === 'sujet' && !getSujet(state.sujetId)) ||
     (state.view === 'btsfed' && isBtsFedClosedForViewer()) ||
     (state.view === 'btsfed' && !!state.btsTd && !!window.BTS_FED && !getBtsFedTd(state.btsTd));
 
@@ -486,37 +326,14 @@ function updatePageMeta() {
   _updateJsonLd(jsonLdModule);
 }
 
-/* ── Tab switch without full re-navigate ── */
-function switchTab(tabName) {
-  state.tab = tabName;
-
-  // Update URL to reflect current tab
-  history.pushState(null, '', buildPath('module', { moduleId: state.moduleId, tab: tabName }));
-
-  // Generate exercice on first visit to exercice tab
-  if (tabName === 'exercice' && !state.exerciceState.current) {
-    const mod = getModule(state.moduleId);
-    if (mod) {
-      state.exerciceState = { ...defaultExerciceState(), current: mod.exercice.generate() };
-    }
-  }
-  renderTabContent();
-  renderMath();
-  updatePageMeta();
-}
-
 /* ── Render dispatcher ── */
 function render() {
   const app = document.getElementById('app');
   switch (state.view) {
-    case 'home':       app.innerHTML = renderHome(); break;
-    case 'subjects':   app.innerHTML = renderSubjects(); break;
-    case 'levels':     app.innerHTML = renderLevels(); break;
     case 'modules':    app.innerHTML = renderModulesList(); break;
-    case 'module':     app.innerHTML = renderModuleDetail(); break;
-    case 'companion':  app.innerHTML = (typeof renderCompanionHome === 'function' && !state.moduleId) ? renderCompanionHome() : (typeof renderCompanionSession === 'function') ? renderCompanionSession(state.moduleId) : renderCompanionHome(); break;
-    case 'flashcards': app.innerHTML = (typeof renderFlashcards === 'function') ? renderFlashcards() : ''; break;
-    case 'chrono':     app.innerHTML = (typeof renderChrono === 'function') ? renderChrono() : ''; break;
+    case 'sujets':     app.innerHTML = renderSujetsList(); break;
+    case 'module':     app.innerHTML = isModuleUnavailable(state.moduleId) ? renderIndisponible() : renderModuleDetail(); break;
+    case 'sujet':      app.innerHTML = renderSujet(); break;
     case 'admin':      AdminPanel.render(); return;
     case 'confidentialite': app.innerHTML = renderConfidentialite(); break;
     case 'contact':    app.innerHTML = renderContact(); break;
@@ -524,141 +341,30 @@ function render() {
     case 'connexion':  if (AuthGuard.isAuthenticated()) { navigate('home'); } else { AuthView.render(true); } return;
     default:           app.innerHTML = renderHome();
   }
-  renderMath();
+  alApresRendu(app);
   if (typeof trackPageView === 'function') trackPageView();
-  if (typeof initHero3D === 'function') initHero3D();
   updateNavActive();
-  if (state.view === 'modules') _applyModuleFilters();
 }
 
 function updateNavActive() {
-  document.getElementById('nav-home')?.classList.toggle('active', state.view === 'home');
-  const inSection = ['levels','modules','module'].includes(state.view) && isSectionSubject(state.subject);
-  document.getElementById('nav-parcours')?.classList.toggle('active', !inSection && ['subjects','levels','modules','module'].includes(state.view));
-  document.getElementById('nav-btsfed')?.classList.toggle('active', inSection || state.view === 'btsfed');
+  const actif = ['modules', 'sujets', 'module', 'sujet', 'btsfed'].includes(state.view) ? state.subject : null;
+  document.querySelectorAll('#site-header [data-matiere]').forEach(a => a.classList.toggle('active', a.dataset.matiere === actif));
 }
 
-/* ── Module search & filter ── */
-let _filterDebounceTimer = null;
-function filterModules(query) {
-  state.searchQuery = query;
-  const input = document.getElementById('search-modules');
-  if (input) input.value = query;
-  const clearBtn = document.querySelector('.search-clear');
-  if (clearBtn) clearBtn.style.display = query ? 'flex' : 'none';
-  clearTimeout(_filterDebounceTimer);
-  _filterDebounceTimer = setTimeout(() => _applyModuleFilters(), 150);
+/* ── Liens internes [data-nav] et menu du téléphone ── */
+function fermerMenu() {
+  document.getElementById('site-header')?.classList.remove('menu-ouvert');
+  document.getElementById('nav-menu')?.setAttribute('aria-expanded', 'false');
 }
-
-function sortModules(criterion) {
-  state.sortBy = criterion;
-  _applyModuleFilters();
-}
-
-function setModuleSelectionMode(mode) {
-  state.moduleSelectionMode = mode === 'theme' ? 'theme' : 'level';
-  state.searchQuery = '';
-  state.activeKeywords = [];
-
-  if (state.moduleSelectionMode === 'theme') {
-    state.level = 'all';
-    if (!state.selectedTheme) state.selectedTheme = 'all';
-  } else {
-    state.selectedTheme = 'all';
-    if (state.level === 'all' || !state.level) {
-      const s = getSubjectDef(state.subject || 'maths');
-      state.level = (s.availableLevels && s.availableLevels[0]) || 1;
-    }
-  }
-
-  render();
-}
-
-function setModuleTheme(themeId) {
-  state.moduleSelectionMode = 'theme';
-  state.selectedTheme = themeId || 'all';
-  state.level = 'all';
-  state.searchQuery = '';
-  state.activeKeywords = [];
-  render();
-}
-
-function setParcoursMode(mode) {
-  state.moduleSelectionMode = mode === 'theme' ? 'theme' : 'level';
-  if (state.moduleSelectionMode === 'level' && (state.level === 'all' || !state.level)) {
-    const s = getSubjectDef(state.subject || 'maths');
-    state.level = (s.availableLevels && s.availableLevels[0]) || 1;
-  }
-  if (state.moduleSelectionMode === 'theme') {
-    state.selectedTheme = state.selectedTheme || 'all';
-  }
-  render();
-}
-
-function openThemeModules(subject, themeId) {
-  state.moduleSelectionMode = 'theme';
-  state.selectedTheme = themeId || 'all';
-  state.level = 'all';
-  state.searchQuery = '';
-  state.activeKeywords = [];
-  navigate('modules', { subject: subject || state.subject || 'maths', level: 'all' });
-}
-
-function toggleKeyword(kw) {
-  const idx = state.activeKeywords.indexOf(kw);
-  if (idx === -1) state.activeKeywords.push(kw);
-  else state.activeKeywords.splice(idx, 1);
-  document.querySelectorAll('.keyword-tag').forEach(tag => {
-    tag.classList.toggle('active', state.activeKeywords.includes(tag.dataset.kw));
-  });
-  _applyModuleFilters();
-}
-
-function _applyModuleFilters() {
-  const q = (state.searchQuery || '').toLowerCase().trim();
-  const activeKws = state.activeKeywords;
-  const grid = document.getElementById('modules-grid');
-  const cards = Array.from(grid ? grid.querySelectorAll('.module-card') : []);
-  let visible = 0;
-
-  // Sort cards
-  const sortBy = state.sortBy || 'default';
-  if (sortBy !== 'default') {
-    const sorted = cards.slice().sort((a, b) => {
-      if (sortBy === 'alpha') return (a.dataset.title || '').localeCompare(b.dataset.title || '', 'fr');
-      if (sortBy === 'progress') {
-        const pA = parseInt(a.dataset.progress || '0');
-        const pB = parseInt(b.dataset.progress || '0');
-        return pB - pA;
-      }
-      if (sortBy === 'theme') {
-        const themeCmp = (a.dataset.theme || '').localeCompare((b.dataset.theme || ''), 'fr');
-        if (themeCmp !== 0) return themeCmp;
-        return (a.dataset.title || '').localeCompare((b.dataset.title || ''), 'fr');
-      }
-      return 0;
-    });
-    sorted.forEach(card => grid.appendChild(card));
-  }
-
-  cards.forEach(card => {
-    const title = card.dataset.title || '';
-    const subtitle = card.dataset.subtitle || '';
-    const keywords = card.dataset.keywords || '';
-    const matchesSearch = !q || title.includes(q) || subtitle.includes(q) || keywords.includes(q);
-    const matchesKeywords = activeKws.length === 0 || activeKws.every(kw => keywords.includes(kw.toLowerCase()));
-    const show = matchesSearch && matchesKeywords;
-    card.style.display = show ? '' : 'none';
-    if (show) visible++;
-  });
-
-  const noResults = document.getElementById('no-results');
-  if (noResults) noResults.style.display = visible === 0 ? 'block' : 'none';
-
-  // Restore focus on search input
-  const input = document.getElementById('search-modules');
-  if (input && document.activeElement !== input && state.searchQuery) input.focus();
-}
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[data-nav]');
+  if (a && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+    e.preventDefault();
+    fermerMenu();
+    const route = parsePath(a.getAttribute('href'));
+    navigate(route.view, route);
+  } else if (!e.target.closest('#nav-menu, .nav')) fermerMenu();
+});
 
 /* ── Bannière d'annonce globale ── */
 function showAnnouncementBanner(text) {
@@ -735,9 +441,9 @@ document.addEventListener('keydown', (e) => {
 
   // Don't intercept if typing in an input (except Escape)
   if (e.key !== 'Escape' &&
-      (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+      /^(INPUT|TEXTAREA|SELECT|MATH-FIELD)$/.test(e.target.tagName)) return;
 
-  // Escape: close modals, contact panel, then navigate back
+  // Échap : ferme la recherche, le panneau de contact, puis le menu
   if (e.key === 'Escape') {
     const globalSearch = document.getElementById('global-search-panel');
     if (globalSearch && globalSearch.classList.contains('open')) {
@@ -752,34 +458,21 @@ document.addEventListener('keydown', (e) => {
       closeContactPanel();
       return;
     }
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
-    e.preventDefault();
-    if (state.view === 'flashcards' || state.view === 'chrono') navigate('module', { moduleId: state.moduleId });
-    else if (state.view === 'module') navigate('modules', { level: state.level, subject: state.subject });
-    else if (state.view === 'modules') navigate('levels', { subject: state.subject });
-    else if (state.view === 'levels') navigate('subjects');
-    else if (state.view === 'subjects') navigate('home');
-    else if (state.view === 'admin') navigate('home');
-    else if (state.view === 'btsfed') state.btsTd ? navigate('btsfed') : navigate('home');
+    fermerMenu();
     return;
   }
 
-  // Quiz shortcuts: 1-4 or A-D
-  if (state.view === 'module' && state.tab === 'quiz' && !state.quizState.complete) {
-    const keyMap = { '1': 0, '2': 1, '3': 2, '4': 3, 'a': 0, 'b': 1, 'c': 2, 'd': 3 };
-    const idx = keyMap[e.key.toLowerCase()];
-    if (idx !== undefined && !state.quizState.answered) {
-      e.preventDefault();
-      const btn = document.getElementById(`quiz-opt-${idx}`);
-      if (btn && !btn.disabled) btn.click();
-    }
+  // Quiz : 1 à 4 ou A à D
+  if (state.view === 'module' && state.tab === 'quiz' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const idx = { 1: 0, 2: 1, 3: 2, 4: 3, a: 0, b: 1, c: 2, d: 3 }[e.key.toLowerCase()];
+    if (idx !== undefined) document.querySelectorAll('.al-option')[idx]?.click();
   }
 });
 
 /* ── Back/forward buttons ── */
 window.addEventListener('popstate', () => {
   const route = parsePath(window.location.pathname);
-  navigate(route.view, route, { skipUrlSync: true });
+  navigate(route.view, route, { skipUrlSync: true, garderDefilement: true });
 });
 
 /* ── Init ── */
@@ -876,9 +569,8 @@ async function _checkMaintenance() {
     if (platformSettings && platformSettings.maintenanceMode) {
       document.getElementById('app').innerHTML =
         '<div class="maintenance-page">' +
-          '<div class="maintenance-icon">🛠️</div>' +
           '<h1 class="maintenance-title">Site en maintenance</h1>' +
-          '<p class="maintenance-msg">Spark Learning est temporairement indisponible.<br/>Revenez dans quelques instants !</p>' +
+          '<p class="maintenance-msg">Spark Learning est temporairement indisponible.<br/>Il sera de nouveau accessible bientôt.</p>' +
         '</div>';
       return true;
     }
@@ -901,16 +593,16 @@ function _setupCommonListeners() {
   if (_setupCommonListeners._done) return;
   _setupCommonListeners._done = true;
 
-  document.getElementById('nav-home')?.addEventListener('click', () => navigate('home'));
-  document.getElementById('nav-parcours')?.addEventListener('click', () => navigate('subjects'));
-  // Vrai lien (<a href="/bts-fed">) pour l'exploration par les moteurs ; navigation SPA au clic.
-  document.getElementById('nav-btsfed')?.addEventListener('click', (e) => { e.preventDefault(); navigate('btsfed'); });
-  document.getElementById('nav-teacher')?.addEventListener('click', () => AdminPanel.render());
+  document.getElementById('nav-teacher')?.addEventListener('click', () => { fermerMenu(); AdminPanel.render(); });
   document.getElementById('logo-link')?.addEventListener('click', (e) => {
     e.preventDefault();
     var role = AuthGuard.getRole();
     if (role === 'admin') AdminPanel.render();
     else navigate('home');
+  });
+  document.getElementById('nav-menu')?.addEventListener('click', (e) => {
+    const ouvert = document.getElementById('site-header').classList.toggle('menu-ouvert');
+    e.currentTarget.setAttribute('aria-expanded', ouvert);
   });
   document.getElementById('theme-toggle')?.addEventListener('click', toggleTheme);
   document.getElementById('global-search-toggle')?.addEventListener('click', toggleGlobalSearchPanel);
@@ -925,7 +617,7 @@ function _setupCommonListeners() {
     const panel = document.getElementById('contact-panel');
     const btn = document.getElementById('contact-toggle');
     if (panel && panel.classList.contains('open') &&
-        !panel.contains(e.target) && e.target !== btn) {
+        !panel.contains(e.target) && !btn.contains(e.target)) {
       closeContactPanel();
     }
   });
@@ -933,7 +625,7 @@ function _setupCommonListeners() {
     const panel = document.getElementById('global-search-panel');
     const toggle = document.getElementById('global-search-toggle');
     if (!panel || !toggle) return;
-    if (panel.classList.contains('open') && !panel.contains(e.target) && e.target !== toggle) {
+    if (panel.classList.contains('open') && !panel.contains(e.target) && !toggle.contains(e.target)) {
       closeGlobalSearchPanel();
     }
   });
@@ -946,31 +638,17 @@ function _setupCommonListeners() {
 function _setupStudentApp() {
   _setupCommonListeners();
 
-  const appEl = document.getElementById('app');
-  appEl.addEventListener('keydown', (e) => {
-    const el = e.target.closest('[role="button"]');
-    if (el && (e.key === 'Enter' || e.key === ' ')) {
-      e.preventDefault();
-      el.click();
-    }
-  });
-  appEl.addEventListener('click', (e) => {
-    const kwTag = e.target.closest('.keyword-tag');
-    if (kwTag && kwTag.dataset.kw) {
-      toggleKeyword(kwTag.dataset.kw);
-    }
-  });
-
   const globalSearchInput = document.getElementById('global-module-search');
   globalSearchInput?.addEventListener('input', (e) => {
     _renderGlobalSearchResults(e.target.value || '');
   });
   globalSearchInput?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
-      const first = _findGlobalModules(globalSearchInput.value || '')[0];
+      const first = _findGlobal(globalSearchInput.value || '')[0];
       if (first) {
         e.preventDefault();
-        openModuleFromGlobalSearch(first.id);
+        closeGlobalSearchPanel();
+        navigate(first.view, first.data);
       }
     }
   });
@@ -989,43 +667,4 @@ function _setupStudentApp() {
   }
   navigate(route.view, route, { skipUrlSync: true });
 
-  // Preload all data — sur home/subjects/levels le catalogue complet est nécessaire au
-  // rendu lui-même (stats globales, cartes par matière) et le pré-rendu SEO attend
-  // __sparkRouteReady sur ces vues (voir DATA_DEPENDENT_VIEWS) : on le charge immédiatement.
-  // Sur les autres routes (lien direct vers un module), la route
-  // courante a déjà tout ce dont elle a besoin via ensureModuleData()/ensureLevelData()
-  // ci-dessus ; le catalogue complet n'y sert qu'à des features non bloquantes (recherche
-  // globale, recommandations) et concurrençait inutilement le téléchargement des données de
-  // la route courante (mesuré : 248 fichiers / ~4,85 Mio téléchargés même sur un lien direct
-  // vers un seul module). On le diffère à l'idle du navigateur dans ce cas.
-  const _preloadAllData = () => {
-    ensureAllData().then(() => {
-      window.__sparkCatalogReady = true;
-      // Re-render les vues listant les modules si elles ont fini de charger entre-temps
-      // (subjects/levels/modules lisent window.MODULES synchronement, sans passer par navigate())
-      if (['home', 'subjects', 'levels', 'modules'].includes(state.view)) render();
-      // C'est seulement ICI que home/subjects/levels affichent enfin un vrai catalogue :
-      // on lève le signal de disponibilité qui avait été retenu par _markRouteReady()
-      // (voir DATA_DEPENDENT_VIEWS). Si l'utilisateur a navigué ailleurs entre-temps,
-      // c'est cette autre navigation qui gère son propre signal — on n'y touche pas.
-      if (DATA_DEPENDENT_VIEWS.includes(state.view)) _markRouteReady(state.view);
-    }).catch(() => {
-      // Catalogue indisponible : on laisse volontairement __sparkRouteReady à false sur
-      // ces vues — un pré-rendu de la home sans catalogue doit échouer bruyamment, pas
-      // être publié tel quel.
-    });
-  };
-  if (typeof ensureAllData === 'function') {
-    if (DATA_DEPENDENT_VIEWS.includes(route.view)) {
-      _preloadAllData();
-    } else if (typeof requestIdleCallback === 'function') {
-      requestIdleCallback(_preloadAllData, { timeout: 3000 });
-    } else {
-      setTimeout(_preloadAllData, 200);
-    }
-  } else {
-    // Pas de loader (contexte de test/embarqué) : rien n'est asynchrone, la route est prête.
-    window.__sparkCatalogReady = true;
-    _markRouteReady(state.view);
-  }
 }

@@ -1,7 +1,7 @@
 {
   "name": "Spark Learning",
   "short_name": "Spark Learning",
-  "description": "Plateforme de remédiation scientifique : Mathématiques, Physique-Chimie, Sciences de l'Ingénieur — du Collège au BTS.",
+  "description": "Cours, quiz, exercices et sujets d'entraînement pour le BTS : génie climatique, physique-chimie et mathématiques.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

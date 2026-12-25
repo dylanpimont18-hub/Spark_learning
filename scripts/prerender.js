@@ -45,8 +45,8 @@ function parseArgs(argv) {
 }
 
 // Classe de route déduite de la FORME du chemin (1er segment), pas d'une liste d'URLs
-// figée : '/' , '/subjects', '/confidentialite' sont des routes uniques, tandis que
-// '/levels/<matiere>', '/modules/<matiere>/<niveau>' et '/module/<id>/cours' sont des
+// figée : '/' , '/contact', '/confidentialite' sont des routes uniques, tandis que
+// '/modules/<matiere>', '/sujets/<matiere>', '/module/<id>/cours' et '/sujet/<id>' sont des
 // familles. Sert au bilan par classe et à la règle stricte "aucune page hors /module/*
 // ne doit échouer" (ces pages-là sont peu nombreuses et à forte valeur : '/' sert en
 // plus de page de repli pour toute URL absente du sitemap via le rewrite `**`).
@@ -97,15 +97,15 @@ function isValidRender(result, routePath) {
   return true;
 }
 
-// Zéro tolérance = toute classe de route SAUF '/module/*' (routes à forte valeur :
-// '/', '/subjects', '/confidentialite', '/contact', les '/levels/*', les '/modules/*' et
+// Zéro tolérance = toute classe de route SAUF '/module/*' et '/sujet/*' (routes à forte valeur :
+// '/', '/confidentialite', '/contact', les '/modules/*', les '/sujets/*' et
 // les 8 pages '/bts-fed', dont les données tiennent dans un seul fichier local : un
 // échec y signale une vraie panne, jamais une lenteur de chargement tolérable). Extrait
 // en fonction nommée pour que renderRoute() (décision : timeout d'attente = échec dur)
 // et main() (filtre `criticalFailures`) partagent exactement la même règle au lieu de
 // dupliquer la comparaison `!== '/module/*'` à deux endroits.
 function isZeroToleranceClass(cls) {
-  return cls !== '/module/*';
+  return cls !== '/module/*' && cls !== '/sujet/*';
 }
 
 async function renderRoute(page, url, routePath) {
@@ -143,7 +143,7 @@ async function renderRoute(page, url, routePath) {
     // Pour les routes hors /module/* (zéro tolérance, voir isZeroToleranceClass), un
     // timeout sur le signal de disponibilité est un échec DUR, pas un simple warning : ce
     // sont exactement les routes pour lesquelles js/app.js laisse volontairement
-    // __sparkRouteReady à false quand ensureAllData() échoue (voir son .catch() dans
+    // __sparkRouteReady à false quand le chargement du contenu échoue (voir son .catch() dans
     // _setupStudentApp()), précisément pour qu'un pré-rendu sans catalogue ne soit jamais
     // publié tel quel. Sans ce garde-fou côté prerender.js, isValidRender() accepterait
     // quand même le résultat (home exemptée du test de titre générique, texte au-dessus du

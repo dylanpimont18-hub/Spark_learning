@@ -43,12 +43,13 @@ console.log('OK parseArgs');
 // routeClass
 {
   assert.strictEqual(routeClass('/'), '/');
-  assert.strictEqual(routeClass('/subjects'), '/subjects');
+  assert.strictEqual(routeClass('/contact'), '/contact');
   assert.strictEqual(routeClass('/confidentialite'), '/confidentialite');
-  assert.strictEqual(routeClass('/levels/maths'), '/levels/*');
-  assert.strictEqual(routeClass('/modules/maths/1'), '/modules/*');
-  assert.strictEqual(routeClass('/module/6e-fractions/cours'), '/module/*');
-  assert.strictEqual(routeClass('/modules/maths/1/'), '/modules/*', 'la barre oblique finale ne change pas la classe');
+  assert.strictEqual(routeClass('/sujets/maths'), '/sujets/*');
+  assert.strictEqual(routeClass('/sujet/gc-2024'), '/sujet/*');
+  assert.strictEqual(routeClass('/modules/maths'), '/modules/*');
+  assert.strictEqual(routeClass('/module/bts-eq-diff-1/cours'), '/module/*');
+  assert.strictEqual(routeClass('/modules/maths/'), '/modules/*', 'la barre oblique finale ne change pas la classe');
   assert.strictEqual(routeClass('/bts-fed'), '/bts-fed');
   assert.strictEqual(routeClass('/bts-fed/td6'), '/bts-fed', 'sommaire et pages de TD forment une seule classe');
   assert.strictEqual(routeClass('/bts-fed/td0/'), '/bts-fed');
@@ -61,10 +62,11 @@ console.log('OK routeClass');
 // échouer le rendu plutôt que d'être publiées avec un catalogue possiblement vide.
 {
   assert.strictEqual(isZeroToleranceClass('/'), true);
-  assert.strictEqual(isZeroToleranceClass('/subjects'), true);
+  assert.strictEqual(isZeroToleranceClass('/contact'), true);
   assert.strictEqual(isZeroToleranceClass('/confidentialite'), true);
-  assert.strictEqual(isZeroToleranceClass('/levels/*'), true);
+  assert.strictEqual(isZeroToleranceClass('/sujets/*'), true);
   assert.strictEqual(isZeroToleranceClass('/modules/*'), true);
+  assert.strictEqual(isZeroToleranceClass('/sujet/*'), false);
   assert.strictEqual(isZeroToleranceClass('/bts-fed'), true, 'les pages BTS FED ne dépendent que de js/data/bts-fed.js');
   assert.strictEqual(
     isZeroToleranceClass('/module/*'),
@@ -79,11 +81,11 @@ console.log('OK isZeroToleranceClass');
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://sparklearning.fr/</loc></url>
-  <url><loc>https://sparklearning.fr/module/6e-fractions/cours</loc></url>
-  <url><loc>https://sparklearning.fr/modules/maths/1</loc></url>
+  <url><loc>https://sparklearning.fr/module/bts-eq-diff-1/cours</loc></url>
+  <url><loc>https://sparklearning.fr/modules/maths</loc></url>
 </urlset>`;
   const routes = parseSitemapXml(xml);
-  assert.deepStrictEqual(routes, ['/', '/module/6e-fractions/cours', '/modules/maths/1']);
+  assert.deepStrictEqual(routes, ['/', '/module/bts-eq-diff-1/cours', '/modules/maths']);
 
   assert.throws(() => parseSitemapXml('<urlset></urlset>'), /Aucune URL/);
 }
@@ -93,12 +95,12 @@ console.log('OK parseSitemapXml');
 {
   assert.strictEqual(path.relative(root, outputFileForRoute('/')), 'index.html');
   assert.strictEqual(
-    path.relative(root, outputFileForRoute('/module/6e-fractions/cours')),
-    path.join('module', '6e-fractions', 'cours', 'index.html')
+    path.relative(root, outputFileForRoute('/module/bts-eq-diff-1/cours')),
+    path.join('module', 'bts-eq-diff-1', 'cours', 'index.html')
   );
   assert.strictEqual(
-    path.relative(root, outputFileForRoute('/modules/maths/1/')),
-    path.join('modules', 'maths', '1', 'index.html'),
+    path.relative(root, outputFileForRoute('/modules/maths/')),
+    path.join('modules', 'maths', 'index.html'),
     'une barre oblique finale ne doit pas créer de segment de dossier vide'
   );
   assert.throws(
@@ -117,17 +119,17 @@ console.log('OK outputFileForRoute');
     'la home page garde légitimement le titre générique'
   );
   assert.strictEqual(
-    isValidRender({ title: 'Spark Learning', appTextLength: 500 }, '/module/6e-fractions/cours'),
+    isValidRender({ title: 'Spark Learning', appTextLength: 500 }, '/module/bts-eq-diff-1/cours'),
     false,
     'un titre générique sur une page module = rendu manqué'
   );
   assert.strictEqual(
-    isValidRender({ title: '6e — Fractions — Spark Learning', appTextLength: 40 }, '/module/6e-fractions/cours'),
+    isValidRender({ title: '6e — Fractions — Spark Learning', appTextLength: 40 }, '/module/bts-eq-diff-1/cours'),
     false,
     'contenu trop court malgré un bon titre'
   );
   assert.strictEqual(
-    isValidRender({ title: '6e — Fractions — Spark Learning', appTextLength: 500 }, '/module/6e-fractions/cours'),
+    isValidRender({ title: '6e — Fractions — Spark Learning', appTextLength: 500 }, '/module/bts-eq-diff-1/cours'),
     true
   );
 }

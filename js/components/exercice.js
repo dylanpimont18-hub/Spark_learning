@@ -1,113 +1,88 @@
 /* =========================================================
    Spark Learning – components/exercice.js
-   Rendu de l'exercice
+   Rubrique « Exercices » : à valeur (nombre comparé, indice, solution) ou à réponse libre
    ========================================================= */
 
-function renderExercice(mod) {
-  if (!state.exerciceState.current) {
-    state.exerciceState.current = mod.exercice.generate();
-  }
-
-  const ex = state.exerciceState.current;
+function _essaiCourant(mod) {
   const es = state.exerciceState;
-
-  return `
-    <div class="card-exercise" id="exercice-card">
-      <div class="exercice-statement">${ex.statement}</div>
-
-      ${renderQuestionFigure(ex.figure)}
-
-      ${!es.solved ? `
-        <div class="exercice-input-row">
-          <input
-            type="number"
-            id="exercice-input"
-            class="exercice-input"
-            placeholder="Ta réponse…"
-            step="any"
-            aria-label="Entrer ta réponse"
-            onfocus="this.scrollIntoView({behavior:'smooth',block:'center'})"
-            onkeydown="if(event.key==='Enter') submitExerciceAnswer('${mod.id}')"
-          />
-          ${ex.unit ? `<span class="exercice-unit">${ex.unit}</span>` : ''}
-          <button class="btn btn-primary" onclick="submitExerciceAnswer('${mod.id}')">
-            Valider ✓
-          </button>
-        </div>
-
-        ${es.attempts > 0 ? `
-          <div class="exercice-feedback feedback-error" id="exercice-feedback" role="alert">
-            ${getErrorFeedback(mod, es.attempts)}
-          </div>
-        ` : ''}
-
-        ${es.hintShown ? `
-          <div class="hint-box" id="hint-box">
-            <div class="hint-box-title">💡 Indice</div>
-            <div>${ex.hint}</div>
-          </div>
-        ` : ''}
-
-        ${es.attempts >= 2 && !es.hintShown ? `
-          <div class="exercice-actions">
-            <button class="btn btn-hint" onclick="showHint('${mod.id}')">
-              💡 Voir un indice
-            </button>
-          </div>
-        ` : ''}
-
-        ${es.attempts >= 3 ? `
-          <div style="margin-top:12px;">
-            <button class="btn btn-secondary btn-sm" onclick="showSolution('${mod.id}')">
-              📖 Voir la solution complète
-            </button>
-          </div>
-        ` : ''}
-
-        ${es.solutionShown ? renderSolutionSteps(ex.solution) : ''}
-
-      ` : `
-        <div class="exercice-feedback feedback-success" role="alert">
-          🎉 Bravo ! Tu as trouvé la bonne réponse : <strong>${ex.answer}${ex.unit ? ' ' + ex.unit : ''}</strong>. La persévérance, ça paie !
-        </div>
-        ${renderSolutionSteps(ex.solution)}
-        <div class="exercice-actions">
-          <button class="btn btn-primary" onclick="generateNewExercice('${mod.id}')">
-            Nouvel exercice 🎲
-          </button>
-          <button class="btn btn-secondary" onclick="switchTab('probleme')">
-            Passer au problème 🔭
-          </button>
-        </div>
-      `}
-
-      ${!es.solved && !es.attempts ? `
-        <div class="exercice-actions" style="margin-top:12px;">
-          <button class="btn btn-secondary btn-sm" onclick="generateNewExercice('${mod.id}')">
-            Autre exercice
-          </button>
-        </div>
-      ` : ''}
-
-      <div style="margin-top:var(--space-lg);display:flex;gap:var(--space-sm);flex-wrap:wrap;">
-        <button class="btn btn-secondary btn-sm" onclick="navigate('chrono', {moduleId:'${mod.id}'})">
-          Défi Chrono 3 min
-        </button>
-      </div>
-    </div>
-  `;
+  es.index = Math.min(es.index, mod.exercices.length - 1);
+  if (!es.essais[es.index]) es.essais[es.index] = nouvelEssai(mod.exercices[es.index]);
+  return es.essais[es.index];
 }
 
-function renderSolutionSteps(steps) {
-  return `
-    <div class="solution-reveal">
-      <div style="font-weight:700;color:var(--secondary);font-size:0.85rem;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Correction détaillée</div>
-      ${steps.map((s, i) => `
-        <div class="step-solution">
-          <span class="step-solution-num">${i + 1}</span>
-          <span>${s}</span>
-        </div>
-      `).join('')}
-    </div>
-  `;
+function renderExercice(mod) {
+  const es = state.exerciceState, essai = _essaiCourant(mod), ex = mod.exercices[es.index];
+  const dernier = es.index === mod.exercices.length - 1;
+  return alPage({
+    titreSommaire: 'Exercices',
+    resumeMobile: `Exercices (${es.index + 1} sur ${mod.exercices.length})`,
+    entrees: mod.exercices.map((x, i) => ({ html: `${i + 1}. ${x.titre}`, action: 'exercice-ouvrir', valeur: i, actif: i === es.index })),
+    contenu: `
+      <h2 class="al-question" tabindex="-1">${ex.titre}</h2>
+      ${alSource(ex.source)}
+      ${ex.type === 'libre' ? _exerciceLibre(mod, ex, essai, es.index) : _exerciceValeur(essai)}
+      <div class="al-suite">
+        ${ex.type === 'libre' ? '<span></span>' : '<button type="button" class="al-btn" data-al="exercice-autre">Refaire avec d\'autres valeurs</button>'}
+        ${dernier
+          ? (mod.probleme ? alLien('module', { moduleId: mod.id, tab: 'probleme' }, 'Passer au problème', 'al-btn al-btn--principal') : '')
+          : `<button type="button" class="al-btn al-btn--principal" data-al="exercice-ouvrir" data-valeur="${es.index + 1}">Exercice suivant</button>`}
+      </div>`
+  });
 }
+
+function _exerciceValeur(essai) {
+  const t = essai.tirage;
+  const message = {
+    juste: alEncadre('resultat', 'C\'est la bonne valeur', '<p>Compare ta démarche avec la solution posée.</p>'),
+    faux: alEncadre('attention', 'Ce n\'est pas la bonne valeur', '<p>Relis les données et les unités, puis essaie encore avec l\'indice.</p>'),
+    illisible: alEncadre('neutre', 'Valeur à compléter', '<p>Écris un seul nombre, par exemple 12,5.</p>')
+  }[essai.etat] || '';
+  return `
+    <div class="al-texte">${t.statement}</div>
+    ${alFigure(t.figure)}
+    <form class="al-saisie" data-saisie="exercice">
+      <label class="sr-only" for="al-valeur">Ta réponse${t.unit ? ` en ${escapeHtml(t.unit)}` : ''}</label>
+      <input id="al-valeur" type="text" inputmode="text" autocomplete="off" value="${escapeHtml(essai.saisie)}"${essai.etat === 'juste' ? ' readonly' : ''} />
+      ${t.unit ? `<span>${t.unit}</span>` : ''}
+      ${essai.etat === 'juste' ? '' : '<button type="submit" class="al-btn al-btn--principal">Valider</button>'}
+    </form>
+    <div role="status">${message}</div>
+    ${essai.indice && t.hint ? alEncadre('neutre', 'Indice', `<div class="al-texte">${t.hint}</div>`) : ''}
+    ${essai.solution ? alCorrection(t.solution, 'Solution') : `
+      <p class="al-aides">
+        ${essai.indice || !t.hint ? '' : '<button type="button" data-al="exercice-indice">Voir l\'indice</button>'}
+        <button type="button" data-al="exercice-solution">Voir la solution</button>
+      </p>`}`;
+}
+
+function _exerciceLibre(mod, ex, essai, i) {
+  return `
+    <div class="al-texte">${ex.enonce}</div>
+    ${alFigure(ex.figure)}
+    ${Reponse.html(`${mod.id}.ex${i}`)}
+    ${essai.ouverte ? alCorrection(ex.correction)
+      : '<button type="button" class="al-btn al-btn--principal" data-al="exercice-correction">Voir la correction</button>'}`;
+}
+
+const _essai = () => state.exerciceState.essais[state.exerciceState.index];
+
+document.addEventListener('submit', e => {
+  if (!e.target.matches('[data-saisie="exercice"]')) return;
+  e.preventDefault();
+  const es = state.exerciceState;
+  es.essais[es.index] = validerEssai(_essai(), e.target.querySelector('input').value);
+  alActualiser(es.essais[es.index].etat === 'juste' ? '.al-correction' : '#al-valeur');
+});
+AL_ACTIONS['exercice-ouvrir'] = el => {
+  state.exerciceState.index = +el.dataset.valeur;
+  alActualiser('.al-question', { defiler: true });
+};
+AL_ACTIONS['exercice-autre'] = () => {
+  delete state.exerciceState.essais[state.exerciceState.index];
+  alActualiser('.al-question', { defiler: true });
+};
+// Un nombre tapé mais pas encore validé est gardé quand l'indice ou la solution s'affiche.
+const _garderSaisie = () => { const c = document.getElementById('al-valeur'); if (c) _essai().saisie = c.value; };
+AL_ACTIONS['exercice-indice'] = () => { _garderSaisie(); _essai().indice = true; alActualiser('#al-valeur'); };
+AL_ACTIONS['exercice-solution'] = () => { _garderSaisie(); _essai().solution = true; alActualiser('.al-correction', { defiler: true }); };
+AL_ACTIONS['exercice-correction'] = () => { _essai().ouverte = true; alActualiser('.al-correction', { defiler: true }); };

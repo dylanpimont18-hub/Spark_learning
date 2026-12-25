@@ -31,6 +31,9 @@ jobs:
       - name: Tests unitaires du pré-rendu
         run: node scripts/test-prerender.js
 
+      - name: Régénérer l'index des cours et des sujets
+        run: node scripts/generer-index-al.js
+
       - name: Régénérer sitemap.xml
         run: node scripts/generate-sitemap.js
 

@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <base href="/" />
-  <title>Spark Learning – Remédiation Scientifique</title>
-  <meta name="description" content="Plateforme de remédiation scientifique : Mathématiques, Physique-Chimie, Sciences de l'Ingénieur — du Collège au BTS." />
+  <title>Spark Learning, génie climatique, maths et physique pour le BTS</title>
+  <meta name="description" content="Cours, quiz, exercices et sujets d'entraînement pour le BTS : génie climatique, physique-chimie et mathématiques. Gratuit et sans compte." />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="https://sparklearning.fr/" />
   <!-- Sans SSR, Firebase sert ce même fichier pour toutes les routes : le canonical statique ci-dessus est faux hors accueil tant que app.js n'a pas tourné (cause des alertes Search Console "Autre page avec balise canonique correcte") -->
@@ -17,13 +17,13 @@
   <!-- Open Graph / Twitter Card (valeurs par défaut, mises à jour par vue dans js/app.js:updatePageMeta) -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Spark Learning" />
-  <meta property="og:title" content="Spark Learning – Remédiation Scientifique" />
-  <meta property="og:description" content="Plateforme de remédiation scientifique : Mathématiques, Physique-Chimie, Sciences de l'Ingénieur — du Collège au BTS." />
+  <meta property="og:title" content="Spark Learning, génie climatique, maths et physique pour le BTS" />
+  <meta property="og:description" content="Cours, quiz, exercices et sujets d'entraînement pour le BTS : génie climatique, physique-chimie et mathématiques. Gratuit et sans compte." />
   <meta property="og:url" content="https://sparklearning.fr/" />
   <meta property="og:image" content="https://sparklearning.fr/images/Logo_noir.jpeg" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Spark Learning – Remédiation Scientifique" />
-  <meta name="twitter:description" content="Plateforme de remédiation scientifique : Mathématiques, Physique-Chimie, Sciences de l'Ingénieur — du Collège au BTS." />
+  <meta name="twitter:title" content="Spark Learning, génie climatique, maths et physique pour le BTS" />
+  <meta name="twitter:description" content="Cours, quiz, exercices et sujets d'entraînement pour le BTS : génie climatique, physique-chimie et mathématiques. Gratuit et sans compte." />
 
   <script>
     // Restaure l'URL propre après un aller-retour par 404.html (spa-github-pages)
@@ -50,7 +50,8 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.css" />
 
   <!-- App CSS -->
-  <link rel="stylesheet" href="css/styles.css?v=130" />
+  <link rel="stylesheet" href="css/styles.css?v=131" />
+  <link rel="stylesheet" href="css/al.css?v=131" />
 
   <!-- Firebase SDK (doit être le premier script) -->
   <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -58,37 +59,37 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
   <!-- Firebase Config -->
-  <script defer src="js/auth/firebase-config.js?v=130"></script>
-  <script defer src="js/devoir/devoirOutils.js?v=130"></script>
-  <script defer src="js/devoir/devoirFirebase.js?v=130"></script>
-  <script defer src="js/auth/authService.js?v=130"></script>
-  <script defer src="js/auth/authGuard.js?v=130"></script>
-  <script defer src="js/views/authView.js?v=130"></script>
-  <script defer src="js/views/adminPanel.js?v=130"></script>
-  <script defer src="js/devoir/devoirEngine.js?v=130"></script>
-  <script defer src="js/devoir/devoirAntitriche.js?v=130"></script>
-  <script defer src="js/devoir/devoirSessions.js?v=130"></script>
-  <script defer src="js/devoir/devoirEquation.js?v=130"></script>
-  <script defer src="js/devoir/devoirSurligneur.js?v=130"></script>
-  <script defer src="js/devoir/devoirCorrection.js?v=130"></script>
-  <script defer src="js/devoir/devoirCorrectionMobile.js?v=130"></script>
-  <script defer src="js/devoir/devoirSuivi.js?v=130"></script>
-  <script defer src="js/devoir/devoirStore.js?v=130"></script>
-  <script defer src="js/devoir/devoirTd.js?v=130"></script>
-  <script defer src="js/devoir/devoirTdAdmin.js?v=130"></script>
-  <script defer src="js/devoir/devoirEntrainement.js?v=130"></script>
-  <script defer src="js/devoir/devoirRang.js?v=130"></script>
-  <script defer src="js/devoir/devoirRangAdmin.js?v=130"></script>
-  <script defer src="js/devoir/devoirEntrainementAdmin.js?v=130"></script>
-  <script defer src="js/devoir/devoirCorrectionTd.js?v=130"></script>
-  <script defer src="js/devoir/devoirCopiePdf.js?v=130"></script>
-  <script defer src="js/devoir/devoirConsignes.js?v=130"></script>
-  <script defer src="js/devoir/devoirAdmin.js?v=130"></script>
+  <script defer src="js/auth/firebase-config.js?v=131"></script>
+  <script defer src="js/devoir/devoirOutils.js?v=131"></script>
+  <script defer src="js/devoir/devoirFirebase.js?v=131"></script>
+  <script defer src="js/auth/authService.js?v=131"></script>
+  <script defer src="js/auth/authGuard.js?v=131"></script>
+  <script defer src="js/views/authView.js?v=131"></script>
+  <script defer src="js/views/adminPanel.js?v=131"></script>
+  <script defer src="js/devoir/devoirEngine.js?v=131"></script>
+  <script defer src="js/devoir/devoirAntitriche.js?v=131"></script>
+  <script defer src="js/devoir/devoirSessions.js?v=131"></script>
+  <script defer src="js/devoir/devoirEquation.js?v=131"></script>
+  <script defer src="js/devoir/devoirSurligneur.js?v=131"></script>
+  <script defer src="js/devoir/devoirCorrection.js?v=131"></script>
+  <script defer src="js/devoir/devoirCorrectionMobile.js?v=131"></script>
+  <script defer src="js/devoir/devoirSuivi.js?v=131"></script>
+  <script defer src="js/devoir/devoirStore.js?v=131"></script>
+  <script defer src="js/devoir/devoirTd.js?v=131"></script>
+  <script defer src="js/devoir/devoirTdAdmin.js?v=131"></script>
+  <script defer src="js/devoir/devoirEntrainement.js?v=131"></script>
+  <script defer src="js/devoir/devoirRang.js?v=131"></script>
+  <script defer src="js/devoir/devoirRangAdmin.js?v=131"></script>
+  <script defer src="js/devoir/devoirEntrainementAdmin.js?v=131"></script>
+  <script defer src="js/devoir/devoirCorrectionTd.js?v=131"></script>
+  <script defer src="js/devoir/devoirCopiePdf.js?v=131"></script>
+  <script defer src="js/devoir/devoirConsignes.js?v=131"></script>
+  <script defer src="js/devoir/devoirAdmin.js?v=131"></script>
 </head>
 <body>
 
   <!-- SKIP TO CONTENT -->
-  <a href="#app" class="skip-to-content">Aller au contenu principal</a>
+  <a href="#app" class="skip-to-content" data-al="contenu">Aller au contenu principal</a>
 
   <!-- HEADER -->
   <header class="header" id="site-header">
@@ -98,25 +99,26 @@
         <img src="images/Logo_blanc.jpeg" alt="Spark Learning" class="logo-img logo-dark" />
         <span class="logo-text"><span class="logo-spark">Spark</span><span class="logo-learning"> Learning</span></span>
       </a>
-      <nav class="nav" aria-label="Navigation principale">
-        <button class="nav-link" id="nav-parcours" aria-label="Modules pré-bac"><span class="nav-full">Modules pré-bac</span><span class="nav-short nav-short-text" aria-hidden="true">Pré-bac</span></button>
-        <a class="nav-link" id="nav-btsfed" href="/bts-fed" aria-label="Génie climatique"><span class="nav-full">Génie climatique</span><span class="nav-short nav-short-text" aria-hidden="true">Génie clim.</span></a>
-        <button class="nav-link" id="nav-teacher" aria-label="Administration" style="display:none;"><span class="nav-full">Admin</span><span class="nav-short" aria-hidden="true">⚙️</span></button>
+      <button type="button" class="nav-menu" id="nav-menu" aria-expanded="false" aria-controls="nav-principale">Menu</button>
+      <nav class="nav" id="nav-principale" aria-label="Navigation principale">
+        <a class="nav-link" data-nav data-matiere="fed" href="/modules/fed">Génie climatique</a>
+        <a class="nav-link" data-nav data-matiere="physique" href="/modules/physique">Physique-chimie</a>
+        <a class="nav-link" data-nav data-matiere="maths" href="/modules/maths">Mathématiques</a>
+        <button type="button" class="nav-link" id="nav-teacher" style="display:none;">Administration</button>
       </nav>
       <div class="header-actions">
-        <button class="theme-toggle" id="global-search-toggle" aria-label="Rechercher un module" aria-expanded="false" title="Rechercher un module (Ctrl+K)">&#x1F50D;</button>
-        <button class="theme-toggle" id="nav-signout" aria-label="Se déconnecter" title="Se déconnecter" style="font-size:1.1rem;display:none;">🚪</button>
-        <button class="theme-toggle" id="theme-toggle" aria-label="Basculer le th&#232;me">&#x1F319;</button>
+        <button class="theme-toggle" id="global-search-toggle" aria-label="Rechercher un cours" aria-expanded="false" title="Rechercher un cours (Ctrl+K)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
+        <button class="theme-toggle" id="nav-signout" aria-label="Se déconnecter" title="Se déconnecter" style="display:none;"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/></svg></button>
+        <button class="theme-toggle" id="theme-toggle" aria-label="Passer au thème sombre"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></button>
       </div>
 
       <div class="global-search-panel" id="global-search-panel" aria-hidden="true">
         <div class="global-search-panel-header">
-          <strong>Rechercher un module</strong>
+          <strong>Rechercher un cours</strong>
           <button class="global-search-close" id="global-search-close" aria-label="Fermer">&times;</button>
         </div>
         <div class="global-search-input-wrap">
-          <span aria-hidden="true">&#x1F50D;</span>
-          <input type="text" id="global-module-search" class="global-search-input" placeholder="Fonctions, suites, Pythagore, loi normale..." autocomplete="off" spellcheck="false" />
+          <input type="text" id="global-module-search" class="global-search-input" placeholder="Vase d'expansion, COP, loi normale…" autocomplete="off" spellcheck="false" />
         </div>
         <div class="global-search-results" id="global-search-results"></div>
       </div>
@@ -124,16 +126,17 @@
   </header>
 
   <!-- MAIN SPA CONTAINER -->
-  <main id="app" role="main" aria-live="polite"></main>
+  <main id="app" tabindex="-1"></main>
 
   <!-- PRINT CONTAINER (hidden on screen, shown only during @media print) -->
 
   <!-- FOOTER -->
   <footer class="footer" role="contentinfo">
     <div class="container">
-      <p>© 2025 <strong>Spark Learning</strong> — Remédiation scientifique du Collège au BTS · Fait avec ❤️ pour les étudiants</p>
+      <p><strong>Spark Learning</strong> · Génie climatique, physique-chimie et mathématiques pour le BTS</p>
       <p class="footer-legal">
-        <button class="footer-legal-link" onclick="navigate('contact')">Nous contacter</button>
+        <button class="footer-legal-link" id="contact-toggle" aria-expanded="false" aria-controls="contact-panel">Signaler une erreur</button>
+        · <button class="footer-legal-link" onclick="navigate('contact')">Nous contacter</button>
         · <button class="footer-legal-link" onclick="navigate('confidentialite')">Politique de confidentialité</button>
         · <button class="footer-legal-link" onclick="Consent.openPreferences()">Gérer mes préférences cookies</button>
       </p>
@@ -144,11 +147,6 @@
   <button class="scroll-top-btn" id="scroll-top" aria-label="Retour en haut de page">↑</button>
 
   <!-- CONTACT -->
-  <button class="contact-btn" id="contact-toggle" aria-label="Nous contacter" title="Nous contacter" aria-expanded="false">
-    <svg class="contact-btn-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
-    </svg>
-  </button>
   <div class="contact-panel" id="contact-panel" aria-hidden="true">
     <div class="contact-panel-header">
       <span class="contact-panel-title">Nous contacter</span>
@@ -159,15 +157,15 @@
         <legend class="sr-only">Type de message</legend>
         <label class="contact-cat">
           <input type="radio" name="contact-type" value="erreur" checked />
-          <span class="contact-cat-chip">&#x1F41B; Une erreur</span>
+          <span class="contact-cat-chip">Une erreur</span>
         </label>
         <label class="contact-cat">
           <input type="radio" name="contact-type" value="remarque" />
-          <span class="contact-cat-chip">&#x1F4AC; Une remarque</span>
+          <span class="contact-cat-chip">Une remarque</span>
         </label>
         <label class="contact-cat">
           <input type="radio" name="contact-type" value="question" />
-          <span class="contact-cat-chip">&#x2753; Une question</span>
+          <span class="contact-cat-chip">Une question</span>
         </label>
       </fieldset>
       <textarea class="contact-message" id="contact-message" rows="4" placeholder="Ton message..." required></textarea>
@@ -175,7 +173,7 @@
     </form>
     <div class="contact-panel-bridge">
       <hr />
-      <button class="contact-panel-bridge-link" onclick="closeContactPanel(); navigate('contact');">Une proposition, un partenariat&nbsp;? → Contacte-moi directement</button>
+      <button class="contact-panel-bridge-link" onclick="closeContactPanel(); navigate('contact');">Une proposition, un partenariat&nbsp;? → page de contact</button>
     </div>
   </div>
 
@@ -183,44 +181,35 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/contrib/auto-render.min.js"></script>
 
-  <!-- Données : helpers (initialise MODULES[]) + lazy loader -->
-  <script defer src="js/data/helpers.js?v=130"></script>
-  <!-- Figures paramétriques d'exercice : après helpers.js (utilise fr()) et avant les modules de js/data/, qui les appellent depuis leur exercice.generate(). -->
-  <script defer src="js/data/figures-exercices.js?v=130"></script>
-  <script defer src="js/loader.js?v=130"></script>
+  <!-- Données : helpers (initialise MODULES[]), index du catalogue, chargement à la demande -->
+  <script defer src="js/data/helpers.js?v=131"></script>
+  <script defer src="js/data/index-al.js?v=131"></script>
+  <script defer src="js/loader.js?v=131"></script>
 
   <!-- App scripts (ordre de chargement important) -->
-  <script defer src="js/storage.js?v=130"></script>
-  <script defer src="js/state.js?v=130"></script>
-  <script defer src="js/engines/shared.js?v=130"></script>
-  <script defer src="js/engines/quizEngine.js?v=130"></script>
-  <script defer src="js/engines/exerciceEngine.js?v=130"></script>
-  <script defer src="js/engines/evaluationEngine.js?v=130"></script>
-  <script defer src="js/engines/problemeEngine.js?v=130"></script>
-  <script defer src="js/engines/companionEngine.js?v=130"></script>
-  <script defer src="js/utils/ui-helpers.js?v=130"></script>
-  <script defer src="js/views/home.js?v=130"></script>
-  <script defer src="js/views/confidentialite.js?v=130"></script>
-  <script defer src="js/views/contact.js?v=130"></script>
-  <script defer src="js/views/btsFed.js?v=130"></script>
-  <script defer src="js/components/moduleTabs.js?v=130"></script>
-  <script defer src="js/components/renderCours.js?v=130"></script>
-  <script defer src="js/components/quiz.js?v=130"></script>
-  <script defer src="js/components/exercice.js?v=130"></script>
-  <script defer src="js/components/probleme.js?v=130"></script>
-  <script defer src="js/components/evaluation.js?v=130"></script>
-  <script defer src="js/components/companion.js?v=130"></script>
-  <script defer src="js/components/celebration.js?v=130"></script>
-  <script defer src="js/components/contactPanel.js?v=130"></script>
-  <script defer src="js/components/globalSearch.js?v=130"></script>
-  <script defer src="js/consent.js?v=130"></script>
-  <script defer src="js/analyticsConfig.js?v=130"></script>
-  <script defer src="js/analytics.js?v=130"></script>
-  <script defer src="js/flashcards.js?v=130"></script>
-  <script defer src="js/chrono.js?v=130"></script>
-  <script defer src="js/recommendations.js?v=130"></script>
-  <script defer src="js/hero3d.js?v=130"></script>
-  <script defer src="js/app.js?v=130"></script>
+  <script defer src="js/storage.js?v=131"></script>
+  <script defer src="js/state.js?v=131"></script>
+  <script defer src="js/engines/quizEngine.js?v=131"></script>
+  <script defer src="js/engines/exerciceEngine.js?v=131"></script>
+  <script defer src="js/utils/ui-helpers.js?v=131"></script>
+  <script defer src="js/components/commun.js?v=131"></script>
+  <script defer src="js/components/reponse.js?v=131"></script>
+  <script defer src="js/views/accueil.js?v=131"></script>
+  <script defer src="js/views/module.js?v=131"></script>
+  <script defer src="js/views/sujet.js?v=131"></script>
+  <script defer src="js/components/cours.js?v=131"></script>
+  <script defer src="js/views/confidentialite.js?v=131"></script>
+  <script defer src="js/views/contact.js?v=131"></script>
+  <script defer src="js/views/btsFed.js?v=131"></script>
+  <script defer src="js/components/quiz.js?v=131"></script>
+  <script defer src="js/components/exercice.js?v=131"></script>
+  <script defer src="js/components/probleme.js?v=131"></script>
+  <script defer src="js/components/contactPanel.js?v=131"></script>
+  <script defer src="js/components/globalSearch.js?v=131"></script>
+  <script defer src="js/consent.js?v=131"></script>
+  <script defer src="js/analyticsConfig.js?v=131"></script>
+  <script defer src="js/analytics.js?v=131"></script>
+  <script defer src="js/app.js?v=131"></script>
 
 </body>
 </html>

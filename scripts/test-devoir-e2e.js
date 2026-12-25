@@ -2758,7 +2758,7 @@ async function suiteMobile(test, ctx) {
     assert.strictEqual(immediat, true, 'liste des évaluations affichée sans attendre');
     // « Modules » puis « Devoirs » aussitôt : le catalogue fini ensuite n'écrase pas les devoirs.
     await p.evaluate(() => { AdminPanel._switchTab('modules'); AdminPanel._switchTab('devoirs'); });
-    await p.waitForFunction(() => (window.MODULES || []).length > 0, { timeout: 60000 });
+    await p.waitForFunction(() => window.AL_INDEX && window.AL_INDEX.modules.length > 0, { timeout: 60000 });
     await p.waitForSelector('#ap-content .dv-subtabs', { timeout: ATTENTE });
     await E.attendre(500);
     assert.ok(await p.$('#ap-content .dv-subtabs'), 'l\'onglet Devoirs est toujours affiché');

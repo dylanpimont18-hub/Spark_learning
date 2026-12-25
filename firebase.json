@@ -30,6 +30,7 @@
       "**/.*",
       "**/node_modules/**",
       "docs/**",
+      "archives/**",
       "scripts/**",
       "functions/**",
       "CLAUDE.md",
@@ -42,6 +43,11 @@
       "firestore.rules",
       "storage.rules",
       "CNAME"
+    ],
+    "redirects": [
+      { "source": "/subjects", "destination": "/", "type": 301 },
+      { "source": "/levels/:matiere", "destination": "/modules/:matiere", "type": 301 },
+      { "source": "/modules/:matiere/:niveau", "destination": "/modules/:matiere", "type": 301 }
     ],
     "rewrites": [
       {

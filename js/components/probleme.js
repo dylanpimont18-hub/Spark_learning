@@ -1,84 +1,50 @@
 /* =========================================================
    Spark Learning – components/probleme.js
-   Rendu du problème
+   Rubrique « Problème » : une situation, plusieurs questions à réponse libre
    ========================================================= */
 
-function renderProbleme(mod) {
-  const p = mod.probleme;
-  const ps = state.problemeState;
-  const allRevealed = ps.revealed >= p.tasks.length;
-
+/* Question à réponse libre, commune aux problèmes et aux sujets d'entraînement.
+   L'étudiant écrit, affiche la correction et compare : aucun verdict. */
+function alQuestionLibre({ cle, numero, enonce, points, complement, correction, ouverte }) {
   return `
-    <div class="probleme-content">
-      <div class="probleme-context">
-        <div class="probleme-context-label">📚 Mise en contexte</div>
-        <div>${p.context}</div>
-        ${p.figure ? `
-          <figure class="question-figure probleme-figure">
-            <div class="cours-diagram-stage">${p.figure.svg || p.figure}</div>
-            ${p.figure.caption ? `<figcaption class="question-figure-caption">${p.figure.caption}</figcaption>` : ''}
-          </figure>
-        ` : ''}
-        ${!p.figure && p.schema ? `
-          <div style="margin-top:12px;padding:10px 14px;background:color-mix(in srgb,var(--primary) 8%,var(--bg-card));border-radius:10px;font-size:0.85rem;color:var(--text-muted);font-family:'Inter',monospace;">
-            🖼️ ${p.schema}
-          </div>
-        ` : ''}
+    <section class="al-question-libre" id="q-${cle.replace(/\W/g, '-')}">
+      <div class="al-enonce">
+        <span class="al-enonce-numero">${numero}</span>
+        <div class="al-texte">${enonce}</div>
+        ${points ? `<span class="al-points">${nb(points)} ${pluralize('pt', points)}</span>` : ''}
       </div>
+      ${complement || ''}
+      ${Reponse.html(cle, `Ta réponse à la question ${numero}`)}
+      ${ouverte ? alCorrection(correction)
+        : `<button type="button" class="al-btn" data-al="libre-correction" data-valeur="${cle}">Voir la correction</button>`}
+    </section>`;
+}
 
-      <h2 style="font-family:'Poppins',sans-serif;font-size:1.1rem;font-weight:700;margin-bottom:16px;color:var(--primary);">
-        🧩 Tâches guidées
-      </h2>
+AL_ACTIONS['libre-correction'] = el => {
+  const cle = el.dataset.valeur;
+  (state.view === 'sujet' ? state.sujetState : state.problemeState).ouvertes[cle] = true;
+  alActualiser(`#q-${cle.replace(/\W/g, '-')} .al-correction`, { defiler: true });
+};
 
-      <ul class="probleme-tasks">
-        ${p.tasks.map((task, i) => `
-          <li class="task-item">
-            <div class="task-header">
-              <div>
-                <div class="task-label">Tâche ${i + 1}</div>
-                <div class="task-text">${task}</div>
-              </div>
-              ${ps.revealed <= i ? `
-                <button
-                  class="btn btn-hint btn-sm${ps.revealed < i ? ' btn-disabled' : ''}"
-                  onclick="revealSolution('${mod.id}', ${i})"
-                  style="flex-shrink:0;"
-                  ${ps.revealed < i ? 'disabled' : ''}
-                  aria-label="Voir la solution de la tâche ${i + 1}"
-                >
-                  Voir la solution 💡
-                </button>
-              ` : ''}
-            </div>
-            ${ps.revealed > i ? `
-              <div class="task-solution">
-                <div class="task-solution-label">✅ Correction</div>
-                <div>${p.solutions[i]}</div>
-              </div>
-            ` : ''}
-          </li>
-        `).join('')}
-      </ul>
-
-      ${allRevealed ? `
-        <div class="final-answer-box">
-          🎯 <strong>Réponse finale :</strong> ${p.finalAnswer}
-        </div>
-        <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:20px;">
-          ${mod.evaluation ? `
-            <button class="btn btn-primary" onclick="switchTab('evaluation')">
-              Passer à l'évaluation 📝
-            </button>
-          ` : `
-            <button class="btn btn-primary" onclick="navigate('modules', {level: ${mod.level}, subject: '${mod.subject || 'maths'}'})">
-              Retour aux modules 📚
-            </button>
-          `}
-          <button class="btn btn-secondary" onclick="switchTab('cours')">
-            Revoir le cours 📖
-          </button>
-        </div>
-      ` : ''}
-    </div>
-  `;
+function renderProbleme(mod) {
+  const p = mod.probleme, ouvertes = state.problemeState.ouvertes;
+  const cle = i => `${mod.id}.pb${i}`;
+  const suivant = getModuleSuivant(mod.id);
+  return alPage({
+    titreSommaire: 'Le problème',
+    entrees: [{ html: 'Situation', action: 'ancre', valeur: 'situation' }]
+      .concat(p.tasks.map((_, i) => ({ html: `Question ${i + 1}`, action: 'ancre', valeur: 'q-' + cle(i).replace(/\W/g, '-') }))),
+    contenu: `
+      <section id="situation">
+        <h2>Situation</h2>
+        <div class="al-texte">${p.context}</div>
+        ${alFigure(p.figure)}
+      </section>
+      ${p.tasks.map((t, i) => alQuestionLibre({ cle: cle(i), numero: i + 1, enonce: t, correction: [p.solutions[i]], ouverte: ouvertes[cle(i)] })).join('')}
+      ${p.finalAnswer && p.tasks.every((_, i) => ouvertes[cle(i)]) ? alEncadre('resultat', 'Conclusion', `<div class="al-texte">${p.finalAnswer}</div>`) : ''}
+      <div class="al-suite">
+        ${alLien('sujets', { subject: mod.subject }, 'Sujets d\'entraînement', 'al-btn')}
+        ${suivant ? alLien('module', { moduleId: suivant.id, tab: 'cours' }, 'Cours suivant', 'al-btn al-btn--principal') : ''}
+      </div>`
+  });
 }

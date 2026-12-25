@@ -1,8 +1,7 @@
 /* =========================================================
    Spark Learning – scripts/generate-sitemap.js
-   Génère sitemap.xml à partir des manifests réels de js/loader.js
-   (DATA_FILES pour les paires subject/level, MODULE_INDEX pour les
-   modules), sans dupliquer cette liste à la main.
+   Génère sitemap.xml à partir de js/data/index-al.js (cours et sujets
+   d'entraînement), lui-même écrit par scripts/generer-index-al.js.
    Usage : node scripts/generate-sitemap.js
    ========================================================= */
 const fs = require('fs');
@@ -11,26 +10,9 @@ const path = require('path');
 const root = path.resolve(__dirname, '..');
 const BASE_URL = 'https://sparklearning.fr';
 
-function extractConst(src, name) {
-  const marker = `const ${name} = `;
-  const start = src.indexOf(marker);
-  if (start === -1) throw new Error(`${name} introuvable dans js/loader.js`);
-  const objStart = start + marker.length;
-  let depth = 0, end = -1;
-  for (let i = objStart; i < src.length; i++) {
-    if (src[i] === '{') depth++;
-    else if (src[i] === '}') {
-      depth--;
-      if (depth === 0) { end = i + 1; break; }
-    }
-  }
-  if (end === -1) throw new Error(`Accolade fermante de ${name} introuvable`);
-  return new Function(`return (${src.slice(objStart, end)});`)();
-}
-
-const loaderSrc = fs.readFileSync(path.join(root, 'js', 'loader.js'), 'utf8');
-const DATA_FILES = extractConst(loaderSrc, 'DATA_FILES');
-const MODULE_INDEX = extractConst(loaderSrc, 'MODULE_INDEX');
+const ctx = { window: {} };
+require('vm').runInNewContext(fs.readFileSync(path.join(root, 'js', 'data', 'index-al.js'), 'utf8'), ctx);
+const { modules, sujets } = ctx.window.AL_INDEX;
 
 const today = new Date().toISOString().slice(0, 10);
 const urls = [];
@@ -41,42 +23,16 @@ function addUrl(loc, { lastmod = today, changefreq = 'weekly', priority = '0.5' 
 
 // Pages statiques
 addUrl('/', { changefreq: 'weekly', priority: '1.0' });
-addUrl('/subjects', { priority: '0.8' });
 addUrl('/confidentialite', { changefreq: 'yearly', priority: '0.3' });
 addUrl('/contact', { changefreq: 'yearly', priority: '0.4' });
 
-// Matières/niveaux réellement peuplés (déduits des clés "subject-level" de DATA_FILES)
-// Matières rattachées à une section (champ `section` de SUBJECT_DEFS, js/state.js) : leur
-// page /levels/<matière> redirige vers la section, elle n'a pas sa place dans le sitemap.
-const SECTION_SUBJECTS = new Set(
-  [...fs.readFileSync(path.join(root, 'js', 'state.js'), 'utf8')
-    .matchAll(/id:\s*'([^']+)'[^}]*?section:\s*'[^']+'/g)].map(m => m[1])
-);
-const subjectsSeen = new Set();
-Object.keys(DATA_FILES).forEach(key => {
-  if (!DATA_FILES[key] || DATA_FILES[key].length === 0) return;
-  const [subject, level] = key.split('-');
-  if (!subjectsSeen.has(subject)) {
-    subjectsSeen.add(subject);
-    if (!SECTION_SUBJECTS.has(subject)) addUrl(`/levels/${subject}`, { priority: '0.8' });
-  }
-  addUrl(`/modules/${subject}/${level}`, { priority: '0.8' });
-});
-
-// Une page par module (onglet "cours", canonique — les autres onglets sont interactifs, pas du contenu distinct à indexer)
-Object.keys(MODULE_INDEX).forEach(moduleId => {
-  const groupKey = MODULE_INDEX[moduleId];
-  const files = DATA_FILES[groupKey] || [];
-  const file = files.find(f => f.endsWith(`/${moduleId}.js`));
-  let lastmod = today;
-  if (file) {
-    const filePath = path.join(root, file);
-    if (fs.existsSync(filePath)) {
-      lastmod = fs.statSync(filePath).mtime.toISOString().slice(0, 10);
-    }
-  }
-  addUrl(`/module/${moduleId}/cours`, { lastmod, changefreq: 'monthly', priority: '0.6' });
-});
+// Une page de liste par matière, puis une page par cours (rubrique « cours », les autres étant
+// interactives) et une page par sujet (présentation).
+const matieres = liste => [...new Set(liste.map(x => x.subject))];
+matieres(modules).forEach(m => addUrl(`/modules/${m}`, { priority: '0.8' }));
+matieres(sujets).forEach(m => addUrl(`/sujets/${m}`, { priority: '0.8' }));
+modules.forEach(m => addUrl(`/module/${m.id}/cours`, { changefreq: 'monthly', priority: '0.6' }));
+sujets.forEach(s => addUrl(`/sujet/${s.id}`, { changefreq: 'monthly', priority: '0.7' }));
 
 // BTS FED : sommaire + une page par TD, lus dans js/data/bts-fed.js (écrit par
 // scripts/build-bts-fed.js) — aucune liste de TD à maintenir ici.

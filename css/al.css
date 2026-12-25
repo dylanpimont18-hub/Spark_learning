@@ -1,0 +1,268 @@
+/* =========================================================
+   Spark Learning – css/al.css
+   Accès libre (accueil, cours, quiz, exercices, sujets).
+   Chargé par index.html seulement : devoir.html n'est pas concerné.
+   Style : fond blanc, traits fins, orange réservé à la structure.
+   ========================================================= */
+:root {
+  --al-fond: #FFFFFF;
+  --al-texte: #1B1B1B;
+  --al-doux: #555555;
+  --al-filet: #DDDDDD;
+  --al-filet-orange: #E3B894;
+  --al-orange: #A04E10;
+  --al-orange-plein: #B45A14;
+  --al-bleu: #1D4FC4;
+  --al-bleu-filet: #8FAEF3;
+  --al-rouge: #B51D1D;
+  --al-rouge-filet: #E79A9A;
+  --al-vert: #1E7040;
+  --al-vert-filet: #8CC7A1;
+  --al-sur-orange: #FFFFFF;
+}
+[data-theme="dark"] {
+  --al-fond: #161616;
+  --al-texte: #ECECEC;
+  --al-doux: #B4B4B4;
+  --al-filet: #3A3A3A;
+  --al-filet-orange: #7A4A24;
+  --al-orange: #F0A36B;
+  --al-orange-plein: #F0A36B;
+  --al-bleu: #9DB9FF;
+  --al-bleu-filet: #45609F;
+  --al-rouge: #FF9C9C;
+  --al-rouge-filet: #8E4646;
+  --al-vert: #86D3A2;
+  --al-vert-filet: #3E7452;
+  --al-sur-orange: #161616;
+}
+
+/* ── Schémas (classes utilisées par js/data/) ── */
+.al svg { display: block; width: 100%; height: auto; }
+.al-figure svg { max-width: 520px; margin: 0 auto; }
+.al svg text { font-family: "Segoe UI", Inter, Arial, sans-serif; font-size: 13px; fill: var(--al-texte); }
+.al svg .trait { fill: none; stroke: var(--al-orange-plein); stroke-width: 1.6; }
+.al svg .trait-doux { fill: none; stroke: var(--al-doux); stroke-width: 1.2; }
+.al svg .axe { fill: none; stroke: var(--al-doux); stroke-width: 1.2; }
+.al svg .pointille { fill: none; stroke: var(--al-doux); stroke-width: 1.1; stroke-dasharray: 5 4; }
+.al svg .chaud { fill: none; stroke: var(--al-rouge); stroke-width: 1.6; }
+.al svg .froid { fill: none; stroke: var(--al-bleu); stroke-width: 1.6; }
+.al svg .point { fill: var(--al-fond); stroke: var(--al-orange-plein); stroke-width: 1.6; }
+.al svg text.texte-doux { fill: var(--al-doux); }
+.al svg text.accent { fill: var(--al-orange); font-weight: 600; }
+.al svg marker path { stroke-width: 1; }
+
+/* ── Page ── */
+body:has(.al) { background: var(--al-fond); }
+#app:focus { outline: none; }
+.al {
+  font-family: "Segoe UI", system-ui, Inter, Arial, sans-serif;
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--al-texte);
+}
+.al-cadre { max-width: 1080px; margin: 0 auto; padding: 0 28px 48px; }
+.al h1, .al h2, .al h3 { font-family: inherit; font-weight: 600; color: var(--al-texte); }
+.al h1 { font-size: 32px; line-height: 1.25; margin: 2px 0 18px; }
+.al h2 { font-size: 20px; line-height: 1.35; margin: 40px 0 14px; padding-bottom: 6px; border-bottom: 1px solid var(--al-filet-orange); }
+.al h2 > span { color: var(--al-orange); margin-right: 11px; }
+.al h3 { font-size: 18px; margin: 0 0 12px; }
+.al p { margin: 0 0 14px; }
+.al a { color: var(--al-orange); text-decoration: underline; text-underline-offset: 3px; }
+.al :focus-visible, .header :focus-visible { outline: 2px solid var(--al-bleu); outline-offset: 2px; }
+.al [tabindex="-1"]:focus { outline: none; }
+.al-rubrique-matiere { font-size: 14px; font-weight: 600; margin: 30px 0 0 !important; }
+.al .al-rubrique-matiere a { text-decoration: none; }
+.al .al-rubrique-matiere a:hover { text-decoration: underline; }
+.al-rubrique-matiere + h1 { margin-top: 2px; }
+.al-cadre > h1:first-child { margin-top: 40px; }
+.al h1.al-titre-filet { border-bottom: 1px solid var(--al-orange-plein); padding-bottom: 14px; }
+.al-texte { margin: 0 0 14px; }
+.al-texte > :last-child { margin-bottom: 0; }
+.al-colonne { max-width: 760px; padding-top: 32px; }
+
+/* ── Onglets ── */
+.al-onglets { display: flex; gap: 28px; border-bottom: 1px solid var(--al-orange-plein); font-size: 16px; overflow-x: auto; scrollbar-width: none; }
+.al .al-onglets a { flex: none; padding: 9px 0; color: var(--al-doux); text-decoration: none; border-bottom: 3px solid transparent; }
+.al .al-onglets a:hover { color: var(--al-orange); }
+.al .al-onglets a.actif { color: var(--al-orange); font-weight: 600; border-bottom-color: var(--al-orange-plein); }
+
+/* ── Deux colonnes : sommaire et contenu ── */
+.al-grille { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 52px; padding-top: 32px; }
+.al-contenu { max-width: 740px; min-width: 0; }
+.al-contenu > h2:first-of-type, .al-contenu > section:first-of-type > h2:first-child { margin-top: 0; }
+.al-sommaire { position: sticky; top: calc(var(--header-h) + 24px); align-self: start; max-height: calc(100vh - var(--header-h) - 48px); overflow-y: auto; font-size: 14.5px; line-height: 1.4; }
+.al-sommaire p { font-weight: 600; margin-bottom: 8px; }
+.al-sommaire ul, .al-sommaire-mobile ul { list-style: none; margin: 0; padding: 0; }
+.al-sommaire a, .al-sommaire button, .al-sommaire-mobile a, .al-sommaire-mobile button {
+  display: flex; justify-content: space-between; gap: 10px; width: 100%; padding: 7px 0 7px 14px; min-height: 32px;
+  border: 0; border-left: 1px solid var(--al-filet); background: none; font: inherit; text-align: left; text-decoration: none; color: var(--al-doux); cursor: pointer;
+}
+.al-sommaire button:hover, .al-sommaire a:hover { color: var(--al-orange); }
+.al-sommaire .actif, .al-sommaire-mobile .actif { border-left-color: var(--al-orange-plein); color: var(--al-orange); font-weight: 600; }
+.al-etat { flex: none; font-size: 13px; font-weight: 400; }
+.al-sommaire-mobile { display: none; }
+
+/* ── Encadrés, figures, équations ── */
+.al-encadre { border: 1px solid var(--al-filet); border-radius: 3px; padding: 13px 20px; margin: 0 0 16px; }
+.al-encadre > :last-child, .al-encadre .al-texte { margin-bottom: 0; }
+.al .al-encadre-titre { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+.al-encadre--definition { border-color: var(--al-bleu-filet); }
+.al-encadre--definition > .al-encadre-titre { color: var(--al-bleu); }
+.al-encadre--retenir, .al-encadre--attention { border-color: var(--al-rouge-filet); }
+.al-encadre--retenir > .al-encadre-titre, .al-encadre--attention > .al-encadre-titre { color: var(--al-rouge); }
+.al-encadre--resultat { border-color: var(--al-vert-filet); }
+.al-encadre--resultat > .al-encadre-titre { color: var(--al-vert); }
+.al-formule + .al-formule { border-top: 1px solid var(--al-filet); margin-top: 14px; padding-top: 8px; }
+.al-formule p { font-size: 15px; color: var(--al-doux); margin-bottom: 0; }
+.al .katex { font-size: 1.12em; }
+.al .katex-display { margin: 12px 0 16px; padding: 4px 0; overflow-x: auto; overflow-y: hidden; }
+.al-figure { margin: 18px 0 20px; }
+.al-figure figcaption { font-size: 15px; color: var(--al-doux); margin-top: 8px; }
+.al-liste { margin: 0; padding-left: 24px; }
+.al-liste li { margin: 0 0 9px; padding-left: 5px; }
+.al ol.al-liste li::marker { color: var(--al-orange); font-weight: 600; }
+.al-methode-titre { font-weight: 600; }
+.al-etape { margin: 0 0 14px; }
+.al table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 0 0 18px; font-size: 16px; }
+.al td, .al th { border-bottom: 1px solid var(--al-filet); padding: 8px 14px 8px 0; text-align: left; vertical-align: top; }
+.al th { font-weight: 600; font-size: 15px; }
+
+/* ── Boutons ── */
+.al .al-btn {
+  display: inline-block; min-height: 44px; padding: 10px 20px; border: 1px solid var(--al-doux); border-radius: 3px; background: none;
+  font: inherit; font-size: 16px; line-height: 1.4; text-align: center; text-decoration: none; color: var(--al-texte); cursor: pointer;
+}
+.al .al-btn:hover { border-color: var(--al-orange-plein); color: var(--al-orange); }
+.al .al-btn--principal { background: var(--al-orange-plein); border-color: var(--al-orange-plein); color: var(--al-sur-orange); font-weight: 600; }
+.al .al-btn--principal:hover { background: var(--al-orange); color: var(--al-sur-orange); }
+.al .al-btn--petit { min-height: 38px; padding: 6px 14px; font-size: 15px; }
+.al-suite { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 34px 0 0; }
+
+/* ── Quiz ── */
+.al .al-question { border: 0; font-size: 21px; line-height: 1.45; margin: 0 0 18px; padding: 0; }
+.al .al-numero { font-size: 15px; color: var(--al-doux); margin: 0 0 8px; }
+.al-options { margin-bottom: 22px; }
+.al-option {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 4px 10px; width: 100%; margin: 0 0 11px; padding: 12px 16px;
+  border: 1px solid var(--al-doux); border-radius: 3px; background: none; color: inherit; font: inherit; line-height: 1.5; text-align: left; cursor: pointer;
+}
+.al-option:not(:disabled):hover { border-color: var(--al-orange-plein); }
+.al-option:disabled { cursor: default; border-color: var(--al-filet); }
+.al-option b { font-weight: 600; color: var(--al-doux); }
+.al-option em { font-style: normal; font-size: 14px; font-weight: 600; }
+.al-option.juste { border-color: var(--al-vert); box-shadow: inset 0 0 0 1px var(--al-vert); }
+.al-option.juste b, .al-option.juste em { color: var(--al-vert); }
+.al-option.choisie { border-color: var(--al-rouge); box-shadow: inset 0 0 0 1px var(--al-rouge); }
+.al-option.choisie b, .al-option.choisie em { color: var(--al-rouge); }
+.al-liens { list-style: none; margin: 0; padding: 0; }
+.al-liens button { width: 100%; padding: 12px 0; border: 0; border-bottom: 1px solid var(--al-filet); background: none; font: inherit; text-align: left; color: var(--al-orange); cursor: pointer; }
+
+/* ── Exercices et réponses libres ── */
+.al .al-source { font-size: 15px; font-style: italic; color: var(--al-doux); }
+.al-saisie { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 18px 0; }
+.al-saisie input { width: 150px; min-height: 46px; padding: 8px 14px; border: 1px solid var(--al-doux); border-radius: 3px; background: var(--al-fond); color: inherit; font: inherit; }
+.al-aides { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 18px !important; }
+.al-aides button { padding: 8px 0; border: 0; background: none; font: inherit; font-size: 16px; color: var(--al-orange); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.al-correction { border-top: 1px solid var(--al-vert-filet); margin: 26px 0; padding-top: 16px; }
+.al .al-correction h3 { color: var(--al-vert); font-size: 19px; }
+.al-reponse { margin: 20px 0 16px; }
+.al .al-reponse-titre { font-size: 15px; color: var(--al-doux); margin-bottom: 6px; }
+.al-reponse-blocs { border: 1px solid var(--al-doux); border-radius: 3px; padding: 12px 14px; min-height: 108px; cursor: text; }
+.al-reponse-blocs:focus-within { border-color: var(--al-bleu); }
+.al-ligne-texte { display: block; width: 100%; min-height: 28px; padding: 0; border: 0; outline: 0; resize: none; overflow: hidden; background: none; color: inherit; font: inherit; }
+.al .al-ligne-texte:focus-visible { outline: none; }
+.al-ligne-equation { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.al-ligne-equation math-field { flex: 1; min-width: 0; font-size: 20px; border: 1px solid var(--al-bleu-filet); border-radius: 3px; background: var(--al-fond); color: var(--al-texte);
+  --contains-highlight-background-color: transparent; --caret-color: var(--al-texte); --selection-background-color: var(--al-bleu-filet); --selection-color: var(--al-texte); --placeholder-color: var(--al-doux); }
+.al-ligne-equation math-field::part(menu-toggle) { display: none; }
+.al-equation-vue { flex: 1; min-width: 0; min-height: 40px; overflow-x: auto; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.al-equation-retirer { flex: none; width: 40px; height: 40px; border: 0; background: none; color: var(--al-doux); font-size: 22px; cursor: pointer; }
+.al-reponse-outils { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; }
+.al-reponse-note { font-size: 15px; color: var(--al-doux); }
+.al-question-libre { border-top: 1px solid var(--al-filet); margin-top: 28px; padding-top: 22px; }
+.al-enonce { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; }
+.al-enonce-numero { font-weight: 600; color: var(--al-orange); }
+.al-points { font-size: 15px; color: var(--al-doux); white-space: nowrap; }
+
+/* ── Sujets ── */
+.al-document { margin: 0 0 16px; }
+.al-document > summary { cursor: pointer; font-size: 16px; font-weight: 600; padding: 8px 0; }
+.al-document-corps { padding: 6px 0; }
+.al-bareme { width: 100%; }
+
+/* ── Accueil et listes ── */
+.al-accueil .al-chapeau { max-width: 680px; margin-bottom: 32px; }
+.al-matiere { display: flex; justify-content: space-between; align-items: center; gap: 28px; border-top: 1px solid var(--al-filet-orange); padding: 26px 0; }
+.al-matiere:last-child { border-bottom: 1px solid var(--al-filet-orange); }
+.al-matiere h2 { border: 0; margin: 0 0 4px; padding: 0; font-size: 22px; }
+.al-matiere p { margin: 0; color: var(--al-doux); }
+.al-matiere-liens { display: flex; flex: none; gap: 12px; }
+.al-cours-liste { list-style: none; margin: 0; padding: 0; }
+.al .al-cours { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--al-filet); color: inherit; text-decoration: none; }
+.al a.al-cours:hover .al-cours-titre { color: var(--al-orange); text-decoration: underline; }
+.al-cours-titre, .al-cours-sous-titre { display: block; }
+.al-cours-titre { font-weight: 600; }
+.al-cours-sous-titre { font-size: 15px; color: var(--al-doux); }
+.al-cours em { flex: none; font-style: normal; font-size: 14px; color: var(--al-doux); }
+.al-cours.ferme .al-cours-titre { color: var(--al-doux); font-weight: 400; }
+.al-message { max-width: 760px; }
+.al-message .al-suite { justify-content: flex-start; }
+.al-chargement { padding-top: 60px; color: var(--al-doux); }
+
+/* ── En-tête et pied de page du site ── */
+.header .theme-toggle { background: none; border: 0; color: var(--al-doux); }
+.header .theme-toggle:hover { transform: none; color: var(--al-orange); }
+.header .logo-text { font-family: "Segoe UI", system-ui, Inter, sans-serif; font-weight: 600; font-size: 18px; }
+.header .logo-spark, .header .logo-learning { color: var(--al-texte); }
+.header .logo-img { height: 32px; }
+[data-theme] .header { background: var(--al-fond); backdrop-filter: none; -webkit-backdrop-filter: none; border-bottom-color: var(--al-filet); }
+.header .nav { justify-content: flex-end; gap: 6px; }
+.header .nav-link { font-size: 15px; font-weight: 400; color: var(--al-doux); text-decoration: none; padding: 8px 12px; border-radius: 3px; }
+.header .nav-link:hover, .header .nav-link.active { color: var(--al-orange); background: none; }
+.header .nav-link.active { font-weight: 600; }
+.nav-menu { display: none; }
+.global-search-result { text-decoration: none; }
+.footer .footer-legal-link { color: var(--al-doux); }
+.footer { color: var(--al-doux); }
+
+@media (max-width: 860px) {
+  .nav-menu { display: block; margin-left: auto; min-height: 44px; padding: 8px 12px; border: 0; background: none; font: 400 16px "Segoe UI", system-ui, sans-serif; color: var(--al-texte); cursor: pointer; }
+  .header .nav { display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; align-items: stretch; gap: 0; padding: 6px 18px 12px; background: var(--al-fond); border-bottom: 1px solid var(--al-filet-orange); }
+  .header.menu-ouvert .nav { display: flex; }
+  .header .nav-link { padding: 12px 0; font-size: 17px; text-align: left; border-bottom: 1px solid var(--al-filet); }
+  .header .nav-link:last-child { border-bottom: 0; }
+}
+@media (max-width: 800px) {
+  .al-cadre { padding: 0 18px 40px; }
+  .al h1 { font-size: 27px; }
+  .al-rubrique-matiere { margin-top: 20px !important; }
+  .al-onglets { gap: 22px; }
+  .al-grille { display: block; padding-top: 18px; }
+  .al-contenu { max-width: none; }
+  .al-sommaire { display: none; }
+  .al-sommaire-mobile { display: block; border: 1px solid var(--al-filet); border-radius: 3px; padding: 0 14px; margin-bottom: 28px; font-size: 16px; }
+  .al-sommaire-mobile summary { padding: 11px 0; cursor: pointer; }
+  .al-sommaire-mobile ul { padding-bottom: 12px; }
+  .al-sommaire-mobile a, .al-sommaire-mobile button { min-height: 44px; align-items: center; }
+  .al-encadre { padding: 12px 14px; }
+  .al .katex { font-size: 1.05em; }
+  .al .al-question { font-size: 19px; }
+  .al-option { grid-template-columns: 22px minmax(0, 1fr); }
+  .al-option em { grid-column: 2; }
+  .al-suite { flex-direction: column-reverse; }
+  .al-suite > span:empty { display: none; }
+  .al-saisie .al-btn { width: 100%; }
+  .al-enonce { grid-template-columns: auto minmax(0, 1fr); }
+  .al-points { grid-column: 2; }
+  .al-matiere { display: block; }
+  .al-matiere-liens { flex-direction: column; margin-top: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media print {
+  .header, .footer, .al-onglets, .al-sommaire, .al-sommaire-mobile, .al-suite, .al-reponse-outils, .scroll-top-btn, .contact-panel, #consent-banner { display: none !important; }
+  .al-grille { display: block; padding-top: 0; }
+  .al-contenu { max-width: none; }
+  .al-encadre, .al-figure, .al-question-libre { break-inside: avoid; }
+}
+@media (max-width: 860px) { .header .logo-learning { display: inline; } .header .logo-text { font-size: 17px; white-space: nowrap; } }

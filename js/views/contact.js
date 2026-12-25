@@ -4,11 +4,11 @@
    ========================================================= */
 
 const _CONTACT_PAGE_CATEGORIES = [
-  { value: 'question', emoji: '🎓', label: 'Question pédagogique' },
-  { value: 'erreur', emoji: '🐛', label: 'Signaler une erreur' },
-  { value: 'proposition', emoji: '💼', label: 'Proposition commerciale' },
-  { value: 'partenariat', emoji: '🤝', label: 'Partenariat (école, éditeur...)' },
-  { value: 'presse', emoji: '📰', label: 'Presse & médias' }
+  { value: 'question', label: 'Question pédagogique' },
+  { value: 'erreur', label: 'Signaler une erreur' },
+  { value: 'proposition', label: 'Proposition commerciale' },
+  { value: 'partenariat', label: 'Partenariat (école, éditeur...)' },
+  { value: 'presse', label: 'Presse & médias' }
 ];
 
 const _CONTACT_PAGE_LABELS = _CONTACT_PAGE_CATEGORIES.reduce((acc, c) => {
@@ -20,7 +20,7 @@ function renderContact() {
   const chips = _CONTACT_PAGE_CATEGORIES.map((c, i) => `
     <label class="contact-cat">
       <input type="radio" name="contact-page-type" value="${c.value}" ${i === 0 ? 'checked' : ''} />
-      <span class="contact-cat-chip">${c.emoji} ${c.label}</span>
+      <span class="contact-cat-chip">${c.label}</span>
     </label>`).join('');
 
   return `

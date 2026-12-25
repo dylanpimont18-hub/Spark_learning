@@ -4,6 +4,7 @@
    ========================================================= */
 
 window.MODULES = [];
+window.SUJETS = [];
 
 const rand      = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 const randFloat = (min, max, d = 1) => parseFloat((Math.random() * (max - min) + min).toFixed(d));
@@ -57,6 +58,13 @@ const pick = (arr) => {
 // À utiliser systématiquement dans exercice.generate() au lieu de .replace('.', '{,}') à la main
 // (source d'un bug récurrent : notation anglaise oubliée ou accolade fermante manquante).
 const fr = (value, decimals) => (decimals === undefined ? String(value) : value.toFixed(decimals)).replace('.', '{,}');
+
+// Nombre dans une phrase, hors formule : virgule simple et espace fine entre les milliers
+// (nb(4800) -> « 4 800 », nb(1.5, 1) -> « 1,5 »). Dans une formule KaTeX, utiliser fr().
+const nb = (value, decimals) => {
+  const [e, d] = (decimals === undefined ? String(value) : value.toFixed(decimals)).split('.');
+  return e.replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f') + (d ? ',' + d : '');
+};
 
 /* Elide la preposition « de » devant un groupe nominal qui porte deja son
    article : « de » + « le methane » doit donner « du methane », et non

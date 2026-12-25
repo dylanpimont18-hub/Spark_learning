@@ -31,15 +31,15 @@ const _CONTACT_FORM_HTML = `
       <legend class="sr-only">Type de message</legend>
       <label class="contact-cat">
         <input type="radio" name="contact-type" value="erreur" checked />
-        <span class="contact-cat-chip">&#x1F41B; Une erreur</span>
+        <span class="contact-cat-chip">Une erreur</span>
       </label>
       <label class="contact-cat">
         <input type="radio" name="contact-type" value="remarque" />
-        <span class="contact-cat-chip">&#x1F4AC; Une remarque</span>
+        <span class="contact-cat-chip">Une remarque</span>
       </label>
       <label class="contact-cat">
         <input type="radio" name="contact-type" value="question" />
-        <span class="contact-cat-chip">&#x2753; Une question</span>
+        <span class="contact-cat-chip">Une question</span>
       </label>
     </fieldset>
     <textarea class="contact-message" id="contact-message" rows="4" placeholder="Ton message..." required></textarea>

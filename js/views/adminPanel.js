@@ -181,7 +181,6 @@ var AdminPanel = {
         var users = await AuthService.getAllUsers();
         if (aJour()) AdminPanel._renderAll(users);
       } else if (tab === 'modules') {
-        if (typeof ensureAllData === 'function') await ensureAllData();
         if (aJour()) AdminPanel._renderModulesTab();
       } else if (tab === 'logs') {
         var logs = await AuthService.getAdminLogs(50);
@@ -202,12 +201,7 @@ var AdminPanel = {
     var content = document.getElementById('ap-content');
     if (!content) return;
 
-    var modules = (window.MODULES || []).slice().sort(function(a, b) {
-      if (a.level !== b.level) return a.level - b.level;
-      var sa = (a.subject || 'maths').localeCompare(b.subject || 'maths', 'fr');
-      if (sa !== 0) return sa;
-      return a.title.localeCompare(b.title, 'fr');
-    });
+    var modules = window.AL_INDEX.modules;
 
     if (modules.length === 0) {
       content.innerHTML = '<p class="ap-empty">Aucun module chargé.</p>';
@@ -226,12 +220,11 @@ var AdminPanel = {
 
     var subjectControlsHtml = '<div class="admin-subject-controls">' +
       SUBJECT_DEFS.map(function(s) {
-        var subjectModules = modules.filter(function(m) { return (m.subject || 'maths') === s.id; });
+        var subjectModules = modules.filter(function(m) { return m.subject === s.id; });
         var lockedAll = subjectModules.length > 0 && subjectModules.every(function(m) { return isModuleLocked(m.id); });
         var maintenanceAll = subjectModules.length > 0 && subjectModules.every(function(m) { return isModuleInMaintenance(m.id); });
         return '<div class="card-base admin-subject-card">' +
           '<div class="admin-subject-header">' +
-            '<span class="admin-subject-icon">' + s.icon + '</span>' +
             '<div><div class="admin-subject-name">' + s.label + '</div><div class="admin-subject-count">' + subjectModules.length + ' modules</div></div>' +
           '</div>' +
           '<div class="admin-module-actions">' +
@@ -248,7 +241,7 @@ var AdminPanel = {
 
     var gridHtml = '<div class="admin-modules-grid">' +
       modules.map(function(m) {
-        var subject = getSubjectDef(m.subject || 'maths');
+        var subject = getSubjectDefm.subject;
         var access = getModuleAccess(m.id);
         var statusLabel = access.locked
           ? '<span class="badge badge-admin-locked">🔒 Verrouillé</span>'
@@ -257,8 +250,8 @@ var AdminPanel = {
             : '<span class="badge badge-admin-open">✅ Actif</span>';
         return '<div class="card-base admin-module-card">' +
           '<div class="admin-module-head">' +
-            '<div><div class="admin-module-title">' + m.icon + ' ' + AdminPanel._esc(m.title) + '</div>' +
-            '<div class="admin-module-meta">' + subject.icon + ' ' + subject.label + ' · ' + LEVEL_NAMES[m.level] + '</div></div>' +
+            '<div><div class="admin-module-title">' + AdminPanel._esc(m.title) + '</div>' +
+            '<div class="admin-module-meta">' + subject.label + '</div></div>' +
             '<div>' + statusLabel + '</div>' +
           '</div>' +
           '<div class="admin-module-actions">' +
@@ -488,7 +481,7 @@ var AdminPanel = {
    alors que seul son propre navigateur l'aurait vu (cache local optimiste, doc distant
    inchangé). */
 async function setSubjectAccessMode(subjectId, mode) {
-  const modules = (window.MODULES || []).filter(m => (m.subject || 'maths') === subjectId);
+  const modules = window.AL_INDEX.modules.filter(m => m.subject === subjectId);
   const nextAccess = Object.assign({}, Storage.getModuleStatuses());
   modules.forEach(m => {
     if (mode === 'open') delete nextAccess[m.id];
@@ -506,7 +499,7 @@ async function setSubjectAccessMode(subjectId, mode) {
 
   Storage.setAllModuleStatuses(nextAccess);
   state.moduleAccess = nextAccess;
-  const subjectLabel = { maths: 'Mathématiques', physique: 'Physique-Chimie', si: 'Sciences de l\'Ingénieur', fed: 'Génie climatique' }[subjectId] || subjectId;
+  const subjectLabel = getSubjectDef(subjectId).label;
   const modeLabel = { open: 'activée', locked: 'verrouillée', maintenance: 'en maintenance' }[mode] || mode;
   showToast(`Matière « ${subjectLabel} » ${modeLabel} (${modules.length} modules)`, 'info');
   render();
@@ -532,9 +525,9 @@ async function setModuleAccessMode(moduleId, mode) {
 
   // If current module becomes unavailable, bounce user back to modules list
   if (state.view === 'module' && state.moduleId === moduleId && isModuleUnavailable(moduleId)) {
-    const mod = getModule(moduleId);
+    const mod = getModuleInfo(moduleId);
     if (mod) {
-      navigate('modules', { level: mod.level, subject: mod.subject || 'maths' });
+      navigate('modules', { subject: mod.subject });
       showToast('Module désactivé via admin', 'info');
       return;
     }
