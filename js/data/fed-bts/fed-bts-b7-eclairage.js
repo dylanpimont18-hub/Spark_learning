@@ -6,7 +6,7 @@
 window.MODULES.push({
   id: 'fed-bts-b7-eclairage',
   level: 3, subject: 'fed',
-  programmes: ['fed', 'gcb'],
+  programmes: ['fed'],
   title: 'Éclairage',
   subtitle: 'Flux, éclairement et nombre de luminaires',
   keywords: ['Lumen', 'Lux', 'Utilance', 'Facteur de maintenance', 'Méthode du flux', 'Efficacité lumineuse'],

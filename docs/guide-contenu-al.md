@@ -23,7 +23,7 @@ Un script global (jamais `export`), un seul `window.MODULES.push({…})`.
 ```js
 window.MODULES.push({
   id: 'fed-bts-…', level: 3, subject: 'fed',        // 'maths' | 'physique' | 'fed'
-  programmes: ['fed', 'gcb'],                       // donnée interne, jamais affichée
+  programmes: ['fed', 'gcb'],                       // filtre les listes selon le bouton BTS FED / BTS GCB
   title: '…', subtitle: '…',
   keywords: ['…'],                                  // 4 à 8
   cours: {

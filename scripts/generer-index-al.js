@@ -6,7 +6,7 @@
    --verifier n'écrit rien et sort en erreur si l'index est périmé ou si le catalogue est incomplet. */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
-const { COURS } = require('./lib/catalogue-al');
+const { COURS, RENFORCES_GCB } = require('./lib/catalogue-al');
 const RACINE = path.join(__dirname, '..'), DATA = path.join(RACINE, 'js', 'data');
 const SORTIE = path.join(DATA, 'index-al.js');
 const verifier = process.argv.includes('--verifier');
@@ -35,10 +35,13 @@ Object.keys(COURS).forEach(subject => COURS[subject].forEach(([label, ids], i) =
     const m = W.MODULES[0];
     if (!m || m.id !== id) { problemes.push('identifiant différent du nom de fichier : ' + id); return; }
     if (m.subject !== subject) problemes.push(`matière « ${m.subject} » au lieu de « ${subject} » : ${id}`);
-    modules.push({ id, subject, theme, dossier, v: version(f), title: m.title, subtitle: m.subtitle, keywords: m.keywords || [] });
+    modules.push({ id, subject, theme, dossier, v: version(f), title: m.title, subtitle: m.subtitle, keywords: m.keywords || [],
+      programmes: m.programmes, ...(RENFORCES_GCB.includes(id) ? { renforceGcb: true } : {}) });
   });
 }));
 Object.keys(fichiers).forEach(id => problemes.push('absent du catalogue : ' + id));
+
+RENFORCES_GCB.forEach(id => { if (!modules.some(m => m.id === id && m.programmes.length === 2)) problemes.push('renforcé en GCB, mais pas commun aux deux BTS : ' + id); });
 
 const dossierSujets = path.join(DATA, 'sujets');
 (fs.existsSync(dossierSujets) ? fs.readdirSync(dossierSujets) : []).filter(f => f.endsWith('.js')).sort().forEach(nom => {

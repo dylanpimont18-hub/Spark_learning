@@ -22,7 +22,7 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | scripts/build-bts-fed.js | Publie les TD BTS FED (L'Escale) : copie vidéos/PDF/maquettes du dossier d'enseignement vers `media/bts-fed/`, écrit `js/data/bts-fed.js` — à relancer pour ajouter un TD ou remplacer une vidéo |
 | scripts/bts-fed.config.json | Réglages de la page BTS FED : film de présentation, fichiers complémentaires, dates de mise en ligne des corrigés, modules liés |
 | media/bts-fed/ | Fichiers servis tels quels (videos/, td/, depart/, complements/, posters/) ; jamais réécrits par le rewrite SPA (404 si absents), cache navigateur 7 jours (`firebase.json`) |
-| scripts/lib/catalogue-al.js | Thèmes et ordre des cours |
+| scripts/lib/catalogue-al.js | Thèmes et ordre des cours, cours renforcés en GCB |
 
 ## Interface & Style
 | Dossier/Fichier | Rôle |

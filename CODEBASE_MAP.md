@@ -122,6 +122,7 @@ Rubrique « Exercices » : à valeur (indice, solution) ou à réponse libre.
 
 ## js/views/accueil.js
 - renderHome(), renderModulesList(), renderSujetsList()
+- alChoixProgramme() — bouton BTS FED / BTS GCB, filtre les listes
 
 ## js/views/module.js
 - renderModuleDetail(), renderRubrique(), renderIndisponible() — retiré, fermé, introuvable, panne
@@ -181,6 +182,7 @@ Chargement à la demande, une seule fois, versionné par empreinte (`AL_INDEX`).
 ## js/storage.js
 Seul accès à localStorage.
 - getVus / setVus — cours et sujets vus (`sparkProgress`)
+- getProgramme / setProgramme — BTS choisi, FED par défaut (`sparkProgramme`)
 - getReponse(cle) / setReponse(cle, blocs) — réponses libres (`sparkReponses`)
 - consentement, accès aux modules, réglages divers
 

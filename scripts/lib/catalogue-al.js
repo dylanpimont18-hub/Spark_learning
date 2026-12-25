@@ -37,4 +37,14 @@ const COURS = {
   ]
 };
 
-module.exports = { COURS };
+// Cours communs aux deux BTS, mais plus exigés en GCB (mention « Renforcé » dans la liste GCB).
+// Un cours dont `programmes` ne contient que 'gcb' porte la mention « Nouveau ».
+const RENFORCES_GCB = [
+  'gc-bts-re2020', 'gc-bts-marches-acteurs', 'gc-bts-plans-recolement', 'gc-bts-preparation-chantier',
+  'gc-bts-prevention-risques', 'gc-bts-securite-habilitations', 'gc-bts-mise-en-service',
+  'gc-bts-fluides-reglementation', 'gc-bts-fluides-etancheite',
+  'fed-bts-b5-1-compresseurs-volumetriques', 'fed-bts-b5-3-evaporateurs', 'fed-bts-b5-4-detendeurs',
+  'fed-bts-b5-6-composants-annexes-froid', 'fed-bts-b5-9-securite-froid', 'fed-bts-b5-10-tuyauteries-froid'
+];
+
+module.exports = { COURS, RENFORCES_GCB };

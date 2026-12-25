@@ -6,7 +6,7 @@
 window.MODULES.push({
   id: 'gc-bts-fluides-charge',
   level: 3, subject: 'fed',
-  programmes: ['fed', 'gcb'],
+  programmes: ['gcb'],
   title: 'Charge en fluide frigorigène',
   subtitle: 'Tirage au vide, charge à la balance, récupération et contrôle du fonctionnement',
   keywords: ['Tirage au vide', 'Charge', 'Récupération', 'Surchauffe', 'Sous-refroidissement', 'Balance', 'Vacuomètre'],

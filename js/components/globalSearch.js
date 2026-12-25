@@ -32,7 +32,7 @@ function _renderGlobalSearchResults(query) {
     <a class="global-search-result" data-nav href="${buildPath(e.view, e.data)}" onclick="closeGlobalSearchPanel()">
       <span class="global-search-result-content">
         <span class="global-search-result-title">${e.title}</span>
-        <span class="global-search-result-meta">${e.nature} · ${getSubjectDef(e.subject).label}</span>
+        <span class="global-search-result-meta">${e.nature} · ${getSubjectDef(e.subject).label}${e.programmes && e.programmes.length === 1 ? ` · BTS ${e.programmes[0].toUpperCase()} seulement` : ''}</span>
       </span>
     </a>`).join('');
 }

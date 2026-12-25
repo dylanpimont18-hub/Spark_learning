@@ -2744,7 +2744,7 @@ async function suiteMobile(test, ctx) {
     await p.waitForSelector('.dv-subtabs', { timeout: ATTENTE });
     assert.strictEqual(await p.$eval('.ap-tab.active', (t) => t.dataset.tab), 'devoirs');
     const catalogue = () => p.evaluate(() => performance.getEntriesByType('resource')
-      .filter((r) => /\/js\/data\//.test(r.name) && !/\/js\/data\/(helpers|figures-exercices)\.js/.test(r.name)).length);
+      .filter((r) => /\/js\/data\//.test(r.name) && !/\/js\/data\/(helpers|index-al)\.js/.test(r.name)).length);
     assert.strictEqual(await catalogue(), 0, 'aucun fichier du catalogue chargé');
     // Évaluations, une première fois (lue), puis TD, puis retour : la liste est là dès le toucher.
     await cliquerTexte(p, '.dv-subtab', 'Évaluations');

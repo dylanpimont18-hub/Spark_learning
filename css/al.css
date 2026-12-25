@@ -81,6 +81,16 @@ body:has(.al) { background: var(--al-fond); }
 .al-texte > :last-child { margin-bottom: 0; }
 .al-colonne { max-width: 760px; padding-top: 32px; }
 
+/* ── Choix du BTS ── */
+.al-entete { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px 24px; margin: 40px 0 18px; }
+.al .al-entete h1 { margin: 0; }
+.al-programme { display: inline-flex; flex: none; border: 1px solid var(--al-orange-plein); border-radius: 3px; }
+.al-programme button { min-height: 44px; padding: 6px 16px; border: 0; background: none; font: inherit; font-size: 15px; color: var(--al-orange); cursor: pointer; }
+.al-programme button[aria-pressed="true"] { background: var(--al-orange-plein); color: var(--al-sur-orange); font-weight: 600; cursor: default; }
+.al-accueil .al-programme { margin: 4px 0 26px; }
+.al .al-note-programme { margin: 18px 0 0; font-size: 15px; color: var(--al-doux); }
+.al-cours em strong { color: var(--al-orange); font-weight: 600; }
+
 /* ── Onglets ── */
 .al-onglets { display: flex; gap: 28px; border-bottom: 1px solid var(--al-orange-plein); font-size: 16px; overflow-x: auto; scrollbar-width: none; }
 .al .al-onglets a { flex: none; padding: 9px 0; color: var(--al-doux); text-decoration: none; border-bottom: 3px solid transparent; }
@@ -266,3 +276,4 @@ body:has(.al) { background: var(--al-fond); }
   .al-encadre, .al-figure, .al-question-libre { break-inside: avoid; }
 }
 @media (max-width: 860px) { .header .logo-learning { display: inline; } .header .logo-text { font-size: 17px; white-space: nowrap; } }
+@media (max-width: 350px) { .header .nav-menu { padding: 8px 6px; } .header .logo-text { font-size: 15px; } .header .header-actions { gap: 0; } }

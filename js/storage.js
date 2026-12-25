@@ -9,6 +9,7 @@ const Storage = {
   KEYS: {
     PROGRESS: 'sparkProgress',
     THEME: 'sparkTheme',
+    PROGRAMME: 'sparkProgramme',
     REPONSES: 'sparkReponses',
     MODULE_STATUS: 'sparkModuleStatus',
     CONSENT: 'sparkConsent',
@@ -28,6 +29,10 @@ const Storage = {
   /* ── Cours et sujets déjà vus ── */
   getVus() { return this._get(this.KEYS.PROGRESS, {}); },
   setVus(vus) { return this._set(this.KEYS.PROGRESS, vus); },
+
+  /* ── BTS choisi par l'étudiant : 'fed' (par défaut) ou 'gcb' ── */
+  getProgramme() { return this._get(this.KEYS.PROGRAMME, 'fed') === 'gcb' ? 'gcb' : 'fed'; },
+  setProgramme(p) { return this._set(this.KEYS.PROGRAMME, p); },
 
   /* ── Réponses rédigées par l'étudiant : { cle: [{ type: 'texte' | 'equation', valeur }] } ── */
   getReponse(cle) { return this._get(this.KEYS.REPONSES, {})[cle] || null; },

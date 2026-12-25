@@ -28,7 +28,7 @@ function isModuleRetire(id) { return window.AL_INDEX.retires.includes(id); }
 function getThemes(subject) {
   return window.AL_INDEX.themes
     .filter(t => t.subject === subject)
-    .map(t => ({ ...t, modules: window.AL_INDEX.modules.filter(m => m.theme === t.id) }))
+    .map(t => ({ ...t, modules: window.AL_INDEX.modules.filter(m => m.theme === t.id && m.programmes.includes(state.programme)) }))
     .filter(t => t.modules.length);
 }
 
@@ -36,7 +36,9 @@ function getThemes(subject) {
 function getModuleSuivant(id) {
   const m = getModuleInfo(id);
   if (!m) return null;
-  const liste = window.AL_INDEX.modules.filter(x => x.subject === m.subject && !isModuleUnavailable(x.id));
+  // Un cours ouvert par un lien peut être hors du BTS choisi : on suit alors le sien.
+  const programme = m.programmes.includes(state.programme) ? state.programme : m.programmes[0];
+  const liste = window.AL_INDEX.modules.filter(x => x.subject === m.subject && x.programmes.includes(programme) && !isModuleUnavailable(x.id));
   return liste[liste.findIndex(x => x.id === id) + 1] || null;
 }
 
@@ -66,6 +68,7 @@ const state = {
   exerciceState: defaultExerciceState(),
   problemeState: defaultProblemeState(),
   sujetState: defaultSujetState(),
+  programme: Storage.getProgramme(), // 'fed' ou 'gcb' : cours affichés dans les listes
   vus: Storage.getVus(),
   moduleAccess: Storage.getModuleStatuses()
 };
