@@ -46,7 +46,7 @@ window.MODULES.push({
       { term: "Bordereau de suivi", def: "Document qui suit un déchet dangereux du chantier jusqu'à son traitement. Il se remplit en ligne." }
     ],
     formulas: [
-      { tex: "V = \\sum n_i \\times d_i", legende: "$V$ : volume de travail (hommes-jours)<br/>$n_i$ : effectif moyen pendant la phase $i$<br/>$d_i$ : durée de la phase $i$ (jours ouvrés)<br/>Au-delà de 500 hommes-jours, le maître d'ouvrage fait une déclaration préalable." },
+      { tex: "V = \\sum n_i \\times d_i", legende: "$V$ : volume de travail (hommes-jours)<br/>$n_i$ : effectif moyen pendant la phase $i$<br/>$d_i$ : durée de la phase $i$ (jours ouvrés)<br/>Le maître d'ouvrage fait une déclaration préalable au-delà de 500 hommes-jours, ou si le chantier dépasse à la fois 30 jours ouvrés et 20 personnes à un moment donné." },
       { tex: "C = G \\times F", legende: "$C$ : niveau de risque<br/>$G$ : note de gravité<br/>$F$ : note de fréquence ou de probabilité<br/>Chaque entreprise définit ses propres échelles dans son document unique." },
       { tex: "V_{\\text{benne}} = V_{\\text{place}} \\times k", legende: "$V_{\\text{benne}}$ : volume des gravats une fois démolis (m³)<br/>$V_{\\text{place}}$ : volume avant démolition (m³)<br/>$k$ : coefficient de foisonnement, supérieur à 1" }
     ],
@@ -246,7 +246,7 @@ window.MODULES.push({
           pieges: [Math.ceil(v / b - 1e-9), Math.floor(x)],
           hint: "Calcule d'abord le volume des gravats après démolition. Une benne entamée compte comme une benne entière.",
           solution: [
-            `Volume des gravats démolis :$$${v} \\times ${fr(k, 1)} = ${fr(tot, 1)}\\ \\text{m³}$$`,
+            `Volume des gravats démolis :$$${v} \\times ${fr(k, 1)} = ${fr(tot, 1)}\\ \\text{m}^3$$`,
             `Nombre de bennes :$$\\dfrac{${fr(tot, 1)}}{${b}} \\approx ${fr(x, 2)}$$`,
             `On arrondit à l'entier supérieur : il faut ${n} bennes.`
           ]
@@ -288,7 +288,7 @@ window.MODULES.push({
       "Volume de travail :$$\\begin{aligned} V &= 6 \\times 15 + 10 \\times 12 + 4 \\times 20 \\\\[4pt] V &= 90 + 120 + 80 \\\\[4pt] V &= 290\\ \\text{hommes-jours} \\end{aligned}$$Ce volume ne dépasse pas 500. Le chantier dure 47 jours, mais l'effectif ne dépasse jamais 20 personnes. La déclaration préalable n'est pas nécessaire.",
       "Plusieurs entreprises interviennent : le maître d'ouvrage désigne un coordonnateur SPS.<br/><br/>Le risque de chute de 8 m est un risque particulier. Un PGC est donc nécessaire, sous une forme simplifiée, même sans déclaration préalable.<br/><br/>Chaque entreprise établit alors son plan particulier, lui aussi simplifié.",
       "On réduit d'abord le travail en toiture : pièces préparées au sol ou en atelier.<br/><br/>On installe ensuite un garde-corps sur tout le pourtour : main courante entre 1 m et 1,10 m, lisse à mi-hauteur, plinthe de 10 à 15 cm.<br/><br/>Le système d'arrêt de chute ne sert que là où cette protection est impossible, par exemple pendant la pose du garde-corps. La personne n'est alors jamais seule.",
-      "Volume total :$$7 + 3 + 4 = 14\\ \\text{m³}$$Le total dépasse 10 m³ et la place suffit. On trie sur place : métal, bois, papier et carton, plastique.<br/><br/>Le fluide est récupéré avant de démonter les centrales, par une personne qui a l'attestation d'aptitude. Un bordereau de suivi l'accompagne jusqu'à son traitement."
+      "Volume total :$$7 + 3 + 4 = 14\\ \\text{m}^3$$Le total dépasse 10 m³ et la place suffit. On trie sur place : métal, bois, papier et carton, plastique.<br/><br/>Le fluide est récupéré avant de démonter les centrales, par une personne qui a l'attestation d'aptitude. Un bordereau de suivi l'accompagne jusqu'à son traitement."
     ],
     finalAnswer: "Le chantier compte 290 hommes-jours : pas de déclaration préalable. La hauteur impose pourtant un PGC simplifié et un plan particulier par entreprise. Un garde-corps protège toute la toiture. Les déchets sont triés sur place et le fluide est récupéré avant la dépose."
   }

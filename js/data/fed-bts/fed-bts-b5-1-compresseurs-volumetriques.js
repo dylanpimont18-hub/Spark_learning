@@ -256,7 +256,7 @@ window.MODULES.push({
       source: 'D\'après le sujet de BTS FED, session 2018',
       enonce: 'La pompe à chaleur d\'une piscine produit du froid avec deux compresseurs scroll identiques. Leurs moteurs démarrent en direct. La régulation propose trois niveaux : 100 %, 50 % et 0 %. La puissance frigorifique totale est de 76 kW.<br/><br/><strong>1. Explique le principe de cette régulation.<br/>2. Le besoin de froid est de 50 kW pendant une heure. Comment la machine va-t-elle le couvrir, et quel inconvénient cela présente-t-il ?<br/>3. Propose une autre solution de régulation et donne son avantage.</strong>',
       correction: [
-        '<strong>1.</strong> Les deux compresseurs sont en parallèle et fonctionnent en tout ou rien. Selon le besoin, la régulation en met en marche aucun, un ou deux, l\'un après l\'autre : c\'est une régulation en cascade.',
+        '<strong>1.</strong> Les deux compresseurs sont en parallèle et fonctionnent en tout ou rien. Selon le besoin, la régulation met en marche zéro, un ou deux compresseurs, l\'un après l\'autre : c\'est une régulation en cascade.',
         '<strong>2.</strong> Un compresseur fournit la moitié de la puissance :$$\\dfrac{76}{2} = 38\\ \\text{kW}$$Le besoin de 50 kW est compris entre 38 et 76 kW. Un compresseur reste en marche et le second démarre et s\'arrête plusieurs fois.<br/><br/>Ces démarrages répétés usent le moteur et le compresseur. Un ballon tampon permet de les espacer.',
         '<strong>3.</strong> On peut faire varier la vitesse d\'un compresseur avec un variateur de fréquence. Le débit de fluide frigorigène suit alors le besoin en continu.<br/><br/>La température d\'eau est plus stable et les démarrages sont moins nombreux.'
       ]

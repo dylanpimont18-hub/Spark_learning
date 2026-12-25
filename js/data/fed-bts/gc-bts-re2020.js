@@ -43,9 +43,10 @@ window.MODULES.push({
           <rect class="trait" x="224" y="10" width="126" height="46"/>
           <text class="texte" x="287" y="30" text-anchor="middle" font-size="13">Confort d'été</text>
           <text class="accent" x="287" y="47" text-anchor="middle" font-size="13">DH</text>
-          <rect class="trait-doux" x="224" y="186" width="126" height="46"/>
-          <text class="texte" x="287" y="206" text-anchor="middle" font-size="13">Matériaux,</text>
-          <text class="texte" x="287" y="223" text-anchor="middle" font-size="13">chantier</text>
+          <rect class="trait-doux" x="224" y="176" width="126" height="56"/>
+          <text class="texte" x="287" y="192" text-anchor="middle" font-size="13">Matériaux,</text>
+          <text class="texte" x="287" y="208" text-anchor="middle" font-size="13">équipements,</text>
+          <text class="texte" x="287" y="224" text-anchor="middle" font-size="13">chantier</text>
           <path class="trait" d="M287 232V278M282.500 271L287 279L291.500 271"/>
           <rect class="trait" x="224" y="280" width="126" height="46"/>
           <text class="texte" x="287" y="300" text-anchor="middle" font-size="13">Émissions</text>
