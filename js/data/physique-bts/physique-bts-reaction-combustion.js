@@ -202,7 +202,7 @@ window.MODULES.push({
       generate() {
         const c = pick([
           { t: 'Un boulanger chauffe son four', g: 'méthane', f: 'CH₄', M: 16, x: 1, m: [8, 30] },
-          { t: 'Un restaurateur chauffe sa terrasse', g: 'butane', f: 'C₄H₁₀', M: 58, x: 4, m: [2, 13] },
+          { t: 'Un artisan chauffe son atelier bien ventilé', g: 'butane', f: 'C₄H₁₀', M: 58, x: 4, m: [2, 13] },
           { t: 'Un maçon sèche une dalle avec un canon à air chaud', g: 'propane', f: 'C₃H₈', M: 44, x: 3, m: [5, 35] },
           { t: 'Un maraîcher chauffe une petite serre', g: 'propane', f: 'C₃H₈', M: 44, x: 3, m: [10, 50] }
         ]);

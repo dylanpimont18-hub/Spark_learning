@@ -67,7 +67,7 @@ window.MODULES.push({
       { term: 'Compacité', def: 'Part du volume de la maille réellement occupée par les atomes. Elle vaut 0,68 pour la maille cubique centrée et 0,74 pour la maille à faces centrées.' },
       { term: 'Alliage', def: 'Mélange d\'un métal avec un ou plusieurs autres éléments. L\'acier est du fer avec un peu de carbone, le laiton du cuivre avec du zinc, le bronze du cuivre avec de l\'étain.' },
       { term: 'Polymère', def: 'Matériau fait de très longues molécules, où un petit motif se répète un grand nombre de fois. Ce nombre est le degré de polymérisation.' },
-      { term: 'Thermoplastique', def: 'Polymère à chaînes séparées. Il ramollit à chaud et durcit en refroidissant, autant de fois qu\'on veut : on peut le souder et le recycler. Exemples : PVC, polyéthylène (PE), polypropylène (PP), polystyrène.' },
+      { term: 'Thermoplastique', def: 'Polymère à chaînes séparées. Il ramollit à chaud et durcit en refroidissant, et cela peut recommencer : on peut le souder et le recycler, même s\'il s\'abîme un peu à chaque fusion. Exemples : PVC, polyéthylène (PE), polypropylène (PP), polystyrène.' },
       { term: 'Thermodurcissable', def: 'Polymère dont les chaînes forment un réseau serré, créé une fois pour toutes. Il ne fond pas : trop chauffé, il se dégrade. Exemples : résine époxy, mousse de polyuréthane (PUR).' },
       { term: 'Élastomère', def: 'Polymère à chaînes reliées par quelques liens. Il s\'étire beaucoup, puis reprend sa forme. Exemple : l\'EPDM des joints et des membranes de vase d\'expansion.' }
     ],

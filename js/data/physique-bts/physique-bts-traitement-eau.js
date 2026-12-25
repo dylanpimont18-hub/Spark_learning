@@ -256,7 +256,7 @@ window.MODULES.push({
           'Un exploitant de chaufferie dose l\'eau d\'appoint de son réseau',
           'En travaux pratiques, un groupe d\'étudiants dose l\'eau du robinet'
         ]);
-        const V = pick([25, 50, 100]), c = pick([0.01, 0.02]);
+        const V = pick([25, 50, 100]), c = V === 100 ? 0.02 : pick([0.01, 0.02]);
         const Ve = parseFloat((randFloat(9, 34, 1) * 2e-4 * V / c).toFixed(1));
         const h = parseFloat((c * 1000 * Ve / V).toFixed(2)), tac = parseFloat((h / 0.2).toFixed(1));
         return {

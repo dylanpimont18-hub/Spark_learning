@@ -17,7 +17,7 @@ window.SUJETS.push({
     },
     {
       titre: 'Document 2. Batteries électriques',
-      html: 'Alimentation en triphasé 230 V / 400 V, 50 Hz.<table><thead><tr><th>Puissance (kW)</th><th>Intensité (A)</th><th>Épingles</th><th>Couplage de chaque épingle</th></tr></thead><tbody><tr><td>15</td><td>21,6</td><td>1 × 15 kW</td><td>triangle</td></tr><tr><td>20</td><td>28,9</td><td>2 × 10 kW</td><td>triangle</td></tr><tr><td>26</td><td>38,5</td><td>2 × 13 kW</td><td>triangle</td></tr><tr><td>30</td><td>43,3</td><td>2 × 15 kW</td><td>triangle</td></tr></tbody></table>Une épingle est un ensemble de trois résistances identiques.'
+      html: 'Alimentation en triphasé 230 V / 400 V, 50 Hz.<table><thead><tr><th>Puissance (kW)</th><th>Intensité (A)</th><th>Épingles</th><th>Couplage de chaque épingle</th></tr></thead><tbody><tr><td>15</td><td>21,6</td><td>1 × 15 kW</td><td>triangle</td></tr><tr><td>20</td><td>28,9</td><td>2 × 10 kW</td><td>triangle</td></tr><tr><td>26</td><td>37,5</td><td>2 × 13 kW</td><td>triangle</td></tr><tr><td>30</td><td>43,3</td><td>2 × 15 kW</td><td>triangle</td></tr></tbody></table>Une épingle est un ensemble de trois résistances identiques.'
     },
     {
       titre: 'Document 3. Raccordement d\'une épingle',

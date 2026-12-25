@@ -286,7 +286,7 @@ window.SUJETS.push({
     },
     {
       titre: 'Nettoyage du ballon d\'eau chaude',
-      intro: 'Après trois ans de fonctionnement, l\'eau chaude fournie par le ballon est nettement moins chaude qu\'au début. Le titre hydrotimétrique de l\'eau de ville dépasse 40 °f.',
+      intro: 'Après trois ans de fonctionnement, l\'eau chaude fournie par le ballon, en acier inoxydable, est nettement moins chaude qu\'au début. Le titre hydrotimétrique de l\'eau de ville dépasse 40 °f.',
       questions: [
         {
           enonce: '<strong>Propose une explication à cette baisse de température.</strong>',

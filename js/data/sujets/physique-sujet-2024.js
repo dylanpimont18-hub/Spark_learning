@@ -6,7 +6,7 @@
 window.SUJETS.push({
   id: 'physique-sujet-2024',
   subject: 'physique',
-  title: 'Musée des Beaux-Arts',
+  title: 'Musée des beaux-arts',
   resume: 'Isolation, combustion, circuit d\'eau glycolée et dureté de l\'eau dans un musée rénové.',
   source: 'D\'après le sujet de BTS FED, session 2024',
   presentation: 'Le musée des Beaux-Arts de Dijon a été rénové en plusieurs tranches. Les travaux portent sur l\'isolation, le chauffage par radiateurs et par plancher chauffant, et la climatisation des salles d\'exposition.<br/><br/>Tu étudies quatre points : les <strong>déperditions</strong> du bâtiment, l\'air nécessaire à la <strong>chaudière au gaz</strong>, l\'écoulement dans le <strong>circuit d\'eau glycolée</strong> et la <strong>dureté de l\'eau</strong> de remplissage.',
@@ -36,7 +36,7 @@ window.SUJETS.push({
       html: `À Dijon, la température extérieure de base, corrigée selon l'altitude, est de −11 °C.<br/><br/>Le circuit extérieur contient un mélange d'eau et de monopropylène glycol :
         <svg viewBox="0 0 360 266" role="img" aria-labelledby="sp24-gel-t sp24-gel-d">
           <title id="sp24-gel-t">Température de cristallisation de l'eau glycolée</title>
-          <desc id="sp24-gel-d">La température de cristallisation baisse quand la concentration en glycol augmente : 0 °C sans glycol, environ moins 5 °C à 20 %, moins 18 °C à 40 %.</desc>
+          <desc id="sp24-gel-d">La température de cristallisation baisse quand la concentration en glycol augmente : 0 °C sans glycol, environ moins 5 °C à 20 %, moins 17 °C à 40 %.</desc>
           <path class="axe" opacity="0.3" d="M80.0 40V240M110.0 40V240M140.0 40V240M170.0 40V240M200.0 40V240M230.0 40V240M260.0 40V240M290.0 40V240M320.0 40V240M350.0 40V240M50 240.0H350M50 206.7H350M50 173.3H350M50 140.0H350M50 106.7H350M50 73.3H350"/>
           <path class="axe" d="M50 240V40H354"/>
           <text class="texte-doux" x="50" y="32" font-size="13" text-anchor="middle">0</text>

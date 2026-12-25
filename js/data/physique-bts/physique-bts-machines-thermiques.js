@@ -250,7 +250,7 @@ window.MODULES.push({
         do {
           a = 5 * rand(c.a[0] / 5, c.a[1] / 5); b = rand(12, 35);
           e = parseFloat((1 - (b + 273) / (a + 273)).toFixed(3));
-        } while (Math.abs(e - 0.5) < 0.02);
+        } while (Math.abs(e - 0.5) < 0.02 || Math.abs((P * e) % 1 - 0.5) < 1e-6);
         const r = Math.round(P * e);
         return {
           statement: `${c.t}. On étudie un moteur thermique qui recevrait une puissance de ${P} kW d'une source chaude à ${a} °C et rejetterait de la chaleur dans une rivière à ${b} °C. Il entraînerait un alternateur.<br/><br/>Avant de lancer l'étude, l'ingénieur calcule la limite fixée par le second principe.<br/><br/><strong>Quelle puissance mécanique maximale ce moteur peut-il fournir, en kW, à l'unité près ?</strong>`,

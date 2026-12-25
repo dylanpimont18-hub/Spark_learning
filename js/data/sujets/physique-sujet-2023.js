@@ -250,7 +250,7 @@ window.SUJETS.push({
           points: 1,
           correction: [
             'Après le remplacement, seule la fraction $1 - x$ de l\'ancienne eau apporte de la dureté :$$TH_{\\text{final}} = (1 - x) \\times 11{,}0$$',
-            'On cherche $x$ pour un TH final de 8 °f :$$\\begin{aligned} 1 - x &= \\dfrac{8}{11{,}0} \\\\[8pt] x &= 1 - 0{,}727 \\\\[8pt] x &\\approx 0{,}27 \\end{aligned}$$Il faut remplacer au moins <strong>27 %</strong> de l\'eau du circuit chaud.'
+            'On cherche $x$ pour un TH final de 8 °f :$$\\begin{aligned} 1 - x &= \\dfrac{8}{11{,}0} \\\\[8pt] x &= 1 - 0{,}727 \\\\[8pt] x &\\approx 0{,}273 \\end{aligned}$$Il faut remplacer au moins <strong>27,3 %</strong> de l\'eau du circuit chaud.'
           ]
         }
       ]

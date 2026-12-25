@@ -248,7 +248,7 @@ window.MODULES.push({
         '<strong>1.</strong> L\'oreille n\'a pas la même sensibilité à toutes les fréquences. La pondération A donne un niveau proche de ce que l\'oreille perçoit.',
         '<strong>2.</strong> On ajoute la pondération au niveau de chaque bande, avec son signe : 47,9 ; 62,4 ; 68,8 ; 69 ; 67,2 et 58 dB(A).',
         '<strong>3.</strong> Niveau global :$$\\begin{aligned} L &= 10 \\times \\log\\big(10^{4{,}79} + 10^{6{,}24} \\\\ &\\quad + 10^{6{,}88} + 10^{6{,}9} \\\\ &\\quad + 10^{6{,}72} + 10^{5{,}8}\\big) \\\\[4pt] L &= 73{,}7\\ \\text{dB(A)} \\end{aligned}$$',
-        'Ce niveau est inférieur à 80 dB(A) : la protection individuelle n\'est pas imposée dans cette salle. Le total est à peine plus élevé que la bande la plus forte, car les décibels ne s\'additionnent pas.'
+        'Ce niveau est inférieur à 80 dB(A) : la protection individuelle n\'est pas imposée dans cette salle. Le total ne dépasse la bande la plus forte que de quelques décibels, car les décibels ne s\'additionnent pas.'
       ]
     },
     {

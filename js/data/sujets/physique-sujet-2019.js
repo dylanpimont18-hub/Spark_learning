@@ -269,7 +269,7 @@ window.SUJETS.push({
           documents: [4],
           points: 1.5,
           correction: [
-            'Le niveau, 90 dB(A), dépasse la valeur limite de 87 dB(A). Un agent ne peut pas travailler une journée entière à cet endroit sans protection.',
+            'Le niveau, 90 dB(A), dépasse la valeur limite de 87 dB(A). Un agent ne peut pas travailler une journée entière à cet endroit sans protection. La prévention commence d\'ailleurs plus tôt : l\'employeur doit agir dès 80 dB(A).',
             '1. <strong>Supprimer l\'exposition</strong> : arrêter la pompe à chaleur pendant l\'intervention, ou déplacer le poste de travail.',
             '2. <strong>Réduire le bruit à la source et protéger tout le monde</strong> : capot acoustique, écran, plots antivibratiles, machine moins bruyante.',
             '3. <strong>En complément</strong> : limiter la durée de présence, former l\'agent et lui fournir des protections auditives individuelles.'
