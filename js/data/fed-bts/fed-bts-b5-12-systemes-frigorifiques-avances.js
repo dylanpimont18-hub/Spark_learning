@@ -189,7 +189,7 @@ window.MODULES.push({
       generate() {
         const cas = pick([
           { t: 'un tunnel de surgélation de légumes à l\'ammoniac', b: [0.7, 1.2], h: [11, 15] },
-          { t: 'l\'entrepôt d\'un glacier au R404A', b: [1.3, 2], h: [15, 19] },
+          { t: 'l\'entrepôt d\'un glacier au propane (R290)', b: [1.3, 2], h: [12, 16] },
           { t: 'un bateau de pêche équipé d\'un congélateur à l\'ammoniac', b: [0.6, 0.9], h: [10, 13] }
         ]);
         const b = randFloat(cas.b[0], cas.b[1], 2), h = randFloat(cas.h[0], cas.h[1], 1);

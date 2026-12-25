@@ -533,7 +533,7 @@ window.SUJETS.push({
           correction: [
             'Coupure : consigne plus décalage. Enclenchement : coupure plus différentiel.',
             '<table><tr><th>Étage</th><th>Coupure</th><th>Enclenchement</th></tr><tr><td>1</td><td>40 + 0 = 40 °C</td><td>40 + 5 = 45 °C</td></tr><tr><td>2</td><td>40 + 6 = 46 °C</td><td>46 + 5 = 51 °C</td></tr><tr><td>3</td><td>40 + 12 = 52 °C</td><td>52 + 8 = 60 °C</td></tr></table>',
-            `<svg viewBox="0 0 360 226" role="img" aria-labelledby="gcs21-5t gcs21-5d">
+            `<svg viewBox="0 0 360 232" role="img" aria-labelledby="gcs21-5t gcs21-5d">
 <title id="gcs21-5t">Étages de l'aéroréfrigérant selon la température</title>
 <desc id="gcs21-5d">À la montée, les étages s'enclenchent à 45, 51 et 60 °C. À la descente, ils se coupent à 52, 46 et 40 °C.</desc>
 <path class="axe" d="M50 20V180H352"/>

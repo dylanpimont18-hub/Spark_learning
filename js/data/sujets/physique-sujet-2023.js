@@ -87,7 +87,7 @@ window.SUJETS.push({
           <path class="trait" d="M40.0 60.1L124.1 60.1L172.9 80.5L212.7 109.1L239.3 146.8L230.4 180.7L195.0 214.6L161.8 231.9L121.9 244.7L84.3 248.5"/>
           <path class="trait" d="M40.0 97.8L133.0 97.8L210.5 112.9L261.4 127.9L305.7 150.5L334.5 173.1L261.4 210.8L195.0 233.4L139.6 247.0L106.4 248.5"/>
           <text class="accent" x="97.6" y="177.1" font-size="13" text-anchor="middle">A</text>
-          <text class="accent" x="152.9" y="109.3" font-size="13" text-anchor="middle">B</text>
+          <text class="accent" x="137.4" y="128.2" font-size="13" text-anchor="middle">B</text>
           <text class="accent" x="217.1" y="169.6" font-size="13" text-anchor="middle">C</text>
           <text class="accent" x="288" y="177.1" font-size="13" text-anchor="middle">D</text>
           <text class="texte-doux" x="6" y="16" font-size="13">Hauteur manométrique (m)</text>
@@ -290,7 +290,7 @@ window.SUJETS.push({
           <path class="trait" d="M40.0 60.1L124.1 60.1L172.9 80.5L212.7 109.1L239.3 146.8L230.4 180.7L195.0 214.6L161.8 231.9L121.9 244.7L84.3 248.5"/>
           <path class="trait" d="M40.0 97.8L133.0 97.8L210.5 112.9L261.4 127.9L305.7 150.5L334.5 173.1L261.4 210.8L195.0 233.4L139.6 247.0L106.4 248.5"/>
           <text class="accent" x="97.6" y="177.1" font-size="13" text-anchor="middle">A</text>
-          <text class="accent" x="152.9" y="109.3" font-size="13" text-anchor="middle">B</text>
+          <text class="accent" x="137.4" y="128.2" font-size="13" text-anchor="middle">B</text>
           <text class="accent" x="217.1" y="169.6" font-size="13" text-anchor="middle">C</text>
           <text class="accent" x="288" y="177.1" font-size="13" text-anchor="middle">D</text>
           <text class="texte-doux" x="6" y="16" font-size="13">Hauteur manométrique (m)</text>

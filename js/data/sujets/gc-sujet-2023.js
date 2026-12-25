@@ -414,7 +414,7 @@ window.SUJETS.push({
         {
           enonce: 'Donne la température de l\'eau aux points 1 à 5. Déduis-en le régime d\'eau côté groupe et côté centrale.',
           documents: [4],
-          points: 0.75,
+          points: 1,
           correction: [
             '<table><tr><th>Point</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr><tr><td>Température</td><td>7 °C</td><td>12 °C</td><td>7 °C</td><td>21 °C</td><td>17 °C</td></tr></table>',
             'Le régime est de 7 / 12 °C côté groupe et de 7 / 17 °C côté centrale.'
@@ -511,7 +511,7 @@ window.SUJETS.push({
           documents: [6],
           points: 1,
           correction: [
-            `<svg viewBox="0 0 360 206" role="img" aria-labelledby="gcs23-6t gcs23-6d">
+            `<svg viewBox="0 0 360 212" role="img" aria-labelledby="gcs23-6t gcs23-6d">
 <title id="gcs23-6t">Ouverture des vannes V1 et V2</title>
 <desc id="gcs23-6d">Entre 32 et 36 °C, V2 se ferme de 100 à 0 % et V1 reste à 100 %. Entre 36 et 40 °C, V1 se ferme de 100 à 0 % et V2 reste fermée.</desc>
 <path class="axe" d="M50 24V170H352"/>
