@@ -255,7 +255,7 @@ window.MODULES.push({
         do { r = 5 * rand(cas.r[0] / 5, cas.r[1] / 5); x = 5 * Math.round(r * randFloat(0.4, 1.6, 2) / 5); a = parseFloat((Math.atan(x / r) * 180 / Math.PI).toFixed(1)); } while (Math.abs(45 - a) < 3);
         const z = Math.sqrt(r * r + x * x), t = parseFloat((x / r).toFixed(4));
         return {
-          statement: `Une électricienne étudie ${cas.t}. Elle le représente par une résistance de ${r} Ω et une réactance de ${x} Ω. Ces deux valeurs sont les côtés de l'angle droit d'un triangle. L'angle entre la résistance et l'hypoténuse est le déphasage entre la tension et le courant.<br/><br/><strong>Quel est ce déphasage, en degrés, arrondi au dixième ?</strong>`,
+          statement: `Une électricienne étudie ${cas.t}. Son modèle comporte une résistance de ${r} Ω et une réactance de ${x} Ω. Ces deux valeurs sont les côtés de l'angle droit d'un triangle. L'angle entre la résistance et l'hypoténuse est le déphasage entre la tension et le courant.<br/><br/><strong>Quel est ce déphasage, en degrés, arrondi au dixième ?</strong>`,
           answer: a, tolerance: 0.2, unit: '°',
           pieges: [90 - a, a * Math.PI / 180],
           hint: 'Vue depuis l\'angle cherché, la résistance est le côté adjacent et la réactance le côté opposé.',

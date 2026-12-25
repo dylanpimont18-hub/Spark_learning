@@ -266,8 +266,12 @@ window.MODULES.push({
           { t: "La rénovation de la sous-station d'un quartier", b: [10, 25] },
           { t: "Le remplacement des radiateurs d'une caserne", b: [20, 50] }
         ]);
-        const B = 20 * rand(c.b[0], c.b[1]), e = 20 * rand(1, Math.floor(B / 100) + 1), a = pick([20, 25, 40, 50, 60, 75]);
-        const F = B + e, H = Math.round(F * a / 100), prev = B * a / 100;
+        let B, e, a, F, H;
+        do {
+          B = 20 * rand(c.b[0], c.b[1]); e = 20 * rand(1, Math.floor(B / 100) + 1); a = pick([20, 25, 40, 50, 60, 75]);
+          F = B + e; H = Math.round(F * a / 100);
+        } while (Math.abs(H - e) < 5);
+        const prev = B * a / 100;
         return {
           statement: `${c.t} est prévue en ${nb(B)} h de travail. Au point mensuel, la conductrice de travaux relève ${nb(H)} h déjà dépensées. Les travaux exécutés représentent ${a} % du total.<br/><br/>Elle veut savoir où le chantier va arriver si l'équipe garde le même rythme.<br/><br/><strong>Combien d'heures de dépassement faut-il prévoir à la fin du chantier, en heures ?</strong>`,
           answer: e, tolerance: 1, unit: 'h',

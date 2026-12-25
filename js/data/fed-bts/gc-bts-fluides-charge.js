@@ -25,10 +25,10 @@ window.MODULES.push({
           <path class="pointille" d="M120 48V214"/>
           <path class="froid" d="M120 196L340 192"/>
           <path class="trait" d="M120 196C146 150 176 136 220 134H340"/>
-          <path class="chaud" d="M120 196L236 44"/>
+          <path class="chaud" d="M120 196L206 44"/>
           <circle class="point" cx="120" cy="196" r="4.500"/>
-          <text class="texte" x="246" y="52" font-size="13">monte sans arrêt :</text>
-          <text class="texte" x="246" y="69" font-size="13">fuite</text>
+          <text class="texte" x="220" y="52" font-size="13">monte sans arrêt :</text>
+          <text class="texte" x="220" y="69" font-size="13">fuite</text>
           <text class="texte" x="340" y="108" font-size="13" text-anchor="end">monte puis palier :</text>
           <text class="texte" x="340" y="125" font-size="13" text-anchor="end">humidité</text>
           <text class="texte" x="340" y="168" font-size="13" text-anchor="end">reste stable :</text>

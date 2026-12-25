@@ -46,8 +46,8 @@ window.MODULES.push({
     definitions: [
       { term: 'Racine carrée $\\sqrt{a}$', def: 'Nombre positif dont le carré vaut $a$. Elle n\'existe que si $a$ est positif ou nul. Exemple : $\\sqrt{25} = 5$.' },
       { term: 'Exponentielle $e^x$', def: 'Fonction de base $e \\approx 2{,}718$. Son résultat est toujours strictement positif. L\'écriture $e^{-\\frac{t}{\\tau}}$ décrit un refroidissement ou une décharge : la valeur diminue vite au début, puis de plus en plus lentement.' },
-      { term: 'Logarithme népérien $\\ln(x)$', def: 'Fonction inverse de l\'exponentielle : $\\ln(e^x) = x$. Elle n\'existe que pour $x$ strictement positif. Elle est négative quand $x$ est entre 0 et 1.' },
-      { term: 'Logarithme décimal $\\log(x)$', def: 'Fonction inverse des puissances de 10 : $\\log(10^x) = x$. Elle sert pour les décibels et pour le pH.' },
+      { term: 'Logarithme népérien $\\ln(x)$', def: 'Fonction réciproque de l\'exponentielle : $\\ln(e^x) = x$. Elle n\'existe que pour $x$ strictement positif. Elle est négative quand $x$ est entre 0 et 1.' },
+      { term: 'Logarithme décimal $\\log(x)$', def: 'Fonction réciproque des puissances de 10 : $\\log(10^x) = x$. Elle sert pour les décibels et pour le pH.' },
       { term: 'Constante de temps $\\tau$', def: 'Durée qui caractérise la vitesse d\'un phénomène exponentiel, dans la même unité que $t$. Après une durée $\\tau$, il reste 37 % environ de l\'écart de départ.' }
     ],
     formulas: [

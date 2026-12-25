@@ -195,7 +195,7 @@ window.MODULES.push({
           a = randFloat(c.a[0], c.a[1], c.a[2]); xm = rand(c.x[0], c.x[1]); ym = rand(c.y[0], c.y[1]); x = rand(c.p[0], c.p[1]);
           b = parseFloat((ym - a * xm).toFixed(2)); y = parseFloat((a * x + b).toFixed(c.d));
           pieges = [a * x, a * x + ym, ym * x / xm];
-        } while (pieges.some(p => Math.abs(p - y) < 0.3));
+        } while (b < 0.5 || pieges.some(p => Math.abs(p - y) < 0.3));
         return {
           statement: `Un gestionnaire suit ${c.t}. Le nuage de points a pour point moyen (${xm} ; ${ym}). La droite des moindres carrés a une pente de ${nb(a, c.a[2])}.<br/><br/>Il veut une prévision pour ${c.q} ${x} ${c.w}, une valeur comprise entre ses mesures.<br/><br/><strong>Quelle valeur la droite prévoit-elle, en ${c.u}, arrondie au dixième ?</strong>`,
           answer: y, tolerance: 0.1, unit: c.u,

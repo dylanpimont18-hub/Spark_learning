@@ -113,7 +113,7 @@ window.MODULES.push({
         'De la part d\'air neuf dans un logement bien ventilé'
       ],
       answer: 0,
-      correction: 'Il se calcule avec la masse volumique et la capacité thermique massique de l\'air :$$\\dfrac{1{,}2 \\times 1004}{3600} = 0{,}34\\ \\text{Wh/(m}^3\\text{·K)}$$La division par 3 600 permet d\'utiliser un débit en m³/h et d\'obtenir des watts.'
+      correction: 'Il se calcule avec la masse volumique et la capacité thermique massique de l\'air :$$\\dfrac{1{,}2 \\times 1010}{3600} = 0{,}34\\ \\text{Wh/(m}^3\\text{·K)}$$La division par 3 600 permet d\'utiliser un débit en m³/h et d\'obtenir des watts.'
     },
     {
       q: 'Un mur de 30 m² a un coefficient $U$ de 0,40 W/(m²·K). Il fait 20 °C dedans et 0 °C dehors. Quelle puissance perd-il ?',

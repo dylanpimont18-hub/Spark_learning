@@ -249,8 +249,8 @@ window.MODULES.push({
           hint: 'La section du local est un trapèze : utilise la hauteur moyenne. Multiplie ensuite le volume par le nombre de renouvellements.',
           solution: [
             `Hauteur moyenne :$$\\dfrac{${fr(h1, 1)} + ${fr(h2, 1)}}{2} = ${fr(hm, 2)}\\ \\text{m}$$`,
-            `Volume du local :$$${L} \\times ${w} \\times ${fr(hm, 2)} = ${fr(V, 1)}\\ \\text{m}^3$$`,
-            `Débit d\'air :$$${fr(V, 1)} \\times ${n} \\approx ${ans}\\ \\text{m}^3\\text{/h}$$`
+            `Volume du local :$$${L} \\times ${w} \\times ${fr(hm, 2)} = ${fr(V, 2)}\\ \\text{m}^3$$`,
+            `Débit d\'air :$$${fr(V, 2)} \\times ${n} \\approx ${ans}\\ \\text{m}^3\\text{/h}$$`
           ]
         };
       }

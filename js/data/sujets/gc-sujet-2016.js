@@ -21,7 +21,7 @@ window.SUJETS.push({
     },
     {
       titre: 'Document 3. Schéma de production et de distribution',
-      html: `Chaque trait représente un aller et un retour.<svg viewBox="0 0 360 300" role="img" aria-labelledby="ci1-t ci1-d"><title id="ci1-t">Production et distribution de l'eau chaude et de l'eau glacée</title><desc id="ci1-d">Deux pompes à chaleur alimentent chacune, par une vanne à trois voies, le ballon d'eau glacée ou le ballon d'eau chaude. Les ventilo-convecteurs sont reliés aux deux ballons. Les planchers sont reliés aux deux ballons par les vannes Va et Vb.</desc>
+      html: `Chaque trait représente un aller et un retour. La hauteur des raccordements sur les ballons n'est pas représentée.<svg viewBox="0 0 360 300" role="img" aria-labelledby="ci1-t ci1-d"><title id="ci1-t">Production et distribution de l'eau chaude et de l'eau glacée</title><desc id="ci1-d">Deux pompes à chaleur alimentent chacune, par une vanne à trois voies, le ballon d'eau glacée ou le ballon d'eau chaude. Les ventilo-convecteurs sont reliés aux deux ballons. Les planchers sont reliés aux deux ballons par les vannes Va et Vb.</desc>
 <path class="trait-doux" d="M65 130V36M295 130V36M65 104H295M180 104V84M80 250V180M280 250V180M80 226H205V160H250M280 206H155V160H110"/>
 <rect class="point" x="20" y="10" width="320" height="28"/>
 <text class="texte" x="180" y="29" font-size="13" text-anchor="middle">Ventilo-convecteurs et centrales d'air</text>

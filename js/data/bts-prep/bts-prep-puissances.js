@@ -177,7 +177,7 @@ window.MODULES.push({
         const a = a10 % 10 ? a10 : a10 + 1;
         const txt = n > 0 ? nb(a * Math.pow(10, n - 1)) : '0,' + '0'.repeat(-n - 1) + a;
         return {
-          statement: `${cas.t}. Elle vaut ${txt.replace('.', ',')}. Pour éviter une faute de zéros dans son rapport, la valeur doit être écrite sous la forme $a \\times 10^n$, avec $a$ compris entre 1 et 10.<br/><br/><strong>Quelle est la valeur de l'exposant $n$ ?</strong> N'oublie pas son signe s'il est négatif.`,
+          statement: `${cas.t}. Le résultat est ${txt.replace('.', ',')}. Pour éviter une faute de zéros dans son rapport, la valeur doit être écrite sous la forme $a \\times 10^n$, avec $a$ compris entre 1 et 10.<br/><br/><strong>Quelle est la valeur de l'exposant $n$ ?</strong> N'oublie pas son signe s'il est négatif.`,
           answer: n, tolerance: 0.1, unit: '',
           pieges: [-n, n - 1, n + 1],
           hint: 'Place la virgule juste après le premier chiffre différent de zéro. Compte ensuite les rangs qu\'elle a franchis.',
