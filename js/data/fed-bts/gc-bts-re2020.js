@@ -156,7 +156,7 @@ window.MODULES.push({
       q: "Un maître d'ouvrage veut réduire l'Ic construction de son projet. Quelle action agit directement sur cet indicateur ?",
       options: [
         "Programmer un abaissement de température la nuit",
-        "Choisir une électricité d'origine renouvelable",
+        "Réduire la ventilation des bureaux inoccupés",
         "Augmenter le rendement saisonnier du générateur",
         "Remplacer une partie du béton par du bois"
       ],
@@ -306,7 +306,7 @@ window.MODULES.push({
       enonce: "Le propriétaire d'un appartement de 65 m² veut le remettre en location. Un diagnostic est réalisé en février 2027. L'appartement consomme par an 15 600 kWh de gaz et 650 kWh d'électricité, en énergie finale. Ses émissions sont de 55 kg d'équivalent CO₂ par m² et par an.<br/><br/>Après isolation et pose d'une pompe à chaleur, il ne consommerait plus que 5 000 kWh d'électricité par an, pour 5 kg d'équivalent CO₂ par m².<br/><br/>Le coefficient de conversion est de 1 pour le gaz et de 1,7 pour l'électricité, valeur du DPE à cette date.<br/><br/><strong>1. Détermine la classe actuelle de l'appartement.<br/>2. Peut-il être loué en 2027 ? Et après 2034, sans travaux ?<br/>3. Détermine la classe après travaux et indique le critère qui la fixe.</strong>",
       correction: [
         "<strong>1.</strong> Énergie primaire rapportée à la surface :$$\\begin{aligned} C_{\\text{ep}} &= \\dfrac{1 \\times 15\\,600 + 1{,}7 \\times 650}{65} \\\\[8pt] C_{\\text{ep}} &= \\dfrac{16\\,705}{65} = 257 \\end{aligned}$$en kWh/(m²·an).<br/><br/>Avec 257, l'énergie donne la classe E. Avec 55 kg, les émissions donnent aussi la classe E. L'appartement est en classe E.",
-        "<strong>2.</strong> En 2027, seule la classe G est exclue des nouvelles locations : l'appartement peut être loué. La classe E sera concernée à partir de 2034. Sans travaux, il ne pourra alors plus être proposé à une nouvelle location, selon le calendrier connu en 2026.",
+        "<strong>2.</strong> En 2027, seule la classe G est exclue des nouvelles locations : l'appartement peut être loué. La classe E sera concernée à partir de 2034. Sans travaux, il ne pourra alors plus être proposé à une nouvelle location, selon le calendrier en vigueur fin 2026. Une réforme est en discussion : le calendrier est à vérifier avant tout conseil.",
         "<strong>3.</strong> Après travaux :$$C_{\\text{ep}} = \\dfrac{1{,}7 \\times 5000}{65} = 131$$en kWh/(m²·an).<br/><br/>L'énergie donne la classe C, de 110 à moins de 180. Les émissions donnent la classe A, sous 6 kg. Le plus mauvais critère est l'énergie : l'appartement passe en classe C."
       ]
     },

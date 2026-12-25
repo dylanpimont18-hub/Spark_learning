@@ -160,7 +160,7 @@ window.MODULES.push({
         "Poser le ventilateur, puis juger de son état pendant les essais"
       ],
       answer: 0,
-      correction: "Des réserves précises décrivent le dommage au moment de la livraison et permettent un recours. Une mention générale comme « sous réserve de déballage » ne décrit rien : elle ne prouve pas que le dommage date du transport."
+      correction: "Des réserves précises décrivent le dommage au moment de la livraison et permettent un recours. Une mention générale comme « sous réserve de déballage » ne décrit rien : elle ne prouve pas que le dommage date du transport. On confirme ensuite les réserves au transporteur, par lettre recommandée, dans les trois jours."
     },
     {
       q: "Deux tâches C et D doivent être finies avant E. C finit au plus tôt au jour 9 et D au jour 13. Quand E peut-elle commencer au plus tôt ?",
@@ -294,7 +294,7 @@ window.MODULES.push({
       enonce: "Une entreprise doit raccorder une crèche à un réseau de chaleur. Les travaux comprennent une tranchée sous le trottoir. Des réseaux de gaz, d'électricité et d'eau passent dans la rue. Le maître d'ouvrage a déjà envoyé sa DT.<br/><br/>L'équipe voudrait commencer dans trois jours. La DICT n'est pas encore partie.<br/><br/><strong>1. Pourquoi la DT ne suffit-elle pas ?<br/>2. L'équipe peut-elle commencer dans trois jours ?<br/>3. Cite deux autres points à régler avant d'ouvrir la tranchée.</strong>",
       correction: [
         "<strong>1.</strong> La DT est faite par le responsable du projet pendant la préparation. Elle sert à connaître les réseaux présents et à adapter le projet.<br/><br/>L'entreprise qui creuse doit faire sa propre déclaration, la DICT, avec sa méthode et ses dates. Les exploitants lui répondent avec les plans et les consignes de sécurité.",
-        "<strong>2.</strong> Non. Un exploitant dispose de 7 jours pour répondre à une DICT dématérialisée, et de 9 jours sinon, jours fériés non compris. Les travaux ne commencent pas avant les réponses.",
+        "<strong>2.</strong> Non. Un exploitant dispose de 7 jours pour répondre à une DICT dématérialisée, et de 9 jours sinon, jours fériés non compris. Les travaux ne commencent pas avant les réponses. Si un exploitant ne répond pas, on le relance par lettre recommandée.",
         "<strong>3.</strong> Plusieurs réponses conviennent :<br/>obtenir l'autorisation du gestionnaire de la voirie pour occuper le trottoir ;<br/>faire marquer au sol le tracé des réseaux ;<br/>vérifier que le personnel concerné possède l'autorisation d'intervention à proximité des réseaux (AIPR) ;<br/>prévoir le balisage et le passage des piétons."
       ]
     }

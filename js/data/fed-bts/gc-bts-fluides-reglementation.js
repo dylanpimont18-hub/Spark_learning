@@ -246,7 +246,7 @@ window.MODULES.push({
       source: null,
       generate() {
         const c = pick([
-          { t: 'les vitrines d\'une supérette', f1: 'R404A', g1: 3922, f2: 'R134a', g2: 1430, m: [80, 200] },
+          { t: 'les vitrines d\'une supérette', f1: 'R404A', g1: 3922, f2: 'R455A', g2: 148, m: [80, 200] },
           { t: 'la climatisation d\'un cabinet d\'architectes', f1: 'R410A', g1: 2088, f2: 'R32', g2: 675, m: [40, 110] },
           { t: 'la pompe à chaleur d\'une école', f1: 'R407C', g1: 1774, f2: 'R454B', g2: 465, m: [90, 220] }
         ]);
