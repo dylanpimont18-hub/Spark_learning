@@ -1,264 +1,360 @@
 /* =========================================================
-   Spark Learning – data/si-bts/si-bts-capteurs-industriels.js
-   Extrait de si-bts.js (découpage automatique)
+   Spark Learning – data/physique-bts/si-bts-capteurs-industriels.js
+   Physique-chimie : capteurs et chaîne de mesure
    ========================================================= */
 
 window.MODULES.push({
-    id: 'si-bts-capteurs-industriels',
-    level: 3, subject: 'si',
-    icon: '📡',
-    title: 'Capteurs Industriels et Instrumentation',
-    subtitle: 'Wheatstone, sensibilité, résolution, incertitude',
-    keywords: ['Capteur', 'Wheatstone', 'Sensibilité', 'Précision', 'Incertitude'],
-    physics: 'Les capteurs sont les « organes sensoriels » des systèmes industriels. Ils mesurent température, pression, déplacement, force et débit pour les convertir en signaux exploitables par les automates et systèmes de commande.',
+  id: 'si-bts-capteurs-industriels',
+  level: 3, subject: 'physique',
+  programmes: ['fed', 'gcb'],
+  title: 'Capteurs et chaîne de mesure',
+  subtitle: 'De la grandeur physique au nombre lu par le régulateur',
+  keywords: ['Capteur', 'Pt100', '0–10 V', '4–20 mA', 'Conversion analogique-numérique', 'Incertitude'],
 
-    cours: {
-      intro: 'Un capteur transforme une grandeur physique (mesurande) en un signal électrique. Ses performances sont caractérisées par des critères métrologiques précis.<br/><br/>La <strong>sensibilité</strong> $S = \\Delta V_{\\text{sortie}} / \\Delta X_{\\text{entrée}}$ est la pente de la courbe d\'étalonnage. Plus $S$ est élevée, plus le capteur détecte de petites variations.<br/><br/>La <strong>résolution</strong> est la plus petite variation détectable. Pour un capteur numérique ($n$ bits) : résolution $= EM / 2^n$. La <strong>précision</strong> est l\'écart maximal entre mesure et valeur vraie, exprimée en classe (ex. : classe $0{,}5$ = $\\pm 0{,}5\\%$ de l\'EM). Ces deux notions sont distinctes : un capteur peut avoir une bonne résolution et une mauvaise précision.<br/><br/>Le <strong>pont de Wheatstone</strong> est le circuit de conditionnement le plus courant pour les capteurs résistifs (jauges, thermistances, Pt100). Pour un pont équilibré à $R_0$ avec une variation $\\Delta R$ :<br/>$$\\Delta V = E \\cdot \\dfrac{\\Delta R}{4R_0 + 2\\Delta R} \\approx E \\cdot \\dfrac{\\Delta R}{4R_0}$$<br/>(approximation valable si $\\Delta R \\ll R_0$).<br/><br/>L\'<strong>incertitude de mesure</strong> quantifie la confiance : $u = \\sigma / \\sqrt{n}$ (type A), et l\'incertitude élargie $U = k \\cdot u$ ($k = 2$ pour 95% de confiance).',
-      definitions: [
-        { term: 'Sensibilité $S$', def: '$S = \\Delta V_{\\text{sortie}} / \\Delta X_{\\text{entrée}}$. Pente de la droite d\'étalonnage. Unité : V/unité de mesurande (ex. mV/bar, mV/°C).' },
-        { term: 'Résolution', def: 'Plus petite variation détectable. Capteur numérique : résolution $= EM / 2^n$ ($n$ = nombre de bits). Un CAN 12 bits sur 10 V a une résolution de $10/4096 \\approx 2{,}44$ mV.' },
-        { term: 'Précision (classe)', def: 'Écart maximal entre mesure et valeur vraie, en % de l\'EM. Classe $0{,}5$ : erreur $\\leq \\pm 0{,}5\\%$ de l\'EM. Dépend de l\'étalonnage.' },
-        { term: 'Pont de Wheatstone', def: 'Circuit en pont à 4 résistances alimenté par $E$. La tension de déséquilibre est $\\Delta V \\approx E \\cdot \\Delta R / (4R_0)$ pour une seule branche active. Permet de mesurer de très faibles variations de résistance.' },
-        { term: 'Incertitude type $u$', def: '$u = \\sigma / \\sqrt{n}$ (type A, statistique). Incertitude élargie : $U = 2u$ (confiance $\\approx 95\\%$). On écrit : $x = \\bar{x} \\pm U$.' }
-      ],
-      method: {
-        title: 'Caractériser un capteur et exploiter un pont de Wheatstone',
-        steps: [
-          '<strong>Sensibilité du capteur</strong> : Identifier l\'étendue de mesure (EM) et calculer la sensibilité : $S = (V_{\\max} - V_{\\min}) / (X_{\\max} - X_{\\min})$.<br/><strong>Exemple :</strong> Capteur de force : $0$ à $500$ N → $0$ à $5$ V. $S = 5/500 = 10$ mV/N.',
-          '<strong>Conversion signal-mesure</strong> : Calculer la grandeur mesurée : $X = V / S$ (si linéaire passant par l\'origine).<br/><strong>Exemple :</strong> $V = 3{,}2$ V → $X = 3200/10 = 320$ N.',
-          '<strong>Capteur Pt100 en pont</strong> : Pour un pont de Wheatstone (Pt100 : $R_0 = 100$ Ω, $S_{\\text{Pt}} = 0{,}385$ Ω/°C) :<br/>$R(T) = R_0 + S_{\\text{Pt}} \\cdot T$, $\\Delta R = S_{\\text{Pt}} \\cdot T$, $\\Delta V \\approx E \\cdot \\Delta R / (4R_0)$.<br/><strong>Exemple :</strong> $T = 50°$C, $E = 10$ V → $\\Delta R = 19{,}25$ Ω → $\\Delta V = 10 \\times 19{,}25 / 400 = 0{,}481$ V.',
-          '<strong>Incertitude de mesure</strong> : Incertitude : si $n$ mesures avec écart-type $\\sigma$ → $u = \\sigma / \\sqrt{n}$, $U = 2u$.<br/><strong>Exemple :</strong> $\\sigma = 0{,}3$ °C, $n = 16$ → $u = 0{,}3/4 = 0{,}075$ °C, $U = 0{,}15$ °C.'
-        ]
-      },
-      example: {
-        statement: 'Un capteur de pression a une EM de $0$ à $10$ bar et délivre $0$ à $5$ V (linéaire). On mesure $V = 3{,}5$ V. Donner $S$ et $P$. Si la classe est $0{,}5$, quelle est l\'erreur maximale ?',
-        steps: [
-          '$S = 5 / 10 = 0{,}5$ V/bar = 500 mV/bar.',
-          '$P = V / S = 3{,}5 / 0{,}5 = 7$ bar.',
-          'Classe $0{,}5$ : erreur max $= 0{,}5\\% \\times EM = 0{,}005 \\times 10 = 0{,}05$ bar.',
-          'Résultat : $P = 7{,}00 \\pm 0{,}05$ bar.'
-        ],
-        answer: '$S = 0{,}5$ V/bar. $P = 7{,}00 \\pm 0{,}05$ bar.'
-      },
-      formulas: [
-        '$S = \\dfrac{\\Delta V_{\\text{sortie}}}{\\Delta X_{\\text{entrée}}}$ (sensibilité)',
-        '$X = \\dfrac{V_{\\text{mesurée}}}{S}$ (si linéaire)',
-        '$\\Delta V \\approx E \\cdot \\dfrac{\\Delta R}{4R_0}$ (Wheatstone, 1 branche active)',
-        '$\\text{Résolution} = \\dfrac{\\text{EM}}{2^n}$ ($n$ bits)',
-        '$u = \\dfrac{\\sigma}{\\sqrt{n}}$ (incertitude type A)',
-        '$U = 2u$ (incertitude élargie, 95%)'
-      ],
-      diagram: {
-        theme: 'si',
-        kicker: 'Pont de Wheatstone',
-        title: 'Trois résistances fixes $R_0$, une branche capteur variable',
-        description: 'Le pont mesure une variation de résistance $\\Delta R$ (donc une tension $\\Delta V$) autour d\'une résistance de référence $R_0$. Ici : trois résistances fixes $R_0 = 100$ Ω et une sonde Pt100 comme quatrième branche.',
-        svg: `
-          <svg viewBox="0 0 600 380" role="img" aria-labelledby="wheatstone-graph-title wheatstone-graph-desc">
-            <title id="wheatstone-graph-title">Pont de Wheatstone avec capteur Pt100</title>
-            <desc id="wheatstone-graph-desc">Schema en losange a quatre resistances : trois resistances fixes de 100 ohms (traits pleins) et une resistance variable, le capteur Pt100, en trait pointille. La source de tension E alimente la diagonale verticale ; le galvanometre mesure la tension de desequilibre Delta V sur la diagonale horizontale.</desc>
-
-            <!-- branches (fils) -->
-            <line class="frame-line" x1="300" y1="70" x2="200" y2="190"></line>
-            <line class="frame-line" x1="300" y1="70" x2="400" y2="190"></line>
-            <line class="frame-line" x1="400" y1="190" x2="300" y2="310"></line>
-            <line class="frame-line" x1="200" y1="190" x2="300" y2="310"></line>
-
-            <!-- diagonale d'alimentation E (verticale), coupee au niveau du galvanometre -->
-            <line class="frame-line" x1="300" y1="70" x2="300" y2="174"></line>
-            <line class="frame-line" x1="300" y1="206" x2="300" y2="310"></line>
-
-            <!-- diagonale de mesure (horizontale), coupee au niveau du galvanometre -->
-            <line class="frame-line" x1="200" y1="190" x2="284" y2="190"></line>
-            <line class="frame-line" x1="316" y1="190" x2="400" y2="190"></line>
-
-            <!-- galvanometre / voltmetre au centre -->
-            <circle class="frame-line" cx="300" cy="190" r="16" fill="var(--bg-card)"></circle>
-            <text class="label-soft" x="300" y="194" text-anchor="middle">mV</text>
-            <text class="annotation-label" x="320" y="216" text-anchor="start">ΔV (mesure)</text>
-
-            <!-- source E -->
-            <line x1="280" y1="262" x2="320" y2="262" stroke="color-mix(in srgb, var(--text) 80%, var(--diagram-accent))" stroke-width="1.6"></line>
-            <line x1="288" y1="270" x2="312" y2="270" stroke="color-mix(in srgb, var(--text) 80%, var(--diagram-accent))" stroke-width="4"></line>
-            <text class="annotation-label" x="330" y="270" text-anchor="start">E = 10 V</text>
-
-            <!-- resistances fixes -->
-            <rect class="frame-line" x="328" y="121" width="44" height="18" transform="rotate(50.2 350 130)" fill="color-mix(in srgb, var(--diagram-accent) 20%, var(--bg-card))"></rect>
-            <rect class="frame-line" x="328" y="241" width="44" height="18" transform="rotate(129.8 350 250)" fill="color-mix(in srgb, var(--diagram-accent) 20%, var(--bg-card))"></rect>
-            <rect class="frame-line" x="228" y="241" width="44" height="18" transform="rotate(50.2 250 250)" fill="color-mix(in srgb, var(--diagram-accent) 20%, var(--bg-card))"></rect>
-
-            <!-- capteur variable (pointille) -->
-            <rect class="guide-line" x="228" y="121" width="44" height="18" transform="rotate(129.8 250 130)" fill="color-mix(in srgb, var(--diagram-accent) 40%, var(--bg-card))"></rect>
-
-            <!-- noeuds -->
-            <circle class="plot-point-alt" cx="300" cy="70" r="4"></circle>
-            <circle class="plot-point-alt" cx="400" cy="190" r="4"></circle>
-            <circle class="plot-point-alt" cx="300" cy="310" r="4"></circle>
-            <circle class="plot-point-alt" cx="200" cy="190" r="4"></circle>
-
-            <!-- etiquettes + lignes de rappel -->
-            <line class="guide-line" x1="150" y1="108" x2="235" y2="122"></line>
-            <text class="annotation-label" x="110" y="100" text-anchor="middle">Capteur Pt100</text>
-            <text class="label-soft" x="110" y="116" text-anchor="middle">R(T) = R0 + ΔR (variable)</text>
-
-            <line class="guide-line" x1="450" y1="108" x2="345" y2="122"></line>
-            <text class="annotation-label" x="490" y="100" text-anchor="middle">R2</text>
-            <text class="label-soft" x="490" y="116" text-anchor="middle">R = 100 Ω (fixe)</text>
-
-            <line class="guide-line" x1="450" y1="272" x2="345" y2="258"></line>
-            <text class="annotation-label" x="490" y="268" text-anchor="middle">R3</text>
-            <text class="label-soft" x="490" y="284" text-anchor="middle">R = 100 Ω (fixe)</text>
-
-            <line class="guide-line" x1="150" y1="272" x2="235" y2="258"></line>
-            <text class="annotation-label" x="110" y="268" text-anchor="middle">R4</text>
-            <text class="label-soft" x="110" y="284" text-anchor="middle">R = 100 Ω (fixe)</text>
-
-            <!-- formule -->
-            <rect x="140" y="330" width="320" height="34" rx="12" fill="color-mix(in srgb, var(--diagram-accent) 7%, var(--bg-card))" stroke="color-mix(in srgb, var(--diagram-accent) 22%, var(--border))"></rect>
-            <text class="annotation-label" x="155" y="352" text-anchor="start">ΔV ≈ E × ΔR / (4 × R0)</text>
-          </svg>
-        `,
-        notes: [
-          'La source $E = 10$ V alimente la diagonale verticale (haut-bas) ; le galvanomètre/voltmètre mesure la tension de déséquilibre $\\Delta V$ sur la diagonale horizontale (gauche-droite).',
-          'Les trois résistances fixes valent $R_0 = 100$ Ω (traits pleins). La quatrième branche, en pointillé, est le capteur variable : $R(T) = R_0 + \\Delta R$.',
-          'Pour $T = 50$ °C : $\\Delta R = S_{\\text{Pt}} \\times T = 0{,}385 \\times 50 = 19{,}25$ Ω, donc $\\Delta V \\approx E \\cdot \\Delta R / (4R_0) = 10 \\times 19{,}25 / 400 = 0{,}481$ V — exactement la valeur du cours.',
-          'Comme les trois autres branches valent toutes $R_0$, la formule $\\Delta V \\approx E \\Delta R / (4R_0)$ reste valable quelle que soit la branche choisie pour le capteur.'
-        ],
-        reading: 'Repère d\'abord la branche en pointillé : c\'est la seule dont la résistance change (le capteur). Les trois autres, à traits pleins, restent fixes à $R_0$.',
-        caption: 'Pont de Wheatstone : 3 résistances fixes $R_0 = 100$ Ω et un capteur Pt100 variable, alimenté par $E = 10$ V, mesuré par $\\Delta V$.'
-      },
-      recap: [
-        'La sensibilité $S$ est la pente de la droite d\'étalonnage : $S = \\Delta V / \\Delta X$.',
-        'Résolution $\\neq$ précision : la résolution dépend de la technologie, la précision de l\'étalonnage.',
-        'Le pont de Wheatstone détecte de très faibles variations $\\Delta R$ : $\\Delta V \\approx E \\cdot \\Delta R / (4R_0)$.',
-        'L\'incertitude $u = \\sigma / \\sqrt{n}$ diminue avec le nombre de mesures.',
-        'Toujours exprimer le résultat sous la forme $x = \\bar{x} \\pm U$ avec l\'incertitude élargie.'
-      ],
-      piege: 'Ne pas confondre précision et résolution ! Un capteur peut avoir une excellente résolution (petites variations détectées) mais une mauvaise précision (valeur éloignée du vrai). La précision dépend de l\'étalonnage, la résolution de la technologie (nombre de bits, pas de quantification).'
+  cours: {
+    intro: 'Un régulateur ne « sent » pas la température d\'une salle. Il reçoit une tension ou un courant, qu\'il transforme en nombre.<br/><br/>Si la sonde est mal choisie, mal placée ou mal réglée, il prend de bonnes décisions sur une mauvaise information. Savoir suivre le signal d\'un bout à l\'autre permet de trouver la panne.',
+    principe: 'Une <strong>chaîne de mesure</strong> transforme une grandeur physique en nombre, en plusieurs étapes.<br/><br/><strong>1. Le capteur</strong> réagit à la grandeur. Un capteur <strong>actif</strong> produit lui-même une tension : c\'est le cas du thermocouple. Un capteur <strong>passif</strong> change de résistance ou de capacité : c\'est le cas de la sonde Pt100. Il faut alors l\'alimenter.<br/><br/><strong>2. Le conditionneur</strong> transforme cette réaction en un signal standard, souvent 0–10 V ou 4–20 mA. Placé près du capteur, il forme avec lui un transmetteur.<br/><br/><strong>3. Le convertisseur analogique-numérique</strong>, ou CAN, transforme la tension en nombre entier. Il ne connaît qu\'un nombre limité de valeurs, séparées par un pas.<br/><br/><strong>4. Le régulateur</strong> compare la mesure à la consigne et agit sur une vanne, un volet ou un ventilateur.',
+    diagram: {
+      title: 'La chaîne de mesure',
+      svg: `
+        <svg viewBox="0 0 360 300" role="img" aria-labelledby="cap-a-t cap-a-d">
+          <title id="cap-a-t">Les quatre étapes d'une chaîne de mesure de température</title>
+          <desc id="cap-a-d">De haut en bas : le capteur, le conditionneur, le convertisseur analogique-numérique et le régulateur. Entre eux circulent une résistance, puis une tension, puis un nombre.</desc>
+          <path class="chaud" d="M100 14V38M95 30L100 39L105 30"/>
+          <path class="axe" d="M30 40H170V72H30ZM30 110H170V142H30ZM30 180H170V212H30ZM30 250H170V282H30Z"/>
+          <path class="trait" d="M100 72V108M95 100L100 109L105 100M100 142V178M95 170L100 179L105 170M100 212V248M95 240L100 249L105 240"/>
+          <text class="texte" x="100" y="61" font-size="13" text-anchor="middle">Capteur Pt100</text>
+          <text class="texte" x="100" y="131" font-size="13" text-anchor="middle">Conditionneur</text>
+          <text class="texte" x="100" y="201" font-size="13" text-anchor="middle">CAN 12 bits</text>
+          <text class="texte" x="100" y="271" font-size="13" text-anchor="middle">Régulateur</text>
+          <text class="texte-doux" x="116" y="28" font-size="13">température : 20 °C</text>
+          <text class="texte-doux" x="116" y="95" font-size="13">résistance : 107,7 Ω</text>
+          <text class="texte-doux" x="116" y="165" font-size="13">tension : 4 V</text>
+          <text class="texte-doux" x="116" y="235" font-size="13">nombre : 1638</text>
+        </svg>`,
+      caption: 'Exemple pour une sonde 0–50 °C, un signal 0–10 V et un CAN 12 bits. Pour chercher une panne, on contrôle le signal à chaque étage.'
     },
-
-    quiz: [
+    diagrams: [
       {
-        q: 'La tension de déséquilibre d\'un pont de Wheatstone (1 branche active) s\'écrit :',
-        options: [
-          '$\\Delta V = E \\times R_0$',
-          '$\\Delta V \\approx E \\times \\Delta R / (4R_0)$',
-          '$\\Delta V = E / \\Delta R$',
-          '$\\Delta V = 4R_0 / E$'
-        ],
-        answer: 1,
-        correction: 'Pour un pont à une branche active, la tension de déséquilibre est $\\Delta V \\approx E \\cdot \\Delta R / (4R_0)$. Cette approximation est valable tant que $\\Delta R \\ll R_0$.'
+        title: 'Lire la droite d\'un transmetteur 4–20 mA',
+        svg: `
+        <svg viewBox="0 0 360 225" role="img" aria-labelledby="cap-b-t cap-b-d">
+          <title id="cap-b-t">Courant de sortie d'un transmetteur selon la pression mesurée</title>
+          <desc id="cap-b-d">Droite qui part de 4 milliampères pour 0 pascal et atteint 20 milliampères pour 500 pascals. Pour 250 pascals, le courant vaut 12 milliampères.</desc>
+          <path class="axe" d="M60 20V190H340"/>
+          <path class="pointille" d="M60 40H310V190M60 104H185V190"/>
+          <path class="trait" d="M60 168L310 40"/>
+          <circle class="point" cx="185" cy="104" r="4"/>
+          <text class="texte" x="50" y="45" font-size="13" text-anchor="end">20</text>
+          <text class="texte" x="50" y="109" font-size="13" text-anchor="end">12</text>
+          <text class="texte" x="50" y="173" font-size="13" text-anchor="end">4</text>
+          <text class="texte" x="60" y="209" font-size="13" text-anchor="middle">0</text>
+          <text class="texte" x="185" y="209" font-size="13" text-anchor="middle">250</text>
+          <text class="texte" x="298" y="209" font-size="13" text-anchor="middle">500 Pa</text>
+          <text class="texte-doux" x="70" y="26" font-size="13">Courant (mA)</text>
+        </svg>`,
+        caption: 'La mesure nulle donne 4 mA, pas 0 mA. Un courant nul signale donc un fil coupé ou une panne d\'alimentation.'
       },
       {
-        q: 'Un CAN 12 bits avec une EM de $0$ à $10$ V a une résolution de :',
-        options: [
-          '$10 / 12 \\approx 0{,}83$ V',
-          '$10 / 4096 \\approx 2{,}44$ mV',
-          '$10 / 1024 \\approx 9{,}77$ mV',
-          '$12 / 10 = 1{,}2$ V'
-        ],
-        answer: 1,
-        correction: 'Résolution $= EM / 2^n = 10 / 2^{12} = 10 / 4096 \\approx 2{,}44$ mV. Le CAN a $4096$ niveaux de quantification.'
+        title: 'Le pont de Wheatstone',
+        svg: `
+        <svg viewBox="0 0 360 230" role="img" aria-labelledby="cap-c-t cap-c-d">
+          <title id="cap-c-t">Pont de Wheatstone avec un capteur résistif</title>
+          <desc id="cap-c-d">Une source de tension E alimente deux branches en parallèle. La première contient une résistance R0 puis le capteur. La seconde contient deux résistances R0. Un voltmètre relie les milieux des deux branches.</desc>
+          <path class="axe" d="M50 20H300M50 210H300M50 20V210M150 20V42M150 88V142M150 188V210M300 20V42M300 88V142M300 188V210M150 115H207M243 115H300"/>
+          <circle class="axe" cx="50" cy="115" r="18"/>
+          <path class="axe" d="M140 42H160V88H140ZM290 42H310V88H290ZM290 142H310V188H290Z"/>
+          <path class="trait" d="M140 142H160V188H140Z"/>
+          <circle class="axe" cx="225" cy="115" r="18"/>
+          <text class="texte" x="225" y="120" font-size="14" text-anchor="middle">V</text>
+          <text class="texte" x="76" y="120" font-size="14">E</text>
+          <text class="texte" x="170" y="70" font-size="13">R0</text>
+          <text class="texte" x="320" y="70" font-size="13">R0</text>
+          <text class="texte" x="320" y="170" font-size="13">R0</text>
+          <text class="texte" x="170" y="170" font-size="13">R0 + ΔR</text>
+        </svg>`,
+        caption: 'Quand les quatre résistances sont égales, le voltmètre indique 0 V. Dès que le capteur varie, une tension apparaît.'
       },
       {
-        q: 'L\'incertitude type de $n = 9$ mesures d\'écart-type $\\sigma = 0{,}6$ est :',
-        options: [
-          '$u = 0{,}6 / 9 = 0{,}067$',
-          '$u = 0{,}6 / \\sqrt{9} = 0{,}2$',
-          '$u = 0{,}6 \\times \\sqrt{9} = 1{,}8$',
-          '$u = 0{,}6 \\times 9 = 5{,}4$'
-        ],
-        answer: 1,
-        correction: '$u = \\sigma / \\sqrt{n} = 0{,}6 / \\sqrt{9} = 0{,}6 / 3 = 0{,}2$. L\'incertitude élargie ($k = 2$) serait $U = 0{,}4$.'
+        title: 'La mesure au service de la régulation',
+        svg: `
+        <svg viewBox="0 0 360 185" role="img" aria-labelledby="cap-d-t cap-d-d">
+          <title id="cap-d-t">Schéma fonctionnel d'une boucle de régulation</title>
+          <desc id="cap-d-d">La consigne et la mesure arrivent sur un comparateur. L'écart entre dans le régulateur, qui commande la vanne. La vanne agit sur la salle. Le capteur mesure la température de la salle et renvoie l'information au comparateur.</desc>
+          <path class="trait" d="M8 66H34M27 61L35 66L27 71M62 66H80M73 61L81 66L73 71M166 66H184M177 61L185 66L177 71M246 66H264M257 61L265 66L257 71M322 66H354M347 61L355 66L347 71"/>
+          <circle class="axe" cx="49" cy="66" r="13"/>
+          <path class="axe" d="M82 48H166V84H82ZM186 48H246V84H186ZM266 48H322V84H266ZM150 124H230V160H150Z"/>
+          <path class="froid" d="M338 66V142H232M240 137L231 142L240 147M150 142H49V81M44 89L49 80L54 89"/>
+          <text class="texte" x="124" y="71" font-size="13" text-anchor="middle">Régulateur</text>
+          <text class="texte" x="216" y="71" font-size="13" text-anchor="middle">Vanne</text>
+          <text class="texte" x="294" y="71" font-size="13" text-anchor="middle">Salle</text>
+          <text class="texte" x="190" y="147" font-size="13" text-anchor="middle">Capteur</text>
+          <text class="texte-doux" x="8" y="42" font-size="13">Consigne</text>
+          <text class="texte-doux" x="62" y="132" font-size="13">Mesure</text>
+          <text class="texte" x="49" y="71" font-size="14" text-anchor="middle">−</text>
+          <text class="texte-doux" x="354" y="34" font-size="13" text-anchor="end">Température</text>
+        </svg>`,
+        caption: 'Le comparateur calcule l\'écart : consigne moins mesure. Une sonde qui affiche 2 °C de trop fait baisser la vraie température de 2 °C.'
       }
     ],
+    definitions: [
+      { term: 'Étendue de mesure', def: 'Écart entre la plus petite et la plus grande valeur que l\'appareil peut mesurer. Pour une sonde de −20 à 40 °C, elle vaut 60 °C.' },
+      { term: 'Sensibilité', def: 'Variation du signal de sortie pour une variation d\'une unité de la grandeur mesurée. Elle s\'exprime par exemple en V/°C.' },
+      { term: 'Résolution', def: 'Plus petite variation que la chaîne peut distinguer. Une bonne résolution ne garantit pas une mesure juste.' },
+      { term: 'Classe de précision', def: 'Erreur maximale garantie, en pourcentage de l\'étendue de mesure. Un manomètre 0–6 bar de classe 1,6 peut se tromper de 0,1 bar.' },
+      { term: 'Sonde Pt100', def: 'Résistance en platine qui vaut 100 Ω à 0 °C. Elle augmente d\'environ 0,385 Ω par degré.' },
+      { term: 'Incertitude élargie $U$', def: 'Demi-largeur de l\'intervalle dans lequel la valeur vraie se trouve très probablement, avec une confiance d\'environ 95 %.' },
+      { term: 'Signal tout ou rien', def: 'Signal à deux états, comme un contact ouvert ou fermé. Un pressostat donne ce type de signal, à l\'inverse d\'une sonde 0–10 V.' }
+    ],
+    formulas: [
+      { tex: 's = \\dfrac{\\Delta U}{\\Delta G}', legende: '$s$ : sensibilité (V par unité mesurée)<br/>$\\Delta U$ : étendue du signal de sortie (V)<br/>$\\Delta G$ : étendue de mesure' },
+      { tex: 'G = G_{\\text{min}} + \\dfrac{U}{10} \\times (G_{\\text{max}} - G_{\\text{min}})', legende: 'Lecture d\'un signal 0–10 V<br/>$G$ : grandeur mesurée ; $U$ : tension (V)' },
+      { tex: 'G = G_{\\text{min}} + \\dfrac{I - 4}{16} \\times (G_{\\text{max}} - G_{\\text{min}})', legende: 'Lecture d\'un signal 4–20 mA<br/>$I$ : courant (mA)' },
+      { tex: 'q = \\dfrac{\\text{étendue}}{2^n}', legende: '$q$ : pas du convertisseur, dans l\'unité de l\'étendue<br/>$n$ : nombre de bits' },
+      { tex: 'R = 100 + 0{,}385 \\times \\theta', legende: 'Sonde Pt100, relation simplifiée entre 0 et 100 °C<br/>$R$ : résistance (Ω) ; $\\theta$ : température (°C)' },
+      { tex: '\\Delta V = \\dfrac{E \\times \\Delta R}{4 R_0 + 2 \\Delta R} \\approx \\dfrac{E \\times \\Delta R}{4 R_0}', legende: 'Pont de Wheatstone alimenté en $E$ (V), avec un seul capteur<br/>La forme simple ne convient que si $\\Delta R$ est très petit devant $R_0$.' },
+      { tex: 'u = \\dfrac{\\sigma}{\\sqrt{N}} \\qquad U = 2 \\times u', legende: 'Mesure répétée $N$ fois<br/>$\\sigma$ : écart type des mesures<br/>$u$ : incertitude-type de la moyenne ; $U$ : incertitude élargie' }
+    ],
+    method: {
+      title: 'Remonter du signal à la grandeur mesurée',
+      steps: [
+        'Lire sur la notice l\'étendue de mesure et le type de signal : 0–10 V ou 4–20 mA.',
+        'Noter les deux points extrêmes : minimum du signal et minimum mesuré, maximum du signal et maximum mesuré.',
+        'Calculer la fraction du signal. Pour 4–20 mA, retirer d\'abord 4 mA, puis diviser par 16.',
+        'Multiplier cette fraction par l\'étendue de mesure, puis ajouter la valeur minimale.',
+        'Vérifier que le résultat est vraisemblable, puis calculer l\'erreur possible avec la notice.'
+      ]
+    },
+    example: {
+      statement: 'Un transmetteur mesure la pression d\'un réseau de chauffage de 0 à 10 bar et délivre 0–5 V. Il fournit 3,5 V. Sa notice garantit une erreur maximale de 0,5 % de l\'étendue de mesure.<br/><br/>Quelle est la pression, et avec quelle erreur possible ?',
+      steps: [
+        'Sensibilité du transmetteur :$$s = \\dfrac{5}{10} = 0{,}5\\ \\text{V/bar}$$',
+        'Pression mesurée :$$p = \\dfrac{U}{s} = \\dfrac{3{,}5}{0{,}5} = 7{,}0\\ \\text{bar}$$',
+        'Erreur maximale, calculée sur l\'étendue complète :$$\\dfrac{0{,}5}{100} \\times 10 = 0{,}05\\ \\text{bar}$$'
+      ],
+      answer: 'La pression est de 7,0 bar, à 0,05 bar près. Cette erreur reste la même en valeur à 1 bar : elle est alors sept fois plus gênante.'
+    },
+    piege: '<strong>Oublier que l\'échelle ne commence pas à zéro.</strong> Une sonde −20 à 40 °C qui délivre 5 V n\'indique pas 30 °C.<br/><br/>5 V représentent la moitié de l\'étendue, soit 30 °C, à ajouter au minimum : $-20 + 30 = 10$. La sonde mesure 10 °C. Le même oubli est fréquent avec les 4 mA d\'un signal 4–20 mA.',
+    recap: [
+      'La chaîne de mesure comprend le capteur, le conditionneur, le convertisseur et le régulateur.',
+      'Un capteur actif produit une tension, un capteur passif doit être alimenté.',
+      'Avec un signal 4–20 mA, 0 mA signale un défaut.',
+      'La résolution et la précision sont deux choses différentes : un affichage au centième peut être inexact.',
+      'Répéter une mesure réduit son incertitude, mais ne corrige pas une sonde mal placée ou mal réglée.'
+    ]
+  },
 
-    exercice: {
-      type: 'numeric',
+  quiz: [
+    {
+      q: 'Lequel de ces capteurs produit lui-même une tension, sans alimentation ?',
+      options: ['La sonde Pt100', 'La thermistance CTN', 'Le thermocouple', 'La jauge de déformation'],
+      answer: 2,
+      correction: 'Le thermocouple est un capteur actif : l\'écart de température entre ses deux extrémités crée une petite tension. Les trois autres changent de résistance et doivent être alimentés.'
+    },
+    {
+      q: 'Un capteur de pression 0–200 bar délivre un signal 0–5 V. Quelle est sa sensibilité ?',
+      options: ['25 mV/bar', '40 mV/bar', '1 000 mV/bar', '2,5 mV/bar'],
+      answer: 0,
+      correction: '$$s = \\dfrac{5}{200} = 0{,}025\\ \\text{V/bar} = 25\\ \\text{mV/bar}$$Le rapport inversé, 200 sur 5, donne 40 : ce sont des bars par volt.'
+    },
+    {
+      q: 'Un transmetteur 4–20 mA mesure de 0 à 100 °C. Il délivre 12 mA. Quelle est la température ?',
+      options: ['60 °C', '75 °C', '12 °C', '50 °C'],
+      answer: 3,
+      correction: '$$\\theta = \\dfrac{12 - 4}{16} \\times 100 = 50\\ \\text{°C}$$Diviser 12 par 20 donne 60 °C : c\'est oublier que l\'échelle commence à 4 mA.'
+    },
+    {
+      q: 'L\'automate reçoit 0 mA d\'un transmetteur 4–20 mA. Quelle est l\'explication la plus probable ?',
+      options: ['La grandeur mesurée est à son minimum', 'Le fil est coupé ou l\'alimentation absente', 'La grandeur mesurée dépasse son maximum', 'Le convertisseur a trop peu de bits'],
+      answer: 1,
+      correction: 'Au minimum de l\'échelle, le courant vaut 4 mA. Un courant nul n\'est donc pas une mesure, mais un défaut. C\'est un grand avantage sur le signal 0–10 V, où 0 V peut aussi être une vraie mesure.'
+    },
+    {
+      q: 'Un CAN 12 bits reçoit un signal 0–10 V. Quel est son pas ?',
+      options: ['0,83 V', '9,8 mV', '2,44 mV', '39 mV'],
+      answer: 2,
+      correction: '$$q = \\dfrac{10}{2^{12}} = \\dfrac{10}{4096} = 2{,}44 \\times 10^{-3}\\ \\text{V}$$Diviser par 12 donne 0,83 V : le nombre de valeurs est $2^{12}$, pas 12. Les 9,8 mV correspondent à 10 bits.'
+    },
+    {
+      q: 'On répète 16 fois une mesure. L\'écart type vaut 0,4 °C. Quelle est l\'incertitude élargie de la moyenne ?',
+      options: ['0,1 °C', '0,2 °C', '0,8 °C', '0,05 °C'],
+      answer: 1,
+      correction: '$$U = 2 \\times \\dfrac{0{,}4}{\\sqrt{16}} = 0{,}2\\ \\text{°C}$$La valeur 0,1 °C est l\'incertitude-type : il manque le facteur 2. La valeur 0,05 °C vient d\'une division par 16 au lieu de sa racine.'
+    },
+    {
+      q: 'Un thermomètre affiche 21,37 °C. À côté, un appareil étalon indique 19,8 °C. Que peut-on dire du thermomètre ?',
+      options: ['Il a une bonne résolution mais il est inexact', 'Il est exact car il affiche deux décimales', 'Il a une mauvaise résolution mais il est exact', 'Il faut répéter les mesures pour qu\'il soit juste'],
+      answer: 0,
+      correction: 'Il distingue le centième de degré, donc sa résolution est fine. Mais il se trompe de plus de 1,5 °C. Répéter la mesure ne supprime pas ce décalage : il faut le régler.'
+    },
+    {
+      q: 'Où placer la sonde de CO₂ qui pilote l\'air neuf d\'une grande salle ?',
+      options: ['Dans la gaine d\'air neuf', 'Dans la gaine de soufflage', 'Dans la gaine de reprise', 'Contre une bouche de soufflage'],
+      answer: 2,
+      correction: 'L\'air repris vient de toute la salle : il représente la moyenne de l\'air respiré. L\'air neuf ou soufflé n\'a pas encore reçu le CO₂ des occupants, la sonde indiquerait donc une valeur trop basse.'
+    },
+    {
+      q: 'Une sonde d\'ambiance affiche 2 °C de trop. Elle commande le chauffage, réglé à 20 °C. Quelle sera la vraie température de la salle ?',
+      options: ['22 °C', '20 °C', '24 °C', '18 °C'],
+      answer: 3,
+      correction: 'Le régulateur agit jusqu\'à lire 20 °C. À cet instant, la salle est en réalité à 18 °C. La régulation fonctionne, mais sur une information décalée. Répondre 22 °C, c\'est ajouter l\'erreur au lieu de la retirer.'
+    },
+    {
+      q: 'Un pont de Wheatstone a des résistances de 120 Ω et une alimentation de 5 V. Le capteur varie de 2 Ω. Quelle tension mesure-t-on environ ?',
+      options: ['83 mV', '21 mV', '42 mV', '2,5 V'],
+      answer: 1,
+      correction: '$$\\Delta V \\approx \\dfrac{5 \\times 2}{4 \\times 120} = 0{,}021\\ \\text{V} = 21\\ \\text{mV}$$Oublier le facteur 4 donne 83 mV. La formule simple convient ici, car 2 Ω est très petit devant 120 Ω.'
+    }
+  ],
+
+  exercices: [
+    {
+      titre: 'Lire une sonde de température 0–10 V',
+      source: null,
       generate() {
-        const scenario = pick([
-          { type: 'force', unit: 'N', Xmax: rand(200, 1000) },
-          { type: 'pression', unit: 'bar', Xmax: rand(10, 400) },
-          { type: 'température', unit: '°C', Xmax: rand(100, 500) }
+        const cas = pick([
+          { t: 'la sonde de l\'air repris dans une centrale de traitement d\'air', a: -20, b: 40, v: [6, 8] },
+          { t: 'la sonde extérieure d\'une chaufferie', a: -30, b: 50, v: [4.3, 7.5] },
+          { t: 'la sonde de départ d\'un plancher chauffant', a: -10, b: 110, v: [3, 4.6] }
         ]);
-        const Vmax = pick([5, 10]);
-        const S = parseFloat((Vmax / scenario.Xmax).toFixed(4));
-        const V = randFloat(0.5, Vmax - 0.5, 1);
-        const X = parseFloat((V / S).toFixed(1));
+        const v = randFloat(cas.v[0], cas.v[1], 2), e = cas.b - cas.a;
+        const t = parseFloat((cas.a + v / 10 * e).toFixed(1));
         return {
-          statement: `Un capteur de ${scenario.type} a une EM de $0$ à $${scenario.Xmax}$ ${scenario.unit} et délivre $0$ à $${Vmax}$ V (linéaire). La tension mesurée est $V = ${String(V).replace('.', '{,}')}$ V. Calcule la ${scenario.type} mesurée (en ${scenario.unit}, arrondi à $0{,}1$).`,
-          answer: X,
-          tolerance: 0.5,
-          unit: scenario.unit,
-          hint: `Calcule la sensibilité $S = V_{\\max} / X_{\\max}$, puis $X = V / S$.`,
+          statement: `L'écran d'une régulation est en panne. Pour connaître la température, Malik branche un voltmètre sur ${cas.t}. La notice indique une plage de mesure de ${nb(cas.a)} à ${cas.b} °C pour un signal de 0 à 10 V. Il lit ${nb(v, 2)} V.<br/><br/><strong>Quelle est la température mesurée, en °C, arrondie au dixième ?</strong>`,
+          answer: t, tolerance: 0.15, unit: '°C',
+          pieges: [v / 10 * e, v / 10 * cas.b],
+          hint: 'Cherche quelle fraction de l\'étendue de mesure représente la tension, puis pars de la valeur minimale de la sonde.',
           solution: [
-            `$S = ${Vmax} / ${scenario.Xmax} = ${String(S).replace('.', '{,}')}$ V/${scenario.unit}`,
-            `$X = V / S = ${String(V).replace('.', '{,}')} / ${String(S).replace('.', '{,}')}$`,
-            `$X = ${String(X).replace('.', '{,}')}$ ${scenario.unit}`
+            `Étendue de mesure :$$${cas.b} - (${fr(cas.a, 0)}) = ${e}\\ \\text{°C}$$`,
+            `Température mesurée :$$\\begin{aligned} \\theta &= ${fr(cas.a, 0)} + \\dfrac{${fr(v, 2)}}{10} \\times ${e} \\\\[8pt] \\theta &= ${fr(t, 1)}\\ \\text{°C} \\end{aligned}$$`
           ]
         };
       }
     },
-
-    probleme: {
-      context: 'Une sonde Pt100 ($R_0 = 100$ Ω à $0°$C, sensibilité $0{,}385$ Ω/°C) est placée dans un pont de Wheatstone (trois résistances fixes de $100$ Ω, alimentation $E = 10$ V). On mesure une tension $\\Delta V = 0{,}481$ V.',
-      tasks: [
-        'Calculer la variation de résistance $\\Delta R$ à partir de la tension mesurée : $\\Delta R = 4R_0 \\cdot \\Delta V / E$.',
-        'En déduire la température $T = \\Delta R / S_{\\text{Pt}}$ (avec $S_{\\text{Pt}} = 0{,}385$ Ω/°C).',
-        'On effectue $n = 25$ mesures de température avec un écart-type $\\sigma = 0{,}8$ °C. Calculer l\'incertitude type $u$ et l\'incertitude élargie $U$ ($k = 2$).'
-      ],
-      solutions: [
-        '$\\Delta R = 4 \\times 100 \\times 0{,}481 / 10 = 400 \\times 0{,}481 / 10 = 19{,}24$ Ω.',
-        '$T = \\Delta R / S_{\\text{Pt}} = 19{,}24 / 0{,}385 = 49{,}97 \\approx 50$ °C.',
-        '$u = \\sigma / \\sqrt{n} = 0{,}8 / \\sqrt{25} = 0{,}8 / 5 = 0{,}16$ °C. $U = 2u = 0{,}32$ °C. Résultat : $T = 50{,}0 \\pm 0{,}3$ °C.'
-      ],
-      finalAnswer: '$\\Delta R = 19{,}24$ Ω, $T \\approx 50$ °C. $U = \\pm 0{,}32$ °C (confiance 95%).'
+    {
+      titre: 'Le pas du convertisseur, en unités mesurées',
+      source: null,
+      generate() {
+        const cas = pick([
+          { g: 'une pression d\'air', t: 'dans la gaine de soufflage d\'un cinéma', u: 'Pa', ut: '\\text{Pa}', e: [10, 25] },
+          { g: 'un débit d\'air', t: 'à la sortie d\'un caisson d\'extraction', u: 'm³/h', ut: '\\text{m}^3\\text{/h}', e: [20, 120] }
+        ]);
+        const e = 100 * rand(...cas.e), n = pick([8, 10, 12]);
+        const q = parseFloat((e / 2 ** n).toFixed(2));
+        return {
+          statement: `Un transmetteur mesure ${cas.g} ${cas.t}, de 0 à ${nb(e)} ${cas.u}. Son signal 0–10 V arrive sur l'entrée d'un automate, équipée d'un convertisseur de ${n} bits qui couvre toute la plage 0–10 V.<br/><br/>La cliente demande si l'automate verra de petites variations.<br/><br/><strong>Quelle variation correspond à un pas du convertisseur, en ${cas.u}, arrondie au centième ?</strong>`,
+          answer: q, tolerance: Math.max(0.006, 0.01 * q), unit: cas.u,
+          pieges: [e / n, 10 / 2 ** n, e / (2 * n)],
+          hint: 'Calcule le nombre de valeurs possibles avec une puissance de 2, puis partage l\'étendue de mesure en autant de pas.',
+          solution: [
+            `Nombre de valeurs possibles :$$2^{${n}} = ${2 ** n}$$`,
+            `Un pas, ramené à la grandeur mesurée :$$q = \\dfrac{${e}}{${2 ** n}} = ${fr(q, 2)}\\ ${cas.ut}$$`,
+            'L\'automate ne distingue pas deux valeurs plus proches que ce pas. La précision du transmetteur s\'ajoute à cette limite.'
+          ]
+        };
+      }
     },
-
-    evaluation: {
-      title: 'Évaluation — Capteurs Industriels',
-      duration: '20 min',
-      questions: [
-        {
-          statement: 'Un capteur délivre $0$ à $5$ V pour $0$ à $200$ bar. Calculer la sensibilité (en mV/bar).',
-          type: 'numeric',
-          answer: 25,
-          tolerance: 0.1,
-          unit: 'mV/bar',
-          points: 2,
-          correction: '$S = 5000/200 = 25$ mV/bar.'
-        },
-        {
-          statement: 'Un pont de Wheatstone ($R_0 = 120$ Ω, $E = 5$ V) a une branche dont la résistance varie de $\\Delta R = 2$ Ω. La tension de déséquilibre est (en mV, arrondi à l\'entier) :',
-          type: 'numeric',
-          answer: 21,
-          tolerance: 1,
-          unit: 'mV',
-          points: 3,
-          correction: '$\\Delta V \\approx E \\cdot \\Delta R / (4R_0) = 5 \\times 2 / (4 \\times 120) = 10/480 = 0{,}0208$ V $= 20{,}8$ mV $\\approx 21$ mV.'
-        },
-        {
-          statement: 'La résolution d\'un CAN est :',
-          type: 'multiple-choice',
-          options: [
-            'L\'écart entre la mesure et la valeur vraie',
-            'La plus petite variation détectable, liée au nombre de bits',
-            'La plage de fonctionnement du capteur',
-            'La pente de la courbe d\'étalonnage'
-          ],
-          answer: 1,
-          points: 2,
-          correction: 'La résolution est la plus petite variation détectable : $EM / 2^n$ pour un CAN $n$ bits. C\'est différent de la précision (écart à la valeur vraie) et de la sensibilité (pente).'
-        },
-        {
-          statement: 'Après $n = 16$ mesures d\'écart-type $\\sigma = 0{,}4$ °C, l\'incertitude élargie ($k = 2$) est (en °C) :',
-          type: 'numeric',
-          answer: 0.2,
-          tolerance: 0.01,
-          unit: '°C',
-          points: 3,
-          correction: '$u = \\sigma/\\sqrt{n} = 0{,}4/\\sqrt{16} = 0{,}4/4 = 0{,}1$ °C. $U = 2u = 0{,}2$ °C.'
-        }
+    {
+      titre: 'Une Pt100 au bout d\'un long câble',
+      source: null,
+      generate() {
+        const cas = pick([
+          { t: 'le ballon de stockage d\'un hôtel', l: [15, 45] },
+          { t: 'la sonde d\'un capteur solaire en toiture', l: [20, 60] },
+          { t: 'une chambre froide au fond d\'un entrepôt', l: [30, 80] }
+        ]);
+        const l = rand(...cas.l), s = pick([0.5, 0.75, 1.5]);
+        const r = parseFloat((2 * 0.017 * l / s).toFixed(2)), e = parseFloat((r / 0.385).toFixed(1));
+        return {
+          statement: `Une sonde Pt100 mesure la température pour ${cas.t}. Elle est reliée au régulateur par un câble à deux fils de cuivre, long de ${l} m et de section ${nb(s, s === 0.75 ? 2 : 1)} mm². Le régulateur ne sait pas séparer la résistance des fils de celle de la sonde.<br/><br/>Données : résistivité du cuivre 0,017 Ω·mm²/m ; sensibilité de la sonde 0,385 Ω/°C.<br/><br/><strong>De combien la température affichée est-elle trop élevée, en °C, arrondie au dixième ?</strong>`,
+          answer: e, tolerance: Math.max(0.06, 0.015 * e), unit: '°C',
+          pieges: [e / 2, r, r * 0.385],
+          hint: 'Le courant fait l\'aller et le retour : compte deux fois la longueur. Convertis ensuite la résistance des fils en degrés avec la sensibilité.',
+          solution: [
+            `Résistance des deux fils :$$R = 0{,}017 \\times \\dfrac{2 \\times ${l}}{${fr(s, s === 0.75 ? 2 : 1)}} = ${fr(r, 2)}\\ \\text{Ω}$$`,
+            `Écart de température équivalent :$$\\dfrac{${fr(r, 2)}}{0{,}385} = ${fr(e, 1)}\\ \\text{°C}$$`,
+            'Un montage à trois ou quatre fils supprime presque cette erreur. On peut aussi placer un transmetteur 4–20 mA près de la sonde.'
+          ]
+        };
+      }
+    },
+    {
+      titre: 'Incertitude d\'une série de mesures',
+      source: null,
+      generate() {
+        const cas = pick([
+          { t: 'le débit d\'une bouche d\'extraction', u: 'm³/h', ut: '\\text{m}^3\\text{/h}', m: [45, 90], s: [3, 8], d: 1, a: 'au dixième' },
+          { t: 'la température de soufflage d\'un climatiseur', u: '°C', ut: '\\text{°C}', m: [12, 18], s: [0.4, 0.9], d: 2, a: 'au centième' }
+        ]);
+        const n = rand(6, 25), m = randFloat(cas.m[0], cas.m[1], 1), s = randFloat(cas.s[0], cas.s[1], cas.d);
+        const u1 = parseFloat((s / Math.sqrt(n)).toFixed(3)), u = parseFloat((2 * u1).toFixed(cas.d));
+        return {
+          statement: `Pour un rapport de mise au point, Sofia mesure ${n} fois de suite ${cas.t}. La moyenne est de ${nb(m, 1)} ${cas.u} et l'écart type de ${nb(s, cas.d)} ${cas.u}. L'appareil vient d'être vérifié : on ne tient compte que de la dispersion des mesures.<br/><br/><strong>Quelle est l'incertitude élargie de la moyenne, pour une confiance d'environ 95 %, en ${cas.u}, arrondie ${cas.a} ?</strong>`,
+          answer: u, tolerance: cas.d === 1 ? 0.1 : 0.012, unit: cas.u,
+          pieges: [2 * s, u / 2, 2 * s / n],
+          hint: 'Divise l\'écart type par la racine carrée du nombre de mesures. Multiplie ensuite par 2.',
+          solution: [
+            `Incertitude-type de la moyenne :$$u = \\dfrac{${fr(s, cas.d)}}{\\sqrt{${n}}} = ${fr(u1, 3)}\\ ${cas.ut}$$`,
+            `Incertitude élargie :$$U = 2 \\times ${fr(u1, 3)} = ${fr(u, cas.d)}\\ ${cas.ut}$$`,
+            `La moyenne est donc connue à ${nb(u, cas.d)} ${cas.u} près. Pour diviser cette incertitude par 2, il faudrait quatre fois plus de mesures.`
+          ]
+        };
+      }
+    },
+    {
+      titre: 'La sonde de CO₂ d\'un centre aquatique',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2025',
+      enonce: 'Dans un centre aquatique, une sonde de CO₂ pilote le débit d\'air neuf. Elle mesure de 0 à 2 000 ppm et délivre un signal 0–10 V. Sa notice garantit une précision de 50 ppm, plus 2 % de la valeur mesurée. Elle est reliée à une entrée 0–10 V de 12 bits.<br/><br/><strong>1. Quelle tension délivre-t-elle dans un air extérieur à 400 ppm ?<br/>2. En pleine affluence, on mesure 5,5 V. Quelle est la concentration, et entre quelles limites se trouve-t-elle ?<br/>3. Calcule le pas du convertisseur en ppm. Limite-t-il la qualité de la mesure ?<br/>4. Dans quelle gaine faut-il placer la sonde ? Justifie.</strong>',
+      correction: [
+        '<strong>1.</strong> La tension est proportionnelle à la concentration :$$U = \\dfrac{400}{2000} \\times 10 = 2{,}0\\ \\text{V}$$',
+        '<strong>2.</strong> Concentration mesurée :$$\\dfrac{5{,}5}{10} \\times 2000 = 1100\\ \\text{ppm}$$Précision à cette valeur :$$50 + 0{,}02 \\times 1100 = 72\\ \\text{ppm}$$La concentration se trouve entre 1 028 et 1 172 ppm.',
+        '<strong>3.</strong> Un CAN 12 bits distingue 4 096 valeurs :$$q = \\dfrac{2000}{4096} = 0{,}49\\ \\text{ppm}$$Ce pas est environ 150 fois plus petit que l\'erreur possible de la sonde. Le convertisseur ne limite donc pas la mesure : c\'est la sonde qui fixe sa qualité.',
+        '<strong>4.</strong> Il faut la placer dans la gaine de reprise. L\'air repris vient de toute la halle et représente l\'air respiré par les baigneurs. Dans la gaine d\'air neuf, elle mesurerait seulement l\'air extérieur.'
+      ]
+    },
+    {
+      titre: 'Surveiller l\'encrassement d\'un filtre',
+      type: 'libre',
+      source: 'D\'après le sujet de BTS FED, session 2022',
+      enonce: 'Dans la centrale d\'air d\'un hangar, un pressostat différentiel surveille le filtre d\'air neuf. Son contact change d\'état quand la différence de pression atteint 150 Pa.<br/><br/><strong>1. Où faut-il raccorder les deux prises de pression du pressostat ?<br/>2. Pourquoi la différence de pression augmente-t-elle avec le temps ?<br/>3. Le signal du pressostat est-il analogique ou tout ou rien ? Sur quel type d\'entrée de l\'automate le raccorde-t-on ?<br/>4. L\'exploitant voudrait suivre l\'encrassement jour après jour. Quel appareil lui proposes-tu ?</strong>',
+      correction: [
+        '<strong>1.</strong> Une prise se place juste avant le filtre et l\'autre juste après. La pression la plus élevée est du côté où l\'air arrive : on y raccorde la prise haute pression.',
+        '<strong>2.</strong> Les poussières bouchent peu à peu le filtre. L\'air passe plus difficilement et la perte de charge augmente, pour un même débit. À 150 Pa, l\'automate demande le remplacement du filtre.',
+        '<strong>3.</strong> Le signal est tout ou rien : le contact est ouvert ou fermé. On le raccorde sur une entrée numérique, souvent notée DI.',
+        '<strong>4.</strong> Il faut un transmetteur de pression différentielle, avec une sortie 0–10 V ou 4–20 mA, sur une entrée analogique. L\'automate enregistre alors la perte de charge et permet de prévoir le remplacement. Pour comparer les jours entre eux, il faut relever la valeur au même débit.'
+      ]
+    },
+    {
+      titre: 'Pont de Wheatstone : quand la formule simple ne suffit plus',
+      type: 'libre',
+      source: null,
+      enonce: 'Une sonde Pt100 est placée dans un pont de Wheatstone, avec trois résistances fixes de 100 Ω. Le pont est alimenté sous 10 V. La sonde mesure une eau à 50 °C.<br/><br/><strong>1. Calcule la variation de résistance de la sonde par rapport à 0 °C.<br/>2. Calcule la tension du pont avec la formule simple.<br/>3. Calcule la tension avec la formule exacte.<br/>4. Un régulateur utilise la formule simple. Quelle température affiche-t-il ? Conclus.</strong>',
+      correction: [
+        '<strong>1.</strong> La sonde gagne 0,385 Ω par degré :$$\\Delta R = 0{,}385 \\times 50 = 19{,}25\\ \\text{Ω}$$',
+        '<strong>2.</strong> Formule simple :$$\\Delta V = \\dfrac{10 \\times 19{,}25}{4 \\times 100} = 0{,}481\\ \\text{V}$$',
+        '<strong>3.</strong> Formule exacte :$$\\begin{aligned} \\Delta V &= \\dfrac{10 \\times 19{,}25}{4 \\times 100 + 2 \\times 19{,}25} \\\\[8pt] \\Delta V &= \\dfrac{192{,}5}{438{,}5} = 0{,}439\\ \\text{V} \\end{aligned}$$',
+        '<strong>4.</strong> Le régulateur reçoit 0,439 V. Avec la formule simple, il en déduit :$$\\Delta R = \\dfrac{0{,}439 \\times 400}{10} = 17{,}56\\ \\text{Ω}$$$$\\theta = \\dfrac{17{,}56}{0{,}385} = 45{,}6\\ \\text{°C}$$Il affiche 45,6 °C au lieu de 50 °C. La variation atteint presque 20 % de la résistance de base : elle n\'est plus très petite. Il faut la formule exacte ou un conditionneur qui corrige cet écart.'
       ]
     }
-  });
+  ],
+
+  probleme: {
+    context: 'Dans un immeuble de bureaux, un ventilateur maintient une pression constante dans la gaine de soufflage. Un transmetteur mesure cette pression de 0 à 500 Pa et délivre un courant 4–20 mA. Son erreur maximale vaut 1 % de l\'étendue de mesure.<br/><br/>Le courant traverse une résistance de 250 Ω. La tension obtenue arrive sur une entrée 0–10 V de l\'automate, avec un convertisseur de 12 bits. La consigne est de 300 Pa. Un jour, la pression réelle est de 320 Pa.',
+    tasks: [
+      'Calculer le courant délivré par le transmetteur, puis la tension à l\'entrée de l\'automate.',
+      'Calculer le nombre fourni par le convertisseur.',
+      'Calculer le pas du convertisseur, en pascals, et le comparer à l\'erreur du transmetteur.',
+      'Calculer l\'écart entre la consigne et la mesure. Dans quel sens l\'automate doit-il agir sur le ventilateur ?',
+      'Un rongeur coupe le câble du transmetteur. Quelle pression l\'automate calcule-t-il ? Que risque-t-il de faire si aucun défaut n\'est programmé ?'
+    ],
+    solutions: [
+      'Courant du transmetteur :$$I = 4 + \\dfrac{320}{500} \\times 16 = 14{,}24\\ \\text{mA}$$Tension aux bornes de la résistance :$$U = 250 \\times 0{,}01424 = 3{,}56\\ \\text{V}$$',
+      'Le convertisseur partage 10 V en 4 096 pas :$$N = \\dfrac{3{,}56}{10} \\times 4096 = 1458$$',
+      'Un pas en tension :$$q = \\dfrac{10}{4096} = 2{,}44 \\times 10^{-3}\\ \\text{V}$$De 0 à 500 Pa, la tension passe de 1 à 5 V, soit 125 Pa par volt :$$125 \\times 2{,}44 \\times 10^{-3} = 0{,}31\\ \\text{Pa}$$L\'erreur du transmetteur atteint 1 % de 500 Pa, soit 5 Pa. Elle est bien plus grande que le pas : le convertisseur convient.',
+      'Écart :$$300 - 320 = -20\\ \\text{Pa}$$La pression est trop forte : l\'automate doit réduire la vitesse du ventilateur. L\'écart dépasse les 5 Pa d\'erreur possible, il est donc bien réel.',
+      'Le courant est nul, donc la tension aussi. Le calcul donne :$$p = (0 - 1) \\times 125 = -125\\ \\text{Pa}$$L\'automate croit que la pression est très basse et accélère le ventilateur jusqu\'au maximum. Il faut programmer une alarme dès que le courant passe nettement sous 4 mA et imposer une vitesse de repli.'
+    ],
+    finalAnswer: 'Le transmetteur délivre 14,24 mA et l\'automate lit 1458, soit 320 Pa à 5 Pa près. Le signal 4–20 mA permet de reconnaître un câble coupé, à condition de programmer l\'alarme.'
+  }
+});

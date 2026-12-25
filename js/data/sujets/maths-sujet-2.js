@@ -18,10 +18,11 @@ window.SUJETS.push({
 <title id="ms2-c-t">Répartition des longueurs de tubes</title>
 <desc id="ms2-c-d">Courbe en cloche centrée sur 600,2 mm. Deux traits verticaux marquent les limites de tolérance, 598,5 mm et 601,5 mm. La limite haute est plus proche du centre que la limite basse.</desc>
 <path class="axe" opacity="0.25" d="M44 30V206"/>
-<path class="axe" opacity="0.25" d="M104.4 30V206"/>
-<path class="axe" opacity="0.25" d="M164.8 30V206"/>
-<path class="axe" opacity="0.25" d="M225.2 30V206"/>
-<path class="axe" opacity="0.25" d="M285.6 30V206"/>
+<path class="axe" opacity="0.25" d="M94.3 30V206"/>
+<path class="axe" opacity="0.25" d="M144.7 30V206"/>
+<path class="axe" opacity="0.25" d="M195 30V206"/>
+<path class="axe" opacity="0.25" d="M245.3 30V206"/>
+<path class="axe" opacity="0.25" d="M295.7 30V206"/>
 <path class="axe" opacity="0.25" d="M346 30V206"/>
 <path class="axe" opacity="0.25" d="M44 206H346"/>
 <path class="axe" opacity="0.25" d="M44 162H346"/>
@@ -29,11 +30,12 @@ window.SUJETS.push({
 <path class="axe" opacity="0.25" d="M44 74H346"/>
 <path class="axe" opacity="0.25" d="M44 30H346"/>
 <path class="axe" d="M44 26V206H346"/>
-<text class="texte-doux" x="44" y="222" font-size="13" text-anchor="middle">598</text>
-<text class="texte-doux" x="104.4" y="222" font-size="13" text-anchor="middle">599</text>
-<text class="texte-doux" x="164.8" y="222" font-size="13" text-anchor="middle">600</text>
-<text class="texte-doux" x="225.2" y="222" font-size="13" text-anchor="middle">601</text>
-<text class="texte-doux" x="285.6" y="222" font-size="13" text-anchor="middle">602</text>
+<text class="texte-doux" x="44" y="222" font-size="13" text-anchor="middle">597</text>
+<text class="texte-doux" x="94.3" y="222" font-size="13" text-anchor="middle">598</text>
+<text class="texte-doux" x="144.7" y="222" font-size="13" text-anchor="middle">599</text>
+<text class="texte-doux" x="195" y="222" font-size="13" text-anchor="middle">600</text>
+<text class="texte-doux" x="245.3" y="222" font-size="13" text-anchor="middle">601</text>
+<text class="texte-doux" x="295.7" y="222" font-size="13" text-anchor="middle">602</text>
 <text class="texte-doux" x="346" y="222" font-size="13" text-anchor="middle">603</text>
 <text class="texte-doux" x="38" y="210" font-size="13" text-anchor="end">0</text>
 <text class="texte-doux" x="38" y="166" font-size="13" text-anchor="end">0,2</text>
@@ -42,13 +44,13 @@ window.SUJETS.push({
 <text class="texte-doux" x="38" y="34" font-size="13" text-anchor="end">0,8</text>
 <text class="texte-doux" x="4" y="14" font-size="13">Densité</text>
 <text class="texte-doux" x="346" y="242" font-size="13" text-anchor="end">Longueur L (mm)</text>
-<path class="trait" d="M44 205.8L47.4 205.8L50.7 205.7L54.1 205.5L57.4 205.4L60.8 205.1L64.1 204.8L67.5 204.5L70.8 204L74.2 203.4L77.6 202.6L80.9 201.6L84.3 200.4L87.6 199L91 197.2L94.3 195.1L97.7 192.6L101 189.6L104.4 186.2L107.8 182.3L111.1 177.8L114.5 172.8L117.8 167.2L121.2 161.1L124.5 154.5L127.9 147.3L131.2 139.8L134.6 131.9L138 123.8L141.3 115.6L144.7 107.5L148 99.5L151.4 91.8L154.7 84.6L158.1 78.1L161.4 72.4L164.8 67.6L168.2 63.9L171.5 61.3L174.9 59.9L178.2 59.8L181.6 60.9L184.9 63.3L188.3 66.8L191.6 71.4L195 76.9L198.4 83.3L201.7 90.3L205.1 97.9L208.4 105.8L211.8 114L215.1 122.2L218.5 130.3L221.8 138.3L225.2 145.9L228.6 153.1L231.9 159.8L235.3 166L238.6 171.7L242 176.9L245.3 181.4L248.7 185.5L252 189L255.4 192L258.8 194.6L262.1 196.8L265.5 198.6L268.8 200.1L272.2 201.4L275.5 202.4L278.9 203.2L282.2 203.9L285.6 204.4L289 204.8L292.3 205.1L295.7 205.3L299 205.5L302.4 205.6L305.7 205.7L309.1 205.8L312.4 205.9L315.8 205.9L319.2 205.9L322.5 206L325.9 206L329.2 206L332.6 206L335.9 206L339.3 206L342.6 206L346 206"/>
-<path class="froid" d="M74.2 206L74.2 85"/>
-<path class="froid" d="M255.4 206L255.4 85"/>
-<path class="pointille" d="M176.9 206L176.9 59.7"/>
-<text class="texte" x="74.2" y="79.5" font-size="13" text-anchor="middle">598,5 mm</text>
-<text class="texte" x="258.4" y="79.5" font-size="13" text-anchor="middle">601,5 mm</text>
-<text class="accent" x="176.9" y="52" font-size="13" text-anchor="middle">Centre : 600,2 mm</text>
+<path class="trait" d="M44 206L47.4 206L50.7 206L54.1 206L57.4 206L60.8 206L64.1 206L67.5 206L70.8 206L74.2 206L77.6 206L80.9 206L84.3 206L87.6 205.9L91 205.9L94.3 205.8L97.7 205.7L101 205.6L104.4 205.4L107.8 205.2L111.1 204.8L114.5 204.4L117.8 203.7L121.2 202.9L124.5 201.8L127.9 200.4L131.2 198.6L134.6 196.4L138 193.6L141.3 190.2L144.7 186.2L148 181.4L151.4 175.9L154.7 169.5L158.1 162.4L161.4 154.5L164.8 145.9L168.2 136.7L171.5 127.1L174.9 117.3L178.2 107.5L181.6 97.9L184.9 88.9L188.3 80.6L191.6 73.5L195 67.6L198.4 63.3L201.7 60.6L205.1 59.7L208.4 60.6L211.8 63.3L215.1 67.6L218.5 73.5L221.8 80.6L225.2 88.9L228.6 97.9L231.9 107.5L235.3 117.3L238.6 127.1L242 136.7L245.3 145.9L248.7 154.5L252 162.4L255.4 169.5L258.8 175.9L262.1 181.4L265.5 186.2L268.8 190.2L272.2 193.6L275.5 196.4L278.9 198.6L282.2 200.4L285.6 201.8L289 202.9L292.3 203.7L295.7 204.4L299 204.8L302.4 205.2L305.7 205.4L309.1 205.6L312.4 205.7L315.8 205.8L319.2 205.9L322.5 205.9L325.9 206L329.2 206L332.6 206L335.9 206L339.3 206L342.6 206L346 206"/>
+<path class="froid" d="M119.5 206L119.5 85"/>
+<path class="froid" d="M270.5 206L270.5 85"/>
+<path class="pointille" d="M205.1 206L205.1 59.7"/>
+<text style="paint-order:stroke;stroke:var(--al-fond);stroke-width:5px" class="texte" x="119.5" y="79.5" font-size="13" text-anchor="middle">598,5 mm</text>
+<text style="paint-order:stroke;stroke:var(--al-fond);stroke-width:5px" class="texte" x="273" y="79.5" font-size="13" text-anchor="middle">601,5 mm</text>
+<text style="paint-order:stroke;stroke:var(--al-fond);stroke-width:5px" class="accent" x="205.1" y="52" font-size="13" text-anchor="middle">Centre : 600,2 mm</text>
 </svg><p>Répartition des longueurs à la sortie de la machine. Les traits bleus sont les limites de tolérance.</p>`
     },
     {
@@ -226,7 +228,7 @@ window.SUJETS.push({
           correction: [
             'Pour la loi normale centrée réduite, $P(-1{,}96 \\leq Z \\leq 1{,}96) \\approx 0{,}95$. Donc :$$h = 1{,}96 \\times 0{,}1 = 0{,}196$$',
             'Zone d\'acceptation de $H_0$, en mm :$$[599{,}804\\ ;\\ 600{,}196]$$',
-            'Règle de décision : on prélève 36 tubes et on calcule leur longueur moyenne. Si elle est dans cet intervalle, on accepte $H_0$. Sinon, on rejette $H_0$ et on accepte $H_1$, avec un risque de 5 % de se tromper.'
+            'Règle de décision : on prélève 36 tubes et on calcule leur longueur moyenne. Si elle est dans cet intervalle, on accepte $H_0$. Sinon, on rejette $H_0$ et on accepte $H_1$. Le risque de rejeter $H_0$ alors que la machine est bien réglée est de 5 %.'
           ]
         },
         {

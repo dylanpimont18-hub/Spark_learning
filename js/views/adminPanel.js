@@ -241,7 +241,7 @@ var AdminPanel = {
 
     var gridHtml = '<div class="admin-modules-grid">' +
       modules.map(function(m) {
-        var subject = getSubjectDefm.subject;
+        var subject = getSubjectDef(m.subject);
         var access = getModuleAccess(m.id);
         var statusLabel = access.locked
           ? '<span class="badge badge-admin-locked">🔒 Verrouillé</span>'

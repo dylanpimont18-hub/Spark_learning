@@ -157,7 +157,7 @@ window.SUJETS.push({
 <circle class="point" cx="189" cy="75" r="4.5"/>
 <circle class="point" cx="189" cy="275" r="4.5"/>
 <text class="accent" x="183" y="65" font-size="13" text-anchor="middle">PF1</text>
-<text class="accent" x="167" y="265" font-size="13" text-anchor="middle">PF1</text>
+<text class="accent" x="201" y="292" font-size="13">PF1</text>
 <text class="texte" x="38" y="174" font-size="13" text-anchor="end">0</text>
 <text class="texte" x="38" y="149" font-size="13" text-anchor="end">1</text>
 <text class="texte" x="38" y="124" font-size="13" text-anchor="end">2</text>
@@ -179,8 +179,8 @@ window.SUJETS.push({
 <text class="texte" x="225" y="346" font-size="13" text-anchor="middle">3</text>
 <text class="texte" x="285" y="186" font-size="13" text-anchor="middle">4</text>
 <text class="texte" x="285" y="346" font-size="13" text-anchor="middle">4</text>
-<text class="texte" x="52" y="16" font-size="13">Hm (m)</text>
-<text class="texte" x="52" y="212" font-size="13">Puissance absorbée (W)</text>
+<text class="texte-doux" x="52" y="16" font-size="13">Hm (m)</text>
+<text class="texte-doux" x="52" y="212" font-size="13">Puissance absorbée (W)</text>
 <text class="texte" x="350" y="186" font-size="13" text-anchor="end">Q (m³/h)</text>
 <text class="texte" x="350" y="346" font-size="13" text-anchor="end">Q (m³/h)</text>
 </svg>Le circulateur fonctionne en pression variable : sa hauteur manométrique suit la droite tracée quand le débit change. Le point PF1 est le régime nominal.<table><thead><tr><th>Grandeur</th><th>PF1 (2,4 m³/h)</th></tr></thead><tbody><tr><td>Hauteur manométrique</td><td>3,80 m</td></tr><tr><td>Puissance absorbée</td><td>50 W</td></tr><tr><td>Puissance utile</td><td>24,8 W</td></tr><tr><td>Rendement</td><td>49,7 %</td></tr><tr><td>Énergie pour 230 jours</td><td>276 kWh</td></tr></tbody></table>`
@@ -534,8 +534,8 @@ window.SUJETS.push({
 <text class="texte" x="308" y="58" font-size="13">S</text>
 <text class="texte" x="196" y="135" font-size="13">Roue</text>
 <text class="texte" x="272" y="90" font-size="13">Batterie</text>
-<text class="texte" x="250" y="40" font-size="13">100 %</text>
-<text class="texte" x="46" y="16" font-size="13">r (g/kg air sec)</text>
+<text class="texte-doux" x="250" y="40" font-size="13">100 %</text>
+<text class="texte-doux" x="46" y="16" font-size="13">r (g/kg air sec)</text>
 <text class="texte-doux" x="345" y="228" font-size="13" text-anchor="end">Température (°C)</text>
 <text class="texte" x="74" y="206" font-size="13" text-anchor="middle">−11</text>
 <text class="texte" x="282" y="206" font-size="13" text-anchor="middle">15,8</text>
@@ -628,7 +628,7 @@ window.SUJETS.push({
 <text class="texte" x="309" y="177" font-size="13" text-anchor="middle">28</text>
 <text class="texte" x="38" y="64" font-size="13" text-anchor="end">100</text>
 <text class="texte" x="38" y="164" font-size="13" text-anchor="end">0</text>
-<text class="texte" x="50" y="20" font-size="13">Ouverture (%)</text>
+<text class="texte-doux" x="50" y="20" font-size="13">Ouverture (%)</text>
 <text class="texte-doux" x="345" y="200" font-size="13" text-anchor="end">Température de reprise (°C)</text>
 <text class="texte" x="98" y="98" font-size="13">Eau chaude</text>
 <text class="texte" x="278" y="98" font-size="13" text-anchor="end">Eau glacée</text>

@@ -345,7 +345,7 @@ window.SUJETS.push({
         {
           enonce: 'En septembre, une salle de classe est à 29 °C avec 50 % d\'humidité relative. Le bureau d\'études propose des ventilateurs de plafond. La température ressentie ne doit pas dépasser 26 °C.<br/><br/><strong>Vérifie qu\'une vitesse d\'air de 0,5 m/s suffit, puis explique pourquoi une vitesse de 1 m/s ne serait pas adaptée.</strong>',
           documents: [3],
-          points: 0.75,
+          points: 0.5,
           correction: [
             'Lecture à 50 % d\'humidité relative et 0,5 m/s : la variation ressentie est de −3,5 °C.',
             '$$\\begin{aligned} \\theta_{\\text{ressentie}} &= 29 - 3{,}5 \\\\[8pt] \\theta_{\\text{ressentie}} &= 25{,}5\\ \\text{°C} \\end{aligned}$$',
@@ -390,7 +390,7 @@ window.SUJETS.push({
         {
           enonce: 'À la mise en service, tu contrôles la pompe de charge de la pompe à chaleur. Le débit attendu est de 30,8 m³/h.<br/><br/><strong>Calcule la hauteur manométrique mesurée, lis le débit sur la courbe et calcule l\'écart en pourcentage par rapport au débit attendu. Propose une cause et une action.</strong>',
           documents: [6],
-          points: 1,
+          points: 0.75,
           correction: [
             '$$\\begin{aligned} \\Delta p &= 2{,}6 - 2 = 0{,}6\\ \\text{bar} \\\\[8pt] H_m &= 0{,}6 \\times 10 = 6\\ \\text{m} \\end{aligned}$$',
             'Sur la courbe, 6 m correspond à un débit d\'environ 27,5 m³/h.',
@@ -413,7 +413,7 @@ window.SUJETS.push({
         {
           enonce: 'Le chauffage du lycée demande 180 MWh par an. La pompe à chaleur en fournit 90 % avec un COP moyen de 4,5. Le champ compte 49 sondes de 90 m. L\'été, le rafraîchissement rend au sol 11,5 kWh par mètre de sonde et par an.<br/><br/><strong>Calcule l\'énergie prélevée dans le sol par mètre de sonde et par an, puis explique l\'intérêt des vannes en attente du schéma.</strong>',
           documents: [5],
-          points: 1,
+          points: 0.75,
           correction: [
             'Énergie fournie par la pompe à chaleur : $$\\begin{aligned} E_c &= 0{,}90 \\times 180 = 162\\ \\text{MWh} \\end{aligned}$$',
             'Énergie électrique consommée : $$\\begin{aligned} E_a &= \\dfrac{162}{4{,}5} = 36\\ \\text{MWh} \\end{aligned}$$',
@@ -445,7 +445,7 @@ window.SUJETS.push({
         {
           enonce: 'Le réseau du plancher a une vanne à trois voies, alors que le réseau des centrales d\'air n\'en a pas. Le cahier des charges limite la température de départ du plancher à 37 °C au plus en hiver et à 16 °C au moins en été.<br/><br/><strong>Explique comment la puissance est réglée sur les réseaux sans vanne à trois voies. Donne le montage et la fonction de la vanne du plancher. Indique la sécurité à prévoir sur ce départ.</strong>',
           documents: [8],
-          points: 1,
+          points: 0.75,
           correction: [
             'Réseaux sans vanne à trois voies : la puissance est réglée en faisant varier le débit. Les vannes 2 voies des émetteurs s\'ouvrent ou se ferment, et la pompe à vitesse variable s\'adapte.',
             'Vanne du plancher : elle est montée en <strong>mélange</strong>. Le débit dans le plancher reste constant et sa température varie. L\'hiver, elle mélange l\'eau à 40 °C avec le retour à 27 °C pour obtenir 32 °C. L\'été, elle mélange l\'eau à 10 °C avec le retour à 21 °C pour obtenir 18 °C.',
@@ -482,7 +482,7 @@ window.SUJETS.push({
         {
           enonce: 'La pompe A tourne depuis 20 heures. Q10 et Q11 sont enclenchés. KA2, KA5, KA6 et KM10 sont alimentés, KM11 ne l\'est pas. Le pressostat CSP détecte alors un manque d\'eau.<br/><br/><strong>Décris, dans l\'ordre et composant par composant, la réaction du système. Précise si l\'automate est informé et si la pompe B peut démarrer.</strong>',
           documents: [9],
-          points: 1.25,
+          points: 1,
           correction: [
             '<table><thead><tr><th>Ordre</th><th>Composant</th><th>Nouvel état</th><th>Conséquence</th></tr></thead><tbody><tr><td>1</td><td>CSP</td><td>Ouvert</td><td>La bobine KA2 n\'est plus alimentée</td></tr><tr><td>2</td><td>KA2</td><td>Au repos</td><td>Son contact s\'ouvre dans le circuit de KM10 et de KM11</td></tr><tr><td>3</td><td>DI2</td><td>0</td><td>L\'automate est informé du manque d\'eau</td></tr><tr><td>4</td><td>KM10</td><td>Au repos</td><td>Ses contacts de puissance s\'ouvrent : la pompe A s\'arrête</td></tr><tr><td>5</td><td>DI6</td><td>0</td><td>L\'automate est informé de l\'arrêt de la pompe A</td></tr><tr><td>6</td><td>R1 et R2</td><td>Ouvertes</td><td>L\'automate retire les ordres de marche</td></tr></tbody></table>',
             'L\'automate est donc informé, par DI2 puis par DI6.',
@@ -516,7 +516,7 @@ window.SUJETS.push({
         {
           enonce: 'En occupation, le capteur de CO₂ règle l\'ouverture du volet d\'air neuf : 20 % à 600 ppm, 100 % à 1 000 ppm, de façon proportionnelle entre les deux.<br/><br/><strong>Explique le rôle de cette régulation, trace le graphe de l\'ouverture en fonction du taux de CO₂, puis calcule l\'ouverture à 800 ppm.</strong>',
           documents: [10],
-          points: 1,
+          points: 0.75,
           correction: [
             'Le taux de CO₂ augmente avec le nombre de personnes. Le capteur agit sur les moteurs des volets d\'air neuf et de recyclage : plus il y a de monde, plus on introduit d\'air neuf. Quand la salle est peu occupée, on évite de chauffer de l\'air neuf inutile.',
             `<figure class="al-figure"><svg viewBox="0 0 360 230" role="img" aria-labelledby="gc17-co2-t gc17-co2-d">
@@ -645,7 +645,7 @@ window.SUJETS.push({
         {
           enonce: '<strong>Donne le nom des circuits repérés 1 à 5 sur le schéma.</strong>',
           documents: [11],
-          points: 0.75,
+          points: 0.5,
           correction: [
             '1 : circuit solaire primaire, entre les capteurs et l\'échangeur.',
             '2 : circuit de charge des ballons, entre l\'échangeur et les ballons.',

@@ -149,9 +149,9 @@ window.MODULES.push({
       q: 'Sur un ventilateur triphasé neuf, l\'air sort dans le bon sens mais le débit est très faible. Que vérifie-t-on en premier ?',
       options: [
         'Le sens de rotation, car deux phases peuvent être inversées',
-        'La couleur de la gaine, qui indique le sens de l\'air',
+        'Le diamètre des gaines, car il fixe le débit du ventilateur',
         'Le réglage des bouches, car elles créent tout le débit',
-        'Le procès-verbal, car il fixe la vitesse du ventilateur'
+        'La température de l\'air, car un air froid ralentit le moteur'
       ],
       answer: 0,
       correction: 'Un ventilateur centrifuge qui tourne à l\'envers souffle quand même dans le bon sens, mais avec un débit très réduit. On le contrôle dès le premier démarrage, avant tout équilibrage.'
@@ -159,8 +159,8 @@ window.MODULES.push({
     {
       q: 'Que doit contenir un procès-verbal de mise en service pour être utile dans cinq ans ?',
       options: [
-        'Le nom des ouvriers présents et la météo du jour',
-        'Le prix de chaque appareil et le montant des travaux',
+        'Les débits prévus par l\'étude, sans les débits mesurés',
+        'Les notices des appareils et le montant des travaux',
         'Les valeurs mesurées, les réglages et les réserves',
         'La mention « conforme », sans détail, avec la signature'
       ],

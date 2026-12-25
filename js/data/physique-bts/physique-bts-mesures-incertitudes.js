@@ -69,7 +69,7 @@ window.MODULES.push({
     example: {
       statement: 'Un technicien mesure cinq fois la température d\'un bureau avec un thermomètre de contrôle : 20,1 ; 20,4 ; 20,2 ; 20,5 et 20,3 °C. La sonde de gestion technique indique 20,6 °C, avec une incertitude-type de 0,12 °C.<br/><br/>La sonde est-elle compatible avec le thermomètre de contrôle ?',
       steps: [
-        'Moyenne :$$\\bar{x} = \\dfrac{20{,}1 + 20{,}4 + 20{,}2 + 20{,}5 + 20{,}3}{5} = 20{,}3\\ \\text{°C}$$',
+        'Moyenne :$$\\bar{x} = \\dfrac{20{,}1 + 20{,}4 + 20{,}2 + 20{,}5 + 20{,}3}{5}$$$$\\bar{x} = 20{,}3\\ \\text{°C}$$',
         'La calculatrice donne l\'écart-type $s = 0{,}158\\ \\text{°C}$. Incertitude-type de la moyenne :$$u(\\bar{x}) = \\dfrac{0{,}158}{\\sqrt{5}} = 0{,}07\\ \\text{°C}$$',
         'Écart normalisé :$$\\begin{aligned} z &= \\dfrac{|20{,}6 - 20{,}3|}{\\sqrt{0{,}12^2 + 0{,}07^2}} \\\\[8pt] z &= \\dfrac{0{,}3}{0{,}139} = 2{,}2 \\end{aligned}$$'
       ],

@@ -62,8 +62,8 @@ window.SUJETS.push({
 <text class="texte-doux" x="346" y="282" font-size="13" text-anchor="end">Durée t (h)</text>
 <path class="trait" d="M44 60.9L47.4 63.6L50.7 66.2L54.1 68.8L57.4 71.4L60.8 73.8L64.1 76.3L67.5 78.6L70.8 81L74.2 83.2L77.6 85.5L80.9 87.6L84.3 89.7L87.6 91.8L91 93.9L94.3 95.8L97.7 97.8L101 99.7L104.4 101.5L107.8 103.4L111.1 105.1L114.5 106.9L117.8 108.6L121.2 110.2L124.5 111.9L127.9 113.5L131.2 115L134.6 116.5L138 118L141.3 119.5L144.7 120.9L148 122.3L151.4 123.7L154.7 125L158.1 126.3L161.4 127.6L164.8 128.8L168.2 130L171.5 131.2L174.9 132.4L178.2 133.5L181.6 134.7L184.9 135.7L188.3 136.8L191.6 137.9L195 138.9L198.4 139.9L201.7 140.9L205.1 141.8L208.4 142.7L211.8 143.7L215.1 144.5L218.5 145.4L221.8 146.3L225.2 147.1L228.6 147.9L231.9 148.7L235.3 149.5L238.6 150.3L242 151L245.3 151.8L248.7 152.5L252 153.2L255.4 153.8L258.8 154.5L262.1 155.2L265.5 155.8L268.8 156.4L272.2 157L275.5 157.6L278.9 158.2L282.2 158.8L285.6 159.4L289 159.9L292.3 160.4L295.7 161L299 161.5L302.4 162L305.7 162.5L309.1 163L312.4 163.4L315.8 163.9L319.2 164.3L322.5 164.8L325.9 165.2L329.2 165.6L332.6 166L335.9 166.4L339.3 166.8L342.6 167.2L346 167.6"/>
 <path class="pointille" d="M44 184.3L346 184.3"/>
-<text class="accent" x="231.2" y="131.8" font-size="13">y = f(t)</text>
-<text class="texte" x="56.1" y="202.8" font-size="13">Air de la chaufferie : 20 °C</text>
+<text style="paint-order:stroke;stroke:var(--al-fond);stroke-width:5px" class="accent" x="231.2" y="131.8" font-size="13">y = f(t)</text>
+<text style="paint-order:stroke;stroke:var(--al-fond);stroke-width:5px" class="texte" x="56.1" y="202.8" font-size="13">Air de la chaufferie : 20 °C</text>
 </svg><p>Température de l'eau en fonction du temps. L'instant 0 est le début de la coupure.</p>`
     }
   ],

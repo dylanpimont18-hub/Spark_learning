@@ -242,7 +242,7 @@ window.MODULES.push({
           hint: 'Calcule la quantité de matière avec l\'équation des gaz parfaits, en kelvins. La masse molaire doit ensuite être en kg/mol.',
           solution: [
             `Température absolue :$$T = ${t} + 273 = ${t + 273}\\ \\text{K}$$`,
-            `Quantité d'air :$$\\begin{aligned} n &= \\dfrac{p\\,V}{R\\,T} \\\\[8pt] n &= \\dfrac{${p} \\times ${V}}{8{,}314 \\times ${t + 273}} \\\\[8pt] n &= ${n}\\ \\text{mol} \\end{aligned}$$`,
+            `Quantité d'air :$$\\begin{aligned} n &= \\dfrac{p\\,V}{R\\,T} \\\\[8pt] n &= \\dfrac{${p > 5e5 ? fr(p / 1e5, 1) + ' \\times 10^{5}' : p} \\times ${V}}{8{,}314 \\times ${t + 273}} \\\\[8pt] n &= ${n}\\ \\text{mol} \\end{aligned}$$`,
             `Masse d'air :$$m = ${n} \\times 0{,}029 = ${fr(m, 1)}\\ \\text{kg}$$`
           ]
         };

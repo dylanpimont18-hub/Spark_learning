@@ -144,7 +144,7 @@ window.SUJETS.push({
           points: 1.25,
           correction: [
             'La calculatrice donne $a \\approx 0{,}1222$ et $b \\approx 9{,}50$. Donc :$$y = 0{,}122\\,x + 9{,}5$$',
-            'Vérification avec le point moyen, qui est toujours sur la droite :$$0{,}122 \\times 269{,}4 + 9{,}5 \\approx 42{,}4$$L\'écart avec 42,4 vient des arrondis.',
+            'Vérification avec le point moyen, qui est toujours sur la droite :$$0{,}122 \\times 269{,}4 + 9{,}5 \\approx 42{,}37$$On retrouve 42,4 à l\'arrondi près.',
             `<svg viewBox="0 0 360 290" role="img" aria-labelledby="ms3-b-t ms3-b-d">
 <title id="ms3-b-t">Nuage de points et droite d'ajustement</title>
 <desc id="ms3-b-d">Les huit points et la droite d'équation y = 0,122x + 9,5, qui coupe l'axe vertical à 9,5 MWh.</desc>
@@ -191,7 +191,7 @@ window.SUJETS.push({
 <circle class="point" cx="151.4" cy="158.7" r="4"/>
 <circle class="point" cx="235.3" cy="112.7" r="4"/>
 <circle class="point" cx="299" cy="72.3" r="4"/>
-<text class="accent" x="181.6" y="178.1" font-size="13">y = 0,122x + 9,5</text>
+<text style="paint-order:stroke;stroke:var(--al-fond);stroke-width:5px" class="accent" x="181.6" y="178.1" font-size="13">y = 0,122x + 9,5</text>
 </svg><p>Droite des moindres carrés tracée dans le nuage de points.</p>`
           ]
         },
@@ -365,8 +365,8 @@ window.SUJETS.push({
 <circle class="point" cx="173.4" cy="135.9" r="4"/>
 <circle class="point" cx="195" cy="145.8" r="4"/>
 <circle class="point" cx="216.6" cy="151.5" r="4"/>
-<text class="accent" x="207.9" y="126.1" font-size="13">Exponentielle</text>
-<text class="texte" x="138.9" y="227.8" font-size="13">Droite</text>
+<text style="paint-order:stroke;stroke:var(--al-fond);stroke-width:5px" class="accent" x="207.9" y="126.1" font-size="13">Exponentielle</text>
+<text style="paint-order:stroke;stroke:var(--al-fond);stroke-width:5px" class="texte" x="238.1" y="233.4" font-size="13">Droite</text>
 </svg><p>Les deux modèles prolongés au-delà des mesures. Les points sont les consommations mesurées.</p>`
           ]
         },

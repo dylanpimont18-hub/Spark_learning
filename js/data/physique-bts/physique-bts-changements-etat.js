@@ -37,7 +37,7 @@ window.MODULES.push({
           <text class="texte" x="45" y="124" font-size="13">1,013 bar</text>
           <text class="texte" x="120" y="231" font-size="13" text-anchor="middle">0 °C</text>
           <text class="texte" x="234" y="231" font-size="13" text-anchor="middle">100 °C</text>
-          <text class="texte-doux" x="34" y="10" font-size="13">Pression</text>
+          <text class="texte-doux" x="34" y="14" font-size="13">Pression</text>
           <text class="texte-doux" x="350" y="254" font-size="13" text-anchor="end">Température</text>
         </svg>`,
       caption: 'Diagramme pression-température de l\'eau (échelles non respectées) : chaque courbe donne les conditions d\'équilibre entre deux états.'

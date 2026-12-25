@@ -81,19 +81,19 @@ window.SUJETS.push({
       html: `<svg viewBox="0 0 360 330" role="img" aria-labelledby="gcs21-3t gcs21-3d">
 <title id="gcs21-3t">Commande des deux pompes en 24 V</title>
 <desc id="gcs21-3d">Le contact KAU alimente deux branches. Chaque branche comporte un contact du commutateur SA2 en manuel, en parallèle avec la position automatique suivie du relais KAT, puis un contact fermé au repos du contacteur de l'autre pompe, le contact du disjoncteur moteur et la bobine du contacteur.</desc>
-<path class="trait" d="M30 14V24M30 52V66H300"/>
+<path class="trait" d="M30 14V24M30 52V66H312"/>
 <path class="trait" d="M30 48L21 29M30 28V24M30 48V52"/>
 <text class="texte" x="42" y="20" font-size="13">24 V</text>
 <text class="texte" x="42" y="43" font-size="13">KAU</text>
 <circle class="point" cx="60" cy="66" r="3"/>
-<path class="trait" d="M60 66V81M60 109V190M130 66V81M130 109V121M130 149V166H60"/>
+<path class="trait" d="M60 66V81M60 109V190M142 66V81M142 109V121M142 149V166H60"/>
 <path class="trait" d="M60 105L51 86M60 85V81M60 105V109"/>
-<path class="trait" d="M130 105L121 86M130 85V81M130 105V109"/>
-<path class="trait" d="M130 145L121 126M130 125V121M130 145V149"/>
+<path class="trait" d="M142 105L133 86M142 85V81M142 105V109"/>
+<path class="trait" d="M142 145L133 126M142 125V121M142 145V149"/>
 <circle class="point" cx="60" cy="166" r="3"/>
 <text class="texte" x="68" y="99" font-size="13">MANU P1</text>
-<text class="texte" x="138" y="99" font-size="13">AUTO</text>
-<text class="texte" x="138" y="139" font-size="13">KAT1</text>
+<text class="texte" x="150" y="99" font-size="13">AUTO</text>
+<text class="texte" x="150" y="139" font-size="13">KAT1</text>
 <path class="trait" d="M60 214L67 191M60 190V195H69M60 214V218"/>
 <text class="texte" x="76" y="208" font-size="13">KM3</text>
 <path class="trait" d="M60 218V230"/>
@@ -103,14 +103,14 @@ window.SUJETS.push({
 <rect class="trait" x="44" y="268" width="32" height="22"/>
 <text class="texte" x="84" y="284" font-size="13">KM2</text>
 <circle class="point" cx="230" cy="66" r="3"/>
-<path class="trait" d="M230 66V81M230 109V190M300 66V81M300 109V121M300 149V166H230"/>
+<path class="trait" d="M230 66V81M230 109V190M312 66V81M312 109V121M312 149V166H230"/>
 <path class="trait" d="M230 105L221 86M230 85V81M230 105V109"/>
-<path class="trait" d="M300 105L291 86M300 85V81M300 105V109"/>
-<path class="trait" d="M300 145L291 126M300 125V121M300 145V149"/>
+<path class="trait" d="M312 105L303 86M312 85V81M312 105V109"/>
+<path class="trait" d="M312 145L303 126M312 125V121M312 145V149"/>
 <circle class="point" cx="230" cy="166" r="3"/>
 <text class="texte" x="238" y="99" font-size="13">MANU P2</text>
-<text class="texte" x="308" y="99" font-size="13">AUTO</text>
-<text class="texte" x="308" y="139" font-size="13">KAT2</text>
+<text class="texte" x="320" y="99" font-size="13">AUTO</text>
+<text class="texte" x="320" y="139" font-size="13">KAT2</text>
 <path class="trait" d="M230 214L237 191M230 190V195H239M230 214V218"/>
 <text class="texte" x="246" y="208" font-size="13">KM2</text>
 <path class="trait" d="M230 218V230"/>
@@ -119,8 +119,8 @@ window.SUJETS.push({
 <path class="trait" d="M230 258V268M230 290V306"/>
 <rect class="trait" x="214" y="268" width="32" height="22"/>
 <text class="texte" x="254" y="284" font-size="13">KM3</text>
-<path class="trait" d="M30 306H300"/>
-<text class="texte" x="308" y="311" font-size="13">0 V</text>
+<path class="trait" d="M30 306H312"/>
+<text class="texte" x="320" y="311" font-size="13">0 V</text>
 </svg><p>Les deux pompes d'une chaudière sont montées en parallèle : l'une travaille, l'autre est en secours. Schéma représenté hors tension.</p><ul><li>KAU : contact du relais d'arrêt d'urgence, fermé quand aucun arrêt d'urgence n'est enfoncé.</li><li>SA2 : commutateur à trois positions, MANU P1, AUTO, MANU P2.</li><li>KAT1, KAT2 : contacts des relais commandés par l'automate.</li><li>D2, D3 : contacts des disjoncteurs moteurs, fermés quand le disjoncteur est enclenché.</li><li>KM2, KM3 : contacteurs des pompes 1 et 2.</li></ul>`
     },
     {
