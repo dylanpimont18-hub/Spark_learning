@@ -176,7 +176,7 @@ window.MODULES.push({
         const i = parseFloat((pa / (230 * c)).toFixed(1));
         return {
           statement: `Avant de choisir une protection, Jade relève la plaque ${de(cas.t)}. Le moteur est monophasé, sous 230 V. Il fournit une puissance mécanique de ${nb(pu)} W, avec un rendement de ${n} % et un facteur de puissance de ${nb(c, 2)}.<br/><br/><strong>Quel courant le moteur absorbe-t-il en fonctionnement nominal, en ampères, arrondi au dixième ?</strong>`,
-          answer: i, tolerance: Math.max(0.06, 0.01 * i), unit: 'A',
+          answer: i, tolerance: Math.max(0.1, 0.01 * i), unit: 'A',
           pieges: [pa / 230, pu / (230 * c), pu / 230],
           hint: 'La plaque donne la puissance mécanique. Calcule d\'abord la puissance électrique absorbée avec le rendement, puis le courant avec le facteur de puissance.',
           solution: [
@@ -233,7 +233,7 @@ window.MODULES.push({
         const tan = Math.sqrt(1 - c * c) / c;
         return {
           statement: `Un électricien vérifie ${cas.t}, en monophasé 230 V. Deux appareils y fonctionnent en même temps : ${cas.a} qui absorbe ${nb(p1)} W avec un facteur de puissance de ${nb(c, 2)}, et ${cas.b} de ${nb(p2)} W.<br/><br/>Le second appareil est une simple résistance.<br/><br/><strong>Quel est le courant total dans le câble du départ, en ampères, arrondi au dixième ?</strong>`,
-          answer: i, tolerance: Math.max(0.06, 0.008 * i), unit: 'A',
+          answer: i, tolerance: Math.max(0.1, 0.008 * i), unit: 'A',
           pieges: [somme, (p1 + p2) / 230],
           hint: 'Les deux courants ne sont pas en phase : ne les additionne pas. Additionne les puissances actives, ajoute la puissance réactive du moteur, puis forme le triangle.',
           solution: [

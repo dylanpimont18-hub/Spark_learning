@@ -264,7 +264,7 @@ window.MODULES.push({
       correction: [
         '<strong>1.</strong> Avec $a = L$, $b = R$ et $c = \\dfrac{1}{C}$ :$$\\begin{aligned} \\alpha &= \\dfrac{R}{2L} = \\dfrac{40}{0{,}2} = 200\\ \\text{s}^{-1} \\\\[8pt] \\omega_0 &= \\dfrac{1}{\\sqrt{0{,}1 \\times 10^{-4}}} = 316\\ \\text{rad/s} \\end{aligned}$$',
         '<strong>2.</strong> On a $\\alpha < \\omega_0$ : la charge oscille en s\'amortissant.$$\\begin{aligned} \\omega_p &= \\sqrt{100000 - 40000} = 245\\ \\text{rad/s} \\\\[8pt] Q &= \\dfrac{316}{2 \\times 200} = 0{,}79 \\end{aligned}$$Le facteur de qualité est plus grand que 0,5, ce qui confirme les oscillations.',
-        '<strong>3.</strong> Au régime critique, $\\alpha = \\omega_0$ :$$\\begin{aligned} \\dfrac{R}{2L} &= 316 \\\\[8pt] R &= 2 \\times 0{,}1 \\times 316 = 63\\ \\text{Ω} \\end{aligned}$$Il faut une résistance d\'au moins 63 Ω environ.'
+        '<strong>3.</strong> Au régime critique, $\\alpha = \\omega_0$ :$$\\begin{aligned} \\dfrac{R}{2L} &= 316{,}2 \\\\[8pt] R &= 2 \\times 0{,}1 \\times 316{,}2 = 63{,}2\\ \\text{Ω} \\end{aligned}$$Il faut une résistance d\'au moins 63,3 Ω environ.'
       ]
     }
   ],

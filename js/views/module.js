@@ -23,6 +23,7 @@ function renderModuleDetail() {
   const mod = getModule(state.moduleId);
   if (!mod) return renderIndisponible();
   marquerVu(mod.id);
+  Storage.setDernier({ view: 'module', id: mod.id, tab: state.tab });
   return `
     <div class="al al-cadre">
       <p class="al-rubrique-matiere">${alLien('modules', { subject: mod.subject }, getSubjectDef(mod.subject).label)}</p>

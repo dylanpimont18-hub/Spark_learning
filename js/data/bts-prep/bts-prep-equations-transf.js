@@ -326,10 +326,10 @@ window.MODULES.push({
       'À la mise en service, on mesure une pression dynamique de 3,0 Pa dans le conduit. Calculer la vitesse et le débit réels, puis conclure.'
     ],
     solutions: [
-      'Débit :$$q_v = \\dfrac{500}{3600} \\approx 0{,}139\\ \\text{m}^3\\text{/s}$$Section minimale, pour la vitesse maximale :$$S = \\dfrac{0{,}139}{4} \\approx 0{,}0348\\ \\text{m}^2$$',
+      'Débit :$$q_v = \\dfrac{500}{3600} \\approx 0{,}1389\\ \\text{m}^3\\text{/s}$$Section minimale, pour la vitesse maximale :$$S = \\dfrac{0{,}1389}{4} \\approx 0{,}0347\\ \\text{m}^2$$',
       'On multiplie par 4, on divise par $\\pi$, puis on prend la racine :$$\\begin{aligned} D &= \\sqrt{\\dfrac{4 \\times S}{\\pi}} \\\\[8pt] D &= \\sqrt{\\dfrac{4 \\times 0{,}0348}{\\pi}} \\approx 0{,}210\\ \\text{m} \\end{aligned}$$Le diamètre doit dépasser 210 mm. Le conduit de 200 mm est trop petit : on choisit 250 mm.',
       'Section du conduit de 250 mm :$$S = \\dfrac{\\pi \\times 0{,}250^2}{4} \\approx 0{,}0491\\ \\text{m}^2$$Vitesse :$$v = \\dfrac{0{,}139}{0{,}0491} \\approx 2{,}8\\ \\text{m/s}$$La limite de 4 m/s est respectée.',
-      'On isole la vitesse dans $p_d = \\dfrac{1}{2} \\times \\rho \\times v^2$ :$$\\begin{aligned} v &= \\sqrt{\\dfrac{2 \\times 3{,}0}{1{,}2}} \\\\[8pt] v &= \\sqrt{5} \\approx 2{,}24\\ \\text{m/s} \\end{aligned}$$Débit réel :$$\\begin{aligned} q_v &= 2{,}24 \\times 0{,}0491 \\approx 0{,}110\\ \\text{m}^3\\text{/s} \\\\[4pt] q_v &= 0{,}110 \\times 3600 = 396\\ \\text{m}^3\\text{/h} \\end{aligned}$$Le débit est inférieur aux 500 m³/h demandés : il faut augmenter la vitesse du ventilateur ou revoir le réglage du réseau.'
+      'On isole la vitesse dans $p_d = \\dfrac{1}{2} \\times \\rho \\times v^2$ :$$\\begin{aligned} v &= \\sqrt{\\dfrac{2 \\times 3{,}0}{1{,}2}} \\\\[8pt] v &= \\sqrt{5} \\approx 2{,}24\\ \\text{m/s} \\end{aligned}$$Débit réel :$$\\begin{aligned} q_v &= 2{,}24 \\times 0{,}0491 \\approx 0{,}1100\\ \\text{m}^3\\text{/s} \\\\[4pt] q_v &= 0{,}110 \\times 3600 = 396\\ \\text{m}^3\\text{/h} \\end{aligned}$$Le débit est inférieur aux 500 m³/h demandés : il faut augmenter la vitesse du ventilateur ou revoir le réglage du réseau.'
     ],
     finalAnswer: 'Il faut un conduit de 250 mm. L\'air y circule à 2,8 m/s pour 500 m³/h. La mesure montre un débit réel de 396 m³/h environ : l\'installation doit être réglée de nouveau.'
   }

@@ -208,7 +208,7 @@ window.MODULES.push({
           { t: 'Un technicien contrôle les liaisons d\'une climatisation avec de l\'azote', p: [25, 38] }
         ]);
         const p1 = rand(c.p[0], c.p[1]), t1 = rand(24, 34), t2 = t1 - rand(12, 20);
-        const p2a = parseFloat(((p1 + 1) * (t2 + 273) / (t1 + 273)).toFixed(1)), r = parseFloat((p2a - 1).toFixed(1));
+        const p2a = arrondi((p1 + 1) * (t2 + 273) / (t1 + 273), 1), r = parseFloat((p2a - 1).toFixed(1));
         return {
           statement: `${c.t}. En fin d'après-midi, le manomètre indique ${p1},0 bar et la température est de ${t1} °C. On isole le circuit pour la nuit. Le lendemain matin, il fait ${t2} °C.<br/><br/>Avant de chercher une fuite, il faut savoir quelle pression le manomètre doit afficher si le circuit est étanche. La pression atmosphérique est de 1,0 bar.<br/><br/><strong>Quelle pression relative attend-on le matin, en bar, au dixième ?</strong>`,
           answer: r, tolerance: 0.12, unit: 'bar',
@@ -254,8 +254,8 @@ window.MODULES.push({
       generate() {
         const g = pick([
           { t: 'Un compresseur d\'atelier aspire de l\'air', g: 1.40, e: 0.286, n: 'de l\'air', p1: [10, 10], p2: [50, 100], th: [12, 30] },
-          { t: 'Le compresseur d\'une pompe à chaleur aspire de la vapeur de R410A', g: 1.175, e: 0.149, n: 'de la vapeur de R410A', p1: [75, 95], p2: [240, 330], th: [4, 14] },
-          { t: 'Le compresseur d\'une climatisation aspire de la vapeur de R410A', g: 1.175, e: 0.149, n: 'de la vapeur de R410A', p1: [90, 110], p2: [250, 340], th: [8, 18] }
+          { t: 'Le compresseur d\'une pompe à chaleur aspire de la vapeur de R410A', g: 1.175, e: 0.149, n: 'de la vapeur de R410A', p1: [65, 80], p2: [240, 330], th: [4, 14] },
+          { t: 'Le compresseur d\'une climatisation aspire de la vapeur de R410A', g: 1.175, e: 0.149, n: 'de la vapeur de R410A', p1: [75, 90], p2: [250, 340], th: [8, 18] }
         ]);
         const p1 = rand(g.p1[0], g.p1[1]) / 10, p2 = rand(g.p2[0], g.p2[1]) / 10, t = rand(g.th[0], g.th[1]);
         const x = parseFloat((p2 / p1).toFixed(2)), T2 = Math.round((t + 273) * Math.pow(x, g.e)), r = T2 - 273;

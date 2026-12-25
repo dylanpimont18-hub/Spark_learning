@@ -46,7 +46,7 @@ window.MODULES.push({
     },
     definitions: [
       { term: 'Source chaude, source froide', def: 'Milieux avec lesquels la machine échange de la chaleur, à la température $T_{\\text{c}}$ et à la température $T_{\\text{f}}$. Pour une pompe à chaleur air-eau, la source froide est l\'air extérieur et la source chaude est l\'eau du chauffage.' },
-      { term: 'Machine ditherme', def: 'Machine qui échange de la chaleur avec deux sources. C\'est le cas de tous les moteurs, réfrigérateurs et pompes à chaleur.' },
+      { term: 'Machine ditherme', def: 'Machine qui échange de la chaleur avec deux sources. C\'est le cas des moteurs, et des réfrigérateurs et pompes à chaleur à compression étudiés ici.' },
       { term: 'Cycle', def: 'Suite de transformations qui ramène le fluide à son état de départ. Sur un cycle entier, l\'énergie interne du fluide ne change pas. Dans un diagramme pression-volume ou pression-enthalpie, un moteur tourne dans le sens des aiguilles d\'une montre, une pompe à chaleur dans l\'autre sens.' },
       { term: 'Rendement $\\eta$ d\'un moteur', def: 'Part de la chaleur reçue qui est transformée en travail. Il est toujours inférieur à 1.' },
       { term: 'Coefficient de performance (COP)', def: 'Rapport de la chaleur utile au travail fourni. En chauffage, la chaleur utile est celle donnée à la source chaude. En froid, c\'est celle prise à la source froide. Il est souvent supérieur à 1.' },
@@ -198,7 +198,7 @@ window.MODULES.push({
           { t: 'Une pompe à chaleur géothermique alimente un plancher chauffant', f: 'Le fluide venu du sol est à', c: 'l\'eau du plancher à', a: [2, 9], b: [30, 38] },
           { t: 'Une pompe à chaleur chauffe un bassin de piscine en intersaison', f: 'L\'air extérieur est à', c: 'l\'eau de chauffage à', a: [6, 15], b: [36, 45] }
         ]);
-        const a = rand(c.a[0], c.a[1]), b = rand(c.b[0], c.b[1]), r = parseFloat(((b + 273) / (b - a)).toFixed(1));
+        const a = rand(c.a[0], c.a[1]), b = rand(c.b[0], c.b[1]), r = arrondi((b + 273) / (b - a), 1);
         const p = [b / (b - a), (a + 273) / (b - a), 1 - (a + 273) / (b + 273)];
         return {
           statement: `${c.t}. ${c.f} ${a < 0 ? '−' + (-a) : a} °C et ${c.c} ${b} °C. Un vendeur annonce un COP très élevé pour ces températures.<br/><br/>Pour vérifier si l'annonce est possible, on calcule la limite de Carnot en chauffage.<br/><br/><strong>Quel est le COP maximal théorique, au dixième (sans unité) ?</strong>`,

@@ -197,7 +197,7 @@ window.MODULES.push({
           { n: 'ions magnésium', f: '\\text{Mg}^{2+}', M: 24.3, t: [5, 35] },
           { n: 'ions hydrogénocarbonate', f: '\\text{HCO}_3^-', M: 61, t: [150, 380] }
         ]);
-        const t = rand(...ion.t), c = parseFloat((t / ion.M).toFixed(2)), d = ion.M === 61 ? 0 : 1;
+        const t = rand(...ion.t), c = arrondi(t / ion.M, 2), d = ion.M === 61 ? 0 : 1;
         return {
           statement: `Avant de choisir un traitement, Paul lit l'analyse de l'eau qui alimente ${lieu}. Elle contient ${t} mg/L d'${ion.n}. La masse molaire de ces ions est de ${nb(ion.M, d)} g/mol.<br/><br/>Pour comparer les ions entre eux, il a besoin de leur concentration molaire.<br/><br/><strong>Quelle est la concentration molaire de ces ions, en mmol/L, arrondie au centième ?</strong>`,
           answer: c, tolerance: Math.max(0.006, 0.01 * c), unit: 'mmol/L',
@@ -223,7 +223,7 @@ window.MODULES.push({
         let v, x, y, v1;
         do {
           v = 2 * rand(cas.v[0] / 2, cas.v[1] / 2); x = pick([60, 70, 80]); y = pick([25, 30, 35, 40]);
-          v1 = parseFloat((v * y / x).toFixed(1));
+          v1 = arrondi(v * y / x, 1);
         } while (Math.abs(v - 2 * v1) < 0.08 * v1);
         return {
           statement: `Aïcha doit remplir ${cas.t}. Il contient ${v} L de liquide. Le cahier des charges demande une solution à ${y} % de monopropylène glycol en volume. Elle ne dispose que de bidons à ${x} %, qu'elle doit diluer avec de l'eau.<br/><br/>On considère que les volumes s'ajoutent.<br/><br/><strong>Quel volume de solution à ${x} % doit-elle prélever, en litres, arrondi au dixième ?</strong>`,
@@ -247,7 +247,7 @@ window.MODULES.push({
           { t: 'une solution de rinçage pour un bac en plastique', v: [100, 400], V: [20, 60] }
         ]);
         const C = pick([0.5, 1, 2]), v = 5 * rand(cas.v[0] / 5, cas.v[1] / 5), V = rand(...cas.V);
-        const c3 = parseFloat((C * v / V).toFixed(2));
+        const c3 = arrondi(C * v / V, 2);
         const ph = parseFloat((-Math.log10(c3 / 1000)).toFixed(1));
         return {
           statement: `Au laboratoire d'un centre aquatique, Tom prépare ${cas.t}. Il verse ${v} mL d'acide chlorhydrique à ${nb(C, 1)} mol/L dans de l'eau déminéralisée, puis complète jusqu'à ${V} L de solution.<br/><br/>L'acide chlorhydrique est un acide fort. Tom veut prévoir la valeur que son pH-mètre doit afficher.<br/><br/><strong>Quel est le pH de la solution préparée, arrondi au dixième ?</strong>`,
@@ -269,7 +269,7 @@ window.MODULES.push({
         let va, veq, cb, ca;
         do {
           va = pick([10, 20, 25]); veq = randFloat(8, 24, 1); cb = pick([0.05, 0.1, 0.2]);
-          ca = parseFloat((cb * veq / va).toFixed(3));
+          ca = arrondi(cb * veq / va, 3);
         } while (Math.abs(veq - va) < 1.5);
         return {
           statement: `Une technicienne contrôle ${lieu}. Elle prélève ${va} mL de cette solution, qui contient un monoacide fort. Elle y verse de la soude à ${nb(cb, 2)} mol/L. L'indicateur coloré change de couleur pour ${nb(veq, 1)} mL de soude versés.<br/><br/>Une mole d'acide réagit avec une mole de soude.<br/><br/><strong>Quelle est la concentration de l'acide, en mol/L, arrondie au millième ?</strong>`,

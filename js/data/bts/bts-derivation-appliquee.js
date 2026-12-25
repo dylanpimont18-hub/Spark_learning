@@ -41,7 +41,7 @@ window.MODULES.push({
     },
     definitions: [
       { term: 'Nombre dérivé $f\'(a)$', def: 'Pente de la tangente à la courbe au point d\'abscisse $a$. Son unité est celle de $f$ divisée par celle de $x$ : pour une température en fonction du temps, des °C par heure.' },
-      { term: 'Extremum', def: 'Valeur la plus grande (maximum) ou la plus petite (minimum) de $f$ autour d\'un point. La dérivée s\'y annule en changeant de signe.' },
+      { term: 'Extremum', def: 'Valeur la plus grande (maximum) ou la plus petite (minimum) de $f$ autour d\'un point. À l\'intérieur de l\'intervalle, la dérivée s\'y annule en changeant de signe.' },
       { term: 'Tableau de variations', def: 'Tableau qui donne le signe de $f\'(x)$, le sens de variation de $f$ et les valeurs aux points importants, bornes comprises.' },
       { term: 'Effet d\'une unité de plus', def: 'Pour une petite variation, $f(x + 1) - f(x) \\approx f\'(x)$. La dérivée donne donc à peu près le gain apporté par un centimètre ou un degré de plus.' },
       { term: 'Dérivée seconde $f\'\'$', def: 'Dérivée de $f\'$. Si $f\'(a) = 0$ et $f\'\'(a) > 0$, $f$ a un minimum en $a$. Si $f\'\'(a) < 0$, c\'est un maximum.' }

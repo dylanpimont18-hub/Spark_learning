@@ -322,9 +322,9 @@ window.MODULES.push({
     solutions: [
       '1 mm² vaut $10^{-6}$ m² :$$\\begin{aligned} S_A &= 6 \\times 10^{-6}\\ \\text{m}^2 \\\\[4pt] S_B &= 2{,}5 \\times 10^{-6}\\ \\text{m}^2 \\\\[4pt] S_C &= 1{,}5 \\times 10^{-6}\\ \\text{m}^2 \\end{aligned}$$',
       'Tronçon A :$$R_A = \\dfrac{1{,}7 \\times 10^{-8} \\times 40}{6 \\times 10^{-6}} \\approx 0{,}113\\ \\Omega$$Tronçon B :$$R_B = \\dfrac{1{,}7 \\times 10^{-8} \\times 20}{2{,}5 \\times 10^{-6}} = 0{,}136\\ \\Omega$$Tronçon C :$$R_C = \\dfrac{1{,}7 \\times 10^{-8} \\times 10}{1{,}5 \\times 10^{-6}} \\approx 0{,}113\\ \\Omega$$Soit 113 mΩ, 136 mΩ et 113 mΩ.',
-      'Les tronçons se suivent, donc les résistances s\'additionnent :$$R = 0{,}113 + 0{,}136 + 0{,}113 = 0{,}362\\ \\Omega$$Chute de tension :$$U = 0{,}362 \\times 16 \\approx 5{,}8\\ \\text{V}$$',
+      'Les tronçons se suivent, donc les résistances s\'additionnent :$$R = 0{,}113 + 0{,}136 + 0{,}113 \\approx 0{,}363\\ \\Omega$$Chute de tension :$$U = 0{,}363 \\times 16 \\approx 5{,}8\\ \\text{V}$$',
       'Part de la tension d\'alimentation :$$\\dfrac{5{,}8}{230} \\times 100 \\approx 2{,}5\\ \\%$$La chute de tension est inférieure à 3 % : le cahier des charges est respecté.'
     ],
-    finalAnswer: 'La résistance totale est de 362 mΩ environ. La chute de tension vaut 5,8 V, soit 2,5 % : elle est acceptable. Le tronçon B est le plus résistant : c\'est lui qu\'il faudrait grossir en premier pour gagner de la marge.'
+    finalAnswer: 'La résistance totale est de 363 mΩ environ. La chute de tension vaut 5,8 V, soit 2,5 % : elle est acceptable. Le tronçon B est le plus résistant : c\'est lui qu\'il faudrait grossir en premier pour gagner de la marge.'
   }
 });

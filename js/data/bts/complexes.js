@@ -217,8 +217,8 @@ window.MODULES.push({
           pieges,
           hint: 'Le courant efficace dépend du module de l\'impédance, pas de la somme de ses deux parties.',
           solution: [
-            `Module de l'impédance :$$|Z| = \\sqrt{${R}^2 + ${X}^2} = ${fr(Z, 1)}\\ \\text{Ω}$$`,
-            `Courant efficace :$$I = \\dfrac{U}{|Z|} = \\dfrac{230}{${fr(Z, 1)}} = ${fr(I, 2)}\\ \\text{A}$$`
+            `Module de l'impédance :$$|Z| = \\sqrt{${R}^2 + ${X}^2} = ${fr(Z, 2)}\\ \\text{Ω}$$`,
+            `Courant efficace :$$I = \\dfrac{U}{|Z|} = \\dfrac{230}{${fr(Z, 2)}} = ${fr(I, 2)}\\ \\text{A}$$`
           ]
         };
       }
@@ -258,9 +258,9 @@ window.MODULES.push({
     solutions: [
       'Les trois éléments sont en série :$$\\begin{aligned} Z &= R + jL\\omega + \\dfrac{1}{jC\\omega} \\\\[8pt] Z &= R + j\\left(L\\omega - \\dfrac{1}{C\\omega}\\right) \\end{aligned}$$',
       'Réactances :$$\\begin{aligned} L\\omega &= 0{,}1 \\times 1000 = 100\\ \\text{Ω} \\\\[8pt] \\dfrac{1}{C\\omega} &= \\dfrac{1}{10^{-5} \\times 1000} = 100\\ \\text{Ω} \\end{aligned}$$Elles se compensent : $Z = 100$ Ω. Le courant vaut $\\dfrac{10}{100} = 0{,}10$ A. C\'est la résonance.',
-      'Réactances :$$\\begin{aligned} L\\omega &= 0{,}1 \\times 500 = 50\\ \\text{Ω} \\\\[8pt] \\dfrac{1}{C\\omega} &= \\dfrac{1}{10^{-5} \\times 500} = 200\\ \\text{Ω} \\end{aligned}$$Impédance et courant :$$\\begin{aligned} Z &= 100 - 150j \\\\[8pt] |Z| &= \\sqrt{100^2 + 150^2} = 180\\ \\text{Ω} \\\\[8pt] I &= \\dfrac{10}{180} = 0{,}056\\ \\text{A} \\end{aligned}$$',
+      'Réactances :$$\\begin{aligned} L\\omega &= 0{,}1 \\times 500 = 50\\ \\text{Ω} \\\\[8pt] \\dfrac{1}{C\\omega} &= \\dfrac{1}{10^{-5} \\times 500} = 200\\ \\text{Ω} \\end{aligned}$$Impédance et courant :$$\\begin{aligned} Z &= 100 - 150j \\\\[8pt] |Z| &= \\sqrt{100^2 + 150^2} = 180{,}3\\ \\text{Ω} \\\\[8pt] I &= \\dfrac{10}{180{,}3} = 0{,}055\\ \\text{A} \\end{aligned}$$',
       'La partie réelle est positive :$$\\varphi = \\arctan\\left(\\dfrac{-150}{100}\\right) = -56{,}3\\text{°}$$L\'argument est négatif : le courant est en avance sur la tension. Le condensateur l\'emporte.'
     ],
-    finalAnswer: 'À 1000 rad/s, le circuit est en résonance et le courant atteint son maximum, 0,10 A. À 500 rad/s, il n\'est plus que de 0,056 A. Ce circuit laisse donc mieux passer les pulsations proches de 1000 rad/s.'
+    finalAnswer: 'À 1000 rad/s, le circuit est en résonance et le courant atteint son maximum, 0,10 A. À 500 rad/s, il n\'est plus que de 0,055 A. Ce circuit laisse donc mieux passer les pulsations proches de 1000 rad/s.'
   }
 });

@@ -207,7 +207,7 @@ window.MODULES.push({
           { t: 'une colonne de chauffage', f: 'l\'eau à 60 °C', rho: 983, eta: 4.7, e: 4, d: [20, 54], v: [0.4, 1] }
         ]);
         const D = rand(cas.d[0], cas.d[1]), v = randFloat(cas.v[0], cas.v[1], 2);
-        const re = Math.round(cas.rho * v * D / 1000 / (cas.eta * Math.pow(10, -cas.e)) / 10) * 10;
+        const re = arrondi(cas.rho * v * D / 1000 / (cas.eta * Math.pow(10, -cas.e)) / 10) * 10;
         const regime = re < 2000 ? 'Ce nombre est inférieur à 2 000 : l\'écoulement est laminaire.' : re > 3000 ? 'Ce nombre est supérieur à 3 000 : l\'écoulement est turbulent.' : 'Ce nombre est entre 2 000 et 3 000 : l\'écoulement est instable, entre les deux régimes.';
         return {
           statement: `Avant de calculer les pertes de charge, Hugo vérifie le régime d'écoulement dans ${cas.t}. Le tuyau mesure ${D} mm de diamètre intérieur et ${cas.f} y circule à ${nb(v, 2)} m/s.<br/><br/>La documentation donne une masse volumique de ${nb(cas.rho)} kg/m³ et une viscosité dynamique de $${fr(cas.eta, 1)} \\times 10^{-${cas.e}}\\ \\text{Pa·s}$.<br/><br/><strong>Quel est le nombre de Reynolds, sans unité, arrondi à la dizaine ?</strong>`,

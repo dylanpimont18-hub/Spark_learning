@@ -287,7 +287,7 @@ window.MODULES.push({
           { t: 'la température de soufflage d\'un climatiseur', u: '°C', ut: '\\text{°C}', m: [12, 18], s: [0.4, 0.9], d: 2, a: 'au centième' }
         ]);
         const n = rand(6, 25), m = randFloat(cas.m[0], cas.m[1], 1), s = randFloat(cas.s[0], cas.s[1], cas.d);
-        const u1 = parseFloat((s / Math.sqrt(n)).toFixed(3)), u = parseFloat((2 * u1).toFixed(cas.d));
+        const u1 = arrondi(s / Math.sqrt(n), 3), u = arrondi(2 * u1, cas.d);
         return {
           statement: `Pour un rapport de mise au point, Sofia mesure ${n} fois de suite ${cas.t}. La moyenne est de ${nb(m, 1)} ${cas.u} et l'écart type de ${nb(s, cas.d)} ${cas.u}. L'appareil vient d'être vérifié : on ne tient compte que de la dispersion des mesures.<br/><br/><strong>Quelle est l'incertitude élargie de la moyenne, pour une confiance d'environ 95 %, en ${cas.u}, arrondie ${cas.a} ?</strong>`,
           answer: u, tolerance: cas.d === 1 ? 0.1 : 0.012, unit: cas.u,

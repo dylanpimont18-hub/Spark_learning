@@ -260,7 +260,7 @@ window.MODULES.push({
         const s = parseFloat((a + k).toFixed(1)), x = parseFloat((h / s).toFixed(2)), q = parseFloat(Math.sqrt(x).toFixed(1));
         return {
           statement: `Dans ${c.t}, la pompe fournit une hauteur $H_p = ${h} - ${fr(a, 1)} \\times q^2$. Le réseau est un circuit fermé et demande une hauteur $H_r = ${fr(k, 1)} \\times q^2$. Les hauteurs sont en mètres et le débit $q$ en m³/h.<br/><br/>Avant de régler l'installation, Jade veut connaître le débit au point de fonctionnement, là où les deux courbes se croisent.<br/><br/><strong>Quel est le débit au point de fonctionnement, en m³/h, arrondi au dixième ?</strong>`,
-          answer: q, tolerance: 0.1, unit: 'm³/h',
+          answer: q, tolerance: 0.06, unit: 'm³/h',
           pieges: [Math.sqrt(h / k), x, Math.sqrt(h / (k - a)), Math.sqrt(h) / s].filter(z => Math.abs(z - q) > 0.12),
           hint: 'Au croisement, les deux hauteurs sont égales. Regroupe les $q^2$ du même côté.',
           solution: [

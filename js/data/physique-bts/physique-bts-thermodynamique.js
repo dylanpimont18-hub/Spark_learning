@@ -179,7 +179,7 @@ window.MODULES.push({
         const v = rand(cas.v[0], cas.v[1]) * cas.pas, t1 = rand(...cas.t1), t2 = rand(...cas.t2), p = randFloat(cas.p[0], cas.p[1], 1);
         const m = v * cas.k;
         const e = parseFloat((m * 4.18 * (t2 - t1) / 3600).toFixed(1));
-        const t = parseFloat((e / p).toFixed(1));
+        const t = arrondi(e / p, 1);
         const g = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\\,');
         return {
           statement: `L'exploitant veut savoir à quelle heure mettre en route le chauffage pour ${cas.t}. Il faut porter ${nb(v)} ${cas.u} d'eau de ${t1} °C à ${t2} °C. La puissance transmise à l'eau est de ${nb(p, 1)} kW et on néglige les pertes.<br/><br/>On prend 4,18 kJ/(kg·K) et 1 000 kg/m³ pour l'eau.<br/><br/><strong>Combien de temps dure la chauffe, en heures, arrondie au dixième ?</strong>`,
@@ -206,7 +206,7 @@ window.MODULES.push({
         do {
           a = 10 * rand(cas.m1[0] / 10, cas.m1[1] / 10); b = 10 * rand(cas.m1[0] / 10, cas.m1[1] / 10);
           t1 = rand(...cas.c); t2 = rand(...cas.f);
-          tf = parseFloat(((a * t1 + b * t2) / (a + b)).toFixed(1));
+          tf = arrondi((a * t1 + b * t2) / (a + b), 1);
         } while (Math.abs((t1 + t2) / 2 - tf) < 1);
         return {
           statement: `Sur une installation d'eau chaude, ${cas.t}. Le mélange réunit ${a} L d'eau à ${t1} °C et ${b} L d'eau à ${t2} °C. L'ensemble est bien isolé et les deux eaux ont la même capacité thermique.<br/><br/>Le technicien veut comparer le résultat à la valeur de la sonde.<br/><br/><strong>Quelle est la température finale du mélange, en °C, arrondie au dixième ?</strong>`,
@@ -232,7 +232,7 @@ window.MODULES.push({
           { t: 'le déshumidificateur d\'une réserve de musée', q: [5, 15], but: 'estimer la chaleur à évacuer' }
         ]);
         const q = rand(cas.q[0], cas.q[1]);
-        const p = parseFloat((q * 2460 / 3600).toFixed(1));
+        const p = arrondi(q * 2460 / 3600, 1);
         return {
           statement: `Un technicien mesure l'eau récupérée sous ${cas.t} : ${q} kg de vapeur se condensent chaque heure. Il veut ${cas.but}.<br/><br/>À cette température, l'enthalpie de vaporisation de l'eau est de 2 460 kJ/kg. On ne compte pas le refroidissement de l'air.<br/><br/><strong>Quelle puissance la condensation de cette vapeur libère-t-elle, en kW, arrondie au dixième ?</strong>`,
           answer: p, tolerance: Math.max(0.1, 0.012 * p), unit: 'kW',

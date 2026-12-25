@@ -29,7 +29,8 @@ function renderMath(zone) {
 
 function buildPath(view, data = {}) {
   switch (view) {
-    case 'modules':    return `/modules/${data.subject || state.subject || 'fed'}`;
+    // Thème ouvert dans la liste : /modules/fed/theme-4
+    case 'modules':    return `/modules/${data.subject || state.subject || 'fed'}${data.theme ? '/theme-' + data.theme.split('-')[1] : ''}`;
     case 'sujets':     return `/sujets/${data.subject || state.subject || 'fed'}`;
     case 'module':     return `/module/${data.moduleId || state.moduleId}/${data.tab || state.tab || 'cours'}`;
     case 'sujet': {
@@ -53,8 +54,8 @@ function _parseRouteParts(parts) {
   const matiere = (view, id) => isSubject(id) ? { view, subject: id } : { view: 'home' };
   switch (parts[0]) {
     // /levels/<matière> et /modules/<matière>/<niveau> : anciennes adresses, sans niveau aujourd'hui.
-    case 'levels':
-    case 'modules':     return matiere('modules', parts[1]);
+    case 'levels':      return matiere('modules', parts[1]);
+    case 'modules':     return { ...matiere('modules', parts[1]), theme: /^theme-\d+$/.test(parts[2] || '') ? parts[2].replace('theme', parts[1]) : null };
     case 'sujets':      return matiere('sujets', parts[1]);
     case 'module':      return { view: 'module', moduleId: parts[1], tab: TABS.includes(parts[2]) ? parts[2] : 'cours' };
     // Rubriques retirées (remédiation, cartes, chrono) : on ouvre le cours concerné.
@@ -116,6 +117,7 @@ function navigate(view, data = {}, options = {}) {
 
   state.view = view;
   if (data.subject !== undefined) state.subject = data.subject;
+  state.theme = view === 'modules' ? data.theme || null : null;
   if (view === 'btsfed') { state.btsTd = data.btsTd || null; state.subject = 'fed'; }
   if (view === 'module') {
     state.moduleId = data.moduleId || state.moduleId;
@@ -174,6 +176,7 @@ function navigate(view, data = {}, options = {}) {
   }
 
   if (!options.garderDefilement) window.scrollTo(0, 0);
+  if (state.theme) alOuvrirTheme(state.theme);
 }
 
 /* ── Dynamic page metadata (SEO: title, description, canonical, OG, JSON-LD) ── */
@@ -304,7 +307,7 @@ function updatePageMeta() {
   document.title = title;
 
   // Les rubriques d'un cours et les parties d'un sujet partagent l'adresse de leur première page.
-  const url = SITE_BASE_URL + buildPath(state.view, { ...state, tab: 'cours', partie: 0 });
+  const url = SITE_BASE_URL + buildPath(state.view, { ...state, tab: 'cours', partie: 0, theme: null });
   const noindex = NOINDEX_VIEWS.includes(state.view) ||
     (state.view === 'module' && !getModule(state.moduleId)) ||
     (state.view === 'sujet' && !getSujet(state.sujetId)) ||

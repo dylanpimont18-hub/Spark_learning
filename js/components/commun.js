@@ -31,6 +31,13 @@ function alPage({ titreSommaire, entrees, resumeMobile, contenu }) {
     </div>`;
 }
 
+// Petit dessin d'un thème : morceau du bâtiment de l'accueil, ou dessin propre (js/components/batiment.js).
+function alPicto(themeId) {
+  const p = PICTOS[themeId];
+  if (!p) return '';
+  return `<svg class="al-picto" viewBox="${p[0]}" aria-hidden="true">${p[1] || BATIMENT_ZONES[themeId].dessin}</svg>`;
+}
+
 function alFigure(figure, numero) {
   if (!figure) return '';
   const svg = typeof figure === 'string' ? figure : (figure.svg || figure.html || '');

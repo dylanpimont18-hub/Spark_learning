@@ -10,6 +10,7 @@ const Storage = {
     PROGRESS: 'sparkProgress',
     THEME: 'sparkTheme',
     PROGRAMME: 'sparkProgramme',
+    DERNIER: 'sparkDernier',
     REPONSES: 'sparkReponses',
     MODULE_STATUS: 'sparkModuleStatus',
     CONSENT: 'sparkConsent',
@@ -29,6 +30,10 @@ const Storage = {
   /* ── Cours et sujets déjà vus ── */
   getVus() { return this._get(this.KEYS.PROGRESS, {}); },
   setVus(vus) { return this._set(this.KEYS.PROGRESS, vus); },
+
+  /* ── Dernière page de travail : { view: 'module' | 'sujet', id, tab | partie } ── */
+  getDernier() { return this._get(this.KEYS.DERNIER, null); },
+  setDernier(d) { return this._set(this.KEYS.DERNIER, d); },
 
   /* ── BTS choisi par l'étudiant : 'fed' (par défaut) ou 'gcb' ── */
   getProgramme() { return this._get(this.KEYS.PROGRAMME, 'fed') === 'gcb' ? 'gcb' : 'fed'; },

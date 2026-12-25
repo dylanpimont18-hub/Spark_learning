@@ -274,8 +274,8 @@ window.MODULES.push({
       'Point moyen :$$\\begin{aligned} \\bar{x} &= \\dfrac{1500}{5} = 300 \\\\[8pt] \\bar{y} &= \\dfrac{70{,}6}{5} = 14{,}12 \\end{aligned}$$Covariance et variance :$$\\begin{aligned} \\text{cov}(x, y) &= 5030 - 300 \\times 14{,}12 = 794 \\\\[8pt] V(x) &= 110000 - 300^2 = 20000 \\end{aligned}$$',
       'Coefficients :$$\\begin{aligned} a &= \\dfrac{794}{20000} = 0{,}0397 \\\\[8pt] b &= 14{,}12 - 0{,}0397 \\times 300 = 2{,}21 \\end{aligned}$$La droite est $y = 0{,}0397x + 2{,}21$.',
       'Chaque degré-jour demande 0,0397 MWh de plus, soit 39,7 kWh. C\'est la part du chauffage.<br/><br/>Pour un mois sans chauffage, il reste 2,21 MWh : c\'est surtout l\'eau chaude sanitaire.',
-      'Prévision :$$y = 0{,}0397 \\times 450 + 2{,}21 = 20{,}1\\ \\text{MWh}$$Écart :$$\\dfrac{24 - 20{,}1}{20{,}1} = 0{,}19$$La consommation dépasse la prévision d\'environ 19 %. La valeur 450 est entre les mesures : la prévision est fiable.'
+      'Prévision :$$y = 0{,}0397 \\times 450 + 2{,}21 = 20{,}075\\ \\text{MWh}$$soit environ 20,1 MWh. Écart :$$\\dfrac{24 - 20{,}075}{20{,}075} = 0{,}196$$La consommation dépasse la prévision d\'environ 20 %. La valeur 450 est entre les mesures : la prévision est fiable.'
     ],
-    finalAnswer: 'La consommation dépasse la référence de 3,9 MWh, soit environ 19 %. Les autres mois étaient très proches de la droite : cet écart signale sans doute une dérive, par exemple un réglage de température modifié ou un ralenti de nuit désactivé. Il faut une visite.'
+    finalAnswer: 'La consommation dépasse la référence de 3,9 MWh, soit environ 20 %. Les autres mois étaient très proches de la droite : cet écart signale sans doute une dérive, par exemple un réglage de température modifié ou un ralenti de nuit désactivé. Il faut une visite.'
   }
 });

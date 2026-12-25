@@ -197,7 +197,7 @@ window.MODULES.push({
           { t: 'le bassin d\'un centre de rééducation', q: [8, 20] }
         ]);
         const m = rand(lieu.q[0], lieu.q[1]);
-        const p = parseFloat((m * 2460 / 3600).toFixed(1));
+        const p = arrondi(m * 2460 / 3600, 1);
         return {
           statement: `Un technicien choisit le déshumidificateur qui doit équiper ${lieu.t}. L'appareil fait passer l'air sur une batterie froide, et la vapeur d'eau s'y condense. Il doit évacuer ${m} kg d'eau liquide par heure.<br/><br/>À 20 °C, l'enthalpie de vaporisation de l'eau vaut 2,46 MJ/kg. Le technicien veut connaître la puissance frigorifique liée à la condensation seule.<br/><br/><strong>Quelle est cette puissance, en kW, arrondie au dixième ?</strong>`,
           answer: p, tolerance: Math.max(0.1, 0.012 * p), unit: 'kW',
@@ -221,7 +221,7 @@ window.MODULES.push({
           { t: 'le réseau d\'eau glacée d\'un groupe froid en toiture', v: [30, 80], c: [30, 35, 40] }
         ]);
         const c1 = pick([60, 80]), c2 = pick(lieu.c), v2 = 10 * rand(lieu.v[0], lieu.v[1]);
-        const v1 = parseFloat((c2 * v2 / c1).toFixed(0));
+        const v1 = arrondi(c2 * v2 / c1);
         return {
           statement: `Avant l'hiver, Léa remplit ${lieu.t}. Le volume total du circuit est de ${nb(v2)} L. Pour la température minimale du site, la notice de l'antigel demande un mélange à ${c2} % de glycol en volume.<br/><br/>Le fournisseur a livré des bidons de glycol déjà dilué, à ${c1} % en volume. Léa doit compléter avec de l'eau.<br/><br/><strong>Quel volume de produit livré doit-elle verser, en litres, arrondi à l'unité ?</strong>`,
           answer: v1, tolerance: Math.max(0.6, 0.006 * v1), unit: 'L',
@@ -246,7 +246,7 @@ window.MODULES.push({
         ]);
         const m = rand(lieu.q[0], lieu.q[1]), t1 = rand(8, 18);
         const e1 = parseFloat((4.18 * (100 - t1)).toFixed(0));
-        const p = parseFloat((m * (e1 + 2260) / 3600).toFixed(1));
+        const p = arrondi(m * (e1 + 2260) / 3600, 1);
         return {
           statement: `En hiver, l'air soufflé dans ${lieu.t} est trop sec. Un humidificateur produit de la vapeur à 100 °C, à la pression atmosphérique, avec un débit de ${m} kg/h. Il est alimenté par de l'eau froide à ${t1} °C.<br/><br/>L'électricien a besoin de la puissance de l'appareil pour choisir la protection. On prend 4,18 kJ/(kg·K) pour l'eau liquide et 2 260 kJ/kg pour la chaleur latente de vaporisation. Les pertes sont négligées.<br/><br/><strong>Quelle puissance l'humidificateur consomme-t-il, en kW, arrondie au dixième ?</strong>`,
           answer: p, tolerance: Math.max(0.1, 0.012 * p), unit: 'kW',

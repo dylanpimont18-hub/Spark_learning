@@ -53,6 +53,10 @@ const pick = (arr) => {
   return arr[etat.dernier];
 };
 
+// Arrondi comme à la main (nombres positifs). toFixed() seul rend 14,3 pour 14,35, que l'ordinateur
+// stocke un peu en dessous de sa vraie valeur ; l'étudiant trouve 14,4.
+const arrondi = (x, d = 0) => { const k = 10 ** d; return Math.round(x * k * (1 + 1e-12)) / k; };
+
 // Formate un nombre pour un template LaTeX avec la virgule française (ex: fr(1.5) -> "1{,}5").
 // Passer `decimals` pour arrondir avant conversion (ex: fr(x, 2) équivaut à x.toFixed(2) + virgule fr).
 // À utiliser systématiquement dans exercice.generate() au lieu de .replace('.', '{,}') à la main

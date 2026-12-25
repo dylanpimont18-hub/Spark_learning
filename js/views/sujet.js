@@ -11,6 +11,7 @@ function renderSujet() {
   const s = getSujet(state.sujetId);
   if (!s) return renderIndisponible();
   marquerVu(s.id);
+  Storage.setDernier({ view: 'sujet', id: s.id, partie: state.partie });
   return `
     <div class="al al-cadre">
       <p class="al-rubrique-matiere">${alLien('sujets', { subject: s.subject }, `${getSubjectDef(s.subject).label} · Sujets d'entraînement`)}</p>

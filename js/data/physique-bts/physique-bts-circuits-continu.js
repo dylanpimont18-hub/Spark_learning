@@ -94,8 +94,8 @@ window.MODULES.push({
       statement: 'Une alimentation de 24 V commande deux relais placés dans un coffret éloigné. Le câble a une résistance totale de 4 Ω, notée $R_1$. Les bobines des relais, $R_2 = 120\\ \\text{Ω}$ et $R_3 = 180\\ \\text{Ω}$, sont en parallèle.<br/><br/>Calculer le courant fourni par l\'alimentation, la tension reçue par les relais et le courant dans chaque bobine.',
       steps: [
         'Résistance équivalente des deux bobines :$$R_{23} = \\dfrac{120 \\times 180}{120 + 180} = 72\\ \\text{Ω}$$',
-        'Elle est en série avec le câble :$$I_1 = \\dfrac{E}{R_1 + R_{23}} = \\dfrac{24}{4 + 72} = 0{,}316\\ \\text{A}$$',
-        'Tension entre A et B :$$U_{AB} = R_{23} \\times I_1 = 72 \\times 0{,}316 = 22{,}7\\ \\text{V}$$',
+        'Elle est en série avec le câble :$$I_1 = \\dfrac{E}{R_1 + R_{23}} = \\dfrac{24}{4 + 72} = 0{,}3158\\ \\text{A}$$Soit environ 0,316 A.',
+        'Tension entre A et B :$$U_{AB} = R_{23} \\times I_1 = 72 \\times 0{,}3158 = 22{,}7\\ \\text{V}$$',
         'Courant dans chaque bobine :$$\\begin{aligned} I_2 &= \\dfrac{22{,}7}{120} = 0{,}189\\ \\text{A} \\\\[8pt] I_3 &= \\dfrac{22{,}7}{180} = 0{,}126\\ \\text{A} \\end{aligned}$$La somme donne 0,315 A : la loi des nœuds est vérifiée, à l\'arrondi près.'
       ],
       answer: 'L\'alimentation fournit 0,316 A. Les relais reçoivent 22,7 V : le câble fait perdre 1,3 V.'
@@ -265,7 +265,7 @@ window.MODULES.push({
           L = 5 * rand(6, 18); s = pick([0.75, 1.5, 2.5]); i = randFloat(cas.i[0], cas.i[1], 1);
           r = parseFloat((0.0175 * 2 * L / s).toFixed(2));
           du = parseFloat((r * i).toFixed(2));
-        } while (du < 0.3 || Math.abs(r - du) < 0.1);
+        } while (du < 0.3 || du > 4 || Math.abs(r - du) < 0.1);
         const ds = s === 0.75 ? 2 : 1;
         return {
           statement: `Un électricien raccorde ${cas.t} sous 24 V continu. L'appareil se trouve à ${L} m de l'armoire. Il consomme ${nb(i, 1)} A. Le câble est en cuivre et chaque conducteur a une section de ${nb(s, ds)} mm².<br/><br/>On prend 0,0175 Ω·mm²/m pour la résistivité du cuivre.<br/><br/><strong>Quelle est la chute de tension dans le câble, en volts, arrondie au centième ?</strong>`,

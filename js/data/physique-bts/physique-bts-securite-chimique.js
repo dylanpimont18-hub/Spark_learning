@@ -245,7 +245,7 @@ window.MODULES.push({
           { t: 'désinfecter un bac de rétention après une inondation', p: 'une solution d\'eau de Javel', c: [90, 130], d: [4, 9], v: [10, 30] }
         ]);
         const c1 = 10 * rand(cas.c[0] / 10, cas.c[1] / 10), c2 = rand(...cas.d), v2 = rand(...cas.v);
-        const v1 = parseFloat((c2 * v2 / c1).toFixed(2));
+        const v1 = arrondi(c2 * v2 / c1, 2);
         return {
           statement: `Pour ${cas.t}, Inès dispose d'${cas.p}. La concentration du produit pur est de ${c1} g/L. La notice demande une solution à ${c2} g/L. Il lui faut ${v2} L de solution prête à l'emploi.<br/><br/>Elle porte des gants et des lunettes, et elle remplit d'abord le seau d'eau avant de verser le produit.<br/><br/><strong>Quel volume de produit concentré doit-elle prélever, en L, arrondi au centième ?</strong>`,
           answer: v1, tolerance: Math.max(0.01, 0.012 * v1), unit: 'L',
@@ -254,7 +254,7 @@ window.MODULES.push({
           solution: [
             `Masse de produit actif dans la solution voulue :$$m = ${c2} \\times ${v2} = ${c2 * v2}\\ \\text{g}$$`,
             `Volume de produit concentré qui contient cette masse :$$V_1 = \\dfrac{c_2 \\times V_2}{c_1} = \\dfrac{${c2 * v2}}{${c1}} = ${fr(v1, 2)}\\ \\text{L}$$`,
-            `On complète avec de l'eau jusqu'à ${v2} L, soit environ ${nb(v2 - v1, 1)} L d'eau.`
+            `On met d'abord environ ${nb(v2 - v1, 1)} L d'eau dans le seau, puis on y verse lentement le produit : on obtient ${v2} L de solution.`
           ]
         };
       }

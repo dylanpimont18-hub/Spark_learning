@@ -239,7 +239,7 @@ window.MODULES.push({
         const r = parseFloat(((tc - tf) / (ti - tf)).toFixed(3)), l = parseFloat(Math.log(r).toFixed(3)), t = Math.round(-tau * l);
         return {
           statement: `${cas.t}. Sa température est de ${ti} °C au départ, dans un local à ${tf} °C. Elle baisse de façon exponentielle, avec une constante de temps de ${tau} ${cas.u}.<br/><br/>${cas.a} dès que la température atteint ${tc} °C.<br/><br/><strong>Combien de temps faut-il attendre, en ${cas.u}, arrondi à l'unité ?</strong>`,
-          answer: t, tolerance: Math.max(0.6, 0.015 * t), unit: cas.u === 'heures' ? 'h' : 'min',
+          answer: t, tolerance: Math.max(1, 0.015 * t), unit: cas.u === 'heures' ? 'h' : 'min',
           pieges: [-tau * Math.log(tc / ti), -tau * Math.log10(r), tau * (ti - tc) / (ti - tf)],
           hint: `Calcule quelle part de l'écart de départ il reste à ${tc} °C. Le logarithme népérien de cette part te donne ensuite le temps.`,
           solution: [

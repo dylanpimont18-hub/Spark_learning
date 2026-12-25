@@ -221,8 +221,8 @@ window.MODULES.push({
           { t: 'Une société de chauffage urbain programme les visites de ses sous-stations', o: 'la pompe', m: [20, 50] }
         ]);
         const m = 1000 * rand(cas.m[0], cas.m[1]), r = pick([75, 80, 85, 90]);
-        const ln = parseFloat(Math.log(r / 100).toFixed(4));
-        const ans = Math.round(-m * ln);
+        const ln = parseFloat(Math.log(r / 100).toFixed(6));
+        const ans = Math.round(-m * Math.log(r / 100));
         return {
           statement: `${cas.t}. La durée de marche avant panne suit une loi exponentielle, avec un MTBF de ${nb(m)} h.<br/><br/>Le client accepte que la fiabilité descende à ${r} %, mais pas plus bas. L\'entreprise doit donc remplacer ${cas.o} avant cette limite.<br/><br/><strong>Au bout de combien d\'heures de marche la fiabilité atteint-elle ${r} % ? Arrondis à l\'unité.</strong>`,
           answer: ans, tolerance: Math.max(2, 0.004 * ans), unit: 'h',
@@ -230,7 +230,7 @@ window.MODULES.push({
           hint: 'Écris que l\'exponentielle est égale à la fiabilité voulue, sous forme décimale, puis applique le logarithme népérien aux deux membres.',
           solution: [
             `On cherche $t$ tel que $R(t) = ${fr(r / 100, 2)}$ :$$\\mathrm{e}^{-\\frac{t}{${m}}} = ${fr(r / 100, 2)}$$`,
-            `On applique le logarithme népérien :$$\\begin{aligned} -\\dfrac{t}{${m}} &= \\ln(${fr(r / 100, 2)}) \\\\[8pt] t &= -${m} \\times \\ln(${fr(r / 100, 2)}) \\\\[4pt] t &= ${m} \\times ${fr(-ln, 4)} \\\\[4pt] t &= ${ans}\\ \\text{h} \\end{aligned}$$`
+            `On applique le logarithme népérien :$$\\begin{aligned} -\\dfrac{t}{${m}} &= \\ln(${fr(r / 100, 2)}) \\\\[8pt] t &= -${m} \\times \\ln(${fr(r / 100, 2)}) \\\\[4pt] t &= ${m} \\times ${fr(-ln, 6)} \\\\[4pt] t &= ${ans}\\ \\text{h} \\end{aligned}$$`
           ]
         };
       }

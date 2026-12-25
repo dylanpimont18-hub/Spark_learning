@@ -77,7 +77,7 @@ Deux formes :
 - Valeurs **physiquement possibles** à chaque tirage : humidité sous la saturation, vitesses et rendements réalistes, températures ordonnées.
 - `answer` est arrondi comme demandé dans l'énoncé. La solution affichée doit redonner exactement `answer` en repartant des valeurs affichées.
 - `tolerance` : assez large pour un arrondi intermédiaire, assez serrée pour refuser chaque valeur de `pieges`. Si une valeur de `pieges` tombe dans la tolérance, retirer au sort. Donner au moins un piège par exercice à valeur.
-- Nombres : `fr(valeur, décimales)` dans une formule, `nb(valeur, décimales)` dans une phrase. Aides disponibles : `rand`, `randFloat`, `pick`, `fr`, `nb` (`js/data/helpers.js`).
+- Nombres : `fr(valeur, décimales)` dans une formule, `nb(valeur, décimales)` dans une phrase. Aides disponibles : `rand`, `randFloat`, `pick`, `fr`, `nb`, `arrondi` (`js/data/helpers.js`). Arrondir une réponse avec `arrondi(x, décimales)`, pas `parseFloat(x.toFixed())` ; la tolérance vaut au moins un pas d'arrondi si une étape est déjà arrondie.
 - Au moins un exercice par module vient d'un sujet réel quand il en existe un sur la notion.
 
 ## Sources et mention d'origine

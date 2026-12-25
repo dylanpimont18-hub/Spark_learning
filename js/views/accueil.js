@@ -26,23 +26,36 @@ AL_ACTIONS.programme = el => {
 
 const _enteteMatiere = s => `<div class="al-entete"><h1>${s.label}</h1>${alChoixProgramme()}</div>`;
 
+/* Dernière page de travail, si elle existe toujours. */
+function _reprendre() {
+  const d = Storage.getDernier();
+  const info = d && (d.view === 'sujet' ? getSujetInfo(d.id) : !isModuleUnavailable(d.id) && getModuleInfo(d.id));
+  if (!info) return '';
+  const rubrique = d.view === 'sujet' ? 'Sujet' : (RUBRIQUES.find(r => r.id === d.tab) || RUBRIQUES[0]).label;
+  return alLien(d.view, d.view === 'sujet' ? { sujetId: d.id, partie: d.partie } : { moduleId: d.id, tab: d.tab },
+    `<span>Reprendre</span><strong>${info.title}</strong><em>${rubrique}</em>`, 'al-reprendre');
+}
+
+const _boutonSujets = s => window.AL_INDEX.sujets.some(x => x.subject === s.id)
+  ? alLien('sujets', { subject: s.id }, 'Sujets d\'entraînement', 'al-btn al-btn--principal') : '';
+
 function renderHome() {
+  const [gc, ...autres] = SUBJECT_DEFS;
   return `
     <div class="al al-cadre al-accueil">
-      <h1>Génie climatique, maths et physique pour le BTS</h1>
-      <p class="al-chapeau">Réviser une notion, s'exercer, puis traiter un sujet complet.</p>
-      ${alChoixProgramme()}
-      ${SUBJECT_DEFS.map(s => {
-        const sujets = window.AL_INDEX.sujets.some(x => x.subject === s.id);
-        return `
+      <div class="al-entete"><h1>Génie climatique, maths et physique pour le BTS</h1>${alChoixProgramme()}</div>
+      <p class="al-chapeau">Touche une installation du bâtiment pour ouvrir ses cours.</p>
+      ${_reprendre()}
+      ${renderBatiment()}
+      <div class="al-suite al-suite--accueil">${alLien('modules', { subject: gc.id }, 'Tous les cours de génie climatique', 'al-btn')}${_boutonSujets(gc)}</div>
+      <div class="al-matieres">
+        ${autres.map(s => `
         <section class="al-matiere">
-          <div><h2>${s.label}</h2><p>${s.description}</p></div>
-          <div class="al-matiere-liens">
-            ${alLien('modules', { subject: s.id }, 'Cours et exercices', 'al-btn')}
-            ${sujets ? alLien('sujets', { subject: s.id }, 'Sujets d\'entraînement', 'al-btn al-btn--principal') : ''}
-          </div>
-        </section>`;
-      }).join('')}
+          <h2>${s.label}</h2>
+          <ul>${getThemes(s.id).map(t => `<li>${alLien('modules', { subject: s.id, theme: t.id }, `${alPicto(t.id)}<span>${t.label}</span>`)}</li>`).join('')}</ul>
+          ${_boutonSujets(s)}
+        </section>`).join('')}
+      </div>
     </div>`;
 }
 
@@ -63,7 +76,7 @@ function renderModulesList() {
   const ligne = m => {
     const ferme = isModuleUnavailable(m.id);
     const corps = `<span class="al-cours-titre">${m.title}</span><span class="al-cours-sous-titre">${m.subtitle || ''}</span>`;
-    return `<li>${ferme
+    return `<li data-cherche="${[m.title, m.subtitle, ...(m.keywords || [])].join(' ').replace(/["<>&]/g, ' ')}">${ferme
       ? `<div class="al-cours ferme"><span>${corps}</span><em>Pas encore ouvert</em></div>`
       : alLien('module', { moduleId: m.id, tab: 'cours' }, `<span>${corps}</span>${mention(m)}`, 'al-cours')}</li>`;
   };
@@ -76,16 +89,52 @@ function renderModulesList() {
       <div id="al-rubrique">${alPage({
         titreSommaire: 'Thèmes',
         resumeMobile: `Thèmes (${themes.length})`,
-        entrees: themes.map((t, i) => ({ html: t.label, action: 'ancre', valeur: 'theme-' + i, actif: i === 0 })),
-        contenu: themes.map((t, i) => `
-          <section class="al-partie" id="theme-${i}">
-            <h2>${t.label}</h2>
-            <ul class="al-cours-liste">${t.modules.map(ligne).join('')}</ul>
+        entrees: themes.map(t => ({ html: t.label, action: 'theme', valeur: t.id })),
+        contenu: `
+          <div class="al-filtre"><label for="al-filtre">Trouver un cours</label><input type="search" id="al-filtre" placeholder="${{ fed: 'détendeur, calorifuge, RE2020…', physique: 'pression, pH, triphasé…', maths: 'dérivée, loi normale…' }[s.id]}" autocomplete="off"/><p id="al-filtre-vide" role="status"></p></div>
+          ` + themes.map(t => `
+          <section class="al-theme" id="${t.id}">
+            <details${state.theme === t.id ? ' open' : ''}>
+              <summary>${alPicto(t.id)}<h2>${t.label}</h2><span class="al-theme-nombre">${t.modules.length} cours</span></summary>
+              <ul class="al-cours-liste">${t.modules.map(ligne).join('')}</ul>
+            </details>
           </section>`).join('') + (td ? `
-          <section class="al-partie"><h2>Travaux dirigés Revit et ArchiWIZARD</h2><p>${alLien('btsfed', {}, 'Ouvrir la page des TD')}</p></section>` : '')
+          <section class="al-theme"><h2>Travaux dirigés Revit et ArchiWIZARD</h2><p>${alLien('btsfed', {}, 'Ouvrir la page des TD')}</p></section>` : '')
       })}</div>
     </div>`;
 }
+
+// Ouvre un thème de la liste et l'amène sous l'en-tête.
+function alOuvrirTheme(id) {
+  const d = document.querySelector(`#${CSS.escape(id)} details`);
+  if (!d) return;
+  d.open = true;
+  alMontrer(d);
+}
+AL_ACTIONS.theme = el => {
+  el.closest('details')?.removeAttribute('open');
+  alOuvrirTheme(el.dataset.valeur);
+};
+
+// Filtre de la liste : sans accent ni majuscule, sur le titre, le résumé et les mots-clés.
+document.addEventListener('input', e => {
+  if (e.target.id !== 'al-filtre') return;
+  const simple = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const mots = simple(e.target.value).split(/\s+/).filter(Boolean);
+  let total = 0;
+  document.querySelectorAll('.al-theme details').forEach(d => {
+    let n = 0;
+    d.querySelectorAll('li').forEach(li => {
+      const ok = mots.every(m => simple(li.dataset.cherche).includes(m));
+      li.hidden = !ok;
+      if (ok) n++;
+    });
+    d.parentElement.hidden = !n;
+    d.open = mots.length > 0 && n > 0;
+    total += n;
+  });
+  document.getElementById('al-filtre-vide').textContent = !mots.length ? '' : total ? `${total} cours` : 'Aucun cours ne correspond. Essaie un mot plus court.';
+});
 
 function renderSujetsList() {
   const s = getSubjectDef(state.subject);

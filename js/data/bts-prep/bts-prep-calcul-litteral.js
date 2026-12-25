@@ -59,7 +59,7 @@ window.MODULES.push({
       steps: [
         'Entourer la grandeur cherchée et repérer les opérations qui l\'accompagnent.',
         'Si elle est au dénominateur, multiplier les deux membres par ce dénominateur.',
-        'Défaire d\'abord les additions et les soustractions, puis les multiplications et les divisions, et enfin le carré ou la racine. Une parenthèse se traite comme un bloc.',
+        'Défaire d\'abord les additions et les soustractions, puis les multiplications et les divisions, et enfin le carré ou la racine. Une parenthèse se traite comme un bloc. Si une racine ou un carré couvre toute l\'expression, on commence par lui.',
         'Vérifier l\'unité de la formule obtenue.',
         'Remplacer les lettres par les valeurs, dans les bonnes unités, et vérifier que le résultat est vraisemblable.'
       ]

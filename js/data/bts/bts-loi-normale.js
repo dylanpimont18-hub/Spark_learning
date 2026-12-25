@@ -74,7 +74,7 @@ window.MODULES.push({
       ],
       answer: 'La part de sondes conformes passe d\'environ 95 % à 88 %. La dérive suffit à plus que doubler le nombre de sondes hors tolérance, alors que leur dispersion n\'a pas changé.'
     },
-    piege: '<strong>Additionner les aires au lieu de les soustraire.</strong> $\\Phi(z)$ est toute l\'aire située à gauche de $z$. Pour un intervalle, on retire l\'aire à gauche de la borne basse : $\\Phi(z_b) - \\Phi(z_a)$.<br/><br/>Un croquis évite cette faute. Si l\'intervalle est petit et centré, une probabilité de 0,62 pour un demi-écart type de chaque côté est impossible : à un écart type, on n\'a que 0,68.',
+    piege: '<strong>Additionner les aires au lieu de les soustraire.</strong> $\\Phi(z)$ est toute l\'aire située à gauche de $z$. Pour un intervalle, on retire l\'aire à gauche de la borne basse : $\\Phi(z_b) - \\Phi(z_a)$.<br/><br/>Un croquis évite cette faute. Pour un demi-écart type de chaque côté, additionner donne $0{,}691 + 0{,}309 = 1$. C\'est impossible : à un écart type, on n\'a que 0,68. La bonne valeur est $0{,}691 - 0{,}309 = 0{,}382$.',
     recap: [
       'La loi normale est une cloche décrite par son centre $\\mu$ et son écart type $\\sigma$.',
       'Une probabilité est une aire : 68 % à un écart type, 95 % à deux, 99,7 % à trois.',

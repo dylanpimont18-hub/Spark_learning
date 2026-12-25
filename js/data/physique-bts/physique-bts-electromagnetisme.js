@@ -241,11 +241,11 @@ window.MODULES.push({
         let B, I, l, f;
         do {
           B = randFloat(cas.b[0], cas.b[1], 2); I = randFloat(cas.i[0], cas.i[1], 1); l = rand(...cas.l);
-          f = parseFloat((B * I * l / 100).toFixed(2));
+          f = arrondi(B * I * l / 100, 2);
         } while (f < 0.15);
         return {
           statement: `Pour comprendre d'où vient le couple d'une machine, une étudiante étudie ${cas.t}. La partie placée dans le champ magnétique mesure ${l} cm. Elle est perpendiculaire à un champ de ${nb(B, 2)} T et traversée par ${nb(I, 1)} A.<br/><br/><strong>Quelle force ce conducteur subit-il, en newtons, arrondie au centième ?</strong>`,
-          answer: f, tolerance: Math.max(0.006, 0.012 * f), unit: 'N',
+          answer: f, tolerance: Math.max(0.01, 0.012 * f), unit: 'N',
           pieges: [B * I * l, B * I / (l / 100), B * l / 100],
           hint: 'Le conducteur est perpendiculaire au champ : multiplie le champ, le courant et la longueur en mètres.',
           solution: [
@@ -268,11 +268,11 @@ window.MODULES.push({
         let N, s, b, dt, e;
         do {
           N = 50 * rand(6, 24); s = randFloat(0.5, 2, 1); b = 5 * rand(4, 16); dt = rand(...cas.dt);
-          e = parseFloat((N * s * 1e-4 * b * 1e-3 / (dt * 1e-3)).toFixed(2));
+          e = arrondi(N * s * 1e-4 * b * 1e-3 / (dt * 1e-3), 2);
         } while (e < 0.15);
         return {
           statement: `Dans ${cas.t}, un aimant tourne avec l'hélice et passe devant une bobine fixe de ${nb(N)} spires. Chaque spire a une surface de ${nb(s, 1)} cm². À chaque passage, le champ qui traverse la bobine augmente de ${b} mT en ${dt} ms, perpendiculairement aux spires.<br/><br/>Le technicien veut vérifier que l'automate détectera cette impulsion.<br/><br/><strong>Quelle est la valeur de la tension induite moyenne, en volts, arrondie au centième ?</strong>`,
-          answer: e, tolerance: Math.max(0.006, 0.012 * e), unit: 'V',
+          answer: e, tolerance: Math.max(0.01, 0.012 * e), unit: 'V',
           pieges: [e / N, e * 100, e / 1000],
           hint: 'Calcule la variation du flux à travers une spire, avec la surface en m² et le champ en teslas. Divise par la durée en secondes, puis multiplie par le nombre de spires.',
           solution: [

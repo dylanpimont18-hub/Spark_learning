@@ -100,6 +100,12 @@ Tests des moteurs, de l'état et de l'index.
 ## scripts/restaurer-module.js + archives/
 161 cours retirés, à l'identique, et leur inventaire. `<id>` restaure, `<id> --ranger` remet en archive, `--verifier` compare les empreintes.
 
+## js/components/batiment.js
+Bâtiment en coupe de l'accueil et petits dessins des thèmes.
+- BATIMENT_ZONES / PICTOS — dessins par thème (`fed-1`…, `physique-1`…, `maths-1`…) : tout nouveau thème doit y figurer
+- renderBatiment() — dessin et liste portant les mêmes repères
+- alPicto(themeId) (commun.js) — petit dessin d'un thème
+
 ## js/components/commun.js
 Briques des pages de l'accès libre.
 - alPage({…}) — sommaire à gauche, dépliable au téléphone
@@ -122,6 +128,7 @@ Rubrique « Exercices » : à valeur (indice, solution) ou à réponse libre.
 
 ## js/views/accueil.js
 - renderHome(), renderModulesList(), renderSujetsList()
+- alOuvrirTheme(id) — thèmes repliés, adresse `/modules/fed/theme-4` ; filtre `#al-filtre` (titre, résumé, mots-clés)
 - alChoixProgramme() — bouton BTS FED / BTS GCB, filtre les listes ; mentions « Nouveau », « Renforcé », « Complément »
 
 ## js/views/module.js
@@ -178,11 +185,13 @@ Routeur, métadonnées, raccourcis clavier, démarrage.
 ## js/loader.js
 Chargement à la demande, une seule fois, versionné par empreinte (`AL_INDEX`).
 - ensureModuleData(id), ensureSujetData(id), ensureBtsFedData()
+- AdminPanel (remplaçant) — charge les scripts `type="text/differe"` d'index.html (devoirs, administration) au premier `render()`, pour un admin seulement
 
 ## js/storage.js
 Seul accès à localStorage.
 - getVus / setVus — cours et sujets vus (`sparkProgress`)
 - getProgramme / setProgramme — BTS choisi, FED par défaut (`sparkProgramme`)
+- getDernier / setDernier — dernière page de travail, lien « Reprendre » (`sparkDernier`)
 - getReponse(cle) / setReponse(cle, blocs) — réponses libres (`sparkReponses`)
 - consentement, accès aux modules, réglages divers
 
