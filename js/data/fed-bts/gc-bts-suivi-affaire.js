@@ -133,7 +133,7 @@ window.MODULES.push({
         "Le chantier finira avec 200 h de trop"
       ],
       answer: 0,
-      correction: "Heures finales prévisibles :$$\\dfrac{200}{0{,}40} = 500\\ \\text{h}$$Le dépassement est de 100 h. La moitié du budget est dépensée, mais la moitié des travaux n'est pas faite."
+      correction: "Heures finales prévisibles :$$\\dfrac{200}{0{,}40} = 500\\ \\text{h}$$Le dépassement est de 100 h. La moitié du budget est dépensée, mais seulement 40 % des travaux sont faits."
     },
     {
       q: "Pendant les travaux, le client demande oralement deux radiateurs de plus. Que doit faire l'entreprise ?",
@@ -212,7 +212,7 @@ window.MODULES.push({
       source: null,
       generate() {
         const c = pick([
-          { t: "Une entreprise remplace la chaudière collective d'un immeuble de logements", tva: 10, s: [40, 150] },
+          { t: "Une entreprise remplace les radiateurs d'un immeuble de logements ancien", tva: 10, s: [40, 150] },
           { t: "Une entreprise équipe un magasin neuf d'une pompe à chaleur", tva: 20, s: [40, 180] },
           { t: "Une entreprise pose les réseaux d'air d'un atelier", tva: 20, s: [60, 220] }
         ]);
@@ -264,7 +264,7 @@ window.MODULES.push({
         const c = pick([
           { t: "La pose des gaines d'un cinéma", b: [15, 40] },
           { t: "La rénovation de la sous-station d'un quartier", b: [10, 25] },
-          { t: "Le remplacement des radiateurs d'une caserne", b: [20, 50] }
+          { t: "La pose des nouveaux radiateurs d'une caserne", b: [20, 50] }
         ]);
         let B, e, a, F, H;
         do {

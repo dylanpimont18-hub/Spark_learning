@@ -40,7 +40,7 @@ window.MODULES.push({
     definitions: [
       { term: "Habilitation électrique", def: "Reconnaissance, par l'employeur, de la capacité d'une personne à effectuer en sécurité des opérations précises. Le titre porte un symbole, comme B1V ou BR." },
       { term: "Lire un symbole", def: "B : basse et très basse tension. H : haute tension.<br/>0 : travaux non électriques. 1 : exécutant. 2 : chargé de travaux.<br/>S : intervention élémentaire. R : intervention générale. C : consignation. E : opération spécifique, par exemple le mesurage.<br/>V : travaux au voisinage renforcé de pièces nues sous tension." },
-      { term: "Autorisation de conduite", def: "Document délivré par l'employeur pour conduire, par exemple, une nacelle ou un chariot élévateur. Il vérifie les compétences, la connaissance des lieux et l'attestation médicale." },
+      { term: "Autorisation de conduite", def: "Document délivré par l'employeur pour conduire, par exemple, une nacelle ou un chariot élévateur. L'employeur vérifie d'abord les compétences, la connaissance des lieux et l'attestation médicale." },
       { term: "CACES", def: "Certificat d'aptitude à la conduite en sécurité, obtenu après un test. Il prouve des compétences. Il ne remplace pas l'autorisation de conduite." },
       { term: "Attestation d'aptitude", def: "Titre personnel exigé pour manipuler les fluides frigorigènes. L'entreprise, elle, doit posséder une attestation de capacité." },
       { term: "Consignation", def: "Suite d'opérations qui met un équipement hors énergie, l'y maintient et le vérifie, pour protéger ceux qui y travaillent." },

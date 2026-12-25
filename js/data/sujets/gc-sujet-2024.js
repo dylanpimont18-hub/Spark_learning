@@ -602,7 +602,7 @@ window.SUJETS.push({
           ]
         },
         {
-          enonce: 'Un automate échange avec la CTA 07 par quatre types de points : entrée tout ou rien (DI), entrée analogique (AI), sortie tout ou rien (DO) et sortie analogique (AO). Donne le type de chacun de ces points : défaut du moteur de soufflage, filtre encrassé, température de soufflage, humidité de reprise, pression de soufflage, réglage de la vitesse du ventilateur de 0 à 100 %, position de la vanne trois voies de la batterie chaude, marche ou arrêt de l\'humidificateur.',
+          enonce: 'Un automate échange avec la CTA 07 par quatre types de points : entrée tout ou rien (DI), entrée analogique (AI), sortie tout ou rien (DO) et sortie analogique (AO). Donne le type de chacun de ces points : défaut du moteur de soufflage, filtre encrassé, température de soufflage, humidité de reprise, pression de soufflage, réglage de la vitesse du ventilateur de 0 à 100 %, commande d\'ouverture de la vanne trois voies de la batterie chaude, marche ou arrêt de l\'humidificateur.',
           documents: [],
           points: 0.75,
           correction: [

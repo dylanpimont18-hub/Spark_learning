@@ -130,7 +130,7 @@ window.MODULES.push({
         "Il doit prendre un escabeau à la place"
       ],
       answer: 2,
-      correction: "Une échelle ou un escabeau sert à accéder, pas de poste de travail. L'exception ne vaut que si un équipement collectif est techniquement impossible, ou si le risque est faible et la tâche courte et non répétitive. Ici, la tâche dure deux jours et l'échafaudage est là."
+      correction: "Une échelle ou un escabeau sert à accéder à une zone, pas à y travailler. L'exception ne vaut que si un équipement collectif est techniquement impossible, ou si le risque est faible et la tâche courte et non répétitive. Ici, la tâche dure deux jours et l'échafaudage est là."
     },
     {
       q: "Une entreprise note ses risques avec $C = G \\times F$. Quel risque traiter en premier ?",

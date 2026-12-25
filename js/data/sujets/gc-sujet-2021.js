@@ -522,7 +522,7 @@ window.SUJETS.push({
           documents: [6],
           points: 0.5,
           correction: [
-            '<table><tr><th>Boucle</th><th>Pompe 7</th><th>Pompe 12 et aéroréfrigérant</th></tr><tr><td>20 °C</td><td>marche</td><td>arrêt</td></tr><tr><td>30 °C</td><td>arrêt</td><td>arrêt</td></tr><tr><td>41 °C</td><td>arrêt</td><td>marche</td></tr></table>',
+            '<table><tr><th>Boucle</th><th>Pompe 7</th><th>Pompe 12 et aéroréfrigérant</th></tr><tr><td>20 °C</td><td>marche</td><td>arrêt</td></tr><tr><td>30 °C</td><td>arrêt</td><td>arrêt</td></tr><tr><td>41 °C</td><td>arrêt</td><td>marche</td></tr></table>À 41 °C, l\'eau circule dans l\'aéroréfrigérant, mais ses ventilateurs ne tournent pas encore : le document 8 fixe leur mise en marche.',
             'En demi-saison, la chaleur retirée aux locaux trop chauds sert à chauffer les autres. Les apports et les prélèvements s\'équilibrent : la boucle reste entre 22 et 38 °C, sans chaudière et sans aéroréfrigérant.'
           ]
         },

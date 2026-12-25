@@ -78,13 +78,13 @@ window.MODULES.push({
       ]
     },
     example: {
-      statement: 'Une boulangerie hésite entre deux climatiseurs de même puissance. Le premier contient 2,4 kg de R410A (GWP 2 088). Le second contient 1,7 kg de R32 (GWP 675).<br/><br/>Comparer les deux charges en tonnes équivalent CO₂.',
+      statement: 'Une boulangerie remplace son ancien climatiseur par un neuf de même puissance. L\'ancien contient 2,4 kg de R410A (GWP 2 088). Le neuf contient 1,7 kg de R32 (GWP 675).<br/><br/>Comparer les deux charges en tonnes équivalent CO₂.',
       steps: [
-        'Charge du premier climatiseur :$$\\begin{aligned} T_1 &= \\dfrac{m \\times GWP}{1000} \\\\[8pt] T_1 &= \\dfrac{2{,}4 \\times 2088}{1000} = 5{,}0\\ \\text{t éq. CO₂} \\end{aligned}$$',
-        'Charge du second :$$T_2 = \\dfrac{1{,}7 \\times 675}{1000} = 1{,}1\\ \\text{t éq. CO₂}$$',
-        'Réduction :$$\\dfrac{5{,}0 - 1{,}1}{5{,}0} \\times 100 = 78\\ \\%$$'
+        'Charge de l\'ancien climatiseur :$$\\begin{aligned} T_1 &= \\dfrac{m \\times GWP}{1000} \\\\[8pt] T_1 &= \\dfrac{2{,}4 \\times 2088}{1000} = 5{,}01\\ \\text{t éq. CO₂} \\end{aligned}$$',
+        'Charge du neuf :$$T_2 = \\dfrac{1{,}7 \\times 675}{1000} = 1{,}15\\ \\text{t éq. CO₂}$$',
+        'Réduction :$$\\dfrac{5{,}01 - 1{,}15}{5{,}01} \\times 100 = 77\\ \\%$$'
       ],
-      answer: 'La charge du climatiseur au R32 a un effet de serre 78 % plus faible en cas de rejet total : il y a moins de fluide et son GWP est plus petit. En contrepartie, le R32 est faiblement inflammable et impose des précautions de pose.'
+      answer: 'La charge du climatiseur au R32 a un effet de serre 77 % plus faible en cas de rejet total : il y a moins de fluide et son GWP est plus petit. En contrepartie, le R32 est faiblement inflammable et impose des précautions de pose.'
     },
     piege: '<strong>Confondre les deux « A1 » et les deux attestations.</strong> La classe de sécurité A1 désigne un fluide peu toxique et sans propagation de flamme, comme le R410A. La catégorie A1 d\'une attestation désigne un technicien formé aux fluides fluorés <strong>et</strong> aux hydrocarbures, sans limite de charge.<br/><br/>De même, l\'attestation d\'aptitude suit la personne et l\'attestation de capacité appartient à l\'entreprise. Pour intervenir, il faut les deux.',
     recap: [

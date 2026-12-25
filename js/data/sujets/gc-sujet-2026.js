@@ -343,7 +343,7 @@ window.SUJETS.push({
           correction: [
             'Pompe P1 : quand les pièces sont assez chaudes, les vannes des radiateurs se ferment et le débit nécessaire diminue. La pompe ralentit : elle consomme moins et évite les bruits dus à une pression trop forte.',
             'Vanne V2 : elle règle la température de départ des radiateurs. La consigne dépend de la température extérieure (loi d\'eau). Si le départ est trop chaud, V2 laisse passer plus d\'eau de retour. S\'il est trop froid, elle laisse passer plus d\'eau du collecteur.',
-            'Vanne V3 : elle règle l\'eau sanitaire à 60 °C à la sortie de l\'échangeur 2. Si l\'eau sanitaire est trop chaude, V3 mélange plus d\'eau de retour à l\'eau du ballon. Si elle est trop froide, elle prend plus d\'eau chaude au ballon.'
+            'Vanne V3 : elle règle l\'eau sanitaire à 60 °C à la sortie de l\'échangeur 2. Si l\'eau sanitaire est trop chaude, V3 mélange plus d\'eau de retour à l\'eau du ballon. Si elle est trop froide, elle prend plus d\'eau chaude au ballon. Près des douches, un mitigeur abaisse ensuite la température pour éviter les brûlures.'
           ]
         },
         {
@@ -353,7 +353,7 @@ window.SUJETS.push({
           correction: [
             'Énergie de la pointe :$$\\begin{aligned} E &= 140 \\times 15 \\times 60 \\\\[8pt] E &= 126\\,000\\ \\text{kJ} \\end{aligned}$$',
             'Durée de la charge :$$\\begin{aligned} t &= \\dfrac{E}{P} = \\dfrac{126\\,000}{70} \\\\[8pt] t &= 1\\,800\\ \\text{s} = 30\\ \\text{min} \\end{aligned}$$',
-            'Le bâtiment est très isolé et sa structure en béton est lourde. En 30 min sans chauffage, sa température baisse à peine.',
+            'Le bâtiment est très isolé : il perd peu de chaleur. En 30 min sans chauffage, sa température baisse à peine.',
             'Avantage : la puissance souscrite est divisée par trois, sans stocker d\'eau sanitaire.',
             'Inconvénient : le ballon prend de la place, coûte à l\'achat et perd un peu de chaleur. Une seconde pointe juste après la première serait mal couverte.'
           ]

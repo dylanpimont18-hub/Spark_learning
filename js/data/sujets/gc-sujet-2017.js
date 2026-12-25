@@ -448,8 +448,8 @@ window.SUJETS.push({
           points: 0.75,
           correction: [
             'Réseaux sans vanne à trois voies : la puissance est réglée en faisant varier le débit. Les vannes 2 voies des émetteurs s\'ouvrent ou se ferment, et la pompe à vitesse variable s\'adapte.',
-            'Vanne du plancher : elle est montée en <strong>mélange</strong>. Le débit dans le plancher reste constant et sa température varie. L\'hiver, elle mélange l\'eau à 40 °C avec le retour à 27 °C pour obtenir 32 °C. L\'été, elle mélange l\'eau à 10 °C avec le retour à 21 °C pour obtenir 18 °C.',
-            'Sécurité : un thermostat de sécurité sur le départ, indépendant de la régulation. Il arrête la pompe du plancher si l\'eau dépasse 37 °C en hiver, pour l\'inconfort et la tenue du sol, ou descend sous 16 °C en été, pour éviter la condensation sur le sol.'
+            'Vanne du plancher : elle est montée en <strong>mélange</strong>. Elle règle la température de l\'eau envoyée au plancher, et non le débit. L\'hiver, elle mélange l\'eau à 40 °C avec le retour à 27 °C pour obtenir 32 °C. L\'été, elle mélange l\'eau à 10 °C avec le retour à 21 °C pour obtenir 18 °C.',
+            'Sécurité : un thermostat de sécurité sur le départ, indépendant de la régulation. Il arrête la pompe du plancher si l\'eau dépasse 37 °C en hiver, pour éviter l\'inconfort et protéger le sol, ou descend sous 16 °C en été, pour éviter la condensation sur le sol.'
           ]
         }
       ]

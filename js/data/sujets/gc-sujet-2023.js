@@ -491,7 +491,7 @@ window.SUJETS.push({
       questions: [
         {
           enonce: 'Dans quel ordre l\'air doit-il traverser les deux batteries de la centrale air neuf ? Justifie avec les températures de l\'eau.',
-          documents: [6],
+          documents: [3, 6],
           points: 0.5,
           correction: [
             'L\'air traverse d\'abord la batterie de récupération, puis la batterie de complément.',

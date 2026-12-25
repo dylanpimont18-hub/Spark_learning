@@ -400,7 +400,7 @@ window.SUJETS.push({
             '7 000 est le débit volumique d\'air, en m³/h. 0,835 est le volume spécifique de l\'air, en m³ par kilogramme d\'air sec.',
             'Débit massique :$$\\begin{aligned} q_m &= \\dfrac{7\\,000}{0{,}835 \\times 3\\,600} \\\\[8pt] q_m &\\approx 2{,}33\\ \\text{kg/s} \\end{aligned}$$',
             'Puissance :$$\\begin{aligned} P &= q_m \\times \\Delta h \\\\[8pt] P &= 2{,}33 \\times 7 \\\\[8pt] P &\\approx 16{,}3\\ \\text{kW} \\end{aligned}$$',
-            'La méthode est juste. Le stagiaire a coupé le débit au lieu de l\'arrondir : 2,3287 s\'arrondit à 2,33 kg/s. La puissance corrigée est de 16,3 kW.'
+            'La méthode est juste. Le stagiaire a coupé le débit au lieu de l\'arrondir : 2,3287 s\'arrondit à 2,33 kg/s. La puissance corrigée est de 16,3 kW.<br/><br/>Une lecture un peu différente du diagramme, par exemple 7,5 kJ/kg, donne 17,5 kW : ce résultat convient aussi.'
           ]
         },
         {
