@@ -36,26 +36,36 @@ function _reprendre() {
     `<span>Reprendre</span><strong>${info.title}</strong><em>${rubrique}</em>`, 'al-reprendre');
 }
 
-const _boutonSujets = s => window.AL_INDEX.sujets.some(x => x.subject === s.id)
-  ? alLien('sujets', { subject: s.id }, 'Sujets d\'entraînement', 'al-btn al-btn--principal') : '';
+/* Une carte par matière : son dessin, ses thèmes en quelques mots, puis ses cours et ses sujets. */
+const _CARTES = {
+  fed: { picto: 'fed-2', resume: 'Chauffage, ventilation, froid, eau…' },
+  physique: { picto: 'physique-4', resume: 'Fluides, thermique, chimie, ondes…' },
+  maths: { picto: 'maths-2', resume: 'Fonctions, équations, statistiques…' }
+};
+
+function _carteMatiere(s) {
+  const nbCours = getThemes(s.id).reduce((n, t) => n + t.modules.length, 0);
+  const nbSujets = window.AL_INDEX.sujets.filter(x => x.subject === s.id).length;
+  const bouton = (vue, nb, nom, classe) => nb ? alLien(vue, { subject: s.id }, `${nb} ${nom}<span class="al-hors-ecran"> : ${s.label}</span>`, classe) : '';
+  return `
+        <section class="al-carte">
+          ${alPicto(_CARTES[s.id].picto)}
+          <div><h2>${s.label}</h2><p>${_CARTES[s.id].resume}</p></div>
+          <div class="al-carte-boutons">
+            ${bouton('modules', nbCours, 'cours', 'al-btn al-btn--principal')}
+            ${bouton('sujets', nbSujets, nbSujets > 1 ? 'sujets' : 'sujet', 'al-btn')}
+          </div>
+        </section>`;
+}
 
 function renderHome() {
-  const [gc, ...autres] = SUBJECT_DEFS;
   return `
     <div class="al al-cadre al-accueil">
       <div class="al-entete"><h1>Génie climatique, maths et physique pour le BTS</h1>${alChoixProgramme()}</div>
-      <p class="al-chapeau">Cherche un cours, ou touche une installation du bâtiment.</p>
+      <p class="al-chapeau">Cours, quiz, exercices et sujets corrigés.</p>
       ${renderRechercheAccueil()}
       ${_reprendre()}
-      ${renderBatiment()}
-      <div class="al-suite al-suite--accueil">${alLien('modules', { subject: gc.id }, 'Tous les cours de génie climatique', 'al-btn')}${_boutonSujets(gc)}</div>
-      <div class="al-matieres">
-        ${autres.map(s => `
-        <section class="al-matiere">
-          <h2>${s.label}</h2>
-          <ul>${getThemes(s.id).map(t => `<li>${alLien('modules', { subject: s.id, theme: t.id }, `${alPicto(t.id)}<span>${t.label}</span>`)}</li>`).join('')}</ul>
-          ${_boutonSujets(s)}
-        </section>`).join('')}
+      <div class="al-cartes">${SUBJECT_DEFS.map(_carteMatiere).join('')}
       </div>
     </div>`;
 }

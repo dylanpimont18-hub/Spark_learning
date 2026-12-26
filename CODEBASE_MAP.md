@@ -100,16 +100,9 @@ Tests des moteurs, de l'état et de l'index.
 ## scripts/restaurer-module.js + archives/
 161 cours retirés, à l'identique, et leur inventaire. `<id>` restaure, `<id> --ranger` remet en archive, `--verifier` compare les empreintes.
 
-## js/components/batiment.js
-Bâtiment de l'accueil (3D, dessin en coupe en secours) et petits dessins des thèmes.
-- Batiment3D — charge la 3D après la page, gestes, zoom, fiche, pauses, retour au dessin si trop lent
-- BATIMENT_ZONES / PICTOS — dessins par thème (`fed-1`…, `physique-1`…, `maths-1`…) : tout nouveau thème doit y figurer
-- renderBatiment() — dessin et liste portant les mêmes repères
-- alPicto(themeId) (commun.js) — petit dessin d'un thème
-
-## js/components/batiment3d.js
-Scène three.js, chargée à la demande (`type="text/scene3d"` dans index.html).
-- creerScene3D(T) — décor, équipements par thème (`zone(n)` = `fed-n`), REPERES et VUES rapprochées
+## js/components/pictos.js
+Petits dessins au trait des thèmes, affichés par `alPicto(themeId)` (commun.js).
+- DESSINS_FED / PICTOS — dessins par thème (`fed-1`…, `physique-1`…, `maths-1`…) : tout nouveau thème doit y figurer
 
 ## js/components/globalSearch.js
 Recherche de la loupe et de l'accueil.
@@ -138,7 +131,8 @@ Rubrique « Exercices » : à valeur (indice, solution) ou à réponse libre.
 - renderExercice(mod)
 
 ## js/views/accueil.js
-- renderHome(), renderModulesList(), renderSujetsList()
+- renderHome() — recherche, « Reprendre », une carte par matière (`_carteMatiere`)
+- renderModulesList(), renderSujetsList()
 - alOuvrirTheme(id) — thèmes repliés, adresse `/modules/fed/theme-4` ; filtre `#al-filtre` (titre, résumé, mots-clés)
 - alChoixProgramme() — bouton BTS FED / BTS GCB, filtre les listes ; mentions « Nouveau », « Renforcé », « Complément »
 

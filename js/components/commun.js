@@ -31,11 +31,11 @@ function alPage({ titreSommaire, entrees, resumeMobile, contenu }) {
     </div>`;
 }
 
-// Petit dessin d'un thème : morceau du bâtiment de l'accueil, ou dessin propre (js/components/batiment.js).
+// Petit dessin d'un thème (js/components/pictos.js).
 function alPicto(themeId) {
   const p = PICTOS[themeId];
   if (!p) return '';
-  return `<svg class="al-picto" viewBox="${p[0]}" aria-hidden="true">${p[1] || BATIMENT_ZONES[themeId].dessin}</svg>`;
+  return `<svg class="al-picto" viewBox="${p[0]}" aria-hidden="true">${p[1] || DESSINS_FED[themeId]}</svg>`;
 }
 
 function alFigure(figure, numero) {
@@ -129,5 +129,4 @@ function alApresRendu(zone) {
   if (zone.querySelector('.al') || zone.closest('.al')) alTypographie(zone);
   Reponse.monter(zone);
   if (typeof suivreSommaire === 'function') suivreSommaire(zone);
-  Batiment3D.monter(zone);
 }

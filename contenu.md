@@ -46,8 +46,7 @@ Ce fichier est la **source de vérité** pour la structure de fichiers du projet
 | js/views/accueil.js | Accueil par matière, liste des cours, liste des sujets |
 | js/views/module.js | Page d'un cours et ses rubriques |
 | js/views/sujet.js | Sujet d'entraînement, partie par partie |
-| js/components/batiment.js | Bâtiment en coupe de l'accueil, dessins des thèmes |
-| js/components/batiment3d.js | Bâtiment 3D de l'accueil (three.js), chargé à la demande |
+| js/components/pictos.js | Petits dessins des thèmes |
 | js/components/commun.js | Mise en page, encadrés, figures, actions |
 | js/components/reponse.js | Réponse libre avec éditeur d'équations |
 | js/components/cours.js, quiz.js, exercice.js, probleme.js | Les quatre rubriques d'un cours |
