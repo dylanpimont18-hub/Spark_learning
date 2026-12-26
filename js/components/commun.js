@@ -129,4 +129,5 @@ function alApresRendu(zone) {
   if (zone.querySelector('.al') || zone.closest('.al')) alTypographie(zone);
   Reponse.monter(zone);
   if (typeof suivreSommaire === 'function') suivreSommaire(zone);
+  Batiment3D.monter(zone);
 }

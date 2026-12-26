@@ -101,10 +101,21 @@ Tests des moteurs, de l'état et de l'index.
 161 cours retirés, à l'identique, et leur inventaire. `<id>` restaure, `<id> --ranger` remet en archive, `--verifier` compare les empreintes.
 
 ## js/components/batiment.js
-Bâtiment en coupe de l'accueil et petits dessins des thèmes.
+Bâtiment de l'accueil (3D, dessin en coupe en secours) et petits dessins des thèmes.
+- Batiment3D — charge la 3D après la page, gestes, zoom, fiche, pauses, retour au dessin si trop lent
 - BATIMENT_ZONES / PICTOS — dessins par thème (`fed-1`…, `physique-1`…, `maths-1`…) : tout nouveau thème doit y figurer
 - renderBatiment() — dessin et liste portant les mêmes repères
 - alPicto(themeId) (commun.js) — petit dessin d'un thème
+
+## js/components/batiment3d.js
+Scène three.js, chargée à la demande (`type="text/scene3d"` dans index.html).
+- creerScene3D(T) — décor, équipements par thème (`zone(n)` = `fed-n`), REPERES et VUES rapprochées
+
+## js/components/globalSearch.js
+Recherche de la loupe et de l'accueil.
+- _findGlobal(q) — thèmes, cours, sujets ; sigles (`SYNONYMES`), fautes de frappe
+- openGlobalSearchPanel(), closeGlobalSearchPanel() — loupe, Ctrl+K
+- renderRechercheAccueil() — barre de l'accueil, résultats pendant la frappe
 
 ## js/components/commun.js
 Briques des pages de l'accès libre.
@@ -280,10 +291,6 @@ Panneau de contact flottant (extrait de `js/app.js`), envoie vers Formspree.
 - `handleContactSubmit(e)` — soumet le formulaire (catégorie erreur/remarque/question) via `fetch` vers Formspree
 - `_restoreContactForm()` — réinjecte le formulaire vierge après un envoi réussi
 - Le panneau inclut un lien de pont (`.contact-panel-bridge-link` dans `index.html`) vers la page dédiée `/contact` (`js/views/contact.js`) pour les demandes pro (proposition/partenariat) ; bouton `#contact-toggle` avec icône SVG (plus de `?` texte)
-
-## js/components/globalSearch.js
-Recherche dans les cours et les sujets, à partir de l'index.
-- _findGlobal(q), openGlobalSearchPanel(), closeGlobalSearchPanel()
 
 ## js/views/confidentialite.js
 Politique de confidentialité (RGPD). Section publicité retirée le 2026-11-22.

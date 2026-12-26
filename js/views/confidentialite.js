@@ -17,7 +17,7 @@ function renderConfidentialite() {
 
 				<h2>1. Utilisation sans compte</h2>
 				<p>Spark Learning est utilisable <strong>sans création de compte</strong>. Les cours déjà vus, les réponses que tu écris dans les exercices et les sujets, et tes préférences (thème, etc.) sont enregistrés uniquement dans ton navigateur (<strong>localStorage</strong>). Ces données ne quittent pas ton appareil et ne sont pas transmises à nos serveurs. Aucune intelligence artificielle ne lit tes réponses : les corrections sont écrites à l'avance.</p>
-				<p>L'affichage des formules et l'éditeur d'équations sont chargés depuis jsDelivr, qui reçoit alors ton adresse IP, comme tout site consulté. Le contenu de tes réponses ne lui est pas envoyé.</p>
+				<p>L'affichage des formules, l'éditeur d'équations et le bâtiment en 3D de l'accueil sont chargés depuis jsDelivr, qui reçoit alors ton adresse IP, comme tout site consulté. Le contenu de tes réponses ne lui est pas envoyé.</p>
 
 				<h2>2. Comptes d'administration</h2>
 				<p>Il n'est pas possible de créer un compte sur Spark Learning. Seuls quelques comptes d'administration, attribués directement par l'éditeur du site, existent pour gérer la plateforme (annonces, maintenance). Pour ces comptes uniquement, le nom, l'email et le rôle sont stockés de façon sécurisée sur les serveurs Google Firebase (Authentification et Firestore).</p>

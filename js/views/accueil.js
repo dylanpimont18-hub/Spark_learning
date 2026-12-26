@@ -44,7 +44,8 @@ function renderHome() {
   return `
     <div class="al al-cadre al-accueil">
       <div class="al-entete"><h1>Génie climatique, maths et physique pour le BTS</h1>${alChoixProgramme()}</div>
-      <p class="al-chapeau">Touche une installation du bâtiment pour ouvrir ses cours.</p>
+      <p class="al-chapeau">Cherche un cours, ou touche une installation du bâtiment.</p>
+      ${renderRechercheAccueil()}
       ${_reprendre()}
       ${renderBatiment()}
       <div class="al-suite al-suite--accueil">${alLien('modules', { subject: gc.id }, 'Tous les cours de génie climatique', 'al-btn')}${_boutonSujets(gc)}</div>

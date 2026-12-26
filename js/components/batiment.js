@@ -107,7 +107,193 @@ function renderBatiment() {
 function _eclairerTheme(e) {
   const lien = e.target.closest?.('.al-batiment [data-theme-lie]');
   document.querySelectorAll('.al-batiment .eclaire').forEach(x => x.classList.remove('eclaire'));
+  if (Batiment3D.scene && lien?.closest('.al-reperes') && !Batiment3D.actif && Batiment3D.boite.isConnected) Batiment3D.eclairer(lien.dataset.themeLie.slice(4));
   if (lien) document.querySelectorAll(`.al-batiment [data-theme-lie="${lien.dataset.themeLie}"]`).forEach(x => x.classList.add('eclaire'));
 }
 document.addEventListener('pointerover', _eclairerTheme);
 document.addEventListener('focusin', _eclairerTheme);
+
+/* ── Bâtiment en 3D : remplace le dessin en coupe quand l'appareil le permet ──
+   La scène (batiment3d.js) et three.js ne sont téléchargés qu'une fois la page affichée. */
+const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
+
+const Batiment3D = {
+  scene: null, boite: null, vue: null, vers: null, actif: null, t: 0, dernier: 0, activite: 0, visible: true, ratio: 1, lent: 0,
+  calme: matchMedia('(prefers-reduced-motion: reduce)'),
+
+  possible() {
+    if (navigator.connection?.saveData || navigator.deviceMemory < 2) return false;
+    // Pré-rendu du site (navigateur piloté) ou appareil sans carte graphique : on garde le dessin.
+    if (navigator.webdriver && !window.__forcer3D) return false;
+    try { return !!document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: !window.__forcer3D }); } catch { return false; }
+  },
+
+  charger() {
+    return this.pret ||= (async () => {
+      const src = document.querySelector('script[type="text/scene3d"]').getAttribute('src');
+      const [T] = await Promise.all([import(THREE_URL), new Promise((ok, ko) => {
+        const s = document.createElement('script');
+        s.src = src; s.onload = ok; s.onerror = () => ko(new Error('Chargement impossible : ' + src));
+        document.head.appendChild(s);
+      })]);
+      this.scene = window.creerScene3D(T);
+      this.preparer();
+    })();
+  },
+
+  async monter(zone) {
+    const cadre = zone.querySelector('.al-batiment');
+    if (!cadre) return;
+    try {
+      if (!this.scene) {
+        if (this.refus ??= !this.possible()) return;
+        await new Promise(ok => (window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 2500 }) : setTimeout(ok, 600)));
+        await this.charger();
+      }
+      if (cadre.isConnected && !this.perdu) this.installer(cadre);
+    } catch (err) { this.refus = true; console.warn('Bâtiment 3D indisponible :', err.message); }
+  },
+
+  /* La boîte est créée une fois, puis replacée à chaque retour sur l'accueil. */
+  preparer() {
+    const b = this.boite = document.createElement('div');
+    b.className = 'al-3d';
+    b.innerHTML = '<div class="al-3d-reperes"></div><div class="al-3d-fiche" hidden></div>';
+    b.prepend(this.scene.toile);
+    this.scene.toile.setAttribute('aria-hidden', 'true');
+    this.scene.toile.addEventListener('webglcontextlost', e => { e.preventDefault(); this.perdu = true; if (b.isConnected && state.view === 'home') render(); });
+    new ResizeObserver(() => this.taille()).observe(b);
+    new IntersectionObserver(l => { this.visible = l[l.length - 1].isIntersecting; if (this.visible) this.reveiller(); }).observe(b);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.reveiller(); });
+    new MutationObserver(() => { this.scene.nuit(document.documentElement.dataset.theme === 'dark'); this.reveiller(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+    let g = null;
+    b.addEventListener('pointerdown', e => {
+      if (e.target.closest('.al-3d-fiche')) return;
+      g = { x: e.clientX, y: e.clientY, az: this.vers.az, bouge: false };
+      this.touche = true;
+    });
+    window.addEventListener('pointermove', e => {
+      if (!g) return;
+      const dx = e.clientX - g.x;
+      if (Math.abs(dx) > 6) g.bouge = true;
+      if (!g.bouge) return;
+      const [min, max] = this.actif ? [this.scene.vueZone(this.actif).az - 0.35, this.scene.vueZone(this.actif).az + 0.35] : [-0.3, 0.95];
+      this.vers.az = Math.max(min, Math.min(max, g.az - dx * 0.0055));
+      this.reveiller();
+    });
+    window.addEventListener('pointercancel', () => { g = null; });
+    window.addEventListener('pointerup', e => {
+      const geste = g;
+      g = null;
+      if (!geste || geste.bouge || Math.abs(e.clientY - geste.y) > 8) return;
+      const r = this.scene.toile.getBoundingClientRect();
+      const n = e.target.closest?.('.al-3d-reperes button')?.dataset.zone || this.scene.toucher(e.clientX - r.left, e.clientY - r.top);
+      this.approcher(n && this.numero(n) && n !== this.actif ? n : null);
+    });
+    b.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'mouse' || g || this.actif) return;
+      const r = this.scene.toile.getBoundingClientRect();
+      const n = e.target.closest?.('button')?.dataset.zone || this.scene.toucher(e.clientX - r.left, e.clientY - r.top);
+      b.style.cursor = n && this.numero(n) ? 'pointer' : 'grab';
+      this.eclairer(n);
+    });
+    b.addEventListener('pointerleave', () => { if (!this.actif) this.eclairer(null); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && this.actif && b.isConnected) this.approcher(null); });
+  },
+
+  installer(cadre) {
+    this.themes = getThemes('fed');
+    this.boite.querySelector('.al-3d-reperes').innerHTML = this.themes.map((t, i) =>
+      `<button type="button" tabindex="-1" aria-hidden="true" data-zone="${t.id.slice(4)}" data-theme-lie="${t.id}">${i + 1}</button>`).join('');
+    this.reperes = [...this.boite.querySelectorAll('button[data-zone]')];
+    this.decalages = {};
+    cadre.querySelector('svg').replaceWith(this.boite);
+    cadre.classList.add('en-3d');
+    this.scene.nuit(document.documentElement.dataset.theme === 'dark');
+    this.vue = null;
+    this.taille();
+    this.approcher(null);
+  },
+
+  numero(n) { return this.themes.findIndex(t => t.id === 'fed-' + n) + 1; },
+  eclairer(n) { this.scene.eclairer(n && !this.actif && this.numero(n) ? n : null); this.reperes.forEach(r => r.classList.toggle('eclaire', r.dataset.zone === String(n))); this.reveiller(); },
+
+  taille() {
+    const l = this.boite.clientWidth, h = this.boite.clientHeight;
+    if (!l || !h || !this.boite.isConnected) return;
+    this.ratio = Math.min(this.ratioMax || 2, devicePixelRatio || 1);
+    this.scene.taille(l, h, this.ratio);
+    this.l = l; this.h = h;
+    if (this.vers) this.vers = this.actif ? this.scene.vueZone(this.actif) : { ...this.scene.vueLarge(), az: this.vers.az };
+    this.reveiller();
+  },
+
+  /* n : numéro de zone à montrer de près ; null : retour à la vue d'ensemble. */
+  approcher(n) {
+    this.actif = n;
+    this.vers = n ? this.scene.vueZone(n) : this.scene.vueLarge();
+    this.vue ||= { ...this.vers, cible: [...this.vers.cible] };
+    this.boite.classList.toggle('de-pres', !!n);
+    const f = this.boite.querySelector('.al-3d-fiche');
+    f.hidden = !n;
+    if (n) {
+      const t = this.themes[this.numero(n) - 1], nb = t.modules.length;
+      f.innerHTML = `<div aria-live="polite"><strong>${t.label}</strong><span>${nb} cours</span></div>${alLien('modules', { subject: 'fed', theme: t.id }, 'Ouvrir', 'al-btn al-btn--principal')}<button type="button" aria-label="Revenir au bâtiment entier">×</button>`;
+      f.querySelector('button').onclick = () => this.approcher(null);
+    }
+    this.eclairer(n);
+  },
+
+  reveiller() {
+    this.activite = performance.now();
+    if (!this.enCours && this.boite?.isConnected) { this.enCours = true; this.dernier = 0; requestAnimationFrame(x => this.image(x)); }
+  },
+
+  image(maintenant) {
+    if (!this.boite.isConnected || !this.visible || document.hidden || this.perdu) { this.enCours = false; return; }
+    const ecart = this.dernier ? maintenant - this.dernier : 16;
+    const v = this.vue, w = this.vers;
+    const reste = Math.abs(v.az - w.az) * 10 + Math.abs(v.dist - w.dist) + Math.abs(v.el - w.el) * 10 + v.cible.reduce((s, x, i) => s + Math.abs(x - w.cible[i]), 0);
+    // Rien ne bouge à la demande : 30 images par seconde suffisent, et l'animation s'arrête après 40 s.
+    if (reste < 0.01 && this.dernier && ecart < 30) { requestAnimationFrame(x => this.image(x)); return; }
+    if (this.dernier) this.mesurer(ecart, reste);
+    this.dernier = maintenant;
+    const dt = Math.min(ecart, 100) / 1000, k = this.calme.matches ? 1 : 1 - Math.exp(-dt * 6);
+    if (!this.calme.matches) this.t += dt;
+    ['az', 'dist', 'el'].forEach(c => { v[c] += (w[c] - v[c]) * k; });
+    v.cible = v.cible.map((x, i) => x + (w.cible[i] - x) * k);
+    // Tant que personne n'y a touché, le bâtiment pivote doucement pour montrer qu'il tourne.
+    const balance = this.touche || this.calme.matches ? 0 : Math.sin(this.t * 0.5) * 0.16;
+    this.placer(this.scene.rendre({ ...v, az: v.az + balance }, this.t));
+    if (this.calme.matches ? reste > 0.01 : maintenant - this.activite < 40000) requestAnimationFrame(x => this.image(x));
+    else this.enCours = false;
+  },
+
+  /* Appareil trop lent : image moins fine, puis retour au dessin. */
+  mesurer(ecart, reste) {
+    if (ecart > 400 || window.__forcer3D) return;
+    this.lent = Math.max(0, this.lent + (ecart > (reste < 0.01 ? 60 : 45) ? 1 : -1));
+    if (this.lent < 30) return;
+    this.lent = 0;
+    if (this.ratio > 1) { this.ratioMax = 1; this.taille(); }
+    else { this.perdu = true; if (state.view === 'home') render(); }
+  },
+
+  /* Repères : écartés les uns des autres pour rester lisibles et faciles à toucher. */
+  placer(pos) {
+    const ecart = 33, pts = this.reperes.map(r => { const p = pos[r.dataset.zone]; return { r, x: p[0], y: p[1], ox: p[0], oy: p[1] }; });
+    for (let tour = 0; tour < 12; tour++) {
+      for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+        const a = pts[i], b = pts[j], dx = b.x - a.x || 0.1, dy = b.y - a.y || 0.1, d = Math.hypot(dx, dy);
+        if (d < ecart) { const p = (ecart - d) / 2 / d; a.x -= dx * p; a.y -= dy * p; b.x += dx * p; b.y += dy * p; }
+      }
+      if (!this.actif) pts.forEach(p => { p.x = Math.max(17, Math.min(this.l - 17, p.x)); });
+    }
+    pts.forEach(p => {
+      const d = this.decalages[p.r.dataset.zone] ||= { x: p.x - p.ox, y: p.y - p.oy };
+      d.x += (p.x - p.ox - d.x) * 0.25; d.y += (p.y - p.oy - d.y) * 0.25;
+      p.r.style.transform = `translate(${(p.ox + d.x).toFixed(1)}px, ${(p.oy + d.y).toFixed(1)}px)`;
+    });
+  }
+};
