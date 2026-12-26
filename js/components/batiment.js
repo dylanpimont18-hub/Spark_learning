@@ -144,14 +144,15 @@ const Batiment3D = {
   async monter(zone) {
     const cadre = zone.querySelector('.al-batiment');
     if (!cadre) return;
+    if (this.perdu || (!this.scene && (this.refus ??= !this.possible()))) return;
+    cadre.classList.add('attend-3d');   // le dessin prend déjà la hauteur de la 3D : rien ne saute à son arrivée
     try {
       if (!this.scene) {
-        if (this.refus ??= !this.possible()) return;
         await new Promise(ok => (window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 2500 }) : setTimeout(ok, 600)));
         await this.charger();
       }
       if (cadre.isConnected && !this.perdu) this.installer(cadre);
-    } catch (err) { this.refus = true; console.warn('Bâtiment 3D indisponible :', err.message); }
+    } catch (err) { this.refus = true; cadre.classList.remove('attend-3d'); console.warn('Bâtiment 3D indisponible :', err.message); }
   },
 
   /* La boîte est créée une fois, puis replacée à chaque retour sur l'accueil. */

@@ -349,6 +349,7 @@ body:has(.al) { background: var(--al-fond); }
 
 /* ── Accueil : bâtiment en 3D ── */
 .al-3d { position: relative; height: 470px; overflow: hidden; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; animation: al-apparait 0.5s ease; }
+.al-batiment.attend-3d > svg { height: 470px; }
 .al-3d:active { cursor: grabbing; }
 .al-3d canvas { display: block; }
 .al-3d-reperes button { position: absolute; left: 0; top: 0; width: 30px; height: 30px; margin: -15px 0 0 -15px; padding: 0; border-radius: 50%; border: 1.5px solid var(--al-orange-plein); background: var(--al-fond); color: var(--al-orange); font: inherit; font-size: 14px; font-weight: 600; line-height: 1; cursor: pointer; }
@@ -362,5 +363,5 @@ body:has(.al) { background: var(--al-fond); }
 .al .al-3d-fiche .al-btn { width: auto; margin: 0; flex: none; }
 .al-3d-fiche button { flex: none; width: 40px; height: 44px; border: 0; background: none; color: var(--al-doux); font-size: 26px; line-height: 1; cursor: pointer; }
 @keyframes al-apparait { from { opacity: 0; } }
-@media (max-width: 760px) { .al-3d { height: min(108vw, 440px); margin: 0 calc(50% - 50vw) 12px; } }
+@media (max-width: 760px) { .al-3d { height: min(108vw, 440px); margin: 0 calc(50% - 50vw) 12px; } .al-batiment.attend-3d > svg { display: block; height: min(108vw, 440px); margin-bottom: 12px; } }
 @media (prefers-reduced-motion: reduce) { .al-3d, .al-3d-fiche { animation: none; } }
