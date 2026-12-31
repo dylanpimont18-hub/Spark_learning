@@ -10,7 +10,7 @@ var DevoirCorrectionTd = {
 
   LIBELLES_NATURE: { champ: 'Réponse', long: 'Réponse rédigée', capture: 'Capture', justification: 'Justification' },
 
-  _esc: function (s) { return DevoirAdmin._esc(s); },
+  _esc: function (s) { return DevoirOutils.esc(s); },
   _fr: function (x) { return DevoirCorrection._fr(x); },
 
   // « Partie A », « Exercice 1 » : mêmes noms que sur l'écran de l'étudiant (DevoirEleveTd._libelles).

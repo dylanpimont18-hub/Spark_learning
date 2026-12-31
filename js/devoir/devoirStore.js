@@ -224,13 +224,22 @@ var DevoirStore = {
     return { aPreCorriger: aPreCorriger, aValider: aValider, enCours: enCours };
   },
 
+  // Séances lues d'abord, puis les seules copies des séances non archivées (2026-12-31 ; avant :
+  // toutes les copies rendues depuis toujours, archives comprises, écartées ensuite par
+  // trierACorriger). Une copie ne dit pas si sa séance est archivée (l'archivage ne touche que la
+  // séance, functions/src/session.ts) : la requête porte sur session_id, par paquets de 30 séances
+  // (limite de « in »), et le statut « rendue » est filtré ici. Même résultat affiché.
+  PAQUET_IN: 30,
+
   listACorriger: async function () {
     var self = this;
-    // Séances et copies rendues lues en même temps (2026-12-19), puis les corrections.
-    var lus = await Promise.all([this.listSessions(), this._db().collection('devoir_copies').where('statut', 'in', ['rendue', 'rendue_auto']).get()]);
-    var sessions = lus[0].filter(function (s) { return s.statut !== 'archivee' && s.statut !== 'brouillon'; });
-    var snap = lus[1];
-    var copies = snap.docs.map(this._avecId);
+    var sessions = (await this.listSessions()).filter(function (s) { return s.statut !== 'archivee' && s.statut !== 'brouillon'; });
+    var ids = sessions.map(function (s) { return s.id; });
+    var paquets = [];
+    for (var i = 0; i < ids.length; i += this.PAQUET_IN) paquets.push(ids.slice(i, i + this.PAQUET_IN));
+    var lus = await Promise.all(paquets.map(function (p) { return self._db().collection('devoir_copies').where('session_id', 'in', p).get(); }));
+    var copies = [].concat.apply([], lus.map(function (snap) { return snap.docs.map(self._avecId); }))
+      .filter(function (c) { return c.statut === 'rendue' || c.statut === 'rendue_auto'; });
     var avecCopies = sessions.filter(function (s) { return copies.some(function (c) { return c.session_id === s.id; }); });
     var prives = [].concat.apply([], await Promise.all(avecCopies.map(function (s) { return self.listPrives(s.id); })));
     return this.trierACorriger(sessions, copies, prives);

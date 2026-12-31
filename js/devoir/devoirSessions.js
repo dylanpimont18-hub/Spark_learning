@@ -33,8 +33,8 @@ var DevoirSessions = {
   LIBELLES_STATUT: { brouillon: 'brouillon', ouverte: 'ouverte', terminee: 'terminée', archivee: 'archivée' },
   LIBELLES_COPIE: { en_attente: 'prêt', connecte: 'connecté', en_cours: 'en cours', rendue: 'rendu', rendue_auto: 'rendu (temps écoulé)', verrouillee: 'verrouillé' },
 
-  _esc: function (s) { return DevoirAdmin._esc(s); },
-  _toast: function (m, t) { DevoirAdmin._toast(m, t); },
+  _esc: function (s) { return DevoirOutils.esc(s); },
+  _toast: function (m, t) { DevoirOutils.toast(m, t); },
   _ms: function (ts) { return DevoirOutils.ms(ts); },
   _heure: function (ts) {
     var ms = DevoirSessions._ms(ts);
@@ -724,16 +724,22 @@ var DevoirSessions = {
       '<p class="ds-prets" id="ds-prets"><strong>' + prets + ' / ' + total + '</strong> ' + (prets > 1 ? 'étudiants prêts' : 'étudiant prêt') + '</p>' +
       '<div class="ds-tuiles">' + tuiles + '</div>' +
       '<div class="dv-boutons">' +
-        '<button class="ap-save-btn ds-lancer" id="ds-lancer" onclick="DevoirSessions._lancer()">Lancer l\'épreuve</button>' +
+        // Désactivé tant qu'un lancement est en cours (le tableau est reconstruit pendant l'appel).
+        '<button class="ap-save-btn ds-lancer" id="ds-lancer" onclick="DevoirSessions._lancer()"' + (S._lancement ? ' disabled' : '') + '>Lancer l\'épreuve</button>' +
         '<button class="ap-reject-btn" onclick="DevoirSessions._fermer()">Fermer la session</button>' +
       '</div>' +
       S._htmlRegles(DevoirAntitriche.deCopie(s), 'dsd') +
     '</div>';
   },
 
+  // Un seul lancement à la fois (2026-12-31) : le bouton désactivé ne suffit pas, le tableau est
+  // reconstruit (bouton neuf, actif) à chaque instantané reçu pendant l'appel.
+  _lancement: false,
+
   _lancer: async function () {
     var S = DevoirSessions;
     var s = S._session;
+    if (S._lancement || !s) return;
     var prets = S._copies.filter(function (c) { return c.statut === 'en_attente' && c.uid; }).length;
     var manquants = (s.etudiants || []).length - prets;
     var texte = 'Lancer l\'épreuve pour ' + prets + ' étudiant(s) ? Les exercices sont tirés et le temps (' + s.duree_minutes + ' min) démarre maintenant, pour tous en même temps.';
@@ -741,9 +747,14 @@ var DevoirSessions = {
     if (!confirm(texte)) return;
     var bouton = document.getElementById('ds-lancer');
     if (bouton) bouton.disabled = true;
-    var r = await S._action('updateSession', { session_id: s.id, action: 'lancer' });
-    if (!r) { if (bouton) bouton.disabled = false; return; }
-    S._apresDepart(s.id, r, 'Épreuve lancée');
+    S._lancement = true;
+    try {
+      var r = await S._action('updateSession', { session_id: s.id, action: 'lancer' });
+      if (!r) { bouton = document.getElementById('ds-lancer'); if (bouton) bouton.disabled = false; return; }
+      S._apresDepart(s.id, r, 'Épreuve lancée');
+    } finally {
+      S._lancement = false;
+    }
   },
 
   // Relance le départ des copies restées en salle d'attente après un échec du tirage (même
@@ -985,16 +996,8 @@ var DevoirSessions = {
     corps = el.querySelector('.ds-voir-corps');
     if (corps) corps.scrollTop = haut;
     // Formules des énoncés ; les réponses sont déjà rendues (DevoirEquation) et restent telles quelles.
-    if (window.renderMathInElement) {
-      try {
-        renderMathInElement(el, {
-          delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }],
-          ignoredClasses: ['dc-bloc-texte', 'ds-voir-passages', 'ds-voir-tete'],
-          macros: { '\\cdotp': '⋅' },
-          throwOnError: false
-        });
-      } catch (err) { /* un énoncé mal formé ne doit pas bloquer le suivi */ }
-    }
+    // Un énoncé mal formé ne bloque pas le suivi (DevoirOutils.rendreMaths n'échoue jamais).
+    DevoirOutils.rendreMaths(el, ['dc-bloc-texte', 'ds-voir-passages', 'ds-voir-tete']);
     S._majDepuisVoir(Date.now());
   },
 

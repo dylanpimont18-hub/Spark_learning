@@ -22,8 +22,8 @@ var DevoirEntrainementAdmin = {
 
   LIBELLES: { brouillon: 'brouillon', ouverte: 'ouvert', terminee: 'fermé', archivee: 'archivé' },
 
-  _esc: function (s) { return DevoirAdmin._esc(s); },
-  _toast: function (m, t) { DevoirAdmin._toast(m, t); },
+  _esc: function (s) { return DevoirOutils.esc(s); },
+  _toast: function (m, t) { DevoirOutils.toast(m, t); },
   _ms: function (ts) { return DevoirOutils.ms(ts); },
   _estActive: function (c) { return DevoirOutils.estActive(c); },
   _heure: function (ms) { return ms ? new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''; },

@@ -212,6 +212,19 @@ test('libelleExercice : copie de promotion → « Promotion vers X · essai k/3 
   eq(E.libelleExercice(null), 'Exercice');
   delete global.DevoirRang;
 });
+test('libelleExercice : avec le module des rangs, libellé et nombre d\'essais de DevoirEleveRang (2026-12-31)', () => {
+  const E = require('../js/devoir/devoirEleveEntrainement.js');
+  global.DevoirRang = require('../js/devoir/devoirRang.js');
+  global.DevoirEleveRang = require('../js/devoir/devoirEleveRang.js');
+  const promo = { numero: null, rang: 7, promo: { palier_vise: 'platine', essai: 2 } };
+  eq(E.libelleExercice(promo), DevoirEleveRang.libellePromo(promo.promo));
+  eq(E.libelleExercice(promo), 'Promotion vers Platine · essai 2/3');
+  const avant = DevoirEleveRang.ESSAIS_PROMO;
+  DevoirEleveRang.ESSAIS_PROMO = 4;   // plus de « /3 » écrit en dur dans la vue de l'entraînement
+  try { eq(E.libelleExercice(promo), 'Promotion vers Platine · essai 2/4'); } finally { DevoirEleveRang.ESSAIS_PROMO = avant; }
+  eq(E.libelleExercice({ numero: 12, rang: 3, promo: null }), 'Exercice 12');
+  delete global.DevoirRang; delete global.DevoirEleveRang;
+});
 test('htmlSection : le rang est un paramètre ; null (classe éteinte) → aucun élément de rang ; sinon widget en tête', () => {
   const E = require('../js/devoir/devoirEleveEntrainement.js');
   global.DevoirEleve = { _esc: DevoirOutils.esc };

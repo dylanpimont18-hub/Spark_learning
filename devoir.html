@@ -9,31 +9,33 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.css" />
-  <link rel="stylesheet" href="css/styles.css?v=132" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.css" integrity="sha384-nH0MfJ44wi1dd7w6jinlyBgljjS8EJAh2JBoRad8a3VDw2K69vfaaqm4WnR+gXtA" crossorigin="anonymous" />
+  <link rel="stylesheet" href="css/styles.css?v=133" />
 
   <!-- Page d'épreuve volontairement épurée : ni navigation, ni mesure d'audience, ni bandeau de
-       consentement (aucun traceur pendant un devoir). Voir docs/evaluation/AUDIT.md. -->
-  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
-  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/contrib/auto-render.min.js"></script>
-  <script defer src="js/auth/firebase-config.js?v=132"></script>
-  <script defer src="js/devoir/devoirOutils.js?v=132"></script>
-  <script defer src="js/devoir/devoirFirebase.js?v=132"></script>
-  <script defer src="js/devoir/devoirEquation.js?v=132"></script>
-  <script defer src="js/devoir/devoirEditeurEquation.js?v=132"></script>
-  <script defer src="js/devoir/devoirAntitriche.js?v=132"></script>
-  <script defer src="js/devoir/devoirSurligneur.js?v=132"></script>
-  <script defer src="js/devoir/devoirEleve.js?v=132"></script>
-  <script defer src="js/devoir/devoirEditeurCapture.js?v=132"></script>
-  <script defer src="js/devoir/devoirEleveTd.js?v=132"></script>
-  <script defer src="js/devoir/devoirEleveEntrainement.js?v=132"></script>
-  <script defer src="js/devoir/devoirRang.js?v=132"></script>
-  <script defer src="js/devoir/devoirEleveRang.js?v=132"></script>
+       consentement (aucun traceur pendant un devoir). Voir docs/evaluation/AUDIT.md.
+       Empreintes SRI (integrity) : mêmes valeurs que DevoirOutils.SRI (js/devoir/devoirOutils.js),
+       vérifiées par scripts/test-devoir-admin.js. SDK Storage : chargé à la demande pour les seuls
+       TD (DevoirFirebase.stockage), plus de balise ici. -->
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js" integrity="sha384-AQ3POAMqIhwS81FrUH95ekxqBZHeP5tG2JfEL3+7GuTtfRLWnrRh32UxwzM+//A9" crossorigin="anonymous"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js" integrity="sha384-TnlRYaR4JYz/lpaGuaiU61PjNberSA4vjLjtF+oRC/IkohkJqnWxw5EmDSOt1vA1" crossorigin="anonymous"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js" integrity="sha384-qn4Jh88HhJA8dplNQyGjOh9OGI4izVhrfj/qIFgaKcdgOE06pXqIKGlsCILZcLAC" crossorigin="anonymous"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js" integrity="sha384-3IYu+dnH2y9gX1s6p9F4D55XbEmZBfJ3D1Ylh8J6bfdqnJCOmDVSRTq1yhJsBY1H" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.js" integrity="sha384-CwjPRVHTvLiMBFjEoij+QZViMV5rhTOIp7CJzl24JEqpRDA1sJFHVXXLURktbYYp" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/contrib/auto-render.min.js" integrity="sha384-bjyGPfbij8/NDKJhSGZNP/khQVgtHUE5exjm4Ydllo42FwIgYsdLO2lXGmRBf5Mz" crossorigin="anonymous"></script>
+  <script defer src="js/auth/firebase-config.js?v=133"></script>
+  <script defer src="js/devoir/devoirOutils.js?v=133"></script>
+  <script defer src="js/devoir/devoirFirebase.js?v=133"></script>
+  <script defer src="js/devoir/devoirEquation.js?v=133"></script>
+  <script defer src="js/devoir/devoirEditeurEquation.js?v=133"></script>
+  <script defer src="js/devoir/devoirAntitriche.js?v=133"></script>
+  <script defer src="js/devoir/devoirSurligneur.js?v=133"></script>
+  <script defer src="js/devoir/devoirEleve.js?v=133"></script>
+  <script defer src="js/devoir/devoirEditeurCapture.js?v=133"></script>
+  <script defer src="js/devoir/devoirEleveTd.js?v=133"></script>
+  <script defer src="js/devoir/devoirEleveEntrainement.js?v=133"></script>
+  <script defer src="js/devoir/devoirRang.js?v=133"></script>
+  <script defer src="js/devoir/devoirEleveRang.js?v=133"></script>
 </head>
 <body class="de-page">
   <div id="devoir"></div>

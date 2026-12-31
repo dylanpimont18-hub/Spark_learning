@@ -388,7 +388,8 @@ async function suiteMvp2(test, ctx) {
     const alice = ctx.etudiants[0];
     await alice.page.reload({ waitUntil: 'networkidle2' });
     await alice.page.waitForSelector('.de-champ', { timeout: ATTENTE });
-    assert.strictEqual(await alice.page.$eval('.de-onglet.active', (o) => o.textContent.trim()), 'Exercice 2');
+    // Libellé visible de l'onglet : sans le texte réservé aux lecteurs d'écran (« commencé », .sr-only).
+    assert.strictEqual(await alice.page.$eval('.de-onglet.active', (o) => { const c = o.cloneNode(true); c.querySelectorAll('.sr-only').forEach((n) => n.remove()); return c.textContent.trim(); }), 'Exercice 2');
     assert.strictEqual(await valeurChamp(alice.page, 'methode'), 'Deuxième exercice');
     await allerExercice(alice.page, 1);
     assert.strictEqual(await valeurChamp(alice.page, 'calcul'), '12 x 1');
@@ -2285,6 +2286,10 @@ async function suiteTdEnseignant(test, ctx) {
     await page.waitForSelector('.dv-td-enonce [data-bloc="c1"]', { timeout: ATTENTE });
     const copieC = (await copieDe(alice.id, sid))._id;
     const cC = await copieDe(alice.id, sid);
+    // La copie publiée a été composée sur un autre poste : « Mes corrections » ne lit que les copies
+    // tenues par ce poste (même uid, audit 2026-12-31). On simule « Libérer le nom » puis reprise
+    // sur ce poste (startTdCopy rattache la copie) ; l'accès au corrigé PDF, lui, reste à l'autre poste.
+    await E.majChamps('devoir_copies/' + copieAlice, { uid: cC.uid });
     const attBc = cC.attributions.find((a) => a.partie === 'ex1').id;
     // Saisie : un trou et une justification de la partie A, puis la partie B, où la case reste active.
     await page.$eval('.dv-td-enonce [data-bloc="c1"]', (t) => { t.__marque = 'c1'; t.focus(); });

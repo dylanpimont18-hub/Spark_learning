@@ -25,7 +25,7 @@ var DevoirSuivi = {
   _classeId: null,
   _etudiantId: null,
 
-  _esc: function (s) { return DevoirAdmin._esc(s); },
+  _esc: function (s) { return DevoirOutils.esc(s); },
   _fr: function (x, d) { return Number(x).toFixed(d === undefined ? 1 : d).replace('.', ','); },
   _ms: function (ts) { return DevoirOutils.ms(ts); },
 
@@ -448,7 +448,7 @@ var DevoirSuivi = {
   _appeler: async function (nom, donnees, succes) {
     var r = await DevoirAdmin._action(nom, donnees, null, 'DevoirSuivi');
     if (!r) return false;
-    DevoirAdmin._toast(succes(r), 'success');
+    DevoirOutils.toast(succes(r), 'success');
     return true;
   },
 

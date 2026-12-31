@@ -31,8 +31,8 @@ var DevoirCorrection = {
   SEUIL_CONFIANCE: 0.6,
   LIBELLES_ATTRIBUTION: { invalidee: 'exercice invalidé', remplacement_annule: 'remplacement annulé' },
 
-  _esc: function (s) { return DevoirAdmin._esc(s); },
-  _toast: function (m, t) { DevoirAdmin._toast(m, t); },
+  _esc: function (s) { return DevoirOutils.esc(s); },
+  _toast: function (m, t) { DevoirOutils.toast(m, t); },
   _fr: function (x) { return DevoirOutils.fr(x); },
 
   // ── Entrée et sortie (appelées par DevoirSessions et DevoirTdAdmin) ─────────────
@@ -230,11 +230,8 @@ var DevoirCorrection = {
       var indices;
       try { indices = JSON.parse(el.getAttribute('data-surligne') || '[]'); } catch (err) { indices = []; }
       // Énoncé pas encore rendu par KaTeX (page hors de #app) : même rendu que la page de l'étudiant.
-      if (window.renderMathInElement && /\$/.test(el.textContent || '') && !el.querySelector('.katex')) {
-        try {
-          renderMathInElement(el, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }], macros: { '\\cdotp': '⋅' }, throwOnError: false });
-        } catch (err) { /* énoncé mal formé : marques posées sur le texte tel quel */ }
-      }
+      // Énoncé mal formé : marques posées sur le texte tel quel (rendreMaths n'échoue jamais).
+      if (/\$/.test(el.textContent || '') && !el.querySelector('.katex')) DevoirOutils.rendreMaths(el);
       DevoirSurligneur.marquer(el, indices);
     });
   },

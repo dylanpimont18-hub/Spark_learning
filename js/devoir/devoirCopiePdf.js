@@ -272,7 +272,8 @@ var DevoirCopiePdf = (function () {
       '<meta name="viewport" content="width=device-width, initial-scale=1">' +
       (base ? '<base href="' + esc(base) + '">' : '') +
       '<title>' + esc(nomFichier(session, etudiant)) + '</title>' +
-      '<link rel="stylesheet" href="' + KATEX_CSS + '">' +
+      // Empreinte SRI de la feuille (DevoirOutils.SRI) : même contrôle que dans les pages du site.
+      '<link rel="stylesheet" href="' + KATEX_CSS + '"' + DevoirOutils.attributsSri(KATEX_CSS) + '>' +
       '<style>' + PALETTE + STYLES + piedDePage(session, etudiant) + '</style></head><body>' +
       '<header class="p-entete"><div><div class="p-surtitre">' + esc(surtitre(session)) + '</div>' +
         '<h1 class="p-h1">' + esc(session.titre || 'Devoir') + '</h1></div>' +
@@ -351,7 +352,7 @@ var DevoirCopiePdf = (function () {
   // une fenêtre ouverte hors d'un geste de l'utilisateur est bloquée).
   function ouvrir(donnees) {
     var fenetre = window.open('', '_blank');
-    if (!fenetre) { if (typeof DevoirAdmin !== 'undefined') DevoirAdmin._toast('Fenêtre bloquée : autorisez les fenêtres surgissantes pour ce site.', 'error'); return false; }
+    if (!fenetre) { DevoirOutils.toast('Fenêtre bloquée : autorisez les fenêtres surgissantes pour ce site.', 'error'); return false; }
     var html = construire(Object.assign({ base: window.location.origin + '/' }, donnees));
     fenetre.document.open();
     fenetre.document.write(html);

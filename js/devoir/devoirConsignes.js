@@ -14,7 +14,7 @@ var DevoirConsignes = {
   _brouillons: {},   // texte en cours de modification, par mode (gardé en changeant d'onglet)
   _message: null,    // { type: 'ok' | 'erreur' | 'avert', texte }
 
-  _esc: function (s) { return DevoirAdmin._esc(s); },
+  _esc: function (s) { return DevoirOutils.esc(s); },
 
   _date: function (ms) {
     if (!ms) return '';

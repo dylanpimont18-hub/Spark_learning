@@ -475,7 +475,7 @@ var DevoirRangAdmin = {
   _brouillon: {},
 
   _esc: function (s) { return DevoirOutils.esc(s); },
-  _toast: function (m, t) { DevoirAdmin._toast(m, t); },
+  _toast: function (m, t) { DevoirOutils.toast(m, t); },
   _action: function (nom, donnees, succes) { return DevoirAdmin._action(nom, donnees, succes, 'DevoirRangAdmin'); },
 
   // Données du moment, complétées par l'écran (étudiants de la classe, chapitres de l'entraînement).

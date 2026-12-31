@@ -996,10 +996,9 @@ var DevoirCorrectionMobile = (function () {
     // ── Après le rendu ──
     _katex: function (el) {
       if (typeof window === 'undefined' || !window.renderMathInElement || !el) return;
+      // Formule mal formée : texte laissé tel quel (DevoirOutils.rendreMaths n'échoue jamais).
       Array.prototype.forEach.call(el.querySelectorAll('.dcm-attendu, .dv-enonce, .dcm-erreurs, .dcm-correction'), function (x) {
-        try {
-          renderMathInElement(x, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }], macros: { '\\cdotp': '⋅' }, throwOnError: false });
-        } catch (err) { /* formule mal formée : texte laissé tel quel */ }
+        DevoirOutils.rendreMaths(x);
       });
     },
 
@@ -1050,11 +1049,25 @@ var DevoirCorrectionMobile = (function () {
         if (M._theme) return;
         var mq = window.matchMedia('(prefers-color-scheme: dark)');
         var suivre = function () { poser(mq.matches ? 'dark' : 'light'); };
-        M._theme = {
-          mq: mq, ecoute: suivre,
-          // La page téléphone peut disparaître sans passer par DevoirCorrection (navigation du site).
-          garde: setInterval(function () { if (!document.querySelector('.dcm-page')) M.theme(false); }, 1000)
+        // La page téléphone peut disparaître sans passer par DevoirCorrection (navigation du site) :
+        // un observateur du document le remarque (2026-12-31 ; avant : une lecture du DOM chaque
+        // seconde). Une page absente n'est constatée qu'après une seconde, comme avant : une
+        // reconstruction de la page téléphone (écran intermédiaire) ne fait pas clignoter le thème.
+        var verifier = function () {
+          if (!M._theme || M._theme.attente || document.querySelector('.dcm-page')) return;
+          M._theme.attente = setTimeout(function () {
+            if (!M._theme) return;
+            M._theme.attente = null;
+            if (!document.querySelector('.dcm-page')) M.theme(false);
+          }, 1000);
         };
+        M._theme = { mq: mq, ecoute: suivre, attente: null, observateur: null, garde: null };
+        if (typeof MutationObserver === 'function' && document.body) {
+          M._theme.observateur = new MutationObserver(verifier);
+          M._theme.observateur.observe(document.body, { childList: true, subtree: true });
+        } else {
+          M._theme.garde = setInterval(function () { if (!document.querySelector('.dcm-page')) M.theme(false); }, 1000);
+        }
         if (mq.addEventListener) mq.addEventListener('change', suivre); else if (mq.addListener) mq.addListener(suivre);
         html.classList.add('dcm-actif');
         suivre();
@@ -1063,7 +1076,9 @@ var DevoirCorrectionMobile = (function () {
       if (!M._theme) return;
       var t = M._theme;
       M._theme = null;
-      clearInterval(t.garde);
+      if (t.observateur) t.observateur.disconnect();
+      if (t.garde) clearInterval(t.garde);
+      if (t.attente) clearTimeout(t.attente);
       if (t.mq.removeEventListener) t.mq.removeEventListener('change', t.ecoute); else if (t.mq.removeListener) t.mq.removeListener(t.ecoute);
       html.classList.remove('dcm-actif');
       var enregistre = null;

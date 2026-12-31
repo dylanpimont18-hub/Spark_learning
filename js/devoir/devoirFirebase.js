@@ -15,7 +15,6 @@ var DevoirFirebase = {
   _app: null,          // application Firebase utilisée (par défaut : celle du site)
   _branche: false,
   _fonctions: null,
-  _sdkPromise: null,
   _stockagePromise: null,
   _stockageBranche: false,   // émulateur Storage déjà branché sur l'application
 
@@ -37,31 +36,22 @@ var DevoirFirebase = {
     DevoirFirebase._branche = true;
     DevoirFirebase.app().auth().useEmulator('http://127.0.0.1:9099', { disableWarnings: true });
     DevoirFirebase.app().firestore().useEmulator('127.0.0.1', 8080);
-    // Storage chargé d'avance : page étudiant seulement (ses propres captures de TD). Le panneau
-    // enseignant le charge à la demande (stockage()).
+    // Storage déjà chargé (aucune page ne le charge plus d'avance depuis le 2026-12-31 : page
+    // étudiant et panneau passent par stockage(), qui branche l'émulateur après le chargement).
     if (typeof DevoirFirebase.app().storage === 'function') {
       DevoirFirebase.app().storage().useEmulator('127.0.0.1', 9199);
       DevoirFirebase._stockageBranche = true;
     }
   },
 
-  _chargerScript: function (src) {
-    return new Promise(function (resolve, reject) {
-      var s = document.createElement('script');
-      s.src = src;
-      s.onload = function () { resolve(); };
-      s.onerror = function () { reject(new Error('Service indisponible (réseau ?)')); };
-      document.head.appendChild(s);
-    });
-  },
-
   // Storage (captures des copies de TD, PDF des corrigés) : SDK chargé une seule fois, à la
-  // première demande du panneau enseignant ; les visiteurs du site ne le téléchargent pas.
+  // première demande (panneau enseignant, page étudiant d'un TD) ; les visiteurs du site et les
+  // étudiants en évaluation ne le téléchargent pas. Empreinte SRI : DevoirOutils.SRI.
   // Renvoie une promesse de l'instance Storage de l'application (émulateur branché en local).
   stockage: function () {
     var F = DevoirFirebase;
     if (!F._stockagePromise) {
-      F._stockagePromise = (typeof firebase.storage === 'function' ? Promise.resolve() : F._chargerScript(F.SDK_STOCKAGE)).then(function () {
+      F._stockagePromise = (typeof firebase.storage === 'function' ? Promise.resolve() : DevoirOutils.chargerScript(F.SDK_STOCKAGE)).then(function () {
         var st = F.app().storage();
         if (F.EMULATEUR && !F._stockageBranche) {
           F._stockageBranche = true;
@@ -77,18 +67,11 @@ var DevoirFirebase = {
 
   // Le SDK Functions n'est chargé que pour qui s'en sert (enseignant, page étudiant) : les
   // visiteurs du site ne le téléchargent pas.
+  // Une seule balise, empreinte SRI comprise (DevoirOutils.chargerScript) ; un échec est oublié, le
+  // prochain appel retente.
   _chargerSdk: function () {
     if (firebase.functions) return Promise.resolve();
-    if (!DevoirFirebase._sdkPromise) {
-      DevoirFirebase._sdkPromise = new Promise(function (resolve, reject) {
-        var s = document.createElement('script');
-        s.src = DevoirFirebase.SDK_FONCTIONS;
-        s.onload = function () { resolve(); };
-        s.onerror = function () { DevoirFirebase._sdkPromise = null; reject(new Error('Service indisponible (réseau ?)')); };
-        document.head.appendChild(s);
-      });
-    }
-    return DevoirFirebase._sdkPromise;
+    return DevoirOutils.chargerScript(DevoirFirebase.SDK_FONCTIONS);
   },
 
   // Réveil anticipé : une fonction inutilisée depuis un moment met ~7 s à démarrer. La page

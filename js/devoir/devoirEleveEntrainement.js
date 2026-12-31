@@ -23,6 +23,10 @@ var DevoirEleveEntrainement = {
   // « Promotion vers Platine · essai 2/3 ».
   libelleExercice: function (x) {
     if (x && x.promo && x.promo.palier_vise) {
+      // Libellé et nombre d'essais : ceux du module des rangs (DevoirEleveRang.libellePromo,
+      // ESSAIS_PROMO), un seul endroit à changer. Repli sans ce module (page ou test sans les rangs) :
+      // même libellé, 3 essais, la règle de promotion du moteur (DevoirRang).
+      if (typeof DevoirEleveRang !== 'undefined' && DevoirEleveRang.libellePromo) return DevoirEleveRang.libellePromo(x.promo);
       var palier = (typeof DevoirRang !== 'undefined' && DevoirRang.LIBELLES[x.promo.palier_vise]) || x.promo.palier_vise;
       return 'Promotion vers ' + palier + ' · essai ' + (Number(x.promo.essai) || 1) + '/3';
     }

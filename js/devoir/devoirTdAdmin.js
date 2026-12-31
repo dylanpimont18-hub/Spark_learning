@@ -26,8 +26,8 @@ var DevoirTdAdmin = {
   LIBELLES_SEANCE: { brouillon: 'brouillon', ouverte: 'ouvert', terminee: 'terminé', archivee: 'archivé' },
   LIBELLES_COPIE: { connecte: 'en cours', en_cours: 'en cours', rendue: 'rendu', rendue_auto: 'rendu (temps écoulé)', verrouillee: 'rendu' },
 
-  _esc: function (s) { return DevoirAdmin._esc(s); },
-  _toast: function (m, t) { DevoirAdmin._toast(m, t); },
+  _esc: function (s) { return DevoirOutils.esc(s); },
+  _toast: function (m, t) { DevoirOutils.toast(m, t); },
   _ms: function (ts) { return DevoirOutils.ms(ts); },
   _estActive: function (c) { return DevoirOutils.estActive(c); },
 

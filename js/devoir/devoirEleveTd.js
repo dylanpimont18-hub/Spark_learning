@@ -167,6 +167,8 @@ var DevoirEleveTd = {
           : entrainements.length ? '' : '<p class="de-info dv-td-liste">Aucun TD n\'est ouvert pour le moment. Attendez le signal de votre enseignant.</p>') +
         (entrainements.length ? DevoirEleveEntrainement.htmlSection(entrainements, window.DevoirEleveRang ? T._rang : null) : '') +
         '<div class="de-actions"><button class="de-btn de-btn--secondaire" id="dv-td-actualiser">Actualiser</button></div>' +
+        // Information sur les données (2026-12-31) : repliée, l'écran revient à chaque séance.
+        D._htmlDonnees(entrainements.length ? 'espace' : 'td', true) +
         '<button class="de-lien" id="dv-td-pas-moi">Ce n\'est pas mon nom</button>' +
         // Vers une évaluation sans repasser par le nom et le code (2026-12-17).
         '<button class="de-lien" id="dv-td-liste-accueil">Retour au premier écran (Évaluation ou TD)</button>' +
@@ -216,6 +218,7 @@ var DevoirEleveTd = {
         '<h1 class="de-titre">TD — ' + e(td.titre) + '</h1>' +
         '<p class="de-info" id="dv-td-annonce">Vous aurez ' + e(T._duree(td.duree_minutes)) + '. Le minuteur ne s\'arrête pas, même si vous fermez la page.</p>' +
         '<p class="de-info">Vos réponses sont enregistrées automatiquement au fil du TD. Vous pourrez rendre avant la fin.</p>' +
+        D._htmlDonnees('td') +
         '<div class="de-actions" id="dv-td-actions-demarrage"><button class="de-btn" id="dv-td-commencer">Commencer le TD</button>' +
         '<button class="de-btn de-btn--secondaire" id="dv-td-retour">Revenir à la liste</button></div>' +
         '<div id="dv-td-confirmation"></div>' +
@@ -702,13 +705,13 @@ var DevoirEleveTd = {
       img.hidden = false;
     } else if (img.getAttribute('data-chemin') !== chemin) {
       img.setAttribute('data-chemin', chemin);
-      try {
-        D._app.storage().ref(chemin).getDownloadURL().then(function (url) {
-          if (T._apercus[cle]) return;   // une nouvelle image a été déposée entre-temps
-          img.setAttribute('src', url);
-          img.hidden = false;
-        }).catch(function () { /* aperçu indisponible : la capture reste bien déposée */ });
-      } catch (e) { /* Storage non chargé : pas d'aperçu */ }
+      // SDK Storage chargé à la première capture à relire (DevoirFirebase.stockage, 2026-12-31) :
+      // l'étudiant en évaluation ne le télécharge plus.
+      DevoirFirebase.stockage().then(function (st) { return st.ref(chemin).getDownloadURL(); }).then(function (url) {
+        if (T._apercus[cle]) return;   // une nouvelle image a été déposée entre-temps
+        img.setAttribute('src', url);
+        img.hidden = false;
+      }).catch(function () { /* aperçu indisponible (réseau, SDK Storage) : la capture reste bien déposée */ });
     }
   },
 
@@ -948,15 +951,9 @@ var DevoirEleveTd = {
   },
 
   // KaTeX limité au panneau : le sujet du TD, déjà rendu, n'est pas repris.
+  // Un commentaire mal formé reste lisible en texte (DevoirOutils.rendreMaths n'échoue jamais).
   _katexDans: function (el) {
-    if (!window.renderMathInElement || !el) return;
-    try {
-      renderMathInElement(el, {
-        delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }],
-        macros: { '\\cdotp': '⋅' },
-        throwOnError: false
-      });
-    } catch (err) { /* un commentaire mal formé reste lisible en texte */ }
+    DevoirOutils.rendreMaths(el);
   },
 
   // Écran final : confirmation seule, aucune note, tant que le retour n'est pas publié.
@@ -1090,14 +1087,13 @@ var DevoirEleveTd = {
     };
     if (!document.getElementById(zid)) return;
     if (!tdId) return echec();
-    try {
-      DevoirEleve._app.storage().ref(T.CHEMIN_CORRIGE(tdId)).getDownloadURL().then(function (url) {
-        var z = document.getElementById(zid);
-        if (!z) return;
-        z.innerHTML = '<a class="de-btn" id="' + idLien + '" target="_blank" rel="noopener" download="corrige.pdf">Télécharger le corrigé</a>';
-        z.querySelector('a').setAttribute('href', url);
-      }).catch(echec);
-    } catch (err) { echec(); }
+    // SDK Storage chargé à la demande (DevoirFirebase.stockage) ; son absence vaut un corrigé indisponible.
+    DevoirFirebase.stockage().then(function (st) { return st.ref(T.CHEMIN_CORRIGE(tdId)).getDownloadURL(); }).then(function (url) {
+      var z = document.getElementById(zid);
+      if (!z) return;
+      z.innerHTML = '<a class="de-btn" id="' + idLien + '" target="_blank" rel="noopener" download="corrige.pdf">Télécharger le corrigé</a>';
+      z.querySelector('a').setAttribute('href', url);
+    }).catch(echec);
   }
 };
 

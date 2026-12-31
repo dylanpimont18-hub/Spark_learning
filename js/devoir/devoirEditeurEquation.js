@@ -130,13 +130,10 @@ var DevoirEditeurEquation = (function () {
         resolve(ok);
       }
       if (!window.customElements) { finir(false); return; }
-      if (!window.MathfieldElement) {
-        var s = document.createElement('script');
-        s.src = URL_MATHLIVE;
-        s.async = true;
-        s.onerror = function () { finir(false); };
-        document.head.appendChild(s);
-      }
+      // Empreinte SRI de MathLive : DevoirOutils.SRI (une empreinte refusée fait comme un réseau
+      // filtré : éditeur indisponible, texte toujours modifiable). Ses polices (URL_POLICES) ne sont
+      // pas concernées.
+      if (!window.MathfieldElement) DevoirOutils.chargerScript(URL_MATHLIVE).catch(function () { finir(false); });
       customElements.whenDefined('math-field').then(function () { finir(true); });
       setTimeout(function () { finir(false); }, DELAI_MS);
     });

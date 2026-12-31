@@ -67,6 +67,7 @@ var DevoirEleve = {
   _repriseSansSaisie: false,
   _essaisRendu: 0,
   _rendueConfirmee: null, // copie dont le serveur a confirmé le rendu : plus rien à lui envoyer
+  _refusRendu: null,     // rendu refusé par le serveur : copie|fin|statut (_cleRefus), le battement ne le relance pas
   _saisieNonEnvoyee: false, // le serveur a refusé une partie de la saisie : copie locale gardée
   _reveilRendu: null,    // copie pour laquelle submitCopy a été réveillée avant la fin
   _resteAvant: null,     // { copie, reste } : temps restant au battement précédent (alertes)
@@ -80,6 +81,8 @@ var DevoirEleve = {
   _clavierVerrouille: false,
   _rafales: {},          // copie|exercice|bloc → état de DevoirAntitriche.rafale
   _annulationA: 0,       // heure du dernier Ctrl+Z / Ctrl+Y (un texte rétabli n'est pas une rafale)
+  _focusAvantVoile: null, // élément qui avait le focus avant le voile de l'énoncé (rendu à sa levée)
+  _modale: null,         // { zone, origine, origineId, clavier } : fenêtre ouverte dans #de-modale
 
   _esc: function (s) { return DevoirOutils.esc(s); },
 
@@ -88,18 +91,11 @@ var DevoirEleve = {
   _ms: function (ts) { return DevoirOutils.ms(ts); },
   _active: function (c) { return DevoirOutils.estActive(c); },   // copie absente : non active
 
+  // Un énoncé mal formé ne bloque jamais l'épreuve (DevoirOutils.rendreMaths n'échoue pas).
   _katex: function () {
-    if (!window.renderMathInElement) return;
-    try {
-      renderMathInElement(DevoirEleve._racine, {
-        delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }],
-        // Cadres de réponse, et réponse relue à côté du corrigé d'entraînement : un « $ » tapé par
-        // l'étudiant reste du texte (équations déjà rendues).
-        ignoredClasses: ['de-eq-pile', 'de-ent-reponse', 'de-filigrane'],
-        macros: { '\\cdotp': '⋅' },
-        throwOnError: false
-      });
-    } catch (e) { /* un énoncé mal formé ne doit pas bloquer l'épreuve */ }
+    // Cadres de réponse, et réponse relue à côté du corrigé d'entraînement : un « $ » tapé par
+    // l'étudiant reste du texte (équations déjà rendues).
+    DevoirOutils.rendreMaths(DevoirEleve._racine, ['de-eq-pile', 'de-ent-reponse', 'de-filigrane']);
   },
 
   _memoire: function (cle, valeur) {
@@ -108,6 +104,21 @@ var DevoirEleve = {
       if (valeur === null) localStorage.removeItem(cle);
       else localStorage.setItem(cle, JSON.stringify(valeur));
     } catch (e) { /* stockage indisponible : l'épreuve continue sans reprise locale */ }
+    // La mémoire de reprise suit aussi l'onglet (_onglet) : un rechargement de cet onglet ne pose
+    // jamais la question d'identité.
+    if (cle === DevoirEleve.CLE && valeur !== undefined) DevoirEleve._onglet((valeur && valeur.copie_id) || null);
+    return null;
+  },
+
+  // Copie tenue par CET onglet (sessionStorage : survit à un rechargement, pas à la fermeture de
+  // l'onglet ni du navigateur). Sans argument : la lit ; null : l'oublie.
+  CLE_ONGLET: 'spark_devoir_onglet',
+  _onglet: function (copieId) {
+    try {
+      if (copieId === undefined) return sessionStorage.getItem(DevoirEleve.CLE_ONGLET);
+      if (copieId) sessionStorage.setItem(DevoirEleve.CLE_ONGLET, copieId);
+      else sessionStorage.removeItem(DevoirEleve.CLE_ONGLET);
+    } catch (e) { /* stockage de l'onglet indisponible : seule la règle du délai s'applique */ }
     return null;
   },
 
@@ -139,6 +150,8 @@ var DevoirEleve = {
       D._reprendre();
     });
     window.addEventListener('online', function () {
+      // Retour du réseau : un rendu refusé pendant la coupure (session lue hors ligne…) peut repartir.
+      D._refusRendu = null;
       // Rendu interrompu par la coupure : il repart tout de suite, sans attendre sa minuterie.
       if (D._repriseRendu) { clearTimeout(D._repriseRendu); D._repriseRendu = null; D._rendre(D._repriseAuto, true, D._repriseSansSaisie); return; }
       D._toutEnvoyer();
@@ -166,42 +179,115 @@ var DevoirEleve = {
   },
 
   // Rafraîchissement ou plantage du navigateur : la copie mémorisée est rouverte directement.
+  // Poste partagé (2026-12-31) : une copie encore en cours dont la page s'est tue depuis plus de
+  // QUESTION_IDENTITE_MS (page fermée puis rouverte, peut-être par un autre étudiant) n'est rouverte
+  // qu'après « Vous êtes bien <nom> ? » (_ecranIdentite). Un rafraîchissement ou un plantage repris
+  // aussitôt rouvre la copie sans question.
+  // Échec de lecture : la mémoire de reprise n'est oubliée que si la copie n'est plus lisible d'ici
+  // (reprise sur un autre poste : permission-denied) ou n'existe plus ; une coupure réseau la garde,
+  // avec un bouton « Réessayer ».
   _reprendre: function () {
     var D = DevoirEleve;
     var m = D._memoire(D.CLE);
     if (!m || !m.copie_id) return D._ecranAccueil();
+    D._ecranMessage('Chargement…');
+    D._app.firestore().collection('devoir_copies').doc(m.copie_id).get().then(function (doc) {
+      if (!doc.exists) { var absente = new Error('copie absente'); absente.code = 'not-found'; throw absente; }
+      var lue = doc.data();
+      if (D._active(lue) && D._questionIdentite(m.copie_id)) return D._ecranIdentite(m, lue);
+      D._rouvrir(m, lue);
+    }).catch(function (err) {
+      var code = (err && err.code) || '';
+      if (/permission-denied|not-found/.test(code)) {
+        // Copie reprise sur un autre poste, ou session supprimée : retour au premier écran.
+        D._memoire(D.CLE, null);
+        D._ecranAccueil();
+        return;
+      }
+      console.error('[DevoirEleve] reprise :', err);
+      D._ecranRepriseImpossible();
+    });
+  },
+
+  // Plus de QUESTION_IDENTITE_MS sans signe de vie de la page (ou aucun) : on demande qui est là.
+  // Jamais pour un rechargement de l'onglet qui tenait déjà la copie (_onglet), quelle que soit
+  // l'heure du poste : seule une page rouverte dans un nouvel onglet ou un navigateur relancé est concernée.
+  QUESTION_IDENTITE_MS: 2 * 60 * 1000,
+  _questionIdentite: function (copieId) {
+    var D = DevoirEleve;
+    if (D._onglet() === copieId) return false;
+    var vie = D._memoire(D.CLE_VIE + copieId);
+    return typeof vie !== 'number' || Date.now() - vie > D.QUESTION_IDENTITE_MS;
+  },
+
+  // « Vous êtes bien <nom> ? » : Oui rouvre la copie (le clic sert aussi à demander le plein écran) ;
+  // Non revient au premier écran sans rien toucher (ni serveur, ni mémoire de reprise, ni saisie
+  // gardée sur le poste) : le vrai titulaire peut encore la reprendre ici.
+  _ecranIdentite: function (m, lue) {
+    var D = DevoirEleve;
+    var e = D._esc;
+    D._racine.innerHTML =
+      '<main class="de-centre"><div class="de-carte">' +
+        '<h1 class="de-titre">' + e(lue.titre || 'Devoir') + '</h1>' +
+        '<div class="de-confirmation" role="group" aria-labelledby="de-identite-question">' +
+          '<p id="de-identite-question">Une copie est en cours sur ce poste. Vous êtes bien <strong>' + e(lue.nom || '') + '</strong> ?</p>' +
+          '<div class="de-actions"><button class="de-btn" id="de-identite-oui">Oui, c\'est moi : reprendre</button>' +
+          '<button class="de-btn de-btn--secondaire" id="de-identite-non">Non, ce n\'est pas moi</button></div>' +
+        '</div>' +
+      '</div></main>';
+    document.getElementById('de-identite-oui').addEventListener('click', function () {
+      // Épreuve surveillée : le navigateur n'ouvre le plein écran que pendant un geste.
+      if (!D._estTd(lue) && DevoirAntitriche.deCopie(lue).sorties !== 'libres') D._demanderPleinEcran();
+      D._ecranMessage('Chargement…');
+      D._rouvrir(m, lue);
+    });
+    document.getElementById('de-identite-non').addEventListener('click', function () { D._ecranAccueil(); });
+    document.getElementById('de-identite-oui').focus();
+  },
+
+  // Lecture de la copie impossible (réseau coupé, service indisponible) : rien n'est oublié.
+  _ecranRepriseImpossible: function () {
+    var D = DevoirEleve;
+    D._racine.innerHTML =
+      '<main class="de-centre"><div class="de-carte">' +
+        '<h1 class="de-titre">Devoir en classe</h1>' +
+        '<p class="de-info" role="alert">Votre copie n\'a pas pu être rouverte : la connexion semble coupée. Vos réponses déjà enregistrées sont conservées.</p>' +
+        '<p class="de-info">Réessayez dans un instant. Si cela dure, prévenez votre enseignant.</p>' +
+        '<button class="de-btn" id="de-reprise-reessayer">Réessayer</button>' +
+      '</div></main>';
+    var bouton = document.getElementById('de-reprise-reessayer');
+    bouton.addEventListener('click', function () { D._reprendre(); });
+    bouton.focus();
+  },
+
+  // Copie mémorisée rouverte (lue : son dernier état, déjà lu).
+  _rouvrir: function (m, lue) {
+    var D = DevoirEleve;
+    D._onglet(m.copie_id);
     if ((m.type === 'td' || m.type === 'entrainement') && window.DevoirEleveTd) DevoirEleveTd.restaurer(m);
     D._code = m.code || '';
-    D._app.firestore().collection('devoir_copies').doc(m.copie_id).get().then(function (doc) {
-      if (!doc.exists) throw new Error('copie absente');
-      var lue = doc.data();
-      D._ouvrirCopie(m.copie_id);
-      // Entraînement d'une classe aux rangs allumés (m.rang, posé par DevoirEleveEntrainement._ouvrir) :
-      // le rang est relu, pour la couleur du palier visé et le bandeau du gain. Classe éteinte :
-      // aucun appel.
-      if (m.rang && D._estEntrainement(lue) && m.etudiant_id && window.DevoirEleveRang) {
-        DevoirEleveRang.charger({ session_id: lue.session_id, etudiant_id: m.etudiant_id });
-      }
-      // TD : startTdCopy rappelé sur sa propre copie la renvoie telle quelle (le minuteur n'est
-      // jamais relancé, un temps écoulé la rend) avec l'heure du serveur : l'horloge est recalée.
-      if (D._active(lue) && D._estEntrainement(lue) && m.etudiant_id) {
-        // Entraînement : nextTrainingExercise rappelé sur l'exercice en cours le renvoie tel quel
-        // (absence restée ouverte soldée) avec l'heure du serveur.
-        DevoirFirebase.appeler('nextTrainingExercise', { session_id: lue.session_id, etudiant_id: m.etudiant_id }).then(function (r) { D._caler(r.maintenant); }).catch(function () {});
-      } else if (D._active(lue) && D._estTd(lue) && m.etudiant_id) {
-        DevoirFirebase.appeler('startTdCopy', { session_id: lue.session_id, etudiant_id: m.etudiant_id }).then(function (r) { D._caler(r.maintenant); }).catch(function () {});
-      } else if (D._active(lue) && D._code) {
-        // Fait constater la reconnexion au serveur (journal, temps écoulé) et recale l'horloge.
-        // Temps écoulé depuis le dernier signe de vie de la page : consigné pour l'enseignant.
-        var vie = D._memoire(D.CLE_VIE + m.copie_id);
-        var silence = typeof vie === 'number' ? Math.max(0, Date.now() - vie) : 0;
-        DevoirFirebase.appeler('joinSession', { code: D._code, absence_client_ms: silence }).then(function (r) { D._caler(r.maintenant); }).catch(function () {});
-      }
-    }).catch(function () {
-      // Copie reprise sur un autre poste, ou session d'un autre jour : retour au premier écran.
-      D._memoire(D.CLE, null);
-      D._ecranAccueil();
-    });
+    D._ouvrirCopie(m.copie_id);
+    // Entraînement d'une classe aux rangs allumés (m.rang, posé par DevoirEleveEntrainement._ouvrir) :
+    // le rang est relu, pour la couleur du palier visé et le bandeau du gain. Classe éteinte :
+    // aucun appel.
+    if (m.rang && D._estEntrainement(lue) && m.etudiant_id && window.DevoirEleveRang) {
+      DevoirEleveRang.charger({ session_id: lue.session_id, etudiant_id: m.etudiant_id });
+    }
+    // TD : startTdCopy rappelé sur sa propre copie la renvoie telle quelle (le minuteur n'est
+    // jamais relancé, un temps écoulé la rend) avec l'heure du serveur : l'horloge est recalée.
+    if (D._active(lue) && D._estEntrainement(lue) && m.etudiant_id) {
+      // Entraînement : nextTrainingExercise rappelé sur l'exercice en cours le renvoie tel quel
+      // (absence restée ouverte soldée) avec l'heure du serveur.
+      DevoirFirebase.appeler('nextTrainingExercise', { session_id: lue.session_id, etudiant_id: m.etudiant_id }).then(function (r) { D._caler(r.maintenant); }).catch(function () {});
+    } else if (D._active(lue) && D._estTd(lue) && m.etudiant_id) {
+      DevoirFirebase.appeler('startTdCopy', { session_id: lue.session_id, etudiant_id: m.etudiant_id }).then(function (r) { D._caler(r.maintenant); }).catch(function () {});
+    } else if (D._active(lue) && D._code) {
+      // Fait constater la reconnexion au serveur (journal, temps écoulé) et recale l'horloge.
+      // Temps écoulé depuis le dernier signe de vie de la page : consigné pour l'enseignant.
+      var vie = D._memoire(D.CLE_VIE + m.copie_id);
+      var silence = typeof vie === 'number' ? Math.max(0, Date.now() - vie) : 0;
+      DevoirFirebase.appeler('joinSession', { code: D._code, absence_client_ms: silence }).then(function (r) { D._caler(r.maintenant); }).catch(function () {});
+    }
   },
 
   // ── Écrans d'entrée ────────────────────────────────────────────────────────
@@ -420,6 +506,7 @@ var DevoirEleve = {
           : 'Votre nom s\'affichera en grand, puis l\'épreuve commencera quand votre enseignant la lancera.') +
           ' Pendant l\'épreuve, vos réponses sont enregistrées automatiquement.</p>' +
         D._htmlRegles() +
+        D._htmlDonnees('evaluation') +
         '<div class="de-actions"><button class="de-btn" id="de-confirmer">Oui, c\'est moi</button>' +
         '<button class="de-btn de-btn--secondaire" id="de-annuler-nom">Non, revenir à la liste</button></div>' +
       '</div>';
@@ -439,6 +526,7 @@ var DevoirEleve = {
     D._copieId = copieId;
     D._copie = null;
     D._saisieNonEnvoyee = false;
+    D._refusRendu = null;
     D._texteASoi = '';
     D._sortiePleinEcran = false;   // une sortie ne compte que constatée pendant la composition de cette copie
     if (D._desabonner) D._desabonner();
@@ -570,9 +658,14 @@ var DevoirEleve = {
     // Questions de cours (2026-12-12) : onglet en tête, hors de la numérotation des exercices.
     // Dossier type examen (2026-12-17) : onglet « Dossier d'examen », lui aussi hors numérotation.
     var avantExercices = visibles.filter(function (a) { return a.cours || a.dossier; }).length;
+    var indiceCourant = visibles.indexOf(att);
     var onglets = visibles.map(function (a, i) {
       var rempli = Object.keys(D._brouillons[a.id] || {}).some(function (k) { return (D._brouillons[a.id][k] || '').trim(); });
-      return '<button class="de-onglet' + (a.cours ? ' de-onglet--cours' : '') + (a.dossier ? ' de-onglet--dossier' : '') + (a.id === D._courant ? ' active' : '') + '" data-att="' + e(a.id) + '" role="tab" aria-selected="' + (a.id === D._courant) + '">' +
+      // Onglets accessibles (2026-12-31) : un seul dans l'ordre de tabulation (l'actif), les flèches
+      // passent aux autres ; tous commandent le même panneau, #de-panneau-exercice.
+      var choisi = a.id === D._courant;
+      return '<button class="de-onglet' + (a.cours ? ' de-onglet--cours' : '') + (a.dossier ? ' de-onglet--dossier' : '') + (choisi ? ' active' : '') + '" data-att="' + e(a.id) + '" id="de-onglet-' + i + '"' +
+        ' role="tab" aria-selected="' + choisi + '" aria-controls="de-panneau-exercice" tabindex="' + (choisi ? '0' : '-1') + '">' +
         // Entraînement : numéro fixe de l'exercice dans la liste (le même que dans le tableau des
         // notes de l'enseignant), le rang de tirage pour une copie plus ancienne.
         // Copie de promotion (rangs) : « Promotion vers Platine · essai 2/3 ».
@@ -580,7 +673,8 @@ var DevoirEleve = {
           : a.dossier ? 'Dossier d\'examen'
           : D._estEntrainement(copie) && copie.promo && window.DevoirEleveEntrainement ? D._esc(DevoirEleveEntrainement.libelleExercice(copie))
           : 'Exercice ' + (D._estEntrainement(copie) && (copie.numero || copie.rang) ? (copie.numero || copie.rang) : i + 1 - avantExercices)) +
-        (rempli ? '<span class="de-onglet-puce" aria-label="commencé"></span>' : '') + '</button>';
+        // Pastille « commencé » : décorative ; le mot est lu par les lecteurs d'écran (texte masqué).
+        (rempli ? '<span class="de-onglet-puce" aria-hidden="true"></span><span class="sr-only"> (commencé)</span>' : '') + '</button>';
     }).join('');
     var corps = '';
     if (att) {
@@ -649,13 +743,15 @@ var DevoirEleve = {
       '<p class="de-consigne" id="de-consigne">' + D.CONSIGNE + '</p>' +
       (controle ? '<p class="de-consigne de-consigne--surligneur" id="de-consigne-surligneur">' + D.CONSIGNE_SURLIGNEUR + '</p>' : '') +
       D._htmlRegles() +
-      '<nav class="de-onglets" role="tablist">' + onglets + '</nav>' +
-      '<main class="de-copie">' + corps + '</main>' +
+      '<nav class="de-onglets" role="tablist" aria-label="Exercices de la copie">' + onglets + '</nav>' +
+      '<main class="de-copie"><div class="de-panneau" id="de-panneau-exercice" role="tabpanel"' +
+        (indiceCourant >= 0 ? ' aria-labelledby="de-onglet-' + indiceCourant + '"' : '') + '>' + corps + '</div></main>' +
       '<div id="de-modale"></div>';
     D._katex();
     if (controle) D._brancherPenseBete();
     Array.prototype.forEach.call(D._racine.querySelectorAll('.de-onglet'), function (b) {
       b.addEventListener('click', function () { D._changerExercice(b.getAttribute('data-att')); });
+      b.addEventListener('keydown', D._surToucheOnglet);
     });
     Array.prototype.forEach.call(D._racine.querySelectorAll('.de-champ'), function (t) {
       if (t.closest('.de-eq-pile')) return;   // branché par l'éditeur d'équations, ci-dessous
@@ -703,6 +799,27 @@ var DevoirEleve = {
       if (champ) { champ.focus(); champ.setSelectionRange(foyer.debut, foyer.fin); }
     }
     D._majEtat();
+  },
+
+  // Flèches gauche/droite (et Début/Fin) sur un onglet : l'exercice voisin s'ouvre (activation
+  // automatique, motif des onglets ARIA) ; l'écran étant reconstruit, le focus est remis sur le
+  // nouvel onglet actif.
+  _surToucheOnglet: function (ev) {
+    var D = DevoirEleve;
+    var onglets = Array.prototype.slice.call(D._racine.querySelectorAll('.de-onglet'));
+    var i = onglets.indexOf(ev.currentTarget);
+    if (i === -1 || onglets.length < 2 || ev.altKey || ev.ctrlKey || ev.metaKey) return;   // Alt+flèche : navigation, refusée ailleurs
+    var j = ev.key === 'ArrowRight' ? (i + 1) % onglets.length
+      : ev.key === 'ArrowLeft' ? (i - 1 + onglets.length) % onglets.length
+      : ev.key === 'Home' ? 0
+      : ev.key === 'End' ? onglets.length - 1 : -1;
+    if (j === -1 || j === i) return;
+    ev.preventDefault();
+    var id = onglets[j].getAttribute('data-att');
+    if (onglets[j].disabled) return;
+    D._changerExercice(id);
+    var nouveau = Array.prototype.find.call(D._racine.querySelectorAll('.de-onglet'), function (x) { return x.getAttribute('data-att') === id; });
+    if (nouveau) nouveau.focus();
   },
 
   // Champ de texte d'une réponse (seul, ou ligne de texte d'une pile d'équations) : symboles,
@@ -813,6 +930,31 @@ var DevoirEleve = {
 
   _htmlRegles: function (classe) {
     return '<p class="de-regles' + (classe ? ' ' + classe : '') + '" id="de-regles">' + DevoirEleve._esc(DevoirEleve._texteRegles()) + '</p>';
+  },
+
+  // ── Information sur les données (RGPD, 2026-12-31) ─────────────────────────────
+  // Ce que deviennent les réponses, dit simplement avant de commencer : écran « Vous êtes bien… ? »
+  // de l'évaluation, démarrage d'un TD, liste de l'espace TD (pour l'entraînement, replié). Hors de
+  // DevoirAntitriche.phrasesEtudiant (moteur partagé avec le serveur, qui ne parle pas de l'IA).
+  // contexte : 'evaluation' | 'td' (aucun signalement en TD) | 'espace' (TD et entraînement).
+  // replie : bloc <details> fermé (écran revu souvent).
+  _htmlDonnees: function (contexte, replie) {
+    var lignes = [
+      'Vos réponses sont enregistrées pour la correction.',
+      'Elles sont envoyées <strong>sans votre nom</strong> à un service d\'intelligence artificielle (Claude, d\'Anthropic), qui propose une pré-correction. Votre enseignant la relit toujours.'
+    ];
+    if (contexte === 'evaluation') {
+      lignes.push('Selon les règles de l\'épreuve, les sorties de cette page, les collages et une saisie inhabituellement rapide sont signalés à votre enseignant.');
+    } else if (contexte === 'espace') {
+      lignes.push('En entraînement, selon les règles choisies par votre enseignant, les sorties de cette page, les collages et une saisie inhabituellement rapide peuvent lui être signalés. En TD, rien n\'est signalé.');
+    }
+    lignes.push('Elles sont conservées pendant l\'année scolaire, puis supprimées par votre enseignant.');
+    lignes.push('Une question, ou une demande de suppression : adressez-vous à votre enseignant.');
+    var liste = '<ul class="de-donnees-liste">' + lignes.map(function (l) { return '<li>' + l + '</li>'; }).join('') + '</ul>';
+    var titre = 'Vos réponses et vos données';
+    return replie
+      ? '<details class="de-donnees"><summary class="de-donnees-titre">' + titre + '</summary>' + liste + '</details>'
+      : '<section class="de-donnees" aria-label="' + titre + '"><p class="de-donnees-titre">' + titre + '</p>' + liste + '</section>';
   },
 
   // Après chaque état reçu : ligne des règles et protection de l'énoncé, sans reconstruire l'écran
@@ -1021,7 +1163,16 @@ var DevoirEleve = {
     var motif = D._motifVoile();
     var voile = document.getElementById('de-voile-ae');
     if (!motif) {
-      if (voile && voile.parentNode) voile.parentNode.removeChild(voile);
+      if (voile && voile.parentNode) {
+        // Focus rendu là où l'étudiant écrivait (s'il est resté sur le voile) : il reprend sa frappe.
+        var dansVoile = voile.contains(document.activeElement) || document.activeElement === document.body || !document.activeElement;
+        voile.parentNode.removeChild(voile);
+        var avant = D._focusAvantVoile;
+        if (dansVoile && avant && document.body.contains(avant) && typeof avant.focus === 'function') {
+          try { avant.focus({ preventScroll: true }); } catch (e) { /* focus perdu, sans gravité */ }
+        }
+      }
+      D._focusAvantVoile = null;
       if (document.body) document.body.classList.remove('de-voile-actif');
       return;
     }
@@ -1043,6 +1194,15 @@ var DevoirEleve = {
         : '<h2 class="de-h2" id="de-voile-ae-titre">Énoncé masqué</h2>' +
           '<p class="de-info">L\'énoncé est masqué quand cette page n\'est plus au premier plan. Cliquez ici pour reprendre votre épreuve : vos réponses sont conservées.</p>') +
         '<p class="de-voile-ae-temps" id="de-voile-ae-temps"></p></div>';
+      // Accessibilité (2026-12-31) : le focus entre dans le voile (lecteur d'écran, clavier) ; il
+      // reviendra à l'élément d'origine quand le voile tombera.
+      if (!voile.contains(document.activeElement)) {
+        if (!D._focusAvantVoile) D._focusAvantVoile = document.activeElement;
+        var carte = voile.querySelector('.de-voile-ae-carte');
+        carte.setAttribute('tabindex', '-1');
+        var cible = document.getElementById('de-voile-ae-bouton') || carte;
+        try { cible.focus({ preventScroll: true }); } catch (e) { /* focus refusé : le voile reste lisible */ }
+      }
     }
     document.body.classList.add('de-voile-actif');
     var temps = document.getElementById('de-voile-ae-temps');
@@ -1292,25 +1452,75 @@ var DevoirEleve = {
     });
   },
 
-  // ── Rendu ────────────────────────────────────────────────────────────────
-  // Fenêtre de confirmation dans la page : une boîte de dialogue du navigateur ferait perdre
-  // le focus à la fenêtre.
-  _demanderRendu: function () {
+  // ── Fenêtres de confirmation de la copie (rendu, sortie) ─────────────────────────
+  // Dans la page plutôt qu'une boîte de dialogue du navigateur, qui ferait perdre le focus à la
+  // fenêtre. Accessibilité (2026-12-31) : le focus reste dans la fenêtre (Tab, Maj+Tab), Échap vaut
+  // le bouton d'annulation (s'il est actif), et le focus revient à l'élément d'origine (« Rendre »,
+  // « Quitter ») quand la fenêtre est annulée. html : la fenêtre (.de-voile > [role=dialog]) ;
+  // idAnnuler : son bouton d'annulation, qui reçoit le focus.
+  _ouvrirModale: function (html, idAnnuler) {
     var D = DevoirEleve;
     var zone = document.getElementById('de-modale');
-    if (!zone) return;
+    if (!zone) return false;
+    D._fermerModale(false);
+    var origine = document.activeElement;
+    zone.innerHTML = html;
+    var clavier = function (ev) {
+      // Fenêtre partie avec l'écran (nouvel état de la copie, écran de fin) : l'écoute s'en va.
+      if (!document.body.contains(zone) || !zone.querySelector('[role="dialog"]')) { D._fermerModale(false); return; }
+      if (ev.key === 'Escape') {
+        var annuler = document.getElementById(idAnnuler);
+        if (annuler && !annuler.disabled) { ev.preventDefault(); annuler.click(); }
+        return;
+      }
+      if (ev.key !== 'Tab') return;
+      var focusables = Array.prototype.filter.call(zone.querySelectorAll('button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"])'), function (x) {
+        return !x.disabled && x.getClientRects().length > 0;
+      });
+      if (!focusables.length) { ev.preventDefault(); return; }
+      var premier = focusables[0];
+      var dernier = focusables[focusables.length - 1];
+      var actif = document.activeElement;
+      if (!zone.contains(actif)) { ev.preventDefault(); (ev.shiftKey ? dernier : premier).focus(); }
+      else if (ev.shiftKey && actif === premier) { ev.preventDefault(); dernier.focus(); }
+      else if (!ev.shiftKey && actif === dernier) { ev.preventDefault(); premier.focus(); }
+    };
+    document.addEventListener('keydown', clavier);
+    D._modale = { zone: zone, origine: origine, origineId: origine && origine.id ? origine.id : '', clavier: clavier };
+    var cible = document.getElementById(idAnnuler);
+    if (cible) cible.focus();
+    return true;
+  },
+
+  // rendreFocus : fenêtre annulée, le focus revient à l'élément d'origine (le même bouton, ou celui
+  // qui porte son identifiant si l'écran a été reconstruit entre-temps).
+  _fermerModale: function (rendreFocus) {
+    var D = DevoirEleve;
+    var m = D._modale;
+    if (!m) return;
+    D._modale = null;
+    document.removeEventListener('keydown', m.clavier);
+    m.zone.innerHTML = '';
+    if (!rendreFocus) return;
+    var cible = m.origine && document.body.contains(m.origine) ? m.origine : (m.origineId ? document.getElementById(m.origineId) : null);
+    if (cible && typeof cible.focus === 'function' && !cible.disabled) cible.focus();
+  },
+
+  // ── Rendu ────────────────────────────────────────────────────────────────
+  _demanderRendu: function () {
+    var D = DevoirEleve;
+    if (!document.getElementById('de-modale')) return;
     var td = D._estTd(D._copie);
     var ent = D._estEntrainement(D._copie);
-    zone.innerHTML =
+    D._ouvrirModale(
       '<div class="de-voile"><div class="de-carte" role="dialog" aria-modal="true" aria-labelledby="de-modale-titre">' +
         '<h2 class="de-h2" id="de-modale-titre">' + (td ? 'Rendre le TD ?' : ent ? 'Rendre l\'exercice ?' : 'Rendre votre copie ?') + '</h2>' +
         '<p class="de-info">Après le rendu, vous ne pourrez plus rien modifier.</p>' +
         '<div class="de-actions"><button class="de-btn" id="de-confirmer-rendu">' + (td ? 'Oui, rendre le TD' : ent ? 'Oui, rendre l\'exercice' : 'Oui, rendre ma copie') + '</button>' +
         '<button class="de-btn de-btn--secondaire" id="de-annuler-rendu">Continuer à composer</button></div>' +
-      '</div></div>';
+      '</div></div>', 'de-annuler-rendu');
     document.getElementById('de-confirmer-rendu').addEventListener('click', function () { D._rendre(false); });
-    document.getElementById('de-annuler-rendu').addEventListener('click', function () { zone.innerHTML = ''; });
-    document.getElementById('de-annuler-rendu').focus();
+    document.getElementById('de-annuler-rendu').addEventListener('click', function () { D._fermerModale(true); });
   },
 
   // ── Quitter sans rendre (2026-12-17) ──────────────────────────────────────────
@@ -1324,10 +1534,9 @@ var DevoirEleve = {
 
   _demanderSortie: function () {
     var D = DevoirEleve;
-    var zone = document.getElementById('de-modale');
-    if (!zone || !D._sortiePermise(D._copie) || D._renduEnCours || D._sortieEnCours) return;
+    if (!document.getElementById('de-modale') || !D._sortiePermise(D._copie) || D._renduEnCours || D._sortieEnCours) return;
     var td = D._estTd(D._copie);
-    zone.innerHTML =
+    D._ouvrirModale(
       '<div class="de-voile"><div class="de-carte" role="dialog" aria-modal="true" aria-labelledby="de-modale-titre">' +
         '<h2 class="de-h2" id="de-modale-titre">' + (td ? 'Quitter le TD ?' : 'Quitter l\'exercice ?') + '</h2>' +
         '<p class="de-info">' + (td
@@ -1338,11 +1547,10 @@ var DevoirEleve = {
           '<button class="de-btn de-btn--secondaire" id="de-sortie-accueil">Aller au premier écran (Évaluation ou TD)</button>' +
           '<button class="de-btn de-btn--secondaire" id="de-sortie-annuler">' + (td ? 'Continuer le TD' : 'Continuer l\'exercice') + '</button>' +
         '</div>' +
-      '</div></div>';
+      '</div></div>', 'de-sortie-annuler');
     document.getElementById('de-sortie-liste').addEventListener('click', function () { D._quitterComposition('liste'); });
     document.getElementById('de-sortie-accueil').addEventListener('click', function () { D._quitterComposition('accueil'); });
-    document.getElementById('de-sortie-annuler').addEventListener('click', function () { zone.innerHTML = ''; });
-    document.getElementById('de-sortie-annuler').focus();
+    document.getElementById('de-sortie-annuler').addEventListener('click', function () { D._fermerModale(true); });
   },
 
   // vers : 'liste' (liste des TD et entraînements, code et nom gardés) ou 'accueil' (premier écran).
@@ -1353,6 +1561,7 @@ var DevoirEleve = {
     var D = DevoirEleve;
     if (!D._sortiePermise(D._copie) || D._renduEnCours || D._sortieEnCours) return;
     D._sortieEnCours = true;
+    D._fermerModale(false);
     var modale = document.getElementById('de-modale');
     if (modale) modale.innerHTML = '';
     Array.prototype.forEach.call(D._racine.querySelectorAll('.de-btn, .de-onglet'), function (x) { x.disabled = true; });
@@ -1395,6 +1604,11 @@ var DevoirEleve = {
     var D = DevoirEleve;
     // Un seul rendu à la fois : ni le battement ni un clic ne doublent un envoi ou sa reprise.
     if (D._renduEnCours || D._repriseRendu || D._rendueConfirmee === D._copieId) return;
+    // Rendu automatique déjà refusé par le serveur pour cette copie dans cet état : le battement
+    // (toutes les 500 ms une fois le temps écoulé) ne renvoie pas submitCopy en rafale. Un nouvel
+    // état de la copie (prolongation, réouverture par l'enseignant), le retour du réseau ou la
+    // réouverture de la page lèvent ce blocage ; un clic sur « Rendre » n'est jamais bloqué.
+    if (auto && D._refusRendu && D._refusRendu === D._cleRefus()) return;
     if (!apresAttente && D._estTd(D._copie) && window.DevoirEleveTd && DevoirEleveTd.envoisEnCours()) {
       // Une capture en cours d'envoi part avant le rendu, sans retenir la copie plus de 10 s.
       D._renduEnCours = true;
@@ -1454,6 +1668,7 @@ var DevoirEleve = {
         D._saisieNonEnvoyee = true;
         // Saisie refusée (trop longue…) : la copie est rendue quand même, sans elle.
         if (/invalid-argument/.test(code) && joints) { D._rendre(auto, true, true); return; }
+        D._refusRendu = D._cleRefus();
         D._bandeau('Votre copie n\'a pas pu être rendue depuis ce poste. Prévenez votre enseignant : votre saisie reste gardée sur ce poste.');
         return;
       }
@@ -1470,6 +1685,14 @@ var DevoirEleve = {
         if (D._copieId === copieId) D._rendre(auto, true, sansSaisie);
       }, delai);
     });
+  },
+
+  // Copie et état dans lesquels le serveur a refusé le rendu : un autre état (fin repoussée, statut
+  // changé par l'enseignant) mérite un nouvel essai.
+  _cleRefus: function () {
+    var D = DevoirEleve;
+    var c = D._copie || {};
+    return D._copieId + '|' + D._ms(c.fin) + '|' + (c.statut || '');
   },
 
   // Copie close (rendue, temps écoulé, enseignant, verrouillée). Si la page n'a pas rendu elle-même,

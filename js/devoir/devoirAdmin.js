@@ -23,9 +23,11 @@ var DevoirAdmin = {
   },
   _filtreGenre: '',   // '' = tout, 'cours' = questions de cours, 'exercices' = le reste
 
+  // Alias gardés pour les appels de ce fichier et de devoirCorrectionMobile ; les sous-onglets passent
+  // directement par DevoirOutils (esc, toast).
   _esc: function (s) { return DevoirOutils.esc(s); },
 
-  _toast: function (msg, type) { if (typeof showToast === 'function') showToast(msg, type); },
+  _toast: function (msg, type) { DevoirOutils.toast(msg, type); },
 
   // Appel d'une Cloud Function depuis un sous-onglet du panneau : toast de succès (si un message est
   // donné), toast d'erreur et null en cas d'échec. Les fonctions appelées renvoient toujours un
@@ -53,17 +55,12 @@ var DevoirAdmin = {
   _ensureCalc: function () {
     if (DevoirAdmin._calc) return Promise.resolve(DevoirAdmin._calc);
     if (!DevoirAdmin._mathPromise) {
-      DevoirAdmin._mathPromise = new Promise(function (resolve, reject) {
-        if (window.math && window.math.create) return resolve();
-        var s = document.createElement('script');
-        s.src = DevoirAdmin.MATHJS_URL;
-        s.onload = function () { resolve(); };
-        s.onerror = function () { DevoirAdmin._mathPromise = null; reject(new Error('mathjs indisponible (réseau ?)')); };
-        document.head.appendChild(s);
-      }).then(function () {
+      // Empreinte SRI de mathjs : DevoirOutils.SRI (même version épinglée que package.json).
+      DevoirAdmin._mathPromise = (window.math && window.math.create ? Promise.resolve()
+        : DevoirOutils.chargerScript(DevoirAdmin.MATHJS_URL, 'mathjs indisponible (réseau ?)')).then(function () {
         DevoirAdmin._calc = DevoirEngine.creerCalculateur(window.math);
         return DevoirAdmin._calc;
-      });
+      }, function (err) { DevoirAdmin._mathPromise = null; throw err; });
     }
     return DevoirAdmin._mathPromise;
   },
@@ -405,6 +402,67 @@ var DevoirAdmin = {
     else localStorage.removeItem(DevoirAdmin.FILE_KEY);
   },
 
+  // ── Motifs exécutables dans un exercice (2026-12-31, audit de sécurité) ──
+  // Énoncé, étapes du corrigé, éléments attendus… sont du HTML écrit par l'enseignant, inséré tel
+  // quel dans la page d'épreuve et dans ce panneau : <strong>, <br/>, tableaux, <img>, <svg> y sont
+  // attendus et restent permis. Un lot venu d'ailleurs ne doit pas y glisser de code : il est refusé
+  // en entier, avec l'exercice et le champ en cause, plutôt que « nettoyé » en silence (la source
+  // doit être corrigée, sinon le même lot reviendrait). Purs, testés : scripts/test-devoir-admin.js.
+  MOTIFS_EXECUTABLES: [
+    { re: /<\s*(script|iframe|object|embed)\b/i, libelle: function (m) { return 'balise <' + m[1].toLowerCase() + '>'; } },
+    // Attribut d'événement (onclick=, onerror=, onload=…) dans une balise : « <img src=x onerror=… ».
+    // Il doit suivre le nom d'une balise : « une onde = 3 m » dans le texte reste permis.
+    { re: /<[a-z][a-z0-9-]*\b[^>]*?[\s/"']on[a-z]+\s*=/i, libelle: function () { return 'attribut d\'événement (on…=)'; } },
+    { re: /javascript\s*:/i, libelle: function () { return 'adresse « javascript: »'; } },
+    { re: /\bsrcdoc\s*=/i, libelle: function () { return 'attribut srcdoc'; } }
+  ],
+
+  // Libellé du premier motif exécutable trouvé dans un texte, '' s'il n'y en a aucun.
+  motifExecutable: function (texte) {
+    if (typeof texte !== 'string' || !texte) return '';
+    var motifs = DevoirAdmin.MOTIFS_EXECUTABLES;
+    for (var i = 0; i < motifs.length; i++) {
+      var m = motifs[i].re.exec(texte);
+      if (m) return motifs[i].libelle(m);
+    }
+    return '';
+  },
+
+  // Tous les champs texte d'un exercice qui portent un motif exécutable : [{ champ, motif }], le
+  // champ écrit comme dans le JSON (« enonce », « corrige.etapes[2] », « questions[0].enonce »).
+  champsExecutables: function (ex) {
+    var trouves = [];
+    (function parcourir(v, chemin, profondeur) {
+      if (profondeur > 20) return;   // garde-fou : un exercice n'a jamais cette profondeur
+      if (typeof v === 'string') {
+        var motif = DevoirAdmin.motifExecutable(v);
+        if (motif) trouves.push({ champ: chemin || '(valeur)', motif: motif });
+      } else if (Array.isArray(v)) {
+        v.forEach(function (x, i) { parcourir(x, chemin + '[' + i + ']', profondeur + 1); });
+      } else if (v && typeof v === 'object') {
+        Object.keys(v).forEach(function (k) { parcourir(v[k], chemin ? chemin + '.' + k : k, profondeur + 1); });
+      }
+    })(ex, '', 0);
+    return trouves;
+  },
+
+  // « Exercice « Titre » (id), champ « enonce » : balise <script>. »
+  texteMotif: function (ex, t) {
+    var nom = ex && (ex.titre || ex.id) ? '« ' + (ex.titre || ex.id) + ' »' + (ex.titre && ex.id ? ' (' + ex.id + ')' : '') : 'sans identifiant';
+    return 'Exercice ' + nom + ', champ « ' + t.champ + ' » : ' + t.motif + '.';
+  },
+
+  // Refus d'un lot : '' s'il est sain, sinon le message (trois cas cités au plus, puis leur nombre).
+  refusLot: function (exercices) {
+    var cas = [];
+    (exercices || []).forEach(function (ex) {
+      DevoirAdmin.champsExecutables(ex).forEach(function (t) { cas.push(DevoirAdmin.texteMotif(ex, t)); });
+    });
+    if (!cas.length) return '';
+    return 'Lot refusé : il contient du code exécutable, interdit dans un exercice. ' + cas.slice(0, 3).join(' ') +
+      (cas.length > 3 ? ' Et ' + (cas.length - 3) + ' autre(s) cas.' : '') + ' Corrigez le fichier source, puis importez-le de nouveau.';
+  },
+
   _importerLot: function (input) {
     var f = input.files && input.files[0];
     if (!f) return;
@@ -414,6 +472,9 @@ var DevoirAdmin = {
       try { lot = JSON.parse(lecteur.result); } catch (err) { DevoirAdmin._toast('Fichier illisible : ' + err.message, 'error'); return; }
       var exercices = Array.isArray(lot) ? lot : (lot && lot.exercices);
       if (!Array.isArray(exercices) || !exercices.length) { DevoirAdmin._toast('Aucun exercice dans ce fichier.', 'error'); return; }
+      // Avant toute mise en file (donc avant tout aperçu) : un seul champ suspect refuse le lot entier.
+      var refus = DevoirAdmin.refusLot(exercices);
+      if (refus) { input.value = ''; console.error('[DevoirAdmin] ' + refus); DevoirAdmin._toast(refus, 'error'); return; }
       var file = DevoirAdmin._lireFile();
       var dejaEnFile = {};
       file.forEach(function (x) { dejaEnFile[x.id] = true; });
@@ -434,7 +495,10 @@ var DevoirAdmin = {
     DevoirAdmin._exercices.forEach(function (x) { enBanque[x.id] = true; });
     var lignes = file.map(function (ex, i) {
       var r = DevoirEngine.valider(ex, DevoirAdmin._calc);
+      // Exercice mis en file avant le contrôle des motifs exécutables : signalé, jamais enregistré d'un coup.
+      var suspects = DevoirAdmin.champsExecutables(ex).length;
       var etat = enBanque[ex.id] ? '<span class="dv-etat dv-etat--info">déjà en banque</span>'
+        : suspects ? '<span class="dv-etat dv-etat--ko">code exécutable : à retirer</span>'
         : r.erreurs.length ? '<span class="dv-etat dv-etat--ko">' + r.erreurs.length + ' erreur(s)</span>'
         : '<span class="dv-etat dv-etat--ok">prêt à relire</span>';
       return '<li class="dv-file-ligne">' +
@@ -471,7 +535,9 @@ var DevoirAdmin = {
     var enBanque = {};
     DevoirAdmin._exercices.forEach(function (x) { enBanque[x.id] = true; });
     var file = DevoirAdmin._lireFile();
-    var prets = file.filter(function (ex) { return !enBanque[ex.id] && !DevoirEngine.valider(ex, DevoirAdmin._calc).erreurs.length; });
+    var prets = file.filter(function (ex) {
+      return !enBanque[ex.id] && !DevoirAdmin.champsExecutables(ex).length && !DevoirEngine.valider(ex, DevoirAdmin._calc).erreurs.length;
+    });
     if (!prets.length) { DevoirAdmin._toast('Aucun exercice prêt à enregistrer.', 'error'); return; }
     if (!confirm('Enregistrer ' + prets.length + ' exercice(s) dans la banque sans relecture individuelle ?\n\n' +
       'Ils ont passé la validation et le garde-fou (résultat du corrigé d\'origine retrouvé). Vous pourrez les modifier ou les désactiver ensuite.')) return;
@@ -610,6 +676,10 @@ var DevoirAdmin = {
     var lu = DevoirAdmin._lireJson();
     if (lu.erreur) { zone.innerHTML = DevoirAdmin._htmlMessages([lu.erreur], []); return false; }
     var ex = lu.ex;
+    // Motif exécutable (lot importé avant ce contrôle, ou collé dans l'éditeur) : aucun aperçu, le
+    // HTML ne doit pas entrer dans la page ; l'enregistrement est refusé (_enregistrerExercice).
+    var suspects = DevoirAdmin.champsExecutables(ex).map(function (t) { return DevoirAdmin.texteMotif(ex, t) + ' Retirez ce code : il est interdit dans un exercice.'; });
+    if (suspects.length) { zone.innerHTML = DevoirAdmin._htmlMessages(suspects, []); return false; }
     var r = DevoirEngine.valider(ex, DevoirAdmin._calc);
     var html = DevoirAdmin._htmlMessages(r.erreurs, r.avertissements);
     if (!r.erreurs.length && DevoirEngine.estDossier(ex)) {
