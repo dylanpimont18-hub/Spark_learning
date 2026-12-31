@@ -6,11 +6,14 @@
 import { onCall } from 'firebase-functions/v2/https';
 import {
   db, COL, DEFAUTS, GRACE_MS, OPTIONS, Donnees, HttpsError, Timestamp, FieldValue, uidDe, exigerEnseignant,
-  texte, entier, millis, estActive, refNouvelEvenement, donneesEvenement, stockage, estReveil, REVEIL, etudiantsActifs
+  texte, entier, millis, estActive, refNouvelEvenement, donneesEvenement, stockage, estReveil, REVEIL, etudiantsActifs,
+  lireCopieDe, ecrirePrive, etudiantDeLaClasse
 } from './commun';
-import { idCopie, figer, normaliserCode, clesTentatives, verifierTentatives, noterEchec, lireCopieDe, enregistrerVersion } from './session';
+import {
+  idCopie, figer, normaliserCode, clesTentatives, clesDuPoste, verifierTentatives, noterEchec, enregistrerVersion, OPTIONS_TENTATIVES
+} from './session';
 import { accesPermis, poserAcces, refAcces } from './retour';
-import { ligneEspace } from './entrainement';
+import { ligneEspace, CacheExercices } from './entrainement';
 import { vueRang } from './rang';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -38,9 +41,12 @@ function expiree(c: Donnees): boolean {
 }
 
 // Copie dont le temps est écoulé (poste éteint, onglet fermé) : rendue au moment où on la regarde.
-async function constaterExpiration(ref: FirebaseFirestore.DocumentReference, detail: string): Promise<Donnees> {
+// Copie supprimée entre-temps (note effacée, remise à zéro) : null.
+async function constaterExpiration(ref: FirebaseFirestore.DocumentReference, detail: string): Promise<Donnees | null> {
   return db().runTransaction(async (tx) => {
-    const frais = (await tx.get(ref)).data() as Donnees;
+    const lu = await tx.get(ref);
+    if (!lu.exists) return null;
+    const frais = lu.data() as Donnees;
     if (expiree(frais)) return Object.assign({}, frais, figer(tx, ref, frais, 'rendue_auto', 'timeout', detail));
     return frais;
   });
@@ -49,16 +55,19 @@ async function constaterExpiration(ref: FirebaseFirestore.DocumentReference, det
 // ── Étudiant : entrée dans l'espace TD de sa classe ──────────────────────────
 // Sans etudiant_id : liste des noms de la classe. Avec : TD ouverts de la classe et état de la
 // copie de cet étudiant. Rien d'autre ne sort : ni réponse, ni note, ni copie d'un autre.
-export const joinTdSpace = onCall(OPTIONS, async (req) => {
+export const joinTdSpace = onCall(OPTIONS_TENTATIVES, async (req) => {
   if (estReveil(req)) return REVEIL;
   const uid = uidDe(req);
   const d = req.data || {};
   const code = normaliserCode(d.code);
   const cles = clesTentatives(req, uid);
-  await verifierTentatives(cles);
+  // Comme joinSession : le poste est vérifié d'emblée ; l'adresse seulement pour un code inconnu.
+  // Les échecs venus du réseau du lycée ne bloquent jamais la classe qui tape le bon code.
+  await verifierTentatives(clesDuPoste(cles));
 
   const trouvees = code.length >= 2 ? await db().collection(COL.classes).where('code_td', '==', code).limit(2).get() : null;
   if (!trouvees || trouvees.empty) {
+    await verifierTentatives(cles);
     await noterEchec(cles);
     throw new HttpsError('not-found', MESSAGE_CODE_TD);
   }
@@ -90,6 +99,7 @@ export const joinTdSpace = onCall(OPTIONS, async (req) => {
     let c: Donnees | null = copies[i].exists ? copies[i].data() as Donnees : null;
     if (s.statut !== 'ouverte' && !(c && c.retour)) continue;
     if (c && expiree(c)) c = await constaterExpiration(copies[i].ref, 'temps écoulé (constaté à l\'ouverture de l\'espace TD)');
+    if (s.statut !== 'ouverte' && !(c && c.retour)) continue;   // copie supprimée entre-temps
     const etat = etatCopie(c);
     const ligne: Donnees = { session_id: sessions[i].id, titre: s.titre, duree_minutes: s.duree_minutes, etat, sur_ce_poste: !!c && c.uid === uid };
     // Nom libéré par l'enseignant : la copie peut être reprise depuis ce poste (startTdCopy).
@@ -101,8 +111,10 @@ export const joinTdSpace = onCall(OPTIONS, async (req) => {
   tds.sort((a, b) => String(a.titre).localeCompare(String(b.titre), 'fr', { numeric: true }));
   // Entraînements de la classe (entrainement.ts) : avancement de cet étudiant. Un entraînement fermé
   // reste dans la liste tant que l'étudiant y a rendu un exercice, pour en relire les corrigés.
+  // Exercices de la banque lus une fois pour tous les entraînements de l'appel (cache).
+  const cacheEx: CacheExercices = new Map();
   const lignesEnt = await Promise.all(ouvertes.docs.concat(fermees.docs).filter((doc) => doc.data().type === 'entrainement')
-    .map((doc) => ligneEspace(doc.id, doc.data(), etudiantId)));
+    .map((doc) => ligneEspace(doc.id, doc.data(), etudiantId, cacheEx)));
   const entrainements = lignesEnt.filter((x) => x.statut === 'ouverte' || x.rendus > 0);
   entrainements.sort((a, b) => (a.statut === 'ouverte' ? 0 : 1) - (b.statut === 'ouverte' ? 0 : 1) ||
     String(a.titre).localeCompare(String(b.titre), 'fr', { numeric: true }));
@@ -129,10 +141,7 @@ export const startTdCopy = onCall(OPTIONS, async (req) => {
   if (!ss.exists || (ss.data() as Donnees).type !== 'td') throw new HttpsError('not-found', 'TD introuvable.');
   const session = ss.data() as Donnees;
   // Liste de la classe à jour (un TD reste ouvert longtemps) ; à défaut, celle de la session.
-  const classe = await db().collection(COL.classes).doc(session.classe_id).get();
-  const etudiants: Donnees[] = classe.exists ? etudiantsActifs(classe.data() as Donnees) : (session.etudiants || []);
-  const etudiant = etudiants.find((s) => s.id === etudiantId);
-  if (!etudiant) throw new HttpsError('not-found', MESSAGE_NOM);
+  const etudiant = await etudiantDeLaClasse(session, etudiantId);
 
   const copieId = idCopie(sessionId, etudiantId);
   const copieRef = db().collection(COL.copies).doc(copieId);
@@ -159,8 +168,8 @@ export const startTdCopy = onCall(OPTIONS, async (req) => {
 
   return db().runTransaction(async (tx) => {
     const [cs, fs] = await Promise.all([tx.get(copieRef), tx.get(sessionRef)]);
-    const fraiche = fs.data() as Donnees;
-    if (fraiche.statut !== 'ouverte') throw new HttpsError('failed-precondition', MESSAGE_FERME);
+    const fraiche = fs.data() as Donnees | undefined;
+    if (!fraiche || fraiche.statut !== 'ouverte') throw new HttpsError('failed-precondition', MESSAGE_FERME);
 
     if (cs.exists) {
       const c = cs.data() as Donnees;
@@ -416,7 +425,7 @@ export const uploadCapture = onCall(OPTIONS, async (req) => {
     majCopie.statut = 'en_cours';
     majCopie.updated_at = FieldValue.serverTimestamp();
     tx.update(lu.copieRef, majCopie);
-    tx.update(lu.priveRef, Object.assign(majPrive, { updated_at: FieldValue.serverTimestamp() }));
+    ecrirePrive(tx, lu.priveRef, lu.priveExiste, Object.assign(majPrive, { updated_at: FieldValue.serverTimestamp() }), true);
     return { version, precedent };
   });
 

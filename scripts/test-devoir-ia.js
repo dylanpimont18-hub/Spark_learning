@@ -473,6 +473,128 @@ async function lancer() {
     assert.deepStrictEqual([r.ok, appels, r.erreur], [false, 1, 'réseau coupé']);
   });
 
+  // ── Reprises des erreurs passagères (audit du 2026-12-31) ─────────────────────
+  // Le SDK ne reprend plus rien (maxRetries: 0) : preCorriger reprend lui-même, en rappelant
+  // « appel » (qui réserve son appel au garde-fou de dépense, correction.ts) à chaque essai.
+  console.log('Reprises des erreurs passagères (2026-12-31)');
+  const Anthropic = require(path.join(__dirname, '..', 'functions', 'node_modules', '@anthropic-ai', 'sdk')).default;
+  const erreurApi = (status, entetes) => Anthropic.APIError.generate(status, { type: 'error', error: { type: 'x', message: 'Erreur ' + status } }, 'Erreur ' + status, new Headers(entetes || {}));
+  await test('erreurs passagères : 429, 529, 500, 408, 409, délai dépassé, réseau ; jamais 400, 401, une erreur ordinaire ni le plafond du module', () => {
+    assert.ok(erreurApi(429) instanceof Anthropic.RateLimitError, 'contrôle : classe du SDK');
+    [429, 529, 500, 503, 408, 409].forEach((s) => assert.strictEqual(IA.estPassagere(erreurApi(s)), true, String(s)));
+    [400, 401, 403, 404, 413, 422].forEach((s) => assert.strictEqual(IA.estPassagere(erreurApi(s)), false, String(s)));
+    assert.strictEqual(IA.estPassagere(new Anthropic.APIConnectionTimeoutError()), true, 'délai dépassé');
+    assert.strictEqual(IA.estPassagere(new Anthropic.APIConnectionError({ message: 'réseau coupé' })), true, 'réseau');
+    assert.strictEqual(IA.estPassagere(new Error('réseau coupé')), false, 'erreur ordinaire (pas du SDK)');
+    assert.strictEqual(IA.estPassagere(Object.assign(new Error('plafond'), { code: 'resource-exhausted' })), false, 'plafond du module');
+    assert.strictEqual(IA.estPassagere(erreurApi(500, { 'x-should-retry': 'false' })), false, 'x-should-retry: false');
+    assert.strictEqual(IA.estPassagere(erreurApi(400, { 'x-should-retry': 'true' })), true, 'x-should-retry: true');
+    assert.strictEqual(IA.estPassagere(null), false);
+  });
+  await test('attente avant reprise : celle que demande l\'API (retry-after-ms, retry-after), sinon 0,5 s puis 1 s… moins un quart au hasard', () => {
+    assert.strictEqual(IA.attenteReprise(erreurApi(429, { 'retry-after-ms': '1500' }), 0), 1500);
+    assert.strictEqual(IA.attenteReprise(erreurApi(429, { 'retry-after': '2' }), 0), 2000);
+    const a0 = IA.attenteReprise(erreurApi(529), 0);
+    const a1 = IA.attenteReprise(erreurApi(529), 1);
+    assert.ok(a0 >= 375 && a0 <= 500, String(a0));
+    assert.ok(a1 >= 750 && a1 <= 1000, String(a1));
+    const loin = IA.attenteReprise(erreurApi(429, { 'retry-after': '600' }), 0);
+    assert.ok(loin <= 500, 'au-delà de 60 s demandées : attente par défaut (' + loin + ')');
+  });
+  await test('429 puis 529 puis réponse : trois appels, deux attentes, un seul essai de validation', async () => {
+    let appels = 0;
+    const pauses = [];
+    const r = await IA.preCorriger(demande(), async () => {
+      appels++;
+      if (appels === 1) throw erreurApi(429, { 'retry-after-ms': '10' });
+      if (appels === 2) throw erreurApi(529);
+      return sortie();
+    }, { pause: async (ms) => { pauses.push(ms); } });
+    assert.deepStrictEqual([r.ok, r.essais, appels, pauses.length, pauses[0]], [true, 1, 3, 2, 10]);
+  });
+  await test('trois erreurs passagères : abandon après trois appels (même nombre d\'essais qu\'avec le SDK), message de l\'API', async () => {
+    let appels = 0;
+    const r = await IA.preCorriger(demande(), async () => { appels++; throw erreurApi(529); }, { pause: async () => {} });
+    assert.deepStrictEqual([r.ok, r.essais, appels, r.erreur], [false, 1, 3, 'Erreur du service de pré-correction (529).']);
+  });
+  await test('délai dépassé puis réponse : repris', async () => {
+    let appels = 0;
+    const r = await IA.preCorriger(demande(), async () => {
+      if (++appels === 1) throw new Anthropic.APIConnectionTimeoutError();
+      return sortie();
+    }, { pause: async () => {} });
+    assert.deepStrictEqual([r.ok, appels], [true, 2]);
+  });
+  await test('erreur définitive (400) : pas de reprise', async () => {
+    let appels = 0;
+    const r = await IA.preCorriger(demande(), async () => { appels++; throw erreurApi(400); }, { pause: async () => { throw new Error('jamais'); } });
+    assert.deepStrictEqual([r.ok, appels], [false, 1]);
+    assert.ok(/refusée/.test(r.erreur), r.erreur);
+  });
+  await test('plafond du module (resource-exhausted) levé pendant une reprise : remonté à l\'appelant, jamais repris', async () => {
+    let appels = 0;
+    const plafond = Object.assign(new Error('Plafond du jour atteint.'), { code: 'resource-exhausted' });
+    await assert.rejects(IA.preCorriger(demande(), async () => {
+      if (++appels === 1) throw erreurApi(429);
+      throw plafond;
+    }, { pause: async () => {} }), (e) => e === plafond);
+    assert.strictEqual(appels, 2);
+  });
+  await test('budget de temps épuisé : aucune reprise commencée au-delà, erreur rapportée', async () => {
+    assert.ok(IA.BUDGET_REPRISES_MS + IA.DELAI_APPEL_IA_MS <= 540000, 'un essai commencé dans le budget finit avant les 540 s de la fonction');
+    let appels = 0;
+    const r = await IA.preCorriger(demande(), async () => { appels++; throw erreurApi(529); }, { pause: async () => {}, budgetMs: 0 });
+    assert.deepStrictEqual([r.ok, appels], [false, 1]);
+  });
+  await test('sortie invalide après une reprise : le nouvel essai de validation reprend aussi ses erreurs passagères', async () => {
+    let appels = 0;
+    const r = await IA.preCorriger(demande(), async () => {
+      appels++;
+      if (appels === 1) throw erreurApi(429);
+      if (appels === 2) return 'pas du JSON';
+      if (appels === 3) throw erreurApi(500);
+      return sortie();
+    }, { pause: async () => {} });
+    assert.deepStrictEqual([r.ok, r.essais, appels], [true, 2, 4]);
+  });
+  await test('appelerModele (faux serveur local) : le SDK ne reprend plus rien seul ; preCorriger reprend 429 puis réussit', async () => {
+    const http = require('http');
+    let requetes = 0;
+    let echecs = 0;
+    const serveur = http.createServer((req, res) => {
+      req.on('data', () => {});
+      req.on('end', () => {
+        requetes++;
+        if (echecs > 0) {
+          echecs--;
+          res.writeHead(429, { 'content-type': 'application/json', 'retry-after-ms': '1', 'request-id': 'req_429' });
+          res.end(JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'Trop de requêtes' } }));
+          return;
+        }
+        res.writeHead(200, { 'content-type': 'application/json', 'request-id': 'req_ok' });
+        res.end(JSON.stringify({ id: 'msg_rep', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', stop_reason: 'end_turn', stop_sequence: null,
+          content: [{ type: 'text', text: sortie() }], usage: { input_tokens: 100, output_tokens: 50, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } }));
+      });
+    });
+    await new Promise((ok) => serveur.listen(0, '127.0.0.1', ok));
+    try {
+      const reglages = { cle: 'cle-de-test', modele: 'claude-sonnet-5-5', baseURL: 'http://127.0.0.1:' + serveur.address().port };
+      // Un appel seul, sans preCorriger : une seule requête (pas de reprise cachée dans le SDK).
+      echecs = 1;
+      await assert.rejects(IA.appelerModele(reglages, demande(), () => {}), (e) => e instanceof Anthropic.RateLimitError);
+      assert.strictEqual(requetes, 1, 'maxRetries: 0');
+      // preCorriger : deux 429 puis la réponse, chaque essai passant par « appel » (donc réservé).
+      requetes = 0;
+      echecs = 2;
+      let reservations = 0;
+      const notes = [];
+      const r = await IA.preCorriger(demande(), (dd) => { reservations++; return IA.appelerModele(reglages, dd, (a) => { notes.push(a); }); }, { pause: async () => {} });
+      assert.deepStrictEqual([r.ok, requetes, reservations, notes.map((a) => a.request_id)], [true, 3, 3, ['req_ok']]);
+    } finally {
+      serveur.close();
+    }
+  });
+
   console.log('Consignes glissées dans une réponse (audit du 2026-12-08)');
   await test('une balise fermante écrite par l\'étudiant ne sort pas de <reponse_etudiant> : < et > sont échappés', () => {
     const d = demande();
@@ -758,6 +880,39 @@ async function lancer() {
     assert.strictEqual(IA.coutEstime('claude-sonnet-5-5', j, { geo: 'us' }), 3.3);
     assert.strictEqual(IA.coutEstime('claude-haiku-5-5', { entree: 50000, sortie: 1000000, cache_ecriture_5m: 0, cache_ecriture_1h: 0, cache_lecture: 0 }), 0.505);
     assert.strictEqual(IA.coutEstime('claude-haiku-5-5', { entree: 50000, sortie: 1000000, cache_ecriture_5m: 0, cache_ecriture_1h: 0, cache_lecture: 60000 }), 0.025 + 2.5 + 0.003);
+  });
+  await test('modèle absent de la table : prix du voisin de même famille (version la plus proche, à égalité la plus récente), signalé une seule fois', () => {
+    const j = { entree: 1000000, sortie: 100000, cache_ecriture_5m: 0, cache_ecriture_1h: 0, cache_lecture: 0 };
+    assert.strictEqual(IA.modeleDePrixVoisin('claude-sonnet-5-6'), 'claude-sonnet-5-5');
+    assert.strictEqual(IA.modeleDePrixVoisin('claude-opus-6'), 'claude-opus-5-5');
+    assert.strictEqual(IA.modeleDePrixVoisin('claude-fable-5-3-20270115'), 'claude-fable-5-2', 'suffixe de date ignoré');
+    assert.strictEqual(IA.modeleDePrixVoisin('claude-sonnet-5-25'), 'claude-sonnet-5-5', 'à égale distance de 5 et 5.5 : la plus récente');
+    assert.strictEqual(IA.modeleDePrixVoisin('claude-haiku-4'), 'claude-haiku-4-5');
+    assert.strictEqual(IA.modeleDePrixVoisin('modele-inconnu'), '');
+    assert.strictEqual(IA.modeleDePrixVoisin('claude-poete-1'), '', 'famille sans prix');
+    const avertissements = [];
+    const warn = console.warn;
+    console.warn = (m) => { avertissements.push(String(m)); };
+    try {
+      assert.strictEqual(IA.coutEstime('claude-sonnet-5-6', j), IA.coutEstime('claude-sonnet-5-5', j));
+      assert.strictEqual(IA.coutEstime('claude-sonnet-5-6', j), 3);
+      assert.strictEqual(IA.coutEstime('claude-sonnet-5-6', j), 3);
+      assert.strictEqual(IA.coutEstime('claude-sonnet-5-5', j), 3);
+      assert.strictEqual(IA.coutEstime('claude-poete-1', j), null);
+    } finally {
+      console.warn = warn;
+    }
+    assert.strictEqual(avertissements.length, 1, avertissements.join(' | '));
+    assert.ok(/claude-sonnet-5-6/.test(avertissements[0]) && /claude-sonnet-5-5/.test(avertissements[0]), avertissements[0]);
+    // Fiche d'appel : modèle servi tarifé de préférence au modèle demandé absent de la table.
+    const rep = { id: 'msg_v', model: 'claude-sonnet-5-5', stop_reason: 'end_turn', usage: { input_tokens: 3000, output_tokens: 1000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } };
+    console.warn = () => {};
+    try {
+      assert.strictEqual(IA.appelIaDepuis('claude-sonnet-5-7', rep).cout_usd, 0.016, 'modèle servi au prix exact');
+      assert.strictEqual(IA.appelIaDepuis('claude-sonnet-5-7', Object.assign({}, rep, { model: 'claude-sonnet-5-7' })).cout_usd, 0.016, 'repli par famille');
+    } finally {
+      console.warn = warn;
+    }
   });
   await test('fiche d\'appel et cumul : modèle, jetons, request-id, coût ; un modèle sans prix garde ses jetons', () => {
     const rep = { id: 'msg_1', model: 'claude-sonnet-5-5', stop_reason: 'end_turn', usage: { input_tokens: 3000, output_tokens: 1000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } };

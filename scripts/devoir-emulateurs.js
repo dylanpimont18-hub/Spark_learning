@@ -48,8 +48,10 @@ function preparerFonctions() {
     if (executer('npm', ['install'], { cwd: FONCTIONS })) process.exit(1);
   }
   if (executer('npm', ['run', 'build'], { cwd: FONCTIONS })) process.exit(1);
-  // Fichiers lus par le seul émulateur (non versionnés) : fausse clé et adresse de la fausse IA.
-  fs.writeFileSync(path.join(FONCTIONS, '.secret.local'), 'ANTHROPIC_API_KEY=cle-factice-emulateur\n');
+  // Fichiers lus par le seul émulateur (non versionnés) : fausse clé, faux sel des adresses IP
+  // (DEVOIR_SEL_IP, joinSession et joinTdSpace) et adresse de la fausse IA.
+  fs.writeFileSync(path.join(FONCTIONS, '.secret.local'), 'ANTHROPIC_API_KEY=cle-factice-emulateur\n' +
+    'DEVOIR_SEL_IP=sel-factice-emulateur\n');
   fs.writeFileSync(path.join(FONCTIONS, '.env.local'), 'DEVOIR_IA_URL_TEST=http://127.0.0.1:' + PORTS.ia + '\n' +
     // Fenêtre de la dernière saisie après la fin (90 s en production) : 15 s pour les tests.
     'DEVOIR_DELAI_BROUILLONS_FIN_MS=15000\n');

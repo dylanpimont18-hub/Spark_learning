@@ -5,7 +5,7 @@
 import { onCall } from 'firebase-functions/v2/https';
 import {
   db, COL, OPTIONS, Donnees, HttpsError, Timestamp, FieldValue, uidDe, exigerEnseignant, texte,
-  millis, estActive, refNouvelEvenement, donneesEvenement, estReveil, REVEIL, pluriel
+  millis, estActive, refNouvelEvenement, donneesEvenement, estReveil, REVEIL, pluriel, lireCopieDe, copieDe, ecrirePrive
 } from './commun';
 import {
   chargerExercices, choisirExercices, construireAttribution, melanger,
@@ -21,6 +21,10 @@ const COLLAGES_JOURNALISES_MAX = 300;   // au-delà, un script qui spamme n'écr
 // Saisie en rafale (2026-12-15) : la page en envoie au plus une par champ toutes les 30 s ;
 // au-delà de ce nombre par copie, plus rien n'est écrit.
 const RAFALES_JOURNALISEES_MAX = 100;
+// Sorties de page (focus_revenu, 2026-12-31) : au-delà de ce nombre d'événements sans incident par
+// copie (absences brèves, tolérées, copie rendue…), elles sont seulement comptées (sorties_non_journalisees),
+// sans écrire un événement chacune. Les incidents (remplacement, verrouillage) restent toujours journalisés.
+const SORTIES_JOURNALISEES_MAX = 300;
 
 // Source d'une sortie de page : onglet masqué, fenêtre inactive, ou sortie du plein écran
 // (2026-12-15, même traitement que les deux autres).
@@ -132,11 +136,8 @@ function remplacerDans(copie: Donnees, prive: Donnees, attributionId: string, mo
 // et applique la règle. uid : identité de l'appelant, qui doit être le titulaire de la copie.
 export async function traiterRetour(copieId: string, uid: string,
   o: { dureeClientMs?: any; source?: any; attributionId?: any; detail?: string }): Promise<Donnees> {
-  const copieRef = db().collection(COL.copies).doc(copieId);
   const priveRef = db().collection(COL.prive).doc(copieId);
-  const avant = await copieRef.get();
-  if (!avant.exists || (avant.data() as Donnees).uid !== uid) throw new HttpsError('permission-denied', 'Cette copie n\'est pas la vôtre.');
-  const c0 = avant.data() as Donnees;
+  const c0 = await copieDe(copieId, uid);
   // Copie de TD : aucun anti-triche (étudiants adultes, logiciel ouvert à côté) — sans effet.
   if (c0.type === 'td') return { incident: false, ignore: true };
   const declaree = typeof o.dureeClientMs === 'number' && isFinite(o.dureeClientMs)
@@ -151,17 +152,27 @@ export async function traiterRetour(copieId: string, uid: string,
     ? await chargerCandidats(c0) : null;
 
   return db().runTransaction(async (tx) => {
-    const [cs, ps] = await Promise.all([tx.get(copieRef), tx.get(priveRef)]);
-    const copie = cs.data() as Donnees;
-    const prive = (ps.data() || {}) as Donnees;
-    if (copie.uid !== uid) throw new HttpsError('permission-denied', 'Cette copie n\'est pas la vôtre.');
+    // Copie supprimée ou reprise par un autre poste entre-temps : refus propre (permission-denied).
+    const { copieRef, copie, prive, priveExiste } = await lireCopieDe(tx, copieId, uid);
     const regles = Antitriche.deCopie(copie);
     const absence = prive.absence || null;
+    // Partie privée absente (copie en salle d'attente) : rien à y effacer. Les écritures qui portent
+    // un exercice tiré (remplacement) la recréent au besoin.
+    const ecrirePriveSiPresente = (maj: Donnees, creer = false) => ecrirePrive(tx, priveRef, priveExiste, maj, creer);
+    // Événement sans incident : journalisé jusqu'au plafond par copie, compté seulement au-delà.
+    const consigner = (ev: Donnees, majCopie: Donnees): void => {
+      if ((copie.sorties_journalisees || 0) < SORTIES_JOURNALISEES_MAX) {
+        tx.set(refNouvelEvenement(), donneesEvenement(ev as any));
+        majCopie.sorties_journalisees = FieldValue.increment(1);
+      } else {
+        majCopie.sorties_non_journalisees = FieldValue.increment(1);
+      }
+    };
     // Sorties libres (règle posée avant ou pendant l'absence) : rien n'est compté ni journalisé.
     if (regles.sorties === 'libres') {
       if (absence || copie.absence_depuis) {
         tx.update(copieRef, { absence_depuis: null, updated_at: FieldValue.serverTimestamp() });
-        if (ps.exists) tx.update(priveRef, { absence: null, updated_at: FieldValue.serverTimestamp() });
+        ecrirePriveSiPresente({ absence: null, updated_at: FieldValue.serverTimestamp() });
       }
       return { incident: false, ignore: true };
     }
@@ -185,22 +196,22 @@ export async function traiterRetour(copieId: string, uid: string,
 
     if (!estActive(copie) || !cible) {
       // Copie déjà rendue ou en attente : l'événement est consigné, sans conséquence.
-      tx.set(evRef, donneesEvenement(Object.assign(base, { bref: duree < regles.delai_perte_focus_ms, incident: false })));
-      tx.update(copieRef, majCopie); tx.update(priveRef, majPrive);
+      consigner(Object.assign(base, { bref: duree < regles.delai_perte_focus_ms, incident: false }), majCopie);
+      tx.update(copieRef, majCopie); ecrirePriveSiPresente(majPrive);
       return { incident: false };
     }
     if (regles.sorties === 'notees') {
       // Sorties tolérées : l'absence est journalisée pour l'enseignant, sans remplacement, sans
       // verrouillage et sans message à l'étudiant (une absence sous le délai reste « brève »).
       const breve = duree < regles.delai_perte_focus_ms;
-      tx.set(evRef, donneesEvenement(Object.assign(base, breve ? { bref: true, incident: false } : { bref: false, incident: false, effet: 'tolere' })));
-      tx.update(copieRef, majCopie); tx.update(priveRef, majPrive);
+      consigner(Object.assign(base, breve ? { bref: true, incident: false } : { bref: false, incident: false, effet: 'tolere' }), majCopie);
+      tx.update(copieRef, majCopie); ecrirePriveSiPresente(majPrive);
       return breve ? { incident: false, bref: true } : { incident: false, tolere: true };
     }
     if (duree < regles.delai_perte_focus_ms) {
       // Retour avant la fin du délai : aucun incident, mais l'absence brève est journalisée.
-      tx.set(evRef, donneesEvenement(Object.assign(base, { bref: true, incident: false })));
-      tx.update(copieRef, majCopie); tx.update(priveRef, majPrive);
+      consigner(Object.assign(base, { bref: true, incident: false }), majCopie);
+      tx.update(copieRef, majCopie); ecrirePriveSiPresente(majPrive);
       return { incident: false, bref: true };
     }
 
@@ -216,13 +227,13 @@ export async function traiterRetour(copieId: string, uid: string,
         majCopie.message = { type: 'remplacement', texte: messageRemplacement(regles.delai_perte_focus_ms, regles.quota_remplacements - numero, !!cible.cours, !!cible.dossier), a: Timestamp.now() };
         tx.set(db().collection(COL.historique).doc(copie.etudiant_id), { exercice_ids: FieldValue.arrayUnion(...r.exerciceIds), updated_at: FieldValue.serverTimestamp() }, { merge: true });
         tx.set(evRef, donneesEvenement(Object.assign(base, { bref: false, incident: true, numero, effet: 'remplacement', remplacement_id: r.remplacementId, annule: false })));
-        tx.update(copieRef, majCopie); tx.update(priveRef, majPrive);
+        tx.update(copieRef, majCopie); ecrirePriveSiPresente(majPrive, true);
         return { incident: true, effet: 'remplacement', numero };
       }
       // Sélection épuisée : l'incident compte et reste visible de l'enseignant, l'exercice reste.
       majCopie.message = { type: 'remplacement', texte: 'Vous avez quitté la page de l\'épreuve. Votre enseignant en est informé.', a: Timestamp.now() };
       tx.set(evRef, donneesEvenement(Object.assign(base, { bref: false, incident: true, numero, effet: 'sans_remplacement', annule: false })));
-      tx.update(copieRef, majCopie); tx.update(priveRef, majPrive);
+      tx.update(copieRef, majCopie); ecrirePriveSiPresente(majPrive);
       return { incident: true, effet: 'sans_remplacement', numero };
     }
     // Quota épuisé (3e incident par défaut) : plus de remplacement, copie verrouillée et signalée.
@@ -230,7 +241,7 @@ export async function traiterRetour(copieId: string, uid: string,
     majCopie.statut_avant_verrou = copie.statut;
     majCopie.message = { type: 'verrouillage', texte: MESSAGE_VERROUILLAGE, a: Timestamp.now() };
     tx.set(evRef, donneesEvenement(Object.assign(base, { bref: false, incident: true, numero, effet: 'verrouillage', annule: false })));
-    tx.update(copieRef, majCopie); tx.update(priveRef, majPrive);
+    tx.update(copieRef, majCopie); ecrirePriveSiPresente(majPrive);
     return { incident: true, effet: 'verrouillage', numero };
   });
 }
@@ -242,8 +253,6 @@ export const logEvent = onCall(OPTIONS, async (req) => {
   const d = req.data || {};
   const copieId = texte(d.copie_id, 'copie_id');
   const type = texte(d.type, 'type', 30);
-  const copieRef = db().collection(COL.copies).doc(copieId);
-  const priveRef = db().collection(COL.prive).doc(copieId);
 
   if (type === 'focus_revenu') {
     return traiterRetour(copieId, uid, { dureeClientMs: d.duree_client_ms, source: d.source, attributionId: d.attribution_id });
@@ -251,17 +260,16 @@ export const logEvent = onCall(OPTIONS, async (req) => {
 
   if (type === 'focus_perdu') {
     return db().runTransaction(async (tx) => {
-      const [cs, ps] = await Promise.all([tx.get(copieRef), tx.get(priveRef)]);
-      if (!cs.exists || (cs.data() as Donnees).uid !== uid) throw new HttpsError('permission-denied', 'Cette copie n\'est pas la vôtre.');
-      const copie = cs.data() as Donnees;
+      const { copieRef, priveRef, copie, prive, priveExiste } = await lireCopieDe(tx, copieId, uid);
       if (copie.type === 'td') return { note: false, ignore: true };   // TD : pas d'anti-triche
       if (Antitriche.deCopie(copie).sorties === 'libres') return { note: false, ignore: true };
       if (!estActive(copie)) return { note: false };
       // Un départ déjà en cours (retour jamais signalé) garde son heure d'origine.
-      if (((ps.data() || {}) as Donnees).absence) return { note: true };
+      if (prive.absence) return { note: true };
       const debut = Timestamp.now();
       const att = (copie.attributions || []).find((a: Donnees) => a.id === d.attribution_id && a.statut === 'active');
-      tx.update(priveRef, { absence: { debut, source: sourceValide(d.source), attribution_id: att ? att.id : (copie.exercice_courant || null) }, updated_at: FieldValue.serverTimestamp() });
+      // Partie privée absente (anomalie) : recréée, pour que le retour mesure l'absence.
+      ecrirePrive(tx, priveRef, priveExiste, { absence: { debut, source: sourceValide(d.source), attribution_id: att ? att.id : (copie.exercice_courant || null) }, updated_at: FieldValue.serverTimestamp() }, true);
       tx.update(copieRef, { absence_depuis: debut, updated_at: FieldValue.serverTimestamp() });
       return { note: true };
     });
@@ -269,9 +277,7 @@ export const logEvent = onCall(OPTIONS, async (req) => {
 
   if (type === 'paste_blocked' || type === 'drop_blocked') {
     return db().runTransaction(async (tx) => {
-      const cs = await tx.get(copieRef);
-      if (!cs.exists || (cs.data() as Donnees).uid !== uid) throw new HttpsError('permission-denied', 'Cette copie n\'est pas la vôtre.');
-      const copie = cs.data() as Donnees;
+      const { copieRef, copie } = await lireCopieDe(tx, copieId, uid, false);
       if (copie.type === 'td') return { note: false, ignore: true };   // TD : le collage est permis
       if (Antitriche.deCopie(copie).collage === 'permis') return { note: false, ignore: true };
       if ((copie.collages_bloques || 0) >= COLLAGES_JOURNALISES_MAX) return { note: false };
@@ -294,9 +300,7 @@ export const logEvent = onCall(OPTIONS, async (req) => {
     if (!mesure) throw new HttpsError('invalid-argument', 'Saisie en rafale : nombre de caractères ou durée invalide.');
     const bloc = d.bloc === undefined || d.bloc === null ? null : texte(d.bloc, 'bloc', 40);
     return db().runTransaction(async (tx) => {
-      const cs = await tx.get(copieRef);
-      if (!cs.exists || (cs.data() as Donnees).uid !== uid) throw new HttpsError('permission-denied', 'Cette copie n\'est pas la vôtre.');
-      const copie = cs.data() as Donnees;
+      const { copieRef, copie } = await lireCopieDe(tx, copieId, uid, false);
       if (copie.type === 'td') return { note: false, ignore: true };
       if (Antitriche.deCopie(copie).collage === 'permis') return { note: false, ignore: true };
       if (!estActive(copie)) return { note: false };
@@ -337,6 +341,7 @@ export const replaceAssignment = onCall(OPTIONS, async (req) => {
   const cand = await chargerCandidats(avant.data() as Donnees);
   return db().runTransaction(async (tx) => {
     const [cs, ps] = await Promise.all([tx.get(copieRef), tx.get(priveRef)]);
+    if (!cs.exists) throw new HttpsError('not-found', 'Copie introuvable.');
     const copie = cs.data() as Donnees;
     if (!estActive(copie)) throw new HttpsError('failed-precondition', 'La copie n\'est plus en cours.');
     const att = (copie.attributions || []).find((a: Donnees) => a.id === attributionId);
@@ -351,7 +356,7 @@ export const replaceAssignment = onCall(OPTIONS, async (req) => {
       session_id: copie.session_id, copie_id: copieId, etudiant_id: copie.etudiant_id, type: 'remplacement_manuel',
       attribution_id: attributionId, remplacement_id: r.remplacementId, detail: 'par l\'enseignant'
     }));
-    tx.update(copieRef, majCopie); tx.update(priveRef, majPrive);
+    tx.update(copieRef, majCopie); ecrirePrive(tx, priveRef, ps.exists, majPrive, true);
     return { remplacement_id: r.remplacementId };
   });
 });
@@ -371,6 +376,7 @@ export const cancelIncident = onCall(OPTIONS, async (req) => {
   const copieRef = db().collection(COL.copies).doc(copieId);
   return db().runTransaction(async (tx) => {
     const [es, cs] = await Promise.all([tx.get(evRef), tx.get(copieRef)]);
+    if (!es.exists || !cs.exists) throw new HttpsError('not-found', 'Incident ou copie introuvable.');
     const ev = es.data() as Donnees;
     const copie = cs.data() as Donnees;
     if (!ev.incident || ev.annule) throw new HttpsError('failed-precondition', 'Cet événement n\'est pas un incident en vigueur.');

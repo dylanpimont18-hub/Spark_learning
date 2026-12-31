@@ -47,4 +47,38 @@ test('sans adresse connue, seul le poste est limité', () => {
   assert.strictEqual(S.clesTentatives({ rawRequest: {} }, 'u1').length, 1);
 });
 
+// Empreinte de l'adresse (audit du 2026-12-31) : HMAC-SHA256 avec le secret DEVOIR_SEL_IP ; sans
+// secret (valeur absente ou vide), SHA-256 sans sel comme avant.
+test('adresse : HMAC avec le sel DEVOIR_SEL_IP, stable ; sans sel, SHA-256 comme avant ; jamais l\'adresse en clair', () => {
+  const crypto = require('crypto');
+  const ip = '203.0.113.7';
+  const sha = crypto.createHash('sha256').update(ip).digest('hex').slice(0, 32);
+  const avant = process.env.DEVOIR_SEL_IP;
+  try {
+    delete process.env.DEVOIR_SEL_IP;
+    assert.strictEqual(S.empreinteIp(ip), sha, 'sans sel : SHA-256 tronqué, comme avant');
+    process.env.DEVOIR_SEL_IP = '';
+    assert.strictEqual(S.empreinteIp(ip), sha, 'sel vide : SHA-256');
+    process.env.DEVOIR_SEL_IP = 'sel-de-test';
+    const hmac = crypto.createHmac('sha256', 'sel-de-test').update(ip).digest('hex').slice(0, 32);
+    assert.strictEqual(S.empreinteIp(ip), hmac, 'HMAC-SHA256 avec le sel');
+    assert.notStrictEqual(hmac, sha);
+    assert.strictEqual(S.empreinteIp(ip), S.empreinteIp(ip), 'stable');
+    assert.notStrictEqual(S.empreinteIp('203.0.113.8'), hmac, 'une adresse, une empreinte');
+    const cles = S.clesTentatives({ rawRequest: { ip } }, 'u1');
+    assert.deepStrictEqual(cles.map((c) => c.cle), ['uid_u1', 'ip_' + hmac]);
+    assert.ok(cles.every((c) => c.cle.indexOf(ip) === -1), 'adresse jamais en clair');
+  } finally {
+    if (avant === undefined) delete process.env.DEVOIR_SEL_IP; else process.env.DEVOIR_SEL_IP = avant;
+  }
+});
+
+// L'adresse ne bloque que les échecs (joinSession, joinTdSpace) : seule la clé du poste est
+// vérifiée devant un bon code.
+test('clés du poste seul : l\'adresse est retirée de la vérification d\'entrée', () => {
+  const cles = S.clesTentatives({ rawRequest: { ip: '203.0.113.7' } }, 'u9');
+  assert.deepStrictEqual(S.clesDuPoste(cles).map((c) => [c.cle, c.max]), [['uid_u9', 5]]);
+  assert.deepStrictEqual(S.clesDuPoste(S.clesTentatives({ rawRequest: {} }, 'u9')).length, 1);
+});
+
 console.log('\n' + passes + ' tests passés');

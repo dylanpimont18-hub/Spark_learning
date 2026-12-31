@@ -488,8 +488,9 @@ async function suiteMvp2(test, prof, exercices, classe) {
     try {
       const u = await E.connexionAnonyme();
       assert.strictEqual((await E.appeler('joinSession', { code: 'ZZZZZZ' }, u.jeton)).code, 'NOT_FOUND');
-      // Clé du compteur par adresse : empreinte de l'adresse vue par la fonction (session.ts).
-      const hash = (x) => 'ip_' + require('crypto').createHash('sha256').update(x).digest('hex').slice(0, 32);
+      // Clé du compteur par adresse : empreinte de l'adresse vue par la fonction (session.ts :
+      // HMAC-SHA256 avec le secret DEVOIR_SEL_IP, valeur factice écrite par devoir-emulateurs.js).
+      const hash = (x) => 'ip_' + require('crypto').createHmac('sha256', 'sel-factice-emulateur').update(x).digest('hex').slice(0, 32);
       for (const adresse of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) {
         if ((await E.lire('devoir_tentatives/' + hash(adresse))).ok) ip = { _id: hash(adresse) };
       }
@@ -3065,10 +3066,11 @@ async function suiteTdPublication(test, prof, exercices) {
     const r = await E.appeler('listTdFeedback', { copie_id: enCours.copieId }, enCours.jeton);
     assert.ok(r.ok, r.message);
     const lu = await copie(alice.copieId);
-    // Toutes ses copies de TD au retour publié (suiteTd en a déjà publié une pour etu-01, retour
-    // injecté sans date), jamais le TD en cours ; la plus récemment publiée (celle d'Alice) d'abord.
+    // Toutes ses copies de TD au retour publié composées sur ce poste (même uid anonyme : une copie
+    // d'un autre poste n'est jamais lue, audit 2026-12-31), jamais le TD en cours ; la plus
+    // récemment publiée (celle d'Alice) d'abord.
     const publieesEtu01 = (await E.chercher('devoir_copies', 'etudiant_id', 'etu-01')).docs
-      .filter((d) => d.type === 'td' && d.retour && d._id !== enCours.copieId).map((d) => d._id);
+      .filter((d) => d.type === 'td' && d.retour && d.uid === enCours.uid && d._id !== enCours.copieId).map((d) => d._id);
     assert.ok(publieesEtu01.includes(alice.copieId), 'contrôle : la copie publiée d\'Alice');
     assert.deepStrictEqual(r.resultat.corrections.map((x) => x.copie_id).sort(), publieesEtu01.sort(), 'ses seules copies publiées, pas le TD en cours');
     assert.strictEqual(r.resultat.corrections[0].copie_id, alice.copieId, 'la plus récemment publiée d\'abord');
@@ -3078,10 +3080,19 @@ async function suiteTdPublication(test, prof, exercices) {
       [lu.retour.note, 20, TD, lu.retour.parties, lu.retour.erreurs, lu.td_contexte.titre, 'TD publication', true, lu.retour.publie_a.getTime()]);
     assert.ok(!/attendu|bareme|critere|confiance|gravite|extrait|justification|modification|axes/i.test(JSON.stringify(r.resultat)), 'rien du barème ni de l\'IA : ' + JSON.stringify(r.resultat));
     assert.strictEqual(typeof r.resultat.maintenant, 'number');
-    // Nouveau poste (Bilal) : sa correction, sans le corrigé PDF (lisible là où il a été publié).
+    // Nouveau poste (Bilal) : la copie publiée a été composée sur un autre poste (autre uid
+    // anonyme) : elle n'est plus lue d'ici (filtre uid, audit 2026-12-31 — un camarade qui
+    // choisirait le nom de Bilal sur un poste neuf ne doit pas lire ses corrections).
     const bilalS4 = await commencer(s4, 'etu-02');
     const rb = await E.appeler('listTdFeedback', { copie_id: bilalS4.copieId }, bilalS4.jeton);
-    assert.deepStrictEqual(rb.resultat.corrections.map((c) => [c.copie_id, c.corrige_ici]), [[bilal.copieId, false]], 'seulement la sienne');
+    assert.ok(rb.ok, rb.message);
+    assert.deepStrictEqual(rb.resultat.corrections, [], 'copie d\'un autre poste : jamais lue');
+    // Même poste que la copie publiée (cas « Libérer le nom » puis reprise) : elle redevient lisible.
+    const uidBilal = (await copie(bilal.copieId)).uid;
+    await E.majChamps('devoir_copies/' + bilal.copieId, { uid: bilalS4.uid });
+    const rb2 = await E.appeler('listTdFeedback', { copie_id: bilalS4.copieId }, bilalS4.jeton);
+    assert.deepStrictEqual(rb2.resultat.corrections.map((c) => c.copie_id), [bilal.copieId], 'seulement la sienne');
+    await E.majChamps('devoir_copies/' + bilal.copieId, { uid: uidBilal });
     // Copie rendue jamais publiée (Carla) : rien à relire.
     const carlaS4 = await commencer(s4, 'etu-04');
     assert.deepStrictEqual((await E.appeler('listTdFeedback', { copie_id: carlaS4.copieId }, carlaS4.jeton)).resultat.corrections, [], 'copie non publiée : jamais montrée');
@@ -4345,6 +4356,44 @@ async function suiteEntrainement(test, prof, exercices) {
     } finally {
       await E.supprimer('devoir_tentatives/ia_entrainement_' + jour);
     }
+  });
+
+  // Audit du 2026-12-31 : un étudiant qui enchaîne les exercices ne consomme pas seul la part de
+  // l'entraînement de toute la classe (40 pré-corrections par jour par défaut, commun.ts).
+  const MESSAGE_PLAFOND_ETUDIANT = 'Vous avez déjà beaucoup travaillé aujourd\'hui, bravo ! ' +
+    'La correction automatique de vos exercices reprendra demain : revenez à ce moment-là pour continuer l\'entraînement. ' +
+    'En attendant, vous pouvez relire les corrigés de vos exercices rendus.';
+  await test('entraînement : plafond par étudiant — l\'exercice en cours se reprend et attend sa correction, aucun nouvel exercice, les autres étudiants continuent', async () => {
+    const jour = new Date().toISOString().slice(0, 10);
+    const cle = 'devoir_tentatives/ia_ent_classe-demo_etu-07_' + jour;
+    const etu7 = await E.connexionAnonyme();
+    const r1 = await suivantEnt(etu7, ent2.session_id, 'etu-07');
+    assert.ok(r1.ok, r1.message);
+    await E.ecrire(cle, { appels: 100000 });
+    try {
+      const repris = await suivantEnt(etu7, ent2.session_id, 'etu-07');
+      assert.ok(repris.ok, repris.message);
+      assert.strictEqual(repris.resultat.copie_id, r1.resultat.copie_id, 'l\'exercice en cours se reprend');
+      const general = await E.lire('devoir_tentatives/ia_entrainement_' + jour);
+      const avant = general.ok ? general.donnees.appels || 0 : 0;
+      await rendreEnt(etu7, r1.resultat.copie_id);
+      assert.ok(await attendreQue(async () => {
+        const p = await prive(r1.resultat.copie_id);
+        return p && p.pre_correction && p.pre_correction.etat === 'en_pause';
+      }), 'exercice rendu mis en pause (plafond de l\'étudiant)');
+      const apres = await E.lire('devoir_tentatives/ia_entrainement_' + jour);
+      assert.strictEqual(apres.ok ? apres.donnees.appels || 0 : 0, avant, 'la part de la classe n\'est pas consommée');
+      const refus = await suivantEnt(etu7, ent2.session_id, 'etu-07');
+      assert.deepStrictEqual([refus.code, refus.message], ['RESOURCE_EXHAUSTED', MESSAGE_PLAFOND_ETUDIANT]);
+      assert.strictEqual((await E.chercher('devoir_copies', 'etudiant_id', 'etu-07')).docs.filter((d) => d.session_id === ent2.session_id).length, 1, 'aucun nouvel exercice créé');
+      // Les corrigés restent lisibles.
+      assert.ok((await E.appeler('getTrainingCorrection', { session_id: ent2.session_id, etudiant_id: 'etu-07' }, etu7.jeton)).ok);
+    } finally {
+      await E.supprimer(cle);
+    }
+    // Compteur retiré (lendemain) : l'entraînement reprend.
+    const ensuite = await suivantEnt(etu7, ent2.session_id, 'etu-07');
+    assert.ok(ensuite.ok, ensuite.message);
   });
 
   await test('entraînement : un nouvel exercice tiré sur un autre poste est journalisé (changement de poste)', async () => {

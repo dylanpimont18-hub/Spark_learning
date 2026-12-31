@@ -6,13 +6,22 @@
 // Suppression d'une classe ou d'un étudiant entiers (deleteClass, deleteStudent, 2026-12-10) :
 // là, tout part, journal et historique compris, sauf un événement anonyme de synthèse.
 import { onCall } from 'firebase-functions/v2/https';
-import { db, COL, OPTIONS, Donnees, HttpsError, FieldValue, exigerEnseignant, texte, estActive, refNouvelEvenement, donneesEvenement, stockage, pluriel } from './commun';
+import {
+  db, COL, OPTIONS_LONGUES, Donnees, HttpsError, FieldValue, exigerEnseignant, texte, estActive, refNouvelEvenement, donneesEvenement,
+  stockage, pluriel, enParallele, supprimerParLots
+} from './commun';
 import { refAcces } from './retour';
 import { retirerRangCopie, purgerRangEtudiant, purgerRangClasse, rejouerDifferes, RejeuxDifferes } from './rang';
 
 const MESSAGE_ACTIVE = 'Cette copie est en cours de composition : attendez qu\'elle soit rendue.';
 const MESSAGE_OUVERTE = 'Ce devoir est encore ouvert : fermez-le avant de le supprimer.';
 const MESSAGE_ATTENTE ='Cet étudiant est en salle d\'attente : libérez son nom plutôt que de supprimer la copie.';
+// Copies effacées en même temps (chacune dans sa transaction) : une grosse classe tient dans le délai
+// de la fonction (OPTIONS_LONGUES, 540 s) sans saturer Firestore. Toute suppression reste rejouable :
+// une copie déjà effacée est simplement sautée.
+const COPIES_EN_PARALLELE = 10;
+// Opérateur « in » de Firestore : 30 valeurs au plus par requête.
+const IN_MAX = 30;
 
 // Efface une copie et tout ce qui s'y rattache. Renvoie false si la copie n'existe plus.
 // journal = false (suppression d'une classe ou d'un étudiant) : aucun événement par copie, puisque
@@ -46,7 +55,7 @@ async function effacerCopie(copieId: string, detail: string, journal = true, rej
   try { await retirerRangCopie(copieId, { rejouer: journal, differes: rejeux }); } catch (e) { console.warn('rang : ' + (e as Error).message); }
   // Demandes de pré-correction encore dans la file : elles visaient une copie qui n'existe plus.
   const file = await db().collection(COL.file).where('copie_id', '==', copieId).get();
-  if (!file.empty) await supprimerTout(file.docs.map((d) => d.ref));
+  if (!file.empty) await supprimerParLots(file.docs.map((d) => d.ref));
   // Captures d'un TD (rien pour une évaluation) : après la transaction, sans bloquer la suppression.
   try {
     await stockage().bucket().deleteFiles({ prefix: 'devoir_td/' + copieId + '/' });
@@ -57,7 +66,7 @@ async function effacerCopie(copieId: string, detail: string, journal = true, rej
 }
 
 // ── Enseignant : supprimer une note (sa copie et tout ce qui s'y rattache) ────
-export const deleteGrade = onCall(OPTIONS, async (req) => {
+export const deleteGrade = onCall(OPTIONS_LONGUES, async (req) => {
   await exigerEnseignant(req);
   const copieId = texte((req.data || {}).copie_id, 'copie_id');
   if (!(await effacerCopie(copieId, 'note supprimée par l\'enseignant (copie, correction et captures effacées)'))) {
@@ -69,7 +78,7 @@ export const deleteGrade = onCall(OPTIONS, async (req) => {
 // ── Enseignant : supprimer un devoir entier (essai, erreur…) ────────────────
 // Évaluation ou séance de TD fermée, archivée ou en brouillon : la séance, son code et toutes ses
 // copies (avec corrections, notes et captures). Une séance ouverte doit d'abord être fermée.
-export const deleteSession = onCall(OPTIONS, async (req) => {
+export const deleteSession = onCall(OPTIONS_LONGUES, async (req) => {
   await exigerEnseignant(req);
   const sessionId = texte((req.data || {}).session_id, 'session_id');
   const ref = db().collection(COL.sessions).doc(sessionId);
@@ -81,12 +90,11 @@ export const deleteSession = onCall(OPTIONS, async (req) => {
     db().collection(COL.copies).where('session_id', '==', sessionId).get(),
     db().collection(COL.prive).where('session_id', '==', sessionId).get()
   ]);
-  const ids = new Set(copies.docs.map((c) => c.id).concat(prives.docs.map((p) => p.id)));
-  let supprimees = 0;
+  const ids = Array.from(new Set(copies.docs.map((c) => c.id).concat(prives.docs.map((p) => p.id))));
   const rejeux: RejeuxDifferes = new Map();
-  for (const id of ids) {
-    if (await effacerCopie(id, 'devoir « ' + (s.titre || '') + ' » supprimé par l\'enseignant', true, rejeux)) supprimees++;
-  }
+  // Toutes les copies d'abord, la séance ensuite : une suppression interrompue se rejoue.
+  const faits = await enParallele(ids.map((id) => () => effacerCopie(id, 'devoir « ' + (s.titre || '') + ' » supprimé par l\'enseignant', true, rejeux)), COPIES_EN_PARALLELE);
+  const supprimees = faits.filter(Boolean).length;
   try { await rejouerDifferes(rejeux); } catch (e) { console.warn('rang : ' + (e as Error).message); }
   const lot = db().batch();
   if (s.code) lot.delete(db().collection(COL.codes).doc(s.code));
@@ -102,25 +110,31 @@ export const deleteSession = onCall(OPTIONS, async (req) => {
 // ── Enseignant : réinitialiser le suivi d'une classe ─────────────────────────
 // Toutes les notes de la classe, c'est-à-dire les copies à la correction validée des séances
 // de cette classe (évaluations et TD). Les copies non validées restent, prêtes à être corrigées.
-export const resetClassGrades = onCall(OPTIONS, async (req) => {
+export const resetClassGrades = onCall(OPTIONS_LONGUES, async (req) => {
   await exigerEnseignant(req);
   const classeId = texte((req.data || {}).classe_id, 'classe_id');
   const classe = await db().collection(COL.classes).doc(classeId).get();
   if (!classe.exists) throw new HttpsError('not-found', 'Classe introuvable.');
   const sessions = await db().collection(COL.sessions).where('classe_id', '==', classeId).get();
-  const ids = new Set(sessions.docs.map((s) => s.id));
-  const validees = await db().collection(COL.prive).where('correction.statut', '==', 'validee').get();
-  const cibles = validees.docs.filter((p) => ids.has((p.data() as Donnees).session_id)).map((p) => p.id);
-  let supprimees = 0;
+  const sessionIds = sessions.docs.map((s) => s.id);
+  // Parties privées des seules séances de la classe (paquets de 30 pour « in »), validées gardées en
+  // mémoire : une requête sur toutes les copies validées de toutes les classes coûtait de plus en plus.
+  const cibles: string[] = [];
+  for (let i = 0; i < sessionIds.length; i += IN_MAX) {
+    const snap = await db().collection(COL.prive).where('session_id', 'in', sessionIds.slice(i, i + IN_MAX)).get();
+    snap.docs.forEach((p) => { if (((p.data() as Donnees).correction || {}).statut === 'validee') cibles.push(p.id); });
+  }
   const refusees: string[] = [];
   const rejeux: RejeuxDifferes = new Map();
-  for (const id of cibles) {
+  const faits = await enParallele(cibles.map((id) => async () => {
     try {
-      if (await effacerCopie(id, 'suivi de la classe réinitialisé par l\'enseignant', true, rejeux)) supprimees++;
+      return await effacerCopie(id, 'suivi de la classe réinitialisé par l\'enseignant', true, rejeux);
     } catch (e) {
       refusees.push(id);
+      return false;
     }
-  }
+  }), COPIES_EN_PARALLELE);
+  const supprimees = faits.filter(Boolean).length;
   try { await rejouerDifferes(rejeux); } catch (e) { console.warn('rang : ' + (e as Error).message); }
   return { ok: true, supprimees, refusees: refusees.length };
 });
@@ -132,14 +146,7 @@ export const resetClassGrades = onCall(OPTIONS, async (req) => {
 // captures, accès au corrigé, demandes en file), journal, historique des exercices tirés, et les
 // listes de noms (classe, séances). Seul reste un événement anonyme qui résume la suppression.
 
-// Supprime des documents par lots (limite de 500 écritures par lot Firestore).
-async function supprimerTout(refs: FirebaseFirestore.DocumentReference[]): Promise<void> {
-  for (let i = 0; i < refs.length; i += 400) {
-    const lot = db().batch();
-    refs.slice(i, i + 400).forEach((r) => lot.delete(r));
-    await lot.commit();
-  }
-}
+// Suppressions par lots (limite de 500 écritures par lot Firestore) : supprimerParLots (commun.ts).
 
 // Copies (visibles et privées) d'une liste de séances, ou d'un étudiant dans ces séances.
 async function copiesDe(sessionIds: Set<string>, etudiantId?: string): Promise<{ id: string; c: Donnees }[]> {
@@ -171,7 +178,7 @@ function exigerAucuneCopieEnCours(copies: { c: Donnees }[], message: string): vo
 
 // ── Enseignant : supprimer une classe et toutes ses données ──────────────────
 // Toutes ses séances (évaluations, TD, entraînements) doivent être fermées.
-export const deleteClass = onCall(OPTIONS, async (req) => {
+export const deleteClass = onCall(OPTIONS_LONGUES, async (req) => {
   await exigerEnseignant(req);
   const classeId = texte((req.data || {}).classe_id, 'classe_id');
   const classeRef = db().collection(COL.classes).doc(classeId);
@@ -187,8 +194,7 @@ export const deleteClass = onCall(OPTIONS, async (req) => {
   const sessionIds = new Set(sessions.map((s) => s.id));
   const copies = await copiesDe(sessionIds);
   exigerAucuneCopieEnCours(copies, 'Un étudiant de cette classe compose encore : attendez qu\'il ait rendu.');
-  let supprimees = 0;
-  for (const { id } of copies) if (await effacerCopie(id, '', false)) supprimees++;
+  const supprimees = (await enParallele(copies.map(({ id }) => () => effacerCopie(id, '', false)), COPIES_EN_PARALLELE)).filter(Boolean).length;
 
   const refs: FirebaseFirestore.DocumentReference[] = [];
   for (const s of sessions) {
@@ -207,7 +213,7 @@ export const deleteClass = onCall(OPTIONS, async (req) => {
   const uniques = Array.from(new Map(refs.map((r) => [r.path, r])).values());
   // Rangs : états, événements, saisons et interrupteur de la classe.
   try { await purgerRangClasse(classeId); } catch (e) { console.warn('rang : ' + (e as Error).message); }
-  await supprimerTout(uniques);
+  await supprimerParLots(uniques);
   await refNouvelEvenement().set(donneesEvenement({
     session_id: '', copie_id: '', etudiant_id: '', type: 'suppression_classe',
     detail: 'classe « ' + (classe.nom || classeId) + ' » supprimée avec ses données (' + pluriel(sessions.length, 'devoir') + ', ' + pluriel(supprimees, 'copie') + ')'
@@ -217,7 +223,7 @@ export const deleteClass = onCall(OPTIONS, async (req) => {
 
 // ── Enseignant : supprimer un étudiant et toutes ses données ─────────────────
 // Ses copies de toutes les séances de la classe, son nom dans la classe et dans les séances.
-export const deleteStudent = onCall(OPTIONS, async (req) => {
+export const deleteStudent = onCall(OPTIONS_LONGUES, async (req) => {
   await exigerEnseignant(req);
   const d = req.data || {};
   const classeId = texte(d.classe_id, 'classe_id');
@@ -232,14 +238,13 @@ export const deleteStudent = onCall(OPTIONS, async (req) => {
   const sessions = (await db().collection(COL.sessions).where('classe_id', '==', classeId).get()).docs;
   const copies = await copiesDe(new Set(sessions.map((s) => s.id)), etudiantId);
   exigerAucuneCopieEnCours(copies, 'Cet étudiant compose en ce moment : attendez qu\'il ait rendu, ou libérez son nom.');
-  let supprimees = 0;
-  for (const { id } of copies) if (await effacerCopie(id, '', false)) supprimees++;
+  const supprimees = (await enParallele(copies.map(({ id }) => () => effacerCopie(id, '', false)), COPIES_EN_PARALLELE)).filter(Boolean).length;
 
   const refs: FirebaseFirestore.DocumentReference[] = [db().collection(COL.historique).doc(etudiantId)];
   (await db().collection(COL.evenements).where('etudiant_id', '==', etudiantId).get()).docs.forEach((e) => refs.push(e.ref));
   // Rangs : son état et ses événements dans cette classe.
   try { await purgerRangEtudiant(classeId, etudiantId); } catch (e) { console.warn('rang : ' + (e as Error).message); }
-  await supprimerTout(refs);
+  await supprimerParLots(refs);
   // Son nom dans les listes figées des séances (choix du nom, Suivi, tableau des notes).
   for (const s of sessions) {
     const liste = (s.data().etudiants || []) as Donnees[];

@@ -1,6 +1,7 @@
 // File d'attente de la pré-correction (2026-12-08) : le serveur pré-corrige sans navigateur ouvert.
 //
-//   devoir_file/{id} : { copie_id, session_id, etat, origine, essais, message, created_at, maj_a }
+//   devoir_file/{id} : { copie_id, session_id, etat, origine, essais, message, created_at, maj_a,
+//                        traitement_a (début du traitement par traiterFile), pause_jour, pause_plafond }
 //     etat : en_file (à traiter) · en_pause (plafond du jour atteint) · echec (abandonnée)
 //
 // - onCopieEcrite : une copie vient d'être rendue → si la séance est une évaluation à
@@ -20,7 +21,7 @@ import { onCall } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import {
   db, COL, REGION, OPTIONS, GRACE_MS, DELAI_BROUILLONS_FIN_MS, finBrouillonsTardifs, Donnees, HttpsError, FieldValue,
-  exigerEnseignant, estActive, millis, STATUTS_RENDUS, estReveil, REVEIL
+  exigerEnseignant, estActive, millis, STATUTS_RENDUS, estReveil, REVEIL, Timestamp, jourIa
 } from './commun';
 import { finaliserExpirees, finCommune } from './session';
 
@@ -30,8 +31,13 @@ const CLE_IA = defineSecret('ANTHROPIC_API_KEY');
 
 const COPIES_MAX_PAR_APPEL = 200;
 const ESSAIS_MAX = 3;
-// Un document resté « en_file » plus longtemps que le délai d'une exécution (540 s) est en plan.
+// Un document dont le traitement a commencé (traitement_a) depuis plus longtemps que le délai d'une
+// exécution (540 s) est en plan : relancé, essai compté (trois au plus, puis « echec »).
 const EN_PLAN_MS = 15 * 60000;
+// Un document jamais commencé attend son tour (au plus 2 exécutions à la fois) : il n'est jamais
+// mis en échec ; au-delà de ce délai, il est seulement redéposé, sans compter d'essai (déclenchement
+// perdu). Un document créé avant le champ traitement_a est traité de même.
+const ATTENTE_RELANCE_MS = 60 * 60000;
 
 // Chargé au premier usage : correction.ts importe session.ts, qui importe ce module.
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -68,26 +74,31 @@ function etatPrive(etat: string, message: string | null): Donnees {
 // faites avec d'autres consignes (jamais une fiche validée ou modifiée à la main).
 // Copie dont un lot est parti (pré-correction économique, « en_lot ») : sautée, le balayage écrira ses
 // fiches ; immediat : elle est pré-corrigée tout de suite quand même.
+// Vérification et dépôt dans une même transaction (partie privée et demandes de la copie relues) :
+// deux dépôts simultanés de la même copie (déclencheur et bouton, double clic) n'en créent qu'un.
 export async function mettreEnFile(copies: { id: string; session_id: string }[], origine: 'auto' | 'manuel', forcer = false, immediat = false): Promise<number> {
   let n = 0;
   for (const c of copies) {
-    const prive = ((await db().collection(COL.prive).doc(c.id).get()).data() || {}) as Donnees;
-    const corr = prive.correction || null;
-    if (corr && (origine === 'auto' || corr.statut === 'validee')) continue;
-    if (!immediat && prive.pre_correction && prive.pre_correction.etat === 'en_lot') continue;
-    const dans = await db().collection(COL.file).where('copie_id', '==', c.id).get();
-    // Automatique : un document en échec ou en pause est repris par le balayage, pas ici.
-    if (dans.docs.some((doc) => origine === 'auto' || doc.data().etat === 'en_file')) continue;
-    const lot = db().batch();
-    dans.docs.forEach((doc) => lot.delete(doc.ref));
-    lot.set(db().collection(COL.file).doc(), {
-      copie_id: c.id, session_id: c.session_id, etat: 'en_file', origine, essais: 1, message: null,
-      forcer: forcer === true, immediat: immediat === true,
-      created_at: FieldValue.serverTimestamp(), maj_a: FieldValue.serverTimestamp()
+    const priveRef = db().collection(COL.prive).doc(c.id);
+    const demandes = db().collection(COL.file).where('copie_id', '==', c.id);
+    const depose = await db().runTransaction(async (tx) => {
+      const [ps, dans] = await Promise.all([tx.get(priveRef), tx.get(demandes)]);
+      const prive = (ps.data() || {}) as Donnees;
+      const corr = prive.correction || null;
+      if (corr && (origine === 'auto' || corr.statut === 'validee')) return false;
+      if (!immediat && prive.pre_correction && prive.pre_correction.etat === 'en_lot') return false;
+      // Automatique : un document en échec ou en pause est repris par le balayage, pas ici.
+      if (dans.docs.some((doc) => origine === 'auto' || doc.data().etat === 'en_file')) return false;
+      dans.docs.forEach((doc) => tx.delete(doc.ref));
+      tx.set(db().collection(COL.file).doc(), {
+        copie_id: c.id, session_id: c.session_id, etat: 'en_file', origine, essais: 1, message: null,
+        forcer: forcer === true, immediat: immediat === true,
+        created_at: FieldValue.serverTimestamp(), maj_a: FieldValue.serverTimestamp()
+      });
+      tx.set(priveRef, etatPrive('en_file', null), { merge: true });
+      return true;
     });
-    lot.set(db().collection(COL.prive).doc(c.id), etatPrive('en_file', null), { merge: true });
-    await lot.commit();
-    n++;
+    if (depose) n++;
   }
   return n;
 }
@@ -141,10 +152,20 @@ export const traiterFile = onDocumentCreated({
   document: COL.file + '/{id}', region: REGION, secrets: [CLE_IA], timeoutSeconds: 540, memory: '512MiB', maxInstances: 2
 }, async (event) => {
   if (!event.data) return;
-  const d = event.data.data() as Donnees;
   const ref = event.data.ref;
-  // Document déjà retiré quand l'exécution démarre (données d'un test effacées) : rien à faire.
-  if (!d || d.etat !== 'en_file' || !d.copie_id) return;
+  // Le document est relu au début du traitement, et son début noté (traitement_a), dans une même
+  // transaction : une demande retirée ou remplacée entre-temps (relance, copie supprimée), déjà
+  // traitée ou en cours de traitement (événement livré deux fois) est ignorée. Le balayage juge
+  // « en plan » une demande d'après ce début, jamais d'après sa création.
+  const d = await db().runTransaction(async (tx) => {
+    const lu = await tx.get(ref);
+    const x = lu.exists ? lu.data() as Donnees : null;
+    if (!x || x.etat !== 'en_file' || !x.copie_id) return null;
+    if (x.traitement_a && Date.now() - millis(x.traitement_a) < EN_PLAN_MS) return null;
+    tx.update(ref, { traitement_a: Timestamp.now(), maj_a: FieldValue.serverTimestamp() });
+    return x;
+  });
+  if (!d) return;
   try {
     await attendreDerniereSaisie(d.copie_id);
     await correction().preCorrigerCopie(d.copie_id, { forcer: d.forcer === true, immediat: d.immediat === true });
@@ -158,10 +179,16 @@ export const traiterFile = onDocumentCreated({
     }
     const err = e as Donnees;
     const pause = err.code === 'resource-exhausted';
+    const plafond: string | null = pause && err.details && typeof err.details.plafond === 'string' ? err.details.plafond : null;
     const etat = pause ? 'en_pause' : 'echec';
-    const message = pause ? 'Plafond du jour atteint : reprise demain.' : String(err.message || 'Échec de la pré-correction.').slice(0, 300);
+    const message = !pause ? String(err.message || 'Échec de la pré-correction.').slice(0, 300)
+      : plafond === 'etudiant' ? 'Plafond du jour de cet étudiant atteint : reprise demain.'
+      : 'Plafond du jour atteint : reprise demain.';
     if (!pause) console.error('[devoir] pré-correction en échec, copie ' + d.copie_id + ' :', err);
-    await ref.set({ etat, message, maj_a: FieldValue.serverTimestamp() }, { merge: true });
+    const maj: Donnees = { etat, message, maj_a: FieldValue.serverTimestamp() };
+    if (pause) { maj.pause_jour = jourIa(); maj.pause_plafond = plafond; }
+    // Demande retirée entre-temps (relance, nouveau dépôt) : rien à réécrire, ni ici ni dans la copie.
+    try { await ref.update(maj); } catch (x) { return; }
     await db().collection(COL.prive).doc(d.copie_id).set(etatPrive(etat, message), { merge: true });
   }
 });
@@ -226,13 +253,22 @@ export async function balayer(): Promise<{ sessions: number; relancees: number; 
     // Demande restée pour une copie supprimée : elle part, sans rien recréer.
     if (!d.copie_id || !(await db().collection(COL.copies).doc(d.copie_id).get()).exists) { await doc.ref.delete(); continue; }
     if (d.etat === 'en_pause') {
+      // Plafond de l'entraînement ou de l'étudiant atteint aujourd'hui : rien ne changera avant demain
+      // (relancer coûterait une exécution toutes les 5 minutes). Plafond général : selon ce qui reste.
+      if ((d.pause_plafond === 'entrainement' || d.pause_plafond === 'etudiant') && d.pause_jour === jourIa()) continue;
       if (reste > 0) { await relancer(doc, d.essais || 1); relancees++; }
-    } else if (d.etat === 'en_file' && Date.now() - millis(d.created_at) > EN_PLAN_MS) {
+    } else if (d.etat === 'en_file' && d.traitement_a) {
+      // Traitement commencé et jamais terminé (exécution interrompue) : essai compté.
+      if (Date.now() - millis(d.traitement_a) <= EN_PLAN_MS) continue;
       if ((d.essais || 1) >= ESSAIS_MAX) {
         const message = 'Pré-correction interrompue trois fois : relancez-la ou corrigez à la main.';
         await doc.ref.set({ etat: 'echec', message, maj_a: FieldValue.serverTimestamp() }, { merge: true });
         await db().collection(COL.prive).doc(d.copie_id).set(etatPrive('echec', message), { merge: true });
       } else { await relancer(doc, (d.essais || 1) + 1); relancees++; }
+    } else if (d.etat === 'en_file' && Date.now() - millis(d.created_at) > ATTENTE_RELANCE_MS) {
+      // Jamais commencé : il attendait son tour (ou son déclenchement s'est perdu). Redéposé sans
+      // compter d'essai ; l'ancien déclenchement, s'il arrive, ne trouvera plus le document.
+      await relancer(doc, d.essais || 1); relancees++;
     }
   }
   // 3. Pré-correction économique : lots terminés relevés, lots sans fin annulés (correction.ts).

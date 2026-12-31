@@ -9,7 +9,7 @@
 import { onCall } from 'firebase-functions/v2/https';
 import {
   db, COL, OPTIONS, Donnees, HttpsError, FieldValue, exigerEnseignant, texte, estActive, NOTE_SUR, stable,
-  estReveil, REVEIL, uidDe, millis, millisOuNull, GRACE_MS
+  estReveil, REVEIL, uidDe, millis, millisOuNull, GRACE_MS, copieDe
 } from './commun';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -131,11 +131,13 @@ export const publishFeedback = onCall(OPTIONS, async (req) => {
 // ── Étudiant : « Mes corrections » pendant un TD (spec 2026-12-15-surligneur-suivi-antitriche §4) ──
 // Pendant la composition d'un TD, l'étudiant relit les corrections déjà publiées de ses TD
 // précédents. Son identité est celle de la copie de TD qu'il tient EN COURS sur ce poste (même uid) :
-// le nom choisi seul ne suffit pas, et un poste partagé ne montre jamais les corrections de
-// l'étudiant précédent. Jamais pendant une évaluation : seule une copie de TD en cours ouvre l'accès.
+// le nom choisi seul ne suffit pas (audit du 2026-12-31) — seules les copies de cet étudiant tenues
+// par CE poste sont montrées ; une copie publiée tenue par un autre poste se récupère par « Libérer
+// le nom » puis reprise (startTdCopy), qui la rattache à ce poste. Un poste partagé ne montre jamais
+// les corrections de l'étudiant précédent. Jamais pendant une évaluation : seule une copie de TD en
+// cours ouvre l'accès.
 // Rien d'autre que le retour publié ne sort (note, parties, commentaires, erreurs relevées) : ni
 // attendu, ni barème, ni copie d'un autre, ni copie non publiée.
-const MESSAGE_PAS_LA_VOTRE = 'Cette copie n\'est pas la vôtre.';
 const MESSAGE_PENDANT_TD = 'Vos corrections se consultent pendant un TD en cours.';
 
 // Une correction publiée telle que l'étudiant la voit. corrigeIci : le poste peut lire le corrigé
@@ -168,17 +170,16 @@ export const listTdFeedback = onCall(OPTIONS, async (req) => {
   if (estReveil(req)) return REVEIL;
   const uid = uidDe(req);
   const copieId = texte((req.data || {}).copie_id, 'copie_id');
-  const cs = await db().collection(COL.copies).doc(copieId).get();
-  const c = cs.exists ? cs.data() as Donnees : null;
   // Même message que la copie soit absente ou à quelqu'un d'autre : rien ne fuit.
-  if (!c || c.uid !== uid) throw new HttpsError('permission-denied', MESSAGE_PAS_LA_VOTRE);
+  const c = await copieDe(copieId, uid);
   // Un TD en cours, dans son temps : jamais une évaluation, un entraînement ou une copie rendue.
   if (c.type !== 'td' || !c.etudiant_id || !estActive(c) || Date.now() > millis(c.fin) + GRACE_MS) {
     throw new HttpsError('failed-precondition', MESSAGE_PENDANT_TD);
   }
-  // Toutes les copies de cet étudiant (identifiant unique, toutes classes et séances confondues) :
-  // seules celles d'un TD au retour publié sont gardées.
-  const snap = await db().collection(COL.copies).where('etudiant_id', '==', c.etudiant_id).get();
+  // Les copies de cet étudiant (identifiant unique, toutes classes et séances confondues) tenues par
+  // ce poste : seules celles d'un TD au retour publié sont gardées. Deux égalités : servies sans index
+  // composite. L'accès au corrigé PDF (refAcces, même uid) reste cohérent : il ne vaut que pour ce poste.
+  const snap = await db().collection(COL.copies).where('etudiant_id', '==', c.etudiant_id).where('uid', '==', uid).get();
   const publiees = snap.docs.filter((d) => {
     const x = d.data() as Donnees;
     return d.id !== copieId && x.type === 'td' && !!x.retour;

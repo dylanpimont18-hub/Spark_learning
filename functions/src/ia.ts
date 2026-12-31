@@ -884,7 +884,9 @@ export interface Reglages { cle: string; modele: string; baseURL?: string; syste
 // Prix en dollars US par million de jetons, API Anthropic (Claude API, routage mondial par défaut).
 // Source : https://platform.claude.com/docs/en/about-claude/pricing (tableau « Model pricing »),
 // relevée le PRIX_RELEVES_LE. À mettre à jour ici quand les prix changent (rien d'autre à toucher).
-// Un modèle absent de la table enregistre ses jetons, sans coût (cout_usd: null).
+// Un modèle absent de la table (2026-12-31) prend le prix du modèle de la même famille (opus, sonnet,
+// haiku, fable) dont la version est la plus proche (clePrix) ; un avertissement est journalisé une fois
+// par modèle. Aucun prix n'est inventé : sans modèle de la même famille, jetons sans coût (cout_usd: null).
 export interface Prix { entree: number; cache_ecriture_5m: number; cache_ecriture_1h: number; cache_lecture: number; sortie: number }
 export const PRIX_RELEVES_LE = '2026-12-15';
 function prix(entree: number, cache_ecriture_5m: number, cache_ecriture_1h: number, cache_lecture: number, sortie: number): Prix {
@@ -944,10 +946,51 @@ export function jetonsDe(usage: any): Jetons {
   };
 }
 
-// Identifiant de modèle ramené à une clé de la table (un suffixe de date « -20260101 » est ignoré).
-function clePrix(modele: string): string {
+// Identifiant de modèle ramené à une clé exacte de la table (un suffixe de date « -20260101 » est
+// ignoré) ; chaîne vide si le modèle n'y est pas.
+function clePrixExacte(modele: string): string {
   const m = String(modele || '').trim().toLowerCase();
-  return PRIX_PAR_MILLION[m] ? m : m.replace(/-\d{8}$/, '');
+  if (PRIX_PAR_MILLION[m]) return m;
+  const sansDate = m.replace(/-\d{8}$/, '');
+  return PRIX_PAR_MILLION[sansDate] ? sansDate : '';
+}
+
+// « claude-sonnet-5-6 » → { famille: 'sonnet', version: 5.6 } ; null si l'identifiant ne suit pas ce format.
+function familleEtVersion(modele: string): { famille: string; version: number } | null {
+  const m = /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/.exec(String(modele || '').trim().toLowerCase().replace(/-\d{8}$/, ''));
+  if (!m) return null;
+  return { famille: m[1], version: Number(m[2]) + (m[3] ? Number('0.' + m[3]) : 0) };
+}
+
+// Modèle de la table le plus proche d'un modèle absent : même famille, version la plus proche (à
+// égalité, la plus récente). Chaîne vide si aucun modèle de cette famille n'a de prix.
+export function modeleDePrixVoisin(modele: string): string {
+  const cible = familleEtVersion(modele);
+  if (!cible) return '';
+  let meilleur = '';
+  let ecart = Infinity;
+  let version = -Infinity;
+  Object.keys(PRIX_PAR_MILLION).forEach((k) => {
+    const fv = familleEtVersion(k);
+    if (!fv || fv.famille !== cible.famille) return;
+    const e = Math.abs(fv.version - cible.version);
+    if (e < ecart - 1e-9 || (Math.abs(e - ecart) <= 1e-9 && fv.version > version)) { meilleur = k; ecart = e; version = fv.version; }
+  });
+  return meilleur;
+}
+
+const PRIX_VOISINS_SIGNALES = new Set<string>();
+// Identifiant de modèle ramené à une clé de la table : exacte, sinon celle du voisin de même famille.
+function clePrix(modele: string): string {
+  const exacte = clePrixExacte(modele);
+  if (exacte) return exacte;
+  const voisin = modeleDePrixVoisin(modele);
+  const m = String(modele || '').trim().toLowerCase();
+  if (voisin && !PRIX_VOISINS_SIGNALES.has(m)) {
+    PRIX_VOISINS_SIGNALES.add(m);
+    console.warn('[devoir] modèle « ' + m + ' » absent de la table des prix (ia.ts, PRIX_PAR_MILLION) : coût estimé au prix de « ' + voisin + ' ». Mettez la table à jour.');
+  }
+  return voisin;
 }
 
 // Coût estimé d'un appel en dollars (arrondi au millionième), null si le modèle n'a pas de prix
@@ -956,7 +999,7 @@ function clePrix(modele: string): string {
 export const REMISE_LOT = 0.5;
 export function coutEstime(modele: string, j: Jetons, o?: { geo?: string | null; vitesse?: string | null; lot?: boolean }): number | null {
   const cle = clePrix(modele);
-  let p = PRIX_PAR_MILLION[cle];
+  let p = cle ? PRIX_PAR_MILLION[cle] : undefined;
   if (!p || (o && o.vitesse === 'fast')) return null;
   const long = PRIX_LONGS[cle];
   if (long && j.entree + j.cache_ecriture_5m + j.cache_ecriture_1h + j.cache_lecture > long.seuil) p = long.prix;
@@ -980,8 +1023,9 @@ export function appelIaDepuis(modele: string, reponse: any, requestId?: string |
     message_id: typeof r.id === 'string' ? r.id : null,
     stop_reason: typeof r.stop_reason === 'string' ? r.stop_reason : null,
     jetons,
-    // Prix du modèle demandé (celui de la table) ; à défaut, celui que la réponse annonce.
-    cout_usd: coutEstime(PRIX_PAR_MILLION[clePrix(modele)] ? modele : (r.model || modele), jetons, { geo: u.inference_geo, vitesse: u.speed, lot })
+    // Prix du modèle demandé (celui de la table) ; à défaut, celui que la réponse annonce ; à défaut,
+    // celui du modèle voisin de la même famille (coutEstime).
+    cout_usd: coutEstime(clePrixExacte(modele) || !r.model || !clePrixExacte(r.model) ? modele : r.model, jetons, { geo: u.inference_geo, vitesse: u.speed, lot })
   };
   if (lot) appel.lot = true;
   return appel;
@@ -1016,9 +1060,17 @@ export function blocsSysteme(texte: string): AnthropicSdk.TextBlockParam[] {
   return [{ type: 'text', text: texte, cache_control: { type: 'ephemeral' } }];
 }
 
-function client(r: Reglages): AnthropicSdk {
+// Délai d'un appel : une réponse de 32 000 jetons au plus (max_tokens) peut demander plusieurs
+// minutes. Les fonctions qui appellent l'IA ont 540 s (runPreCorrection, traiterFile, balayerDevoirs).
+// Aucune reprise par le SDK (maxRetries: 0) : chaque essai doit passer par le garde-fou de dépense
+// (reserverAppel, correction.ts) ; les reprises sont faites par preCorriger, ci-dessous.
+// Les opérations sur les lots (création, lecture, annulation : réservées une fois pour tout le lot)
+// gardent les reprises du SDK, comme avant (REPRISES_SDK_LOT).
+export const DELAI_APPEL_IA_MS = 300000;
+const REPRISES_SDK_LOT = 2;
+function client(r: Reglages, maxRetries = 0): AnthropicSdk {
   const Anthropic = sdk();
-  return new Anthropic({ apiKey: r.cle, baseURL: r.baseURL, maxRetries: 2, timeout: 120000 });
+  return new Anthropic({ apiKey: r.cle, baseURL: r.baseURL, maxRetries, timeout: DELAI_APPEL_IA_MS });
 }
 
 // Paramètres d'une requête au modèle pour une demande : ceux d'un appel immédiat (appelerModele) et,
@@ -1046,7 +1098,7 @@ function texteReponse(reponse: any): string {
   return texte;
 }
 
-// Un appel au modèle. Les erreurs réseau et de quota sont déjà réessayées par le SDK.
+// Un appel au modèle, sans reprise (les erreurs passagères sont reprises par preCorriger).
 // noter : reçoit la fiche de l'appel (jetons, coût, identifiant de requête) dès la réponse,
 // avant tout contrôle : un refus ou une réponse tronquée sont facturés eux aussi. L'appelant
 // gère ses propres erreurs d'écriture (une erreur levée ici passerait pour une panne de l'API).
@@ -1068,7 +1120,7 @@ export function idRequete(attributionId: string, rang: number): string {
 
 // Soumet un lot (une requête par demande, mêmes paramètres qu'un appel immédiat). Renvoie son identifiant.
 export async function soumettreLot(r: Reglages, demandes: Demande[]): Promise<string> {
-  const lot = await client(r).messages.batches.create({
+  const lot = await client(r, REPRISES_SDK_LOT).messages.batches.create({
     requests: demandes.map((d, i) => ({ custom_id: idRequete(d.attribution_id, i), params: paramsRequete(r, d) }))
   });
   return lot.id;
@@ -1081,7 +1133,7 @@ export interface ResultatLot { custom_id: string; texte: string | null; erreur: 
 // raison de l'échec (requête en erreur, annulée, expirée, refus, réponse tronquée) ; appel : la fiche
 // de l'appel facturé (demi-tarif), null si rien n'a été facturé.
 export async function lireLot(r: Reglages, id: string): Promise<{ termine: boolean; resultats: ResultatLot[] }> {
-  const c = client(r);
+  const c = client(r, REPRISES_SDK_LOT);
   const lot = await c.messages.batches.retrieve(id);
   if (lot.processing_status !== 'ended') return { termine: false, resultats: [] };
   const resultats: ResultatLot[] = [];
@@ -1107,7 +1159,7 @@ export async function lireLot(r: Reglages, id: string): Promise<{ termine: boole
 
 // Annule un lot resté sans réponse trop longtemps.
 export async function annulerLot(r: Reglages, id: string): Promise<void> {
-  await client(r).messages.batches.cancel(id);
+  await client(r, REPRISES_SDK_LOT).messages.batches.cancel(id);
 }
 
 export function messageErreurApi(e: unknown): string {
@@ -1124,18 +1176,77 @@ export function messageErreurApi(e: unknown): string {
 
 export interface Resultat { ok: boolean; correction: any | null; essais: number; erreur: string | null }
 
+// ── Reprise des erreurs passagères (2026-12-31) ──────────────────────────────────────────────
+// Faite ici et non plus par le SDK : chaque essai rappelle « appel », qui réserve d'abord son appel
+// (reserverAppel) ; un essai repris est donc compté par le garde-fou de dépense. Même nombre d'essais
+// qu'avant (un appel et deux reprises), mêmes erreurs reprises que le SDK : délai dépassé, réseau,
+// 408, 409, 429, 5xx (et l'en-tête x-should-retry). Jamais le plafond du module (resource-exhausted).
+export const ESSAIS_RESEAU = 3;
+function enTete(e: any, nom: string): string | null {
+  const h = e && e.headers;
+  if (!h) return null;
+  const v = typeof h.get === 'function' ? h.get(nom) : h[nom];
+  return typeof v === 'string' ? v : null;
+}
+export function estPassagere(e: unknown): boolean {
+  const x = e as any;
+  if (!x || x.code === 'resource-exhausted') return false;
+  const Anthropic = sdk();
+  if (e instanceof Anthropic.APIConnectionError) return true;   // réseau coupé, délai dépassé
+  if (!(e instanceof Anthropic.APIError) || typeof x.status !== 'number') return false;
+  const avis = enTete(x, 'x-should-retry');
+  if (avis === 'true') return true;
+  if (avis === 'false') return false;
+  return x.status === 408 || x.status === 409 || x.status === 429 || x.status >= 500;
+}
+// Attente avant la reprise n° « reprise » (0, 1…) : celle que demande l'API (retry-after-ms,
+// retry-after, 60 s au plus), sinon 0,5 s puis 1 s… (8 s au plus), moins un quart au hasard.
+export function attenteReprise(e: unknown, reprise: number): number {
+  const ms = parseFloat(enTete(e, 'retry-after-ms') || '');
+  let attente = !isNaN(ms) ? ms : NaN;
+  const ra = enTete(e, 'retry-after');
+  if (isNaN(attente) && ra) {
+    const s = parseFloat(ra);
+    attente = !isNaN(s) ? s * 1000 : Date.parse(ra) - Date.now();
+  }
+  if (attente > 0 && attente <= 60000) return attente;
+  return Math.min(0.5 * Math.pow(2, reprise), 8) * (1 - Math.random() * 0.25) * 1000;
+}
+function patienter(ms: number): Promise<void> {
+  return new Promise((ok) => setTimeout(ok, ms));
+}
+// Budget de temps des reprises : aucune reprise n'est commencée au-delà (un essai peut durer jusqu'à
+// DELAI_APPEL_IA_MS, et la fonction appelante n'a que 540 s) ; l'erreur est alors rapportée.
+export const BUDGET_REPRISES_MS = 240000;
+async function avecReprises(f: () => Promise<string>, pause: (ms: number) => Promise<void>, budgetMs: number): Promise<string> {
+  const debut = Date.now();
+  for (let reprise = 0; ; reprise++) {
+    try {
+      return await f();
+    } catch (e) {
+      if (reprise + 1 >= ESSAIS_RESEAU || !estPassagere(e)) throw e;
+      const attente = attenteReprise(e, reprise);
+      if (Date.now() - debut + attente > budgetMs) throw e;
+      await pause(attente);
+    }
+  }
+}
+
 // Pré-corrige une réponse : un appel, un seul nouvel essai si la sortie est invalide ou hors
 // schéma, puis abandon (« erreur IA », correction manuelle). appel : injectable pour les tests.
-export async function preCorriger(d: Demande, appel: (d: Demande) => Promise<string>): Promise<Resultat> {
+// Une erreur passagère est reprise (avecReprises) avant d'être rapportée. o.pause : injectable
+// (tests), attente réelle sinon ; o.budgetMs : BUDGET_REPRISES_MS par défaut.
+export async function preCorriger(d: Demande, appel: (d: Demande) => Promise<string>,
+  o: { pause?: (ms: number) => Promise<void>; budgetMs?: number } = {}): Promise<Resultat> {
   let derniere = '';
   for (let essai = 1; essai <= 2; essai++) {
     let brut: string;
     try {
-      brut = await appel(d);
+      brut = await avecReprises(() => appel(d), o.pause || patienter, typeof o.budgetMs === 'number' ? o.budgetMs : BUDGET_REPRISES_MS);
     } catch (e) {
       // Plafond quotidien du module (reserverAppel) : ce n'est pas une panne, l'appelant décide.
       if ((e as { code?: string }).code === 'resource-exhausted') throw e;
-      // Panne d'API (après les reprises du SDK) : inutile d'insister, l'enseignant relancera.
+      // Panne d'API (après les reprises) : inutile d'insister, l'enseignant relancera.
       return { ok: false, correction: null, essais: essai, erreur: messageErreurApi(e) };
     }
     const v = validerSortie(brut, d);

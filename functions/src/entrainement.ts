@@ -7,7 +7,8 @@
 import { onCall } from 'firebase-functions/v2/https';
 import {
   db, COL, OPTIONS, Donnees, HttpsError, Timestamp, FieldValue, uidDe, texte,
-  refNouvelEvenement, donneesEvenement, estReveil, REVEIL, etudiantsActifs, STATUTS_RENDUS, millisOuNull, millis
+  refNouvelEvenement, donneesEvenement, estReveil, REVEIL, etudiantsActifs, STATUTS_RENDUS, millisOuNull, millis,
+  etudiantDeLaClasse, plafondIaEtudiantAtteint, MESSAGE_PLAFOND_IA_ETUDIANT
 } from './commun';
 import { chargerExercices, construireAttribution, validerExercice } from './tirage';
 import { idCopie } from './session';
@@ -27,7 +28,6 @@ const Rang: any = require('../vendor/devoirRang.js');
 export const TYPE_ENTRAINEMENT = 'entrainement';
 const MESSAGE_FERME = 'Cet entraînement est fermé.';
 const MESSAGE_INTROUVABLE = 'Entraînement introuvable.';
-const MESSAGE_NOM = 'Nom introuvable dans la liste de la classe.';
 // Pas de minuteur : la fin d'une copie d'entraînement est repoussée d'un an (les contrôles de
 // temps des brouillons et du rendu restent ceux d'une copie ordinaire).
 const SANS_LIMITE_MS = 365 * 24 * 3600 * 1000;
@@ -99,39 +99,71 @@ export async function creerSessionEntrainement(d: Donnees): Promise<Donnees> {
 // ── Avancement d'un étudiant ─────────────────────────────────────────────────
 // Copies de cet étudiant pour cet entraînement, et exercices déjà faits (lus dans les parties
 // privées : un exercice remplacé par l'anti-triche compte aussi comme vu).
-async function lireCopiesEtudiant(sessionId: string, etudiantId: string, tx?: FirebaseFirestore.Transaction) {
-  const q = db().collection(COL.copies).where('session_id', '==', sessionId).where('etudiant_id', '==', etudiantId);
-  const snap = tx ? await tx.get(q) : await q.get();
-  const refsPrives = snap.docs.map((doc) => db().collection(COL.prive).doc(doc.id));
+function requeteCopies(sessionId: string, etudiantId: string) {
+  return db().collection(COL.copies).where('session_id', '==', sessionId).where('etudiant_id', '==', etudiantId);
+}
+
+async function faitsDe(docs: FirebaseFirestore.QueryDocumentSnapshot[], tx?: FirebaseFirestore.Transaction): Promise<string[]> {
+  const refsPrives = docs.map((doc) => db().collection(COL.prive).doc(doc.id));
   const prives = refsPrives.length ? (tx ? await tx.getAll(...refsPrives) : await db().getAll(...refsPrives)) : [];
   const faits: string[] = [];
   prives.forEach((p, i) => {
     // Copie de promotion : la liste de l'entraînement n'est pas touchée (C8).
-    if (estPromo(snap.docs[i].data())) return;
+    if (estPromo(docs[i].data())) return;
     const atts = ((p.data() || {}) as Donnees).attributions || {};
     Object.keys(atts).forEach((k) => { if (atts[k] && atts[k].exercice_id && faits.indexOf(atts[k].exercice_id) === -1) faits.push(atts[k].exercice_id); });
   });
-  return { docs: snap.docs, faits };
+  return faits;
 }
 
-async function idsActifs(session: Donnees): Promise<string[]> {
-  return (await chargerExercices(session.exercice_ids || [])).filter((ex) => ex.actif !== false).map((ex) => ex.id);
+async function lireCopiesEtudiant(sessionId: string, etudiantId: string, tx?: FirebaseFirestore.Transaction) {
+  const q = requeteCopies(sessionId, etudiantId);
+  const snap = tx ? await tx.get(q) : await q.get();
+  return { docs: snap.docs, faits: await faitsDe(snap.docs, tx) };
 }
 
-// Ligne de l'espace TD (joinTdSpace) pour un entraînement ouvert.
-export async function ligneEspace(sessionId: string, session: Donnees, etudiantId: string): Promise<Donnees> {
-  const [lu, actifs] = await Promise.all([lireCopiesEtudiant(sessionId, etudiantId), idsActifs(session)]);
-  const courante = lu.docs.find((doc) => enCours(doc.data()));
-  const av = Entrainement.avancement(session.exercice_ids || [], lu.faits, actifs);
+// Exercices de la banque lus une seule fois par appel, même pour plusieurs entraînements (espace TD) :
+// identifiant → exercice (null : absent de la banque). Les promesses sont gardées, pour que deux
+// lignes calculées en même temps ne relisent pas les mêmes documents.
+export type CacheExercices = Map<string, Promise<Donnees | null>>;
+async function exercicesEnCache(ids: string[], cache?: CacheExercices): Promise<Donnees[]> {
+  if (!cache) return chargerExercices(ids);
+  const manquants = Array.from(new Set(ids.filter((id) => !cache.has(id))));
+  if (manquants.length) {
+    const lus = chargerExercices(manquants);
+    manquants.forEach((id) => cache.set(id, lus.then((liste) => liste.find((ex) => ex.id === id) || null)));
+  }
+  const tous = await Promise.all(ids.map((id) => cache.get(id) as Promise<Donnees | null>));
+  return tous.filter((ex): ex is Donnees => !!ex);
+}
+
+async function idsActifs(session: Donnees, cache?: CacheExercices): Promise<string[]> {
+  return (await exercicesEnCache(session.exercice_ids || [], cache)).filter((ex) => ex.actif !== false).map((ex) => ex.id);
+}
+
+// Ligne de l'espace TD (joinTdSpace) pour un entraînement. Fermé et sans aucun exercice rendu, il
+// n'est pas affiché (td.ts) : ni parties privées ni banque ne sont lues pour lui.
+export async function ligneEspace(sessionId: string, session: Donnees, etudiantId: string, cache?: CacheExercices): Promise<Donnees> {
+  const docs = (await requeteCopies(sessionId, etudiantId).get()).docs;
+  const courante = docs.find((doc) => enCours(doc.data()));
+  // Exercices rendus, dont l'étudiant peut relire le corrigé (getTrainingCorrection).
+  const rendus = docs.filter((doc) => STATUTS_RENDUS.indexOf(doc.data().statut) !== -1).length;
+  if (session.statut !== 'ouverte' && !rendus) {
+    return {
+      session_id: sessionId, titre: session.titre, statut: session.statut,
+      faits: 0, total: (session.exercice_ids || []).length, en_cours: courante ? courante.id : null, rendus: 0, termine: false
+    };
+  }
+  const [faitsLus, actifs] = await Promise.all([faitsDe(docs), idsActifs(session, cache)]);
+  const av = Entrainement.avancement(session.exercice_ids || [], faitsLus, actifs);
   // Exercice en cours compté comme « fait » dans les parties privées : on ne compte que les rendus
   // (une copie de promotion n'y est jamais comptée).
   const faits = Math.max(0, av.faits - (courante && !estPromo(courante.data()) ? 1 : 0));
   return {
     session_id: sessionId, titre: session.titre, statut: session.statut,
     faits, total: av.total, en_cours: courante ? courante.id : null,
-    // Exercices rendus, dont l'étudiant peut relire le corrigé (getTrainingCorrection).
-    rendus: lu.docs.filter((doc) => STATUTS_RENDUS.indexOf(doc.data().statut) !== -1).length,
-    termine: !courante && Entrainement.suivant(session.exercice_ids || [], lu.faits, actifs, () => 0) === null
+    rendus,
+    termine: !courante && Entrainement.suivant(session.exercice_ids || [], faitsLus, actifs, () => 0) === null
   };
 }
 
@@ -330,10 +362,7 @@ async function lireAppel(d: Donnees): Promise<{ sessionId: string; etudiantId: s
   const ss = await sessionRef.get();
   if (!ss.exists || (ss.data() as Donnees).type !== TYPE_ENTRAINEMENT) throw new HttpsError('not-found', MESSAGE_INTROUVABLE);
   const session0 = ss.data() as Donnees;
-  const classe = await db().collection(COL.classes).doc(session0.classe_id).get();
-  const etudiants: Donnees[] = classe.exists ? etudiantsActifs(classe.data() as Donnees) : (session0.etudiants || []);
-  const etudiant = etudiants.find((s) => s.id === etudiantId);
-  if (!etudiant) throw new HttpsError('not-found', MESSAGE_NOM);
+  const etudiant = await etudiantDeLaClasse(session0, etudiantId);
   return { sessionId, etudiantId, sessionRef, session0, etudiant };
 }
 
@@ -382,6 +411,10 @@ export const nextTrainingExercise = onCall(OPTIONS, async (req) => {
     if (cles.length) (await db().getAll(...cles.map((k) => db().collection(COL.rangCases).doc(k)))).forEach((doc) => { if (doc.exists) cases[doc.id] = doc.data() as Donnees; });
   }
   const banques: Banques = new Map();
+  // Plafond de pré-corrections de l'étudiant pour aujourd'hui (commun.ts) : l'exercice en cours se
+  // reprend toujours, mais aucun nouvel exercice de la liste n'est donné (il ne serait pas corrigé
+  // avant demain). La promotion (rangs) suit son cours : sa correction attend, comme aujourd'hui.
+  const plafondAtteint = await plafondIaEtudiantAtteint(session0.classe_id, etudiantId);
 
   const r = await avecRejeu(() => db().runTransaction(async (tx) => {
     const session = ((await tx.get(sessionRef)).data() || session0) as Donnees;
@@ -422,6 +455,8 @@ export const nextTrainingExercise = onCall(OPTIONS, async (req) => {
     }
     if (!id) id = Entrainement.suivant(liste, lu.faits, actifs, Math.random);
     if (!id) return { termine: true, faits: av.faits, total: av.total } as Donnees;
+    // Seul un NOUVEL exercice de la liste est refusé (promotion et liste terminée : inchangées).
+    if (plafondAtteint) throw new HttpsError('resource-exhausted', MESSAGE_PLAFOND_IA_ETUDIANT);
     const ex = exercices.find((x) => x.id === id) as Donnees;
     const { rang, precedente } = rangSuivant(lu.docs);
     // Numéro fixe de l'exercice dans la liste de l'entraînement (Ex. 1 à N) : le même pour
@@ -548,9 +583,7 @@ export const getTrainingCorrection = onCall(OPTIONS, async (req) => {
   const ss = await db().collection(COL.sessions).doc(sessionId).get();
   if (!ss.exists || (ss.data() as Donnees).type !== TYPE_ENTRAINEMENT) throw new HttpsError('not-found', MESSAGE_INTROUVABLE);
   const session = ss.data() as Donnees;
-  const classe = await db().collection(COL.classes).doc(session.classe_id).get();
-  const etudiants: Donnees[] = classe.exists ? etudiantsActifs(classe.data() as Donnees) : (session.etudiants || []);
-  if (!etudiants.some((s) => s.id === etudiantId)) throw new HttpsError('not-found', MESSAGE_NOM);
+  await etudiantDeLaClasse(session, etudiantId);
 
   // Sans copie : la liste des exercices rendus, du plus récent au plus ancien.
   if (d.copie_id === undefined || d.copie_id === null) {

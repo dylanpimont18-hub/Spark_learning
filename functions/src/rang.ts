@@ -18,7 +18,7 @@
 import { onCall } from 'firebase-functions/v2/https';
 import {
   db, COL, OPTIONS, OPTIONS_LONGUES, Donnees, HttpsError, Timestamp, FieldValue, STATUTS_RENDUS, etudiantsActifs, millis, uidDe, exigerEnseignant,
-  texte, entier, estReveil, REVEIL
+  texte, entier, estReveil, REVEIL, supprimerParLots, etudiantDeLaClasse
 } from './commun';
 import { chargerExercices } from './tirage';
 
@@ -31,7 +31,6 @@ const Moteur: any = require('../vendor/devoirEngine.js');
 
 const TYPE_ENTRAINEMENT = 'entrainement';
 const NOTE_SUR = 20;
-const LOT_MAX = 400;
 
 function refConfig() { return db().collection(COL.config).doc('rangs'); }
 function idRang(classeId: string, etudiantId: string): string { return classeId + '_' + etudiantId; }
@@ -392,25 +391,19 @@ export async function rejouerDifferes(differes: RejeuxDifferes): Promise<void> {
 }
 
 // ── Purges ───────────────────────────────────────────────────────────────────
-async function supprimerRefs(refs: FirebaseFirestore.DocumentReference[]): Promise<void> {
-  for (let i = 0; i < refs.length; i += LOT_MAX) {
-    const lot = db().batch();
-    refs.slice(i, i + LOT_MAX).forEach((r) => lot.delete(r));
-    await lot.commit();
-  }
-}
+// Suppressions par lots : supprimerParLots (commun.ts), partagé avec notes.ts.
 
 // Étudiant supprimé : son état et ses événements dans cette classe. Les cases (anonymes) restent.
 export async function purgerRangEtudiant(classeId: string, etudiantId: string): Promise<void> {
   const evts = await db().collection(COL.rangEvenements).where('etudiant_id', '==', etudiantId).get();
-  await supprimerRefs(evts.docs.filter((d) => d.data().classe_id === classeId).map((d) => d.ref).concat([refRang(classeId, etudiantId)]));
+  await supprimerParLots(evts.docs.filter((d) => d.data().classe_id === classeId).map((d) => d.ref).concat([refRang(classeId, etudiantId)]));
 }
 
 // Classe supprimée : états, événements, saisons et son entrée dans devoir_config/rangs.
 export async function purgerRangClasse(classeId: string): Promise<void> {
   const [etats, evts, saisons] = await Promise.all([COL.rang, COL.rangEvenements, COL.rangSaisons]
     .map((col) => db().collection(col).where('classe_id', '==', classeId).get()));
-  await supprimerRefs(etats.docs.concat(evts.docs, saisons.docs).map((d) => d.ref));
+  await supprimerParLots(etats.docs.concat(evts.docs, saisons.docs).map((d) => d.ref));
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(refConfig());
     if (!snap.exists) return;
@@ -480,7 +473,6 @@ export async function rejouerClasse(classeId: string): Promise<number> {
 // ── Fonctions appelables (Task 5) ────────────────────────────────────────────
 const MESSAGE_RANGS_FERMES = 'Les rangs ne sont pas encore ouverts pour votre classe.';
 const MESSAGE_SEANCE = 'Entraînement introuvable.';
-const MESSAGE_NOM = 'Nom introuvable dans la liste de la classe.';
 
 // Valeur Firestore → JSON pour l'enseignant : Timestamp en ms, récursif.
 function enMs(v: any): any {
@@ -493,15 +485,22 @@ function enMs(v: any): any {
 }
 
 // Copies d'entraînement rendues de l'étudiant dans cette classe qui n'ont encore ni note estimée ni finale.
+// Deux requêtes (séances de la classe, copies de l'étudiant) au lieu d'une par séance : le coût ne
+// grossit plus avec le nombre d'entraînements de l'année.
 async function compterEnAttente(classeId: string, etudiantId: string): Promise<number> {
-  const sessions = (await db().collection(COL.sessions).where('classe_id', '==', classeId).get()).docs
-    .filter((d) => (d.data() as Donnees).type === TYPE_ENTRAINEMENT);
+  const [seances, copiesEtudiant] = await Promise.all([
+    db().collection(COL.sessions).where('classe_id', '==', classeId).get(),
+    db().collection(COL.copies).where('etudiant_id', '==', etudiantId).get()
+  ]);
+  const ids = new Set(seances.docs.filter((d) => (d.data() as Donnees).type === TYPE_ENTRAINEMENT).map((d) => d.id));
+  const copies = copiesEtudiant.docs.filter((d) => {
+    const c = d.data() as Donnees;
+    return ids.has(c.session_id) && STATUTS_RENDUS.indexOf(c.statut) !== -1;
+  });
+  if (!copies.length) return 0;
   let n = 0;
-  for (const s of sessions) {
-    const copies = (await db().collection(COL.copies).where('session_id', '==', s.id).where('etudiant_id', '==', etudiantId).get()).docs
-      .filter((d) => STATUTS_RENDUS.indexOf((d.data() as Donnees).statut) !== -1);
-    if (!copies.length) continue;
-    const prives = await db().getAll(...copies.map((c) => db().collection(COL.prive).doc(c.id)));
+  for (let i = 0; i < copies.length; i += 100) {
+    const prives = await db().getAll(...copies.slice(i, i + 100).map((c) => db().collection(COL.prive).doc(c.id)));
     prives.forEach((p) => { if (!noteDe(p.exists ? (p.data() as Donnees).correction : undefined)) n++; });
   }
   return n;
@@ -541,9 +540,7 @@ async function accesEntrainement(d: Donnees): Promise<{ sessionId: string; etudi
   const ss = await db().collection(COL.sessions).doc(sessionId).get();
   if (!ss.exists || (ss.data() as Donnees).type !== TYPE_ENTRAINEMENT) throw new HttpsError('not-found', MESSAGE_SEANCE);
   const session = ss.data() as Donnees;
-  const classe = await db().collection(COL.classes).doc(session.classe_id).get();
-  const etudiants: Donnees[] = classe.exists ? etudiantsActifs(classe.data() as Donnees) : (session.etudiants || []);
-  if (!etudiants.some((e) => e.id === etudiantId)) throw new HttpsError('not-found', MESSAGE_NOM);
+  await etudiantDeLaClasse(session, etudiantId);
   return { sessionId, etudiantId, classeId: session.classe_id };
 }
 

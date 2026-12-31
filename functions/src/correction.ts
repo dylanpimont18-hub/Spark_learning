@@ -6,7 +6,8 @@ import { onCall } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import {
   db, COL, REGION, Donnees, HttpsError, Timestamp, FieldValue, exigerEnseignant, texte, estActive, stockage, millis,
-  NOTE_SUR, stable, estReveil, REVEIL
+  NOTE_SUR, stable, estReveil, REVEIL, enParallele, jourIa, refPlafondIaEtudiant, appelsMaxEntrainementEtudiant,
+  MESSAGE_PLAFOND_IA_ETUDIANT
 } from './commun';
 import { finaliserExpirees } from './session';
 import { majRangCopie } from './rang';
@@ -59,24 +60,40 @@ export function appelsMaxEntrainement(): number {
 }
 
 // Garde-fou de dépense, en plus du plafond réglé chez Anthropic : nombre d'appels par jour.
-// Un exercice d'entraînement compte aussi sur son propre compteur, plafonné plus bas.
+// Un exercice d'entraînement compte aussi sur son propre compteur, plafonné plus bas, et sur celui de
+// son étudiant (classe, étudiant, jour : appelsMaxEntrainementEtudiant, commun.ts), tous réservés
+// dans la même transaction. Chaque essai d'un appel (reprise d'une erreur passagère comprise,
+// preCorriger) passe par ici.
 // n : appels réservés d'un coup (un lot de la pré-correction économique : une réservation par demande) ;
 // négatif : réservations rendues (lot refusé à l'envoi), sans contrôle du plafond.
-async function reserverAppel(entrainement: boolean, n = 1): Promise<void> {
-  const jour = new Date().toISOString().slice(0, 10);
+// Plafond atteint : resource-exhausted, avec details.plafond = 'jour' | 'entrainement' | 'etudiant'
+// (file.ts : la demande attend le lendemain).
+export interface EtudiantIa { classeId: string; etudiantId: string }
+async function reserverAppel(entrainement: boolean, n = 1, etudiant?: EtudiantIa | null): Promise<void> {
+  const jour = jourIa();
   const ref = db().collection(COL.tentatives).doc('ia_' + jour);
   const refEnt = db().collection(COL.tentatives).doc('ia_entrainement_' + jour);
+  const refEtu = entrainement && etudiant && etudiant.classeId && etudiant.etudiantId
+    ? refPlafondIaEtudiant(etudiant.classeId, etudiant.etudiantId, jour) : null;
   await db().runTransaction(async (tx) => {
     const d = await tx.get(ref);
     const e = entrainement ? await tx.get(refEnt) : null;
+    const u = refEtu ? await tx.get(refEtu) : null;
     const deja = d.exists ? ((d.data() as Donnees).appels || 0) : 0;
     if (n > 0 && deja + n > appelsMaxParJour()) {
-      throw new HttpsError('resource-exhausted', 'Plafond quotidien de pré-corrections atteint (' + appelsMaxParJour() + '). Réessayez demain.');
+      throw new HttpsError('resource-exhausted', 'Plafond quotidien de pré-corrections atteint (' + appelsMaxParJour() + '). Réessayez demain.', { plafond: 'jour' });
     }
     if (e) {
       const ne = e.exists ? ((e.data() as Donnees).appels || 0) : 0;
       if (n > 0 && ne + n > appelsMaxEntrainement()) {
-        throw new HttpsError('resource-exhausted', 'Plafond quotidien des pré-corrections d\'entraînement atteint (' + appelsMaxEntrainement() + ') : reprise demain. Les évaluations ne sont pas concernées.');
+        throw new HttpsError('resource-exhausted', 'Plafond quotidien des pré-corrections d\'entraînement atteint (' + appelsMaxEntrainement() + ') : reprise demain. Les évaluations ne sont pas concernées.', { plafond: 'entrainement' });
+      }
+      if (u && refEtu) {
+        const nu = u.exists ? ((u.data() as Donnees).appels || 0) : 0;
+        if (n > 0 && nu + n > appelsMaxEntrainementEtudiant()) {
+          throw new HttpsError('resource-exhausted', MESSAGE_PLAFOND_IA_ETUDIANT, { plafond: 'etudiant' });
+        }
+        tx.set(refEtu, { appels: Math.max(0, nu + n), updated_at: FieldValue.serverTimestamp() }, { merge: true });
       }
       tx.set(refEnt, { appels: Math.max(0, ne + n), updated_at: FieldValue.serverTimestamp() }, { merge: true });
     }
@@ -403,18 +420,7 @@ async function dedoublonnerCopie(copieId: string, copie: Donnees): Promise<void>
   }
 }
 
-async function enParallele<T>(taches: (() => Promise<T>)[], limite: number): Promise<T[]> {
-  const resultats: T[] = new Array(taches.length);
-  let suivant = 0;
-  async function ouvrier(): Promise<void> {
-    while (suivant < taches.length) {
-      const i = suivant++;
-      resultats[i] = await taches[i]();
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limite, taches.length) }, ouvrier));
-  return resultats;
-}
+// enParallele : commun.ts (partagé avec les suppressions de notes.ts).
 
 // Exercices notés par défaut : ceux que l'étudiant a rendus. Un exercice invalidé (anti-triche)
 // ou un remplacement annulé reste dans la copie, non noté : l'enseignant décide (§12).
@@ -482,6 +488,8 @@ interface Contexte {
   reglages: Reglages;
   forcer: boolean;
   sansIa: boolean;
+  // Copie d'entraînement : classe et étudiant, pour le plafond de pré-corrections par étudiant.
+  etudiantIa: EtudiantIa | null;
 }
 
 // Fiche prête à recevoir une proposition (demande à envoyer au modèle).
@@ -510,7 +518,13 @@ async function lireContexte(copieId: string, copie: Donnees, o: { forcer: boolea
   const existantes: Record<string, Donnees> = {};
   (await db().collection(COL.corrections).where('copie_id', '==', copieId).get()).docs.forEach((doc) => { existantes[doc.id] = doc.data(); });
   const { consignes, reglages } = await reglagesIa(o.sansIa);
-  return { copieId, copie, prive, existantes, consignes, reglages, forcer: o.forcer, sansIa: o.sansIa };
+  let etudiantIa: EtudiantIa | null = null;
+  if (copie.type === 'entrainement' && copie.session_id && copie.etudiant_id && !o.sansIa) {
+    const s = await db().collection(COL.sessions).doc(copie.session_id).get();
+    const classeId = s.exists ? (s.data() as Donnees).classe_id : null;
+    if (classeId) etudiantIa = { classeId, etudiantId: copie.etudiant_id };
+  }
+  return { copieId, copie, prive, existantes, consignes, reglages, forcer: o.forcer, sansIa: o.sansIa, etudiantIa };
 }
 
 // Prépare la fiche d'un exercice. { fait } : rien à demander au modèle (fiche déjà écrite ici, ou
@@ -653,13 +667,17 @@ async function ecrireVide(ctx: Contexte, f: FichePrete): Promise<Compte> {
   return ecrireProposition(ctx, f, { proposition: vide, erreur: null, essais: 0, modele: 'aucun (réponse vide)', appels: [] });
 }
 
-// Pré-correction immédiate d'une fiche (un appel, un nouvel essai si la sortie est invalide).
+// Pré-correction immédiate d'une fiche (un appel, un nouvel essai si la sortie est invalide, des
+// reprises si l'API est passagèrement indisponible : chaque essai réserve son appel).
 // dejaFactures : appels déjà payés pour cette fiche dans ce passage (résultat de lot inutilisable),
 // gardés dans la fiche. Plafond du jour atteint : resource-exhausted, rien n'est écrit.
 async function corrigerMaintenant(ctx: Contexte, f: FichePrete, dejaFactures: AppelIa[] = []): Promise<Compte> {
   const appels: AppelIa[] = dejaFactures.slice();
   const noter = async (appel: AppelIa) => { appels.push(appel); await noterAppelSession(ctx.copie.session_id, appel); };
-  const r = await preCorriger(f.demande, async (dd) => { await reserverAppel(ctx.copie.type === 'entrainement'); return appelerModele(ctx.reglages, dd, noter); });
+  const r = await preCorriger(f.demande, async (dd) => {
+    await reserverAppel(ctx.copie.type === 'entrainement', 1, ctx.etudiantIa);
+    return appelerModele(ctx.reglages, dd, noter);
+  });
   return ecrireProposition(ctx, f, { proposition: r.correction, erreur: r.erreur, essais: r.essais, modele: ctx.reglages.modele, appels });
 }
 
@@ -719,6 +737,7 @@ export async function preCorrigerCopie(copieId: string, o: { sansIa?: boolean; f
   if (estActive(cs.data() as Donnees)) {
     await finaliserExpirees((cs.data() as Donnees).session_id, false, 'temps écoulé');
     cs = await copieRef.get();
+    if (!cs.exists) throw new HttpsError('not-found', 'Copie introuvable.');
   }
   const copie = cs.data() as Donnees;
   if (estActive(copie)) throw new HttpsError('failed-precondition', 'Cette copie est encore en cours : attendez le rendu ou fermez la session.');

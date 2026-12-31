@@ -8,7 +8,7 @@
 // Mode absent = consignes d'origine (ia.ts). Seul le texte des consignes change : les données de
 // chaque exercice et le format de la réponse restent ajoutés et imposés par le serveur.
 import { onCall } from 'firebase-functions/v2/https';
-import { db, COL, OPTIONS, HttpsError, Timestamp, Donnees, exigerEnseignant, estReveil, REVEIL } from './commun';
+import { db, COL, OPTIONS, HttpsError, Timestamp, Donnees, exigerEnseignant, estReveil, REVEIL, PLAFOND_DOCUMENT_OCTETS, tailleOctets } from './commun';
 import { PROMPT_SYSTEME, PROMPT_SYSTEME_TD, VERSION_PROMPT, VERSION_PROMPT_TD } from './ia';
 
 export const MODES = ['evaluation', 'td'] as const;
@@ -60,6 +60,17 @@ function etat(doc: Donnees | undefined): Donnees {
   return r;
 }
 
+// Historique borné en taille (2026-12-31) : 20 textes de 40 000 caractères accentués, plus les deux
+// textes en vigueur, dépasseraient la limite d'un document Firestore (1 Mio). Les entrées les plus
+// anciennes sont retirées tant que le document dépasserait PLAFOND_DOCUMENT_OCTETS ; la plus récente
+// est toujours gardée. Cas normal (quelques textes) : inchangé. Pure (testée).
+export function historiqueBorne(doc: Donnees, historique: Donnees[], plafond = PLAFOND_DOCUMENT_OCTETS): Donnees[] {
+  const reste = tailleOctets(Object.assign({}, doc, { historique: null }));
+  const h = historique.slice();
+  while (h.length > 1 && reste + tailleOctets(h) > plafond) h.pop();
+  return h;
+}
+
 // Validation pure (testée) : mode connu, texte de longueur raisonnable.
 export function verifierDemande(d: Donnees): { action: string; mode: Mode; texte: string } {
   const action = String(d.action || 'lire');
@@ -92,9 +103,9 @@ export const correctionPrompts = onCall(OPTIONS, async (req) => {
       : { mode: d.mode, texte: ORIGINE[d.mode].texte, origine: true, modifie_le: maintenant };
     const nouveau = d.action === 'retablir' ? null : { texte: d.texte, version: 'enseignant-' + maintenant.toMillis(), base_version: ORIGINE[d.mode].version, modifie_le: maintenant };
     if ((nouveau ? nouveau.texte : ORIGINE[d.mode].texte) === remplace.texte) return;   // rien ne change
-    const historique = [remplace].concat(avant.historique || []).slice(0, HISTORIQUE_MAX);
-    const maj: Donnees = { historique };
+    const maj: Donnees = {};
     maj[d.mode] = nouveau;
+    maj.historique = historiqueBorne(Object.assign({}, avant, maj), [remplace].concat(avant.historique || []).slice(0, HISTORIQUE_MAX));
     tx.set(r, maj, { merge: true });
   });
   return etat((await r.get()).data());

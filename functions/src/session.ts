@@ -1,13 +1,15 @@
 // Passage en classe (MVP-2) : sessions, entrée par code et nom, brouillon, rendu.
 // Principe du cahier des charges (§3) : le serveur décide du temps, du tirage et des statuts ;
 // le navigateur de l'étudiant n'affiche et ne transmet que des demandes.
-import { createHash, randomInt } from 'crypto';
+import { createHash, createHmac, randomInt } from 'crypto';
 import { onCall, CallableRequest } from 'firebase-functions/v2/https';
+import { defineSecret } from 'firebase-functions/params';
 import {
   db, COL, DEFAUTS, GRACE_MS, DELAI_BROUILLONS_FIN_MS, finBrouillonsTardifs,
   LONGUEUR_MAX_BLOC, LONGUEUR_MAX_BLOC_LONG, VERSIONS_BROUILLON, OPTIONS, Donnees,
   HttpsError, Timestamp, FieldValue, uidDe, exigerEnseignant, texte, entier, millis, estActive, etudiantsActifs,
-  journaliser, refNouvelEvenement, donneesEvenement, estReveil, REVEIL
+  journaliser, refNouvelEvenement, donneesEvenement, estReveil, REVEIL, lireCopieDe, ecrirePrive, enParallele,
+  PLAFOND_DOCUMENT_OCTETS, tailleOctets
 } from './commun';
 import {
   chargerExercices, tirerAttributions, validerExercice, normaliserSurlignage,
@@ -51,11 +53,35 @@ export function idCopie(sessionId: string, etudiantId: string): string {
 
 // ── Limitation des tentatives de code (§8) ───────────────────────────────────
 // Partagée avec l'entrée de l'espace TD (td.ts : joinTdSpace) : mêmes seuils, mêmes compteurs.
+// L'adresse IP n'est jamais stockée en clair : HMAC-SHA256 avec le secret DEVOIR_SEL_IP (un simple
+// SHA-256 d'une adresse IPv4 se retrouve en essayant les 4 milliards d'adresses). Chaque fonction
+// qui appelle clesTentatives déclare ce secret (OPTIONS_TENTATIVES). Valeur absente ou vide (tests
+// hors émulateur) : SHA-256 sans sel, comme avant.
+export const SEL_IP = defineSecret('DEVOIR_SEL_IP');
+export const OPTIONS_TENTATIVES = Object.assign({}, OPTIONS, { secrets: [SEL_IP] });
+
+function selIp(): string {
+  // Lu seulement s'il est fourni à la fonction : value() journalise un avertissement sinon.
+  return process.env.DEVOIR_SEL_IP ? SEL_IP.value() : '';
+}
+
+export function empreinteIp(ip: string): string {
+  const sel = selIp();
+  const h = sel ? createHmac('sha256', sel) : createHash('sha256');
+  return h.update(String(ip)).digest('hex').slice(0, 32);
+}
+
 export function clesTentatives(req: CallableRequest<any>, uid: string): { cle: string; max: number }[] {
   const cles = [{ cle: 'uid_' + uid, max: ECHECS_MAX_UID }];
   const ip = req.rawRequest && (req.rawRequest.ip || '');
-  if (ip) cles.push({ cle: 'ip_' + createHash('sha256').update(String(ip)).digest('hex').slice(0, 32), max: ECHECS_MAX_IP });
+  if (ip) cles.push({ cle: 'ip_' + empreinteIp(String(ip)), max: ECHECS_MAX_IP });
   return cles;
+}
+
+// Clés du poste seul : vérifiées d'emblée ; l'adresse ne bloque que les échecs (code faux), pour que
+// les échecs venus du réseau du lycée ne bloquent jamais une classe devant le bon code.
+export function clesDuPoste(cles: { cle: string; max: number }[]): { cle: string; max: number }[] {
+  return cles.filter((c) => c.cle.indexOf('uid_') === 0);
 }
 
 // Échecs encore dans la fenêtre de 10 min, plus le nouveau. On en garde jusqu'au seuil (et non
@@ -118,6 +144,7 @@ export async function finaliserExpirees(sessionId: string, toutes: boolean, deta
     if (!toutes && Date.now() <= millis(c.fin) + GRACE_MS) continue;
     const fait = await db().runTransaction(async (tx) => {
       const frais = await tx.get(doc.ref);
+      if (!frais.exists) return false;   // copie supprimée entre-temps
       const cc = frais.data() as Donnees;
       if (cc.statut === 'verrouillee') {
         // Une copie verrouillée reste verrouillée : on fige seulement ses exercices.
@@ -190,6 +217,11 @@ export async function demarrerCopie(sessionId: string, session: Donnees, copieId
     const candidates = (coursCharges || await chargerExercices(idsCours)).filter((q) => q.actif !== false);
     const tirees = tirerQuestionsCours(candidates, dejaFaits, [], session.cours.nb || COURS.nb);
     if (tirees.length) attributions.unshift(construireAttributionCours(tirees, null));
+  }
+  // Aucun exercice à donner (exercices de la sélection désactivés ou supprimés depuis la création) :
+  // refus clair, la copie reste en salle d'attente, sans minuteur.
+  if (!attributions.length) {
+    throw new HttpsError('failed-precondition', 'Aucun exercice disponible pour démarrer cette copie : les exercices de ce devoir ont été désactivés ou supprimés. Prévenez votre enseignant.');
   }
   return db().runTransaction(async (tx) => {
     const frais = await tx.get(copieRef);
@@ -445,6 +477,7 @@ export const updateSession = onCall(OPTIONS, async (req) => {
     if (avant.exists && TYPES_SANS_CODE.indexOf((avant.data() as Donnees).type) !== -1) {
       await db().runTransaction(async (tx) => {
         const s = await tx.get(ref);
+        if (!s.exists) throw new HttpsError('not-found', 'Session introuvable.');
         if ((s.data() as Donnees).statut !== 'brouillon') throw new HttpsError('failed-precondition', 'Seule une session en brouillon peut être ouverte.');
         tx.update(ref, { statut: 'ouverte', ouverte_a: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp() });
       });
@@ -488,8 +521,8 @@ export const updateSession = onCall(OPTIONS, async (req) => {
     // qui entreront ensuite (fin_prevue).
     const debut = Date.now();
     await db().runTransaction(async (tx) => {
-      const frais = (await tx.get(ref)).data() as Donnees;
-      if (frais.statut !== 'ouverte') throw new HttpsError('failed-precondition', 'La session n\'est pas ouverte.');
+      const frais = (await tx.get(ref)).data() as Donnees | undefined;
+      if (!frais || frais.statut !== 'ouverte') throw new HttpsError('failed-precondition', 'La session n\'est pas ouverte.');
       if (frais.lancee_a) throw new HttpsError('failed-precondition', 'L\'épreuve est déjà lancée.');
       tx.update(ref, {
         lancee_a: Timestamp.fromMillis(debut), fin_prevue: Timestamp.fromMillis(debut + frais.duree_minutes * 60000),
@@ -502,13 +535,22 @@ export const updateSession = onCall(OPTIONS, async (req) => {
 
   if (action === 'fermer') {
     if (s.statut !== 'ouverte') throw new HttpsError('failed-precondition', 'La session n\'est pas ouverte.');
+    // La session d'abord (relue en transaction : un double clic ne ferme qu'une fois) : plus aucune
+    // entrée possible ensuite.
+    await db().runTransaction(async (tx) => {
+      const frais = await tx.get(ref);
+      if (!frais.exists || (frais.data() as Donnees).statut !== 'ouverte') throw new HttpsError('failed-precondition', 'La session n\'est pas ouverte.');
+      const code = (frais.data() as Donnees).code;
+      if (code) tx.delete(db().collection(COL.codes).doc(code));
+      tx.update(ref, { statut: 'terminee', fermee_a: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp() });
+    });
     // Copies restées en salle d'attente : elles n'ont ni exercice ni réponse, elles disparaissent.
+    // Chacune relue dans sa transaction : une copie démarrée entre-temps (retardataire) est gardée.
     const enAttente = await db().collection(COL.copies).where('session_id', '==', sessionId).where('statut', '==', 'en_attente').get();
-    const lot = db().batch();
-    enAttente.docs.forEach((doc) => lot.delete(doc.ref));
-    if (s.code) lot.delete(db().collection(COL.codes).doc(s.code));
-    lot.update(ref, { statut: 'terminee', fermee_a: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp() });
-    await lot.commit();
+    await enParallele(enAttente.docs.map((doc) => () => db().runTransaction(async (tx) => {
+      const frais = await tx.get(doc.ref);
+      if (frais.exists && (frais.data() as Donnees).statut === 'en_attente') tx.delete(doc.ref);
+    })), 10);
     const rendues = await finaliserExpirees(sessionId, true, 'fermeture de la session');
     await declencherSession(sessionId);
     return { statut: 'terminee', copies_rendues_auto: rendues };
@@ -520,8 +562,8 @@ export const updateSession = onCall(OPTIONS, async (req) => {
     // code a été supprimé à la fermeture, ni pour une séance archivée.
     if (TYPES_SANS_CODE.indexOf(s.type) === -1 || s.statut !== 'terminee') throw new HttpsError('failed-precondition', MESSAGE_ROUVRIR);
     await db().runTransaction(async (tx) => {
-      const frais = (await tx.get(ref)).data() as Donnees;
-      if (frais.statut !== 'terminee') throw new HttpsError('failed-precondition', MESSAGE_ROUVRIR);
+      const frais = (await tx.get(ref)).data() as Donnees | undefined;
+      if (!frais || frais.statut !== 'terminee') throw new HttpsError('failed-precondition', MESSAGE_ROUVRIR);
       tx.update(ref, { statut: 'ouverte', fermee_a: null, rouverte_a: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp() });
     });
     return { statut: 'ouverte' };
@@ -533,21 +575,30 @@ export const updateSession = onCall(OPTIONS, async (req) => {
     if (s.type === 'entrainement') throw new HttpsError('failed-precondition', 'Un entraînement n\'a pas de limite de temps.');
     if (s.statut !== 'ouverte') throw new HttpsError('failed-precondition', 'La session n\'est pas ouverte.');
     const minutes = entier(d.minutes, 'minutes', 1, 120);
+    // Tout est relu en transaction : deux prolongations rapprochées (double clic) s'ajoutent, aucune
+    // ne se perd. La fin commune recule d'autant : un retardataire entré après la prolongation en
+    // profite aussi. Copies en cours relevées AVANT de reculer la fin commune : un retardataire qui
+    // démarre ensuite reçoit déjà la fin prolongée, il n'est pas prolongé une seconde fois.
     const copies = await db().collection(COL.copies).where('session_id', '==', sessionId).get();
-    const lot = db().batch();
-    let n = 0;
-    copies.docs.forEach((doc) => {
-      const c = doc.data();
-      if (!estActive(c) && c.statut !== 'verrouillee') return;
-      lot.update(doc.ref, { fin: Timestamp.fromMillis(millis(c.fin) + minutes * 60000), updated_at: FieldValue.serverTimestamp() });
-      n++;
+    const duree = await db().runTransaction(async (tx) => {
+      const frais = await tx.get(ref);
+      if (!frais.exists || (frais.data() as Donnees).statut !== 'ouverte') throw new HttpsError('failed-precondition', 'La session n\'est pas ouverte.');
+      const sf = frais.data() as Donnees;
+      const majSession: Donnees = { duree_minutes: sf.duree_minutes + minutes, updated_at: FieldValue.serverTimestamp() };
+      if (sf.lancee_a) majSession.fin_prevue = Timestamp.fromMillis(finCommune(sf) + minutes * 60000);
+      tx.update(ref, majSession);
+      return sf.duree_minutes + minutes;
     });
-    // La fin commune recule d'autant : un retardataire entré après la prolongation en profite aussi.
-    const majSession: Donnees = { duree_minutes: s.duree_minutes + minutes, updated_at: FieldValue.serverTimestamp() };
-    if (s.lancee_a) majSession.fin_prevue = Timestamp.fromMillis(finCommune(s) + minutes * 60000);
-    lot.update(ref, majSession);
-    await lot.commit();
-    return { statut: 'ouverte', copies_prolongees: n, duree_minutes: s.duree_minutes + minutes };
+    const prolongees = await enParallele(copies.docs
+      .filter((doc) => estActive(doc.data()) || doc.data().statut === 'verrouillee')
+      .map((doc) => () => db().runTransaction(async (tx) => {
+        const frais = await tx.get(doc.ref);
+        const c = frais.data() as Donnees;
+        if (!frais.exists || (!estActive(c) && c.statut !== 'verrouillee')) return 0;
+        tx.update(doc.ref, { fin: Timestamp.fromMillis(millis(c.fin) + minutes * 60000), updated_at: FieldValue.serverTimestamp() });
+        return 1;
+      })), 10);
+    return { statut: 'ouverte', copies_prolongees: prolongees.reduce((t: number, x: number) => t + x, 0), duree_minutes: duree };
   }
 
   if (action === 'regles') {
@@ -650,7 +701,7 @@ export const leaveWaiting = onCall(OPTIONS, async (req) => {
   });
 });
 
-export const joinSession = onCall(OPTIONS, async (req) => {
+export const joinSession = onCall(OPTIONS_TENTATIVES, async (req) => {
   if (estReveil(req)) return REVEIL;
   const uid = uidDe(req);
   const d = req.data || {};
@@ -659,7 +710,7 @@ export const joinSession = onCall(OPTIONS, async (req) => {
   // Le poste est vérifié d'emblée ; l'adresse seulement pour un mauvais code : 300 faux codes
   // venus du réseau du lycée ne doivent pas bloquer toute la classe devant le bon (6 caractères
   // tirés au hasard : ce n'est pas la limite par adresse qui les protège).
-  await verifierTentatives(cles.filter((c) => c.cle.indexOf('uid_') === 0));
+  await verifierTentatives(clesDuPoste(cles));
 
   let sessionId: string | null = null;
   let session: Donnees | null = null;
@@ -704,8 +755,8 @@ export const joinSession = onCall(OPTIONS, async (req) => {
     }
     if (estActive(c) && Date.now() > millis(c.fin) + GRACE_MS) {
       await db().runTransaction(async (tx) => {
-        const frais = (await tx.get(doc.ref)).data() as Donnees;
-        if (estActive(frais)) figer(tx, doc.ref, frais, 'rendue_auto', 'timeout', 'temps écoulé (constaté à la reconnexion)');
+        const frais = (await tx.get(doc.ref)).data() as Donnees | undefined;
+        if (frais && estActive(frais)) figer(tx, doc.ref, frais, 'rendue_auto', 'timeout', 'temps écoulé (constaté à la reconnexion)');
       });
     } else {
       // Onglet quitté puis fermé sans retour : l'absence encore ouverte est soldée maintenant.
@@ -889,6 +940,9 @@ function dejaEnregistres(copie: Donnees, brouillons: Donnees): boolean {
 
 // Nouvelle version des réponses d'un exercice : version + 1 dans la copie, et les
 // VERSIONS_BROUILLON dernières dans l'historique privé. Partagée avec uploadCapture (td.ts).
+// Plafond de taille (document limité à 1 Mio) : si la partie privée dépasserait
+// PLAFOND_DOCUMENT_OCTETS, les versions les plus anciennes de l'historique (tous exercices
+// confondus) sont élaguées, la dernière de chaque exercice toujours gardée. Cas normal : inchangé.
 export function enregistrerVersion(copie: Donnees, prive: Donnees, attributionId: string, blocs: Record<string, string>,
   majCopie: Donnees, majPrive: Donnees): number {
   const precedent = (copie.reponses || {})[attributionId] || { blocs: {}, version: 0 };
@@ -897,17 +951,40 @@ export function enregistrerVersion(copie: Donnees, prive: Donnees, attributionId
   majCopie['reponses.' + attributionId] = { blocs, version, sauvegardee_a: quand };
   const versions: Donnees[] = ((prive.historique || {})[attributionId] || []).concat([{ blocs, a: quand }]);
   majPrive['historique.' + attributionId] = versions.slice(-VERSIONS_BROUILLON);
+  elaguerHistorique(prive, majPrive);
   return version;
 }
 
-// Copie de l'appelant (règle d'appartenance de toutes les écritures de l'étudiant).
-export async function lireCopieDe(tx: FirebaseFirestore.Transaction, copieId: string, uid: string) {
-  const copieRef = db().collection(COL.copies).doc(copieId);
-  const priveRef = db().collection(COL.prive).doc(copieId);
-  const [cs, ps] = await Promise.all([tx.get(copieRef), tx.get(priveRef)]);
-  // Même message que la copie soit absente ou à quelqu'un d'autre : rien ne fuit.
-  if (!cs.exists || (cs.data() as Donnees).uid !== uid) throw new HttpsError('permission-denied', 'Cette copie n\'est pas la vôtre.');
-  return { copieRef, priveRef, copie: cs.data() as Donnees, prive: (ps.data() || {}) as Donnees };
+// Historique tel qu'il sera après les écritures en attente (majPrive), élagué au besoin : les
+// exercices élagués sont réécrits dans majPrive. Pure (testée par scripts/test-devoir-audit-fonctions.js
+// via functions/lib).
+export function elaguerHistorique(prive: Donnees, majPrive: Donnees, plafond = PLAFOND_DOCUMENT_OCTETS): number {
+  const hist: Record<string, Donnees[]> = Object.assign({}, prive.historique || {});
+  Object.keys(majPrive).forEach((k) => { if (k.indexOf('historique.') === 0) hist[k.slice('historique.'.length)] = majPrive[k]; });
+  const reste = tailleOctets(Object.assign({}, prive, { historique: null }));
+  let taille = reste + tailleOctets(hist);
+  if (taille <= plafond) return 0;
+  const copie: Record<string, Donnees[]> = {};
+  Object.keys(hist).forEach((k) => { copie[k] = (hist[k] || []).slice(); });
+  let retirees = 0;
+  while (taille > plafond) {
+    // Version la plus ancienne parmi les exercices qui en ont plus d'une.
+    let cible = '';
+    let plusAncienne = Infinity;
+    for (const k of Object.keys(copie)) {
+      if (copie[k].length < 2) continue;
+      const v0 = copie[k][0] && copie[k][0].a;
+      const a = v0 instanceof Date ? v0.getTime() : millis(v0);
+      if (!cible || a < plusAncienne) { cible = k; plusAncienne = a; }
+    }
+    if (!cible) break;
+    const retiree = copie[cible].shift();
+    taille -= tailleOctets(retiree) + 1;
+    majPrive['historique.' + cible] = copie[cible];
+    retirees++;
+  }
+  if (retirees) console.warn('[devoir] historique privé élagué de ' + retirees + ' version(s) (taille du document)');
+  return retirees;
 }
 
 export const saveDraft = onCall(OPTIONS, async (req) => {
@@ -919,7 +996,7 @@ export const saveDraft = onCall(OPTIONS, async (req) => {
   // Surlignages de l'énoncé (2026-12-16), facultatifs : contrôlés avant la transaction.
   const surlignage = d.surlignage === undefined || d.surlignage === null ? null : normaliserSurlignage(d.surlignage);
   return db().runTransaction(async (tx) => {
-    const { copieRef, priveRef, copie, prive } = await lireCopieDe(tx, copieId, uid);
+    const { copieRef, priveRef, copie, prive, priveExiste } = await lireCopieDe(tx, copieId, uid);
     if (!estActive(copie)) return { statut: copie.statut, enregistre: false, maintenant: Date.now() };
     if (Date.now() > millis(copie.fin) + GRACE_MS) {
       figer(tx, copieRef, copie, 'rendue_auto', 'timeout', 'temps écoulé');
@@ -935,7 +1012,7 @@ export const saveDraft = onCall(OPTIONS, async (req) => {
     majCopie.statut = 'en_cours';
     majCopie.updated_at = FieldValue.serverTimestamp();
     tx.update(copieRef, majCopie);
-    if (Object.keys(majPrive).length) tx.update(priveRef, Object.assign(majPrive, { updated_at: FieldValue.serverTimestamp() }));
+    if (Object.keys(majPrive).length) ecrirePrive(tx, priveRef, priveExiste, Object.assign(majPrive, { updated_at: FieldValue.serverTimestamp() }), true);
     const version = enregistre ? majCopie['reponses.' + attributionId].version : (((copie.reponses || {})[attributionId] || {}).version || 0);
     return { statut: 'en_cours', enregistre, version, maintenant: Date.now() };
   });
@@ -951,14 +1028,14 @@ export const submitCopy = onCall(OPTIONS, async (req) => {
   // Surlignages de l'énoncé joints au rendu (2026-12-16) : contrôlés avant toute écriture.
   const surlignages = surlignagesJoints(d.surlignages);
   return db().runTransaction(async (tx) => {
-    const { copieRef, priveRef, copie, prive } = await lireCopieDe(tx, copieId, uid);
+    const { copieRef, priveRef, copie, prive, priveExiste } = await lireCopieDe(tx, copieId, uid);
     const maintenant = Date.now();
     const fin = millis(copie.fin);
     const majCopie: Donnees = {};
     const majPrive: Donnees = {};
     const ecrire = (): void => {
       if (Object.keys(majCopie).length) tx.update(copieRef, majCopie);
-      if (Object.keys(majPrive).length) tx.update(priveRef, Object.assign(majPrive, { updated_at: FieldValue.serverTimestamp() }));
+      if (Object.keys(majPrive).length) ecrirePrive(tx, priveRef, priveExiste, Object.assign(majPrive, { updated_at: FieldValue.serverTimestamp() }), true);
     };
     // Saisie refusée : consignée pour l'enseignant (la page dit à l'étudiant de le prévenir).
     const consignerRefus = (raison: string): void => {

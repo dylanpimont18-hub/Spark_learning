@@ -38,8 +38,9 @@ export { Timestamp, FieldValue, HttpsError };
 // Région des fonctions (Belgique). Le front appelle la même région : js/devoir/devoirFirebase.js.
 export const REGION = 'europe-west1';
 export const OPTIONS = { region: REGION, maxInstances: 10 };
-// Fonctions qui rejouent toute une classe (import de l'historique, saisons des rangs) : délai long,
-// le délai par défaut (60 s) ne suffit pas pour une grosse classe. Les autres gardent OPTIONS.
+// Fonctions qui rejouent ou effacent toute une classe (import de l'historique, saisons des rangs,
+// suppressions de notes, de devoirs, de classes et d'étudiants, notes.ts) : délai long, le délai par
+// défaut (60 s) ne suffit pas pour une grosse classe. Les autres gardent OPTIONS.
 export const OPTIONS_LONGUES = { region: REGION, maxInstances: 10, timeoutSeconds: 540 };
 
 export const COL = {
@@ -209,4 +210,124 @@ export async function journaliser(e: Evenement): Promise<string> {
   const ref = refNouvelEvenement();
   await ref.set(donneesEvenement(e));
   return ref.id;
+}
+
+// ── Aides partagées (audit du 2026-12-31) ────────────────────────────────────
+
+// Exécute des tâches avec au plus « limite » en cours à la fois ; résultats dans l'ordre des tâches.
+// Une tâche qui échoue fait échouer l'ensemble (les tâches déjà lancées vont à leur terme).
+export async function enParallele<T>(taches: (() => Promise<T>)[], limite: number): Promise<T[]> {
+  const resultats: T[] = new Array(taches.length);
+  let suivant = 0;
+  async function ouvrier(): Promise<void> {
+    while (suivant < taches.length) {
+      const i = suivant++;
+      resultats[i] = await taches[i]();
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, limite), taches.length) }, ouvrier));
+  return resultats;
+}
+
+// Supprime des documents par lots (limite de 500 écritures par lot Firestore). Rejouable : supprimer
+// un document déjà absent n'est pas une erreur.
+export const TAILLE_LOT = 400;
+export async function supprimerParLots(refs: FirebaseFirestore.DocumentReference[]): Promise<void> {
+  for (let i = 0; i < refs.length; i += TAILLE_LOT) {
+    const lot = db().batch();
+    refs.slice(i, i + TAILLE_LOT).forEach((r) => lot.delete(r));
+    await lot.commit();
+  }
+}
+
+const MESSAGE_PAS_LA_VOTRE = 'Cette copie n\'est pas la vôtre.';
+
+// Copie de l'appelant (règle d'appartenance de toutes les écritures de l'étudiant), lue dans une
+// transaction. avecPrive = false : la partie privée n'est pas lue (prive vide, priveExiste false).
+// Même message que la copie soit absente ou à quelqu'un d'autre : rien ne fuit.
+export async function lireCopieDe(tx: FirebaseFirestore.Transaction, copieId: string, uid: string, avecPrive = true) {
+  const copieRef = db().collection(COL.copies).doc(copieId);
+  const priveRef = db().collection(COL.prive).doc(copieId);
+  const [cs, ps] = await Promise.all([tx.get(copieRef), avecPrive ? tx.get(priveRef) : Promise.resolve(null)]);
+  if (!cs.exists || (cs.data() as Donnees).uid !== uid) throw new HttpsError('permission-denied', MESSAGE_PAS_LA_VOTRE);
+  return {
+    copieRef, priveRef, copie: cs.data() as Donnees,
+    prive: ((ps && ps.data()) || {}) as Donnees, priveExiste: !!(ps && ps.exists)
+  };
+}
+
+// Même contrôle, hors transaction (lecture préalable, consultation).
+export async function copieDe(copieId: string, uid: string): Promise<Donnees> {
+  const cs = await db().collection(COL.copies).doc(copieId).get();
+  if (!cs.exists || (cs.data() as Donnees).uid !== uid) throw new HttpsError('permission-denied', MESSAGE_PAS_LA_VOTRE);
+  return cs.data() as Donnees;
+}
+
+// { 'a.b': v } → { a: { b: v } } : un champ pointé de tx.update, réécrit pour tx.set (merge), qui
+// ne lit pas les points comme des chemins.
+export function deplier(maj: Donnees): Donnees {
+  const r: Donnees = {};
+  Object.keys(maj).forEach((k) => {
+    const parties = k.split('.');
+    let o = r;
+    parties.slice(0, -1).forEach((p) => {
+      if (!o[p] || typeof o[p] !== 'object') o[p] = {};
+      o = o[p];
+    });
+    o[parties[parties.length - 1]] = maj[k];
+  });
+  return r;
+}
+
+// Écrit la partie privée d'une copie dans une transaction : mise à jour si elle existe ; sinon
+// (copie en salle d'attente, partie privée disparue) rien, ou création si « creer » (l'écriture
+// porte des données à garder : réponses, exercice tiré). tx.update échouerait (NOT_FOUND).
+export function ecrirePrive(tx: FirebaseFirestore.Transaction, ref: FirebaseFirestore.DocumentReference, existe: boolean,
+  maj: Donnees, creer = false): void {
+  if (existe) tx.update(ref, maj);
+  else if (creer) tx.set(ref, deplier(maj), { merge: true });
+}
+
+// Étudiant actif de la liste de la classe à jour (un TD ou un entraînement reste ouvert longtemps :
+// un étudiant ajouté depuis peut entrer) ; à défaut (classe supprimée), la liste figée de la séance.
+export const MESSAGE_NOM_INTROUVABLE = 'Nom introuvable dans la liste de la classe.';
+export async function etudiantDeLaClasse(session: Donnees, etudiantId: string): Promise<Donnees> {
+  const classe = await db().collection(COL.classes).doc(session.classe_id).get();
+  const etudiants: Donnees[] = classe.exists ? etudiantsActifs(classe.data() as Donnees) : (session.etudiants || []);
+  const etudiant = etudiants.find((s) => s && s.id === etudiantId);
+  if (!etudiant) throw new HttpsError('not-found', MESSAGE_NOM_INTROUVABLE);
+  return etudiant;
+}
+
+// ── Plafond de pré-corrections d'entraînement par étudiant et par jour (2026-12-31) ──
+// En plus des plafonds du jour (tous devoirs, et part de l'entraînement : correction.ts), un étudiant
+// qui enchaîne les exercices ne consomme pas seul la part de l'entraînement de toute la classe.
+// 40 appels par jour par défaut (un appel par exercice rendu, deux si la première sortie est invalide) :
+// bien au-delà d'une séance ordinaire. Réglable sans toucher au code : DEVOIR_IA_APPELS_MAX_ENTRAINEMENT_ETUDIANT.
+// Compteur dans devoir_tentatives (serveur seul), réservé dans la même transaction que les autres.
+export function appelsMaxEntrainementEtudiant(): number {
+  const n = parseInt(process.env.DEVOIR_IA_APPELS_MAX_ENTRAINEMENT_ETUDIANT || '', 10);
+  return n > 0 ? n : 40;
+}
+export function jourIa(maintenant = Date.now()): string {
+  return new Date(maintenant).toISOString().slice(0, 10);
+}
+export function refPlafondIaEtudiant(classeId: string, etudiantId: string, jour = jourIa()) {
+  return db().collection(COL.tentatives).doc('ia_ent_' + classeId + '_' + etudiantId + '_' + jour);
+}
+// Message à l'étudiant (au « vous », comme les autres messages de la page) : bienveillant, jamais punitif.
+export const MESSAGE_PLAFOND_IA_ETUDIANT = 'Vous avez déjà beaucoup travaillé aujourd\'hui, bravo ! ' +
+  'La correction automatique de vos exercices reprendra demain : revenez à ce moment-là pour continuer l\'entraînement. ' +
+  'En attendant, vous pouvez relire les corrigés de vos exercices rendus.';
+export async function plafondIaEtudiantAtteint(classeId: string, etudiantId: string): Promise<boolean> {
+  if (!classeId || !etudiantId) return false;
+  const d = await refPlafondIaEtudiant(classeId, etudiantId).get();
+  return d.exists && ((d.data() as Donnees).appels || 0) >= appelsMaxEntrainementEtudiant();
+}
+
+// Taille d'un document Firestore (plafond : 1 Mio). Estimation par le JSON en UTF-8, un peu au-dessus
+// de la taille réelle pour du texte ; les plafonds ci-dessous laissent de la marge.
+export const PLAFOND_DOCUMENT_OCTETS = 700 * 1024;
+export function tailleOctets(v: any): number {
+  return Buffer.byteLength(JSON.stringify(v === undefined ? null : v) || '', 'utf8');
 }

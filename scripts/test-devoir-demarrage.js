@@ -42,6 +42,24 @@ test('rankAdmin et manageRankSeason : délai de 540 s ; les autres fonctions des
   });
 });
 
+// Audit du 2026-12-31 : les suppressions et la réinitialisation (notes.ts) effacent copie par copie,
+// par paquets parallèles : délai de 540 s (OPTIONS_LONGUES) pour une grosse séance ou classe.
+test('notes.ts : deleteGrade, deleteSession, deleteClass, deleteStudent, resetClassGrades ont 540 s', () => {
+  ['deleteGrade', 'deleteSession', 'deleteClass', 'deleteStudent', 'resetClassGrades'].forEach((n) => {
+    assert.ok(index[n], n + ' exportée');
+    assert.strictEqual(index[n].__endpoint.timeoutSeconds, 540, n);
+    assert.deepStrictEqual(index[n].__endpoint.region, ['europe-west1'], n + ' : région');
+  });
+});
+
+// Audit du 2026-12-31 : l'empreinte des adresses IP est un HMAC avec le secret DEVOIR_SEL_IP ;
+// chaque fonction qui appelle clesTentatives doit le déclarer, sinon il ne lui est pas fourni.
+test('joinSession et joinTdSpace déclarent le secret DEVOIR_SEL_IP ; les autres fonctions non', () => {
+  const secrets = (n) => ((index[n].__endpoint && index[n].__endpoint.secretEnvironmentVariables) || []).map((x) => x.key);
+  ['joinSession', 'joinTdSpace'].forEach((n) => assert.deepStrictEqual(secrets(n), ['DEVOIR_SEL_IP'], n));
+  ['listOpenClasses', 'startTdCopy', 'nextTrainingExercise', 'getMyRank'].forEach((n) => assert.ok(secrets(n).indexOf('DEVOIR_SEL_IP') === -1, n));
+});
+
 test('le réveil d\'une fonction ne charge pas mathjs', () => {
   assert.ok(!charge(/\/node_modules\/mathjs\//), 'mathjs chargé au démarrage');
 });
