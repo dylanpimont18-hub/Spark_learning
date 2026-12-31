@@ -32,7 +32,10 @@ function arreter(message) {
 }
 function lancer(titre, commande, args, dossier) {
   console.log('\n── ' + titre + ' ──');
-  const r = spawnSync(commande, args, { cwd: dossier || RACINE, stdio: 'inherit', shell: process.platform === 'win32' });
+  // npm et firebase sont des .cmd sous Windows (shell requis) ; node est lancé directement, sans shell,
+  // pour qu'un chemin avec espace (C:\Program Files\nodejs) ne soit pas coupé.
+  const shell = process.platform === 'win32' && commande !== process.execPath;
+  const r = spawnSync(commande, args, { cwd: dossier || RACINE, stdio: 'inherit', shell });
   if (r.status !== 0) arreter(titre + ' : échec.');
 }
 
