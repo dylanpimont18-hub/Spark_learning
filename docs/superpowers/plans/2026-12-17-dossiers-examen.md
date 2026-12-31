@@ -25,7 +25,7 @@
 
 ## Review Focus
 
-1. Séance sans dossier (BRG4JM, toutes les séances existantes) : tirage, remplacement, note identiques à avant.
+1. Séance sans dossier (séance FED2 « Acoustique appliquée », toutes les séances existantes) : tirage, remplacement, note identiques à avant.
 2. `exercices_par_etudiant = 0` avec un dossier : la copie ne contient que cours + dossier ; refusé sans dossier.
 3. Sortie notée sur l'onglet dossier : un autre dossier est tiré (sinon le même avec d'autres valeurs), jamais un exercice court.
 4. La relecture enseignant et le rapport PDF affichent l'énoncé complet (contexte + 4 questions).

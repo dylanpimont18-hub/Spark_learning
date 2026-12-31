@@ -4,7 +4,7 @@ Site de révision en génie climatique, physique-chimie et mathématiques pour l
 
 ## Stack
 
-SPA en **Vanilla JS** : aucun bundler, aucune dépendance npm. Tout le chargement des scripts est déclaré dans [`index.html`](index.html), dans un ordre précis (Firebase → auth → index du catalogue → vues → moteurs → composants → app). Voir [`CLAUDE.md`](CLAUDE.md) pour les règles d'architecture détaillées.
+SPA en **Vanilla JS** : aucun bundler, aucune dépendance npm pour faire tourner le site. Seuls les outils ont un `package.json` : à la racine, les tests et le pré-rendu SEO (`npm ci`) ; dans `functions/`, les Cloud Functions du module devoir (Node.js + TypeScript). Tout le chargement des scripts est déclaré dans [`index.html`](index.html), dans un ordre précis (Firebase → auth → index du catalogue → vues → moteurs → composants → app). Voir [`CLAUDE.md`](CLAUDE.md) pour les règles d'architecture détaillées.
 
 ## Lancer le projet en local
 
@@ -14,7 +14,13 @@ Servir le dossier comme un site statique (ex. `npx serve .` ou toute extension "
 
 ## Déploiement
 
-Hébergé sur Firebase Hosting (`sparklearning.fr`, projet `spark-learning-7d96b`) : chaque push sur `main` déploie via l'action GitHub [`firebase-hosting-merge.yml`](.github/workflows/firebase-hosting-merge.yml) (sitemap, déploiement, pré-rendu SEO). Un déploiement qui touche `js/` ou `css/styles.css` doit incrémenter le suffixe `?v=N` sur toutes les balises `<script>`/`<link>` locales de `index.html` (cache-busting, voir `CLAUDE.md`).
+Hébergé sur Firebase Hosting (`sparklearning.fr`, projet `spark-learning-7d96b`) : chaque push sur `main` déploie via l'action GitHub [`firebase-hosting-merge.yml`](.github/workflows/firebase-hosting-merge.yml) (tests purs `node scripts/test-purs.js` — un échec bloque la mise en ligne —, sitemap, déploiement, pré-rendu SEO).
+
+- **Cloud Functions** (module devoir) : jamais par la CI. Lancer `node scripts/deployer-fonctions.js` (refuse une autre branche que `main`, un arbre modifié ou un `main` différent d'`origin/main`, puis compile, teste et déploie). Avant tout changement de comportement : `node scripts/devoir-emulateurs.js test`.
+- **Règles Firestore / Storage** : déployées par le hook local `.git/hooks/post-commit` à chaque commit sur `main` qui les modifie. Sa version suivie est [`scripts/hooks/post-commit`](scripts/hooks/post-commit) ; après un nouveau clone : `cp scripts/hooks/post-commit .git/hooks/post-commit`.
+- **Base Firestore** : sauvegarde quotidienne conservée 14 jours, restauration à la minute près sur 7 jours (PITR) et protection contre la suppression, réglées le 31/12/2026 (`firebase firestore:backups:schedules:list`, `firebase firestore:databases:get`).
+
+Un déploiement qui touche `js/` ou `css/styles.css` doit incrémenter le suffixe `?v=N` sur toutes les balises `<script>`/`<link>` locales de `index.html` et de `devoir.html` (cache-busting, voir `CLAUDE.md`).
 
 ## Ajouter un TD BTS FED / remplacer une vidéo
 

@@ -1,0 +1,52 @@
+#!/bin/sh
+# Déploie en production les règles Firestore et/ou Storage quand un commit les modifie.
+# Version suivie par git de .git/hooks/post-commit (un hook n'est jamais versionné par git
+# lui-même). Installation, depuis la racine du dépôt :
+#   cp scripts/hooks/post-commit .git/hooks/post-commit
+#
+# Garde-fous (un déploiement de règles touche immédiatement les vraies classes) :
+#   - seulement sur la branche main, et jamais depuis une worktree (.claude/worktrees/...) ;
+#   - jamais pendant un rebase, un cherry-pick ou une fusion en cours ;
+#   - seulement si le fichier sur le disque est identique à celui du commit (sinon on
+#     déploierait des modifications non commitées) ;
+#   - un échec est affiché en gros : la production n'a alors PAS les règles du commit.
+# Avant de commiter des règles : node scripts/devoir-emulateurs.js test regles
+
+branche=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+[ "$branche" = "main" ] || exit 0
+
+# Dans une worktree, le dossier git propre diffère du dossier git commun.
+[ "$(git rev-parse --path-format=absolute --git-dir)" = "$(git rev-parse --path-format=absolute --git-common-dir)" ] || exit 0
+
+for etat in rebase-merge rebase-apply CHERRY_PICK_HEAD MERGE_HEAD; do
+  [ -e "$(git rev-parse --git-path $etat)" ] && exit 0
+done
+
+racine=$(git rev-parse --show-toplevel)
+cd "$racine" || exit 0
+
+# Fichiers modifiés par ce commit (premier commit du dépôt : aucun parent, rien à faire).
+modifies=$(git diff --name-only HEAD~1 HEAD 2>/dev/null) || exit 0
+
+cibles=""
+for f in firestore.rules storage.rules; do
+  echo "$modifies" | grep -qx "$f" || continue
+  if ! git diff --quiet HEAD -- "$f"; then
+    echo "[hook] ⚠ $f diffère du commit (modifications non commitées) : rien n'est déployé."
+    echo "[hook]   Commite-les, ou lance à la main : firebase deploy --only firestore:rules,storage"
+    exit 0
+  fi
+  if [ "$f" = firestore.rules ]; then cibles="$cibles,firestore:rules"; else cibles="$cibles,storage"; fi
+done
+[ -n "$cibles" ] || exit 0
+cibles=${cibles#,}
+
+echo "[hook] Règles modifiées sur main — déploiement : $cibles"
+if firebase deploy --only "$cibles" --project spark-learning-7d96b; then
+  echo "[hook] ✅ Règles déployées ($cibles)."
+else
+  echo ""
+  echo "[hook] ❌❌ ÉCHEC DU DÉPLOIEMENT : la production n'a PAS les règles de ce commit."
+  echo "[hook]    Relance : firebase deploy --only $cibles --project spark-learning-7d96b"
+  echo ""
+fi

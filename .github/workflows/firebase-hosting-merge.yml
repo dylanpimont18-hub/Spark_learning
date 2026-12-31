@@ -15,21 +15,38 @@ concurrency:
   group: firebase-hosting-live
   cancel-in-progress: false
 
+# Le job ne fait que lire le dépôt : le déploiement passe par le compte de service Firebase.
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      # Actions épinglées par empreinte de commit (et non par étiquette, qu'un tiers peut déplacer) ;
+      # l'étiquette d'origine est rappelée en commentaire pour les mises à jour.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Historique complet : scripts/generate-sitemap.js date chaque page du dernier commit
+          # de son fichier (un checkout superficiel donnerait à toutes la date du déploiement).
+          fetch-depth: 0
+          # Le jeton du job n'est pas écrit dans .git/config : rien à exposer si un fichier
+          # du dossier .git venait à être publié.
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
 
-      # Aucune dépendance npm requise (assert/path seulement) : on échoue vite, avant même
-      # de toucher au déploiement, si les fonctions pures du pré-rendu sont cassées.
-      - name: Tests unitaires du pré-rendu
-        run: node scripts/test-prerender.js
+      # mathjs et katex (tests), puppeteer (pré-rendu, Phase 2).
+      - name: Installer les dépendances (tests et pré-rendu)
+        run: npm ci
+
+      # Tous les tests sans émulateur ni réseau (liste dans scripts/test-purs.js) : un échec
+      # arrête le job AVANT la moindre mise en ligne.
+      - name: Tests purs
+        run: node scripts/test-purs.js
 
       - name: Régénérer l'index des cours et des sujets
         run: node scripts/generer-index-al.js
@@ -38,21 +55,18 @@ jobs:
         run: node scripts/generate-sitemap.js
 
       - name: Déploiement dynamique (Phase 1)
-        uses: FirebaseExtended/action-hosting-deploy@v0
+        uses: FirebaseExtended/action-hosting-deploy@29553fc0f0df023a63adbadd02d89f8e4011932a # v0
         with:
           repoToken: '${{ secrets.GITHUB_TOKEN }}'
           firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_SPARK_LEARNING_7D96B }}'
           channelId: live
           projectId: spark-learning-7d96b
 
-      - name: Installer les dépendances de pré-rendu
-        run: npm ci
-
       - name: Pré-rendu SEO (Phase 2)
         run: node scripts/prerender.js
 
       - name: Déploiement du pré-rendu statique (Phase 2b)
-        uses: FirebaseExtended/action-hosting-deploy@v0
+        uses: FirebaseExtended/action-hosting-deploy@29553fc0f0df023a63adbadd02d89f8e4011932a # v0
         with:
           repoToken: '${{ secrets.GITHUB_TOKEN }}'
           firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_SPARK_LEARNING_7D96B }}'

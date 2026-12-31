@@ -109,7 +109,7 @@ Exercice 2 — …
 - **Export Pronote retiré** (onglet Suivi).
 - **Pré-correction « rapide » ou « économique »**, case au choix par devoir au lancement : économique = traitement groupé de l'API (−50 %, prêt en général en moins d'une heure, au pire le lendemain).
 - **Périmètre : évaluations + entraînement.** TD exclus.
-- **Anciens devoirs convertis** au nouveau barème, en conservant intacts le devoir et les réponses des élèves. Le devoir FED2 « Acoustique appliquée » (code BRG4JM, séance `izOCwSZS9vL5hWoOnvSc`, 8 copies, non validé) sera **repassé** par l'IA avec les nouvelles consignes après la mise en ligne.
+- **Anciens devoirs convertis** au nouveau barème, en conservant intacts le devoir et les réponses des élèves. Le devoir FED2 « Acoustique appliquée » (séance `izOCwSZS9vL5hWoOnvSc`, 8 copies, non validé) sera **repassé** par l'IA avec les nouvelles consignes après la mise en ligne.
 
 ## 6. Le comment, tel que décidé ou proposé
 
@@ -147,7 +147,7 @@ Exercice 2 — …
 - Ne touche **jamais** `devoir_copies` (réponses) ni l'énoncé ; réécrit seulement le barème figé de la partie privée et les fiches de correction (`devoir_corrections`), en gardant l'ancienne version dans la fiche (comme `ia_precedentes`).
 - Correspondance : statut de chaque critère déduit de la proportion obtenue (tout → Oui, 0 → Non, entre → Partielle ; éléments : palier le plus proche parmi 0, ½, ¾, 1) ; critère « données » des calculs courts retiré.
 - Notes sur 20 recalculées, y compris pour les copies validées (Dylan l'a accepté). Un rapport de conversion liste chaque copie avec l'ancienne et la nouvelle note.
-- FED2 BRG4JM : après conversion, repassé par l'IA (relance forcée) avec les nouvelles consignes.
+- FED2 « Acoustique appliquée » : après conversion, repassé par l'IA (relance forcée) avec les nouvelles consignes.
 
 ### 6.7 Retraits
 - Export Pronote (`devoirSuivi.js` : `notePronote`, `textePronote`, `csvPronote` et leur interface).
