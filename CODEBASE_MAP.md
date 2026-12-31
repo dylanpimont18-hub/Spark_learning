@@ -28,6 +28,8 @@ Config Firebase Hosting (`public: "."`).
 - Rewrite SPA en `regex` RE2 : tout vers `/index.html` **sauf** `/media/…` (RE2 n'a pas de lookahead, d'où les alternatives `[^m]|m[^e]|…`) — un média absent renvoie une vraie 404, pas l'accueil
 - Émulateurs : auth 9099, firestore 8080, functions 5001, storage 9199, hosting 5055 (module devoir)
 - En-têtes `/media/**` : `Cache-Control: public, max-age=604800` ; `.rvt` / `.rfa` : `application/octet-stream` + `Content-Disposition: attachment`
+- En-têtes de sécurité sur `**` (2026-12-31) : `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Content-Security-Policy` (`frame-ancestors 'none'; object-src 'none'; base-uri 'self'`), `Permissions-Policy` (caméra, micro, géolocalisation, paiement coupés)
+- `hosting.ignore` : dossiers et fichiers cachés (`**/.*`, `**/.*/**`) et `**/*.log` jamais publiés, en plus de `docs/`, `scripts/`, `functions/`, `archives/`, fichiers de règles et notes du dépôt
 - Piège Windows : l'émulateur (superstatic → `glob-slash`) normalise `/bts-fed` en `\bts-fed` sous Windows, donc aucune règle ancrée sur `/` ne s'y applique (même le `**` d'origine sur les routes profondes) ; tester avec un superstatic forcé en `path.posix`, la prod (Linux) n'est pas concernée
 
 ## 404.html
@@ -47,6 +49,8 @@ Génère `sitemap.xml` à la racine à partir des manifests réels de `js/loader
 - `extractConst(src, name)` — extrait un objet littéral `const NAME = {...}` d'un fichier source par comptage d'accolades (pas de dépendance `acorn`)
 - `SECTION_SUBJECTS` — matières à champ `section` (lu par regex dans `js/state.js`) : pas d'URL `/levels/<matière>` (elle redirige vers la section)
 - `readBtsFed()` — exécute `js/data/bts-fed.js` en bac à sable (`vm`) et ajoute `/bts-fed` + une URL par TD : aucune liste de TD à maintenir
+- `datesDeCommit()` — dates git en un appel
+- `dateDe(fichier)` / `plusRecente(...fichiers)` — lastmod, repli date fichier
 - Usage : `node scripts/generate-sitemap.js` — à relancer après tout ajout de module (voir `CLAUDE.md` section 3)
 
 ## scripts/prerender.js
@@ -56,7 +60,7 @@ Pré-rend en HTML statique chaque URL de `sitemap.xml` via Puppeteer headless, p
 - `routeClass(routePath)` — classe de route déduite du 1er segment (`/`, `/subjects`, `/confidentialite`, `/levels/*`, `/modules/*`, `/module/*`) pour le bilan par classe et la règle stricte ; `/bts-fed` et `/bts-fed/tdN` forment une seule classe `/bts-fed`, à **tolérance zéro** (données locales, un échec = vraie panne)
 - `renderRoute(page, url, routePath)` — attend le flag `window.__sparkRouteReady` (mis par `_markRouteReady()` dans `js/app.js` une fois `render()`+`updatePageMeta()` exécutés pour la route courante **avec ses données**) **plus** `#app.innerText.length > 50`, au lieu d'un simple seuil de longueur : un seuil est satisfait par n'importe quel contenu déjà présent dans le HTML servi (observé en local contre `scripts/tmp-static-server.js`, qui servait les restes d'un run précédent) et ne prouve donc pas que *cette* route ait été rendue. Un attribut DOM ne conviendrait pas non plus : il serait sérialisé dans le HTML capturé et referait remonter le même faux-positif au run suivant. Si le signal n'arrive pas avant `CONTENT_WAIT_TIMEOUT_MS` : échec dur (throw) sur les routes à tolérance zéro, simple `console.warn` puis capture sur les routes `/module/*` — sans quoi une home au catalogue vide serait publiée telle quelle dans le `index.html` racine, qui sert de repli à tout le site. Assainit ensuite le DOM avant sérialisation : retire les `<script src="js/data/…">` injectés à l'exécution dans `<head>` par `_loadScript()` (sinon ils s'exécuteraient avant `js/data/helpers.js`, script de `<body>` qui crée `window.MODULES`, → `TypeError` sur chaque page pré-rendue) et le chrome d'UI éphémère (`#consent-banner`, `.toast`, `.confetti-container`, `.celebration-*`) ; nettoyage et sérialisation dans **un seul** `page.evaluate()` depuis le 2026-11-23 : en deux appels, le préchargement différé du catalogue (`requestIdleCallback`) réinjectait ses 248 scripts entre les deux (constaté sur `/bts-fed/td6`, route au rendu instantané)
 - `isZeroToleranceClass(cls)` — vrai pour toute classe hors `/module/*` (les 12 routes à forte valeur) ; sert à la fois au throw de `renderRoute()` et à la règle stricte de `main()`
-- `isValidRender(result, routePath)` — rejette un rendu si `appTextLength < MIN_APP_TEXT_LENGTH` ou si le `<title>` reste générique ("Spark Learning", doublon de `base` dans `updatePageMeta()`) sur une route non-home
+- `isValidRender(result, routePath)` — rejette un rendu si `appTextLength < MIN_APP_TEXT_LENGTH` ou si le `<title>` reste générique ("Spark Learning", doublon de `base` dans `updatePageMeta()`) sur une route non-home ; refuse aussi les pages introuvables
 - `outputFileForRoute(routePath)` — la route `/` écrit dans `index.html` à la racine (fichier **suivi par git** : `main()` affiche un avertissement bruyant avec la commande de restauration) ; les autres routes écrivent dans `chemin/index.html` (dossiers gitignorés, régénérés à chaque run)
 - `main()` — deux règles d'échec cumulatives : ratio global > `MAX_FAILURE_RATIO` (20%), **et** aucune tolérance sur les routes hors `/module/*` (peu nombreuses, à forte valeur — `/` sert en plus de repli via le rewrite `**`)
 - Usage : `node scripts/prerender.js [--base-url URL] [--sitemap-file PATH]`
@@ -138,6 +142,7 @@ Rubrique « Exercices » : à valeur (indice, solution) ou à réponse libre.
 
 ## js/views/module.js
 - renderModuleDetail(), renderRubrique(), renderIndisponible() — retiré, fermé, introuvable, panne
+- renderIntrouvable() — page « Page introuvable » (noindex)
 
 ## js/views/sujet.js
 - renderSujet(), renderSujetRubrique() — présentation et documents, puis une page par partie
@@ -157,7 +162,7 @@ Règles de sécurité Firestore.
 - `users/{uid}` — lecture propriétaire/admin ; **création réservée à l'admin depuis le 2026-10-12** (l'auto-inscription élève/enseignant est retirée de l'interface ; sans ce verrou, n'importe qui pouvait encore créer un compte via l'API Firebase Auth puis écrire son propre profil). Un compte se crée désormais dans la console Firebase, qui contourne ces règles. Rappel : tout commit touchant ce fichier déploie en prod (hook post-commit)
 
 ## storage.rules
-Règles Firebase Storage (rubrique TD du module devoir) ; le hook post-commit ne les déploie pas.
+Règles Firebase Storage (rubrique TD du module devoir) ; déployées sur main par le hook post-commit (`scripts/hooks/post-commit`), comme `firestore.rules`.
 - `estEnseignant()` — `users/{uid}.role == 'admin'` lu par `firestore.get`
 - `devoir_td/{copie}/{fichier}` — lecture si métadonnée `uid` = appelant, ou enseignant ; aucune écriture cliente (`uploadCapture`)
 - `devoir_td_corriges/{td}/{fichier}` — écriture enseignant ; lecture enseignant ou `devoir_td_acces/<uid>_<td>` existant
@@ -178,19 +183,24 @@ Règles Firebase Storage (rubrique TD du module devoir) ; le hook post-commit ne
 
 ## js/app.js
 Routeur, métadonnées, raccourcis clavier, démarrage.
-- buildPath(view, data), parsePath(p) — adresse ↔ vue ; anciennes adresses acceptées
+- buildPath(view, data), parsePath(pathname) — adresse ↔ vue ; anciennes adresses acceptées ; route inconnue → vue introuvable
 - navigate(view, data, options) — change de vue, charge le contenu au besoin
 - render() — appelle la vue, puis alApresRendu()
+- _focusApresNavigation(memePage) — focus titre après navigation interne
 - updatePageMeta() — titre, description, canonique, JSON-LD, noindex
+- _estIntrouvable() — adresse sans contenu, noindex
 - renderMath(zone) — KaTeX (utilisé aussi par le module devoir)
-- showToast(msg) — notification (utilisé aussi par le module devoir)
+- showToast(message, type) — notification dans zone role=status (utilisé aussi par le module devoir)
 - _markRouteReady(view) — signal `__sparkRouteReady` pour le pré-rendu
 - clics : `a[data-nav]` = lien interne ; `[data-al]` = action (components/commun.js)
 
 ## js/loader.js
 Chargement à la demande, une seule fois, versionné par empreinte (`AL_INDEX`).
 - ensureModuleData(id), ensureSujetData(id), ensureBtsFedData()
+- _loadScript(src, integrity) — script injecté, SRI optionnel
 - AdminPanel (remplaçant) — charge les scripts `type="text/differe"` d'index.html (devoirs, administration) au premier `render()`, pour un admin seulement
+- chargerAdministration() — scripts admin, réessai si échec
+- _ouvrirAdministration() — affiche admin ou bouton Réessayer
 
 ## js/storage.js
 Seul accès à localStorage.
@@ -198,6 +208,7 @@ Seul accès à localStorage.
 - getProgramme / setProgramme — BTS choisi, FED par défaut (`sparkProgramme`)
 - getDernier / setDernier — dernière page de travail, lien « Reprendre » (`sparkDernier`)
 - getReponse(cle) / setReponse(cle, blocs) — réponses libres (`sparkReponses`)
+- getTheme() / setTheme(theme) — thème brut, protégé par try
 - consentement, accès aux modules, réglages divers
 
 ## js/data/helpers.js
@@ -289,6 +300,7 @@ Panneau de contact flottant (extrait de `js/app.js`), envoie vers Formspree.
 ## js/views/confidentialite.js
 Politique de confidentialité (RGPD). Section publicité retirée le 2026-11-22.
 - `renderConfidentialite()` — page statique : localStorage sans compte, données Firebase pour les comptes existants (plus aucune création de compte possible depuis le 2026-10-12, section 2 reformulée), publicité AdSense non personnalisée, formulaire de contact (Formspree, bulle + page `/contact`), lecteur YouTube des vidéos BTS FED (youtube-nocookie, chargé au clic, ajouté le 2026-11-24), droits RGPD. Route `#confidentialite`, lien en footer.
+- section « Devoirs en classe » (2026-12-31) — données, IA sans le nom, conservation, droits
 
 ## js/views/contact.js
 Page de contact dédiée (question, erreur, proposition commerciale, partenariat, presse), complément pro de la bulle flottante (`js/components/contactPanel.js`).
@@ -341,6 +353,7 @@ Page Connexion uniquement (overlay plein `#app`, header/nav restent visibles). E
 Panneau d'administration (espace enseignant retiré le 2026-11-22) : annonce globale, mode maintenance, verrouillage/maintenance des modules, comptes, historique.
 - `AdminPanel.render()` — point d'entrée async, affiche le panneau
 - `AdminPanel._switchTab(tab)` — bascule entre onglets (all/modules/logs/devoirs ; `devoirs` délègue à `DevoirAdmin.render()`, voir `js/devoir/devoirAdmin.js`)
+- `AdminPanel._rafraichirApresAcces()` — redessine onglet Modules, reste admin
 - `AdminPanel._tab` — onglet ouvert d'abord : `'devoirs'` (2026-12-19 ; avant : « Modules », qui charge tout le catalogue de cours)
 - `AdminPanel._loadTab(tab)` — jeton `_jetonOnglet` : un chargement fini après un changement d'onglet n'affiche rien (le catalogue lent de « Modules » écrasait « Devoirs ») ; passe `aJour` à `DevoirAdmin.render` ; charge les données de l'onglet actif via `AuthService` ; onglet `modules` attend `ensureAllData()` avant de rendre (nécessaire car le chemin `role === 'admin'` de `js/app.js` appelle `AdminPanel.render()` directement, sans passer par `navigate()` qui charge normalement toutes les données)
 - `AdminPanel._renderAll(users)` — rendu tous les comptes avec filtres de rôle (`_roleFilter`) et barre de recherche ; alimente `_allUsersCache`
@@ -416,7 +429,7 @@ Accès Firestore enseignant du module devoir. Collections `devoir_classes` (`{no
 - `trierACorriger(sessions, copies, prives)` — pure : copies rendues des séances non archivées → `{aPreCorriger:[{id, nom, session_id, titre}], aValider:[id]}` (sans correction / pré-corrigée non validée), séance la plus récente d'abord ; `module.exports` pour `node scripts/test-devoir-store.js`
 - `ecouterPrives(sessionId, …)` — parties privées en direct (état de la file, note estimée)
 - `trierACorriger` renvoie aussi `enCours` (copies déjà dans la file du serveur : `pre_correction.etat` `en_file`, `en_cours` ou `en_lot` — lot économique, 2026-12-19)
-- `listACorriger()` — sessions et copies `rendue`/`rendue_auto` lues en parallèle, puis parties privées, puis `trierACorriger` (lecture lourde : gardée en mémoire par `DevoirAdmin._majACorriger`)
+- `listACorriger()` / `PAQUET_IN` — copies des séances non archivées seulement ; sessions et copies `rendue`/`rendue_auto` lues en parallèle, puis parties privées, puis `trierACorriger` (lecture lourde : gardée en mémoire par `DevoirAdmin._majACorriger`)
 
 ## js/devoir/devoirAntitriche.js
 Moteur pur des règles anti-triche d'une évaluation (2026-12-04) ; global `DevoirAntitriche` + `module.exports`, copié dans `functions/vendor/` au build. Chargé par `index.html` (panneau) et `devoir.html` (étudiant). Spec : `docs/superpowers/specs/2026-12-04-regles-devoir-design.md`.
@@ -446,6 +459,9 @@ Onglet « Devoirs » du panneau admin (`AdminPanel._loadTab('devoirs')`). Charge
 - `_supprimerEtudiant(etudiantId)` / `_supprimerClasse(id)` — confirmation « supprimer <nom> », puis `deleteStudent` / `deleteClass` ; l'éditeur garde les autres modifications en cours
 - `_setVue(vue)` — sous-onglets Banque, Classes, Évaluations (`sessions`, DevoirSessions), TD (`td`, DevoirTdAdmin), Suivi, Pré-correction (`consignes`, DevoirConsignes)
 - `_majACorriger()` / `_afficherACorriger()` — bandeau `#dv-a-corriger` sous les sous-onglets : « N copies à pré-corriger · M à valider » (`DevoirStore.listACorriger`), gardé en mémoire : relu au plus toutes les 2 min (`ACORRIGER_FRAIS_MS`) au changement de sous-onglet, aussitôt après toute action serveur (`invaliderACorriger`, branché sur `DevoirFirebase.apresAppel`) ou si `_majACorriger(true)` ; lectures croisées partagées (`_aCorrigerEnVol`) ; tests : `node scripts/test-devoir-admin.js`
+- `motifExecutable(texte)` — premier motif exécutable trouvé
+- `champsExecutables(ex)` — champs suspects avec leur chemin
+- `refusLot(exercices)` — message de refus, sinon vide ; `_importerLot` / `_previsualiser` refusent les motifs exécutables
 - `_toutPreCorriger()` — « Tout pré-corriger (N) » : confirmation, `queuePreCorrection` par paquets de 200 (file du serveur) ; bandeau « K en cours de pré-correction »
 - Styles : section `.dv-*` en fin de `css/styles.css`
 - Téléphone (≤ 700 px, 2026-12-19) : `.ap-tabs`/`.dv-subtabs` en `touch-action: pan-x` + `overscroll-behavior-x: contain` (glisser la barre n'entraîne pas la page) ; `.ap-container` en `overflow-x: clip` (la page du panneau ne se décale jamais de côté)
@@ -475,11 +491,23 @@ Socle des Cloud Functions (europe-west1) : Firestore admin, constantes, journal.
 - `exigerEnseignant(req)` — refuse si `users/{uid}.role` n'est pas admin
 - `journaliser(e)` / `donneesEvenement(e)` — ajoute au journal `devoir_evenements`
 - `COL`, `DEFAUTS`, `GRACE_MS`, `estActive(copie)` — noms de collections, valeurs par défaut (`COL.td`/`tdCorriges`/`tdAcces`, `COL.config` = `devoir_config`, `COL.lots` = `devoir_lots` (pré-correction économique), rangs : `COL.rang`/`rangEvenements`/`rangSaisons`/`rangCases` = `devoir_rang*`, serveur seul ; `DEFAUTS.duree_td_minutes` = 180)
-- `OPTIONS` / `OPTIONS_LONGUES` — options des fonctions (région, 10 instances) ; `OPTIONS_LONGUES` (délai 540 s) pour `rankAdmin` et `manageRankSeason` seulement (import, rejeux de classe)
+- `OPTIONS` / `OPTIONS_LONGUES` — options des fonctions (région, 10 instances) ; `OPTIONS_LONGUES` (délai 540 s) pour `rankAdmin`, `manageRankSeason` (import, rejeux de classe) et les 5 fonctions de suppression de `notes.ts`
 - `stockage()` — Storage admin chargé à la demande (démarrage à froid plus court ; mathjs et SDK Anthropic aussi différés dans `tirage.ts`/`ia.ts`)
 - `estReveil(req)` / `REVEIL` — `{ ping: true }` : réponse immédiate `{ pong: true }`, en tête des fonctions de l'étudiant et, depuis le 2026-12-19, de `saveCorrection`, `validateCorrection`, `queuePreCorrection`, `createSession`, `updateSession`, `syncSession` (panneau enseignant) : réveil anticipé
 - Petites fonctions communes (2026-12-15, plus de copies locales) : `STATUTS_RENDUS` (`rendue`, `rendue_auto`), `NOTE_SUR` (20), `etudiantsActifs(classe)` (sans `actif: false`), `pluriel(n, mot)`, `stable(v)` (JSON à clés triées), `millis(ts)` (0 si absente) / `millisOuNull(ts)` (null si absente)
 - `DELAI_BROUILLONS_FIN_MS` (90 s ; 15 s sous l'émulateur via `DEVOIR_DELAI_BROUILLONS_FIN_MS` de `.env.local`) / `finBrouillonsTardifs(copie)` — dernière saisie d'une copie close par le temps ou par l'enseignant, acceptée pendant ce délai (la grâce du rendu volontaire `GRACE_MS` ne change pas)
+- `enParallele(taches, limite)` — tâches asynchrones par paquets limités (audit 2026-12-31, déplacé de `correction.ts`)
+- `supprimerParLots(refs)` — suppression Firestore par lots 400 (utilisé par notes.ts et rang.ts)
+- `lireCopieDe(tx, copieId, uid, avecPrive)` — copie de l'appelant en transaction (déplacé de `session.ts`)
+- `copieDe(copieId, uid)` — copie de l'appelant hors transaction
+- `deplier(maj)` — champs pointés en objets imbriqués
+- `ecrirePrive(tx, ref, existe, maj, creer)` — écrit partie privée, absente tolérée
+- `etudiantDeLaClasse(session, etudiantId)` — étudiant actif de la classe
+- `appelsMaxEntrainementEtudiant()` — plafond IA quotidien par étudiant
+- `jourIa()` — jour UTC des compteurs IA
+- `refPlafondIaEtudiant(classeId, etudiantId, jour)` — compteur IA de l'étudiant
+- `plafondIaEtudiantAtteint(classeId, etudiantId)` — plafond IA étudiant atteint ?
+- `tailleOctets(v)` — taille JSON UTF-8 d'un document
 
 ## functions/src/tirage.ts
 Tirage serveur avec le moteur partagé (`functions/vendor/devoirEngine.js`, copié au build par `copier-moteur.js`).
@@ -501,10 +529,12 @@ MVP-2 : sessions, entrée, brouillon, rendu.
 - `listOpenClasses` — classes ayant un devoir ouvert (premier écran étudiant), sessions TD et entraînements exclus
 - `joinSession` — classe, code puis nom ; copie `en_attente` tant que l'épreuve n'est pas lancée ; `reste_minutes` si déjà lancée ; refuse une session TD ou un entraînement ; limite des tentatives : le poste d'emblée, l'adresse seulement pour un mauvais code (300 faux codes du réseau du lycée ne bloquent pas le bon)
 - `normaliserCode` / `clesTentatives` / `verifierTentatives` / `noterEchec` — limiteur de codes, partagé avec `td.ts` (5 échecs par poste, 300 par adresse IP, sur 10 min)
+- `empreinteIp(ip)` — HMAC-SHA256 de l'adresse IP (secret `DEVOIR_SEL_IP`)
+- `clesDuPoste(cles)` — clés de tentatives du poste seul
+- `elaguerHistorique(prive, majPrive, plafond)` — élague l'historique privé trop gros
 - `echecsApres(echecs, maintenant, max)` / `estBloque(...)` — calcul pur du blocage (testé par `scripts/test-devoir-tentatives.js`)
 - `appliquerBrouillon(...)` — brouillon d'une attribution ; ignore la valeur cliente d'un bloc `capture`
 - `enregistrerVersion(copie, prive, att, blocs…)` — version + 1, historique privé (partagé avec `uploadCapture`)
-- `lireCopieDe(tx, copieId, uid)` — copie de l'appelant ou `permission-denied` (exporté pour `td.ts`)
 - `updateSession` action `prolonger` — refusée sur un TD (on prolonge une copie : `extendTdCopy`)
 - `finCommune(session)` / `exigerTempsRestant(session)` — heure de fin de toute la classe (`fin_prevue`) ; un retardataire compose sur le temps restant
 - `updateSession` action `lancer` / `demarrerCopie(sessionId, session, copieId…)` — tirage et départ du temps, même fin pour tous ; partie « Questions de cours » tirée en tête si `session.cours`
@@ -528,7 +558,8 @@ MVP-3 : perte de focus, remplacement, collage, annulation.
 ## functions/src/entrainement.ts
 Entraînement en continu (spec `docs/superpowers/specs/2026-12-08-entrainement-td-design.md`) : séance `type: 'entrainement'`, une copie par exercice (id `<séance>_<étudiant>_<rang>`, `type: 'entrainement'`, `fin` à un an : pas de minuteur), moteur `functions/vendor/devoirEntrainement.js`.
 - `creerSessionEntrainement(d)` — appelée par `createSession` (`type: 'entrainement'`, `chapitres`, `regles`) : classe avec `code_td` exigée, liste figée (`DevoirEntrainement.candidats`), règles par défaut = modèle « Entraînement », `format_reponse: 'unique'`, `pre_correction_auto: true`
-- `ligneEspace(sessionId, session, etudiantId)` — ligne de `joinTdSpace.entrainements` : `{session_id, titre, statut, faits, total, en_cours, termine, rendus}` (`rendus` : copies `rendue` / `rendue_auto`)
+- `ligneEspace(sessionId, session, etudiantId, cache)` — ligne d'espace TD d'un entraînement (`joinTdSpace.entrainements`) : `{session_id, titre, statut, faits, total, en_cours, termine, rendus}` (`rendus` : copies `rendue` / `rendue_auto`)
+- `CacheExercices` — exercices lus une fois par appel
 - Copie : `numero` = position fixe de l'exercice dans la liste figée (`DevoirEntrainement.numero`), renvoyé aussi par `nextTrainingExercise` (spec `docs/superpowers/specs/2026-12-10-entrainement-corrige-design.md`)
 - `corrigePourEtudiant(corrige)` — corrigé de la variante sans aucun point : `resultat`, `valeur_affichee`, `unite`, `etapes`, `elements[{label, attendu}]`, `reponse_modele`
 - `getTrainingCorrection({session_id, etudiant_id, copie_id?})` — étudiant (classe active ou `session.etudiants`) ; sans `copie_id` : `rendus[{copie_id, numero, rang, titre, rendue_a}]` (rang décroissant, « Mes corrigés ») ; avec : sa copie rendue → énoncé de sa variante, sa réponse, `corrige` (`corrigePourEtudiant`), attributions écartées exclues ; non rendue → `failed-precondition` ; copie d'un autre / autre séance → `not-found`. Jamais de note, barème ni commentaire
@@ -558,7 +589,7 @@ Rubrique TD : entrée par code fixe de classe, minuteur propre à chaque copie, 
 
 ## functions/src/retour.ts
 Publication du retour d'un TD (enseignant), réservée aux sessions `type: 'td'`.
-- `listTdFeedback({copie_id})` / `correctionPourEtudiant(copieId, c, corrigeIci)` — « Mes corrections » pendant un TD (2026-12-16) : identité tirée de la copie de TD en cours de ce poste ; seulement ses TD au retour publié, récents d'abord, sans barème ni IA ; refus : copie d'un autre, évaluation, entraînement, rendue, temps écoulé ; réveil `{ping}`
+- `listTdFeedback({copie_id})` / `correctionPourEtudiant(copieId, c, corrigeIci)` — « Mes corrections » pendant un TD (2026-12-16) : identité tirée de la copie de TD en cours de ce poste ; seulement ses TD au retour publié, récents d'abord, sans barème ni IA ; refus : copie d'un autre, évaluation, entraînement, rendue, temps écoulé ; réveil `{ping}` ; ne montre que les copies de l'étudiant tenues par ce poste (uid)
 - `publishFeedback({session_id})` — copies `validee` : `devoir_copies.retour`, accès au PDF ; une transaction par copie (correction, copie, fiches relues) ; `{publiees, ignorees, inchangees}`
 - `construireRetour(copie, correction, fiches)` — note /20, parties comptées (rang), erreurs IA uniques qui ont coûté des points (`DevoirTd.erreurPubliee`)
 - `refAcces(uid, tdId)` — document `devoir_td_acces/<uid>_<td>` lu par `storage.rules`
@@ -568,7 +599,7 @@ Publication du retour d'un TD (enseignant), réservée aux sessions `type: 'td'`
 Suppression définitive (enseignant) : notes, devoirs, et depuis le 2026-12-10 un étudiant ou une classe entière avec toutes leurs données (décision de Dylan : effacer au fur et à mesure, quand il le souhaite). Une note emporte sa copie ; le journal est gardé (événement `suppression_note`), l'historique des exercices tirés non — sauf pour un étudiant ou une classe, où tout part.
 - `effacerCopie(copieId, detail, journal = true, rejeux?)` — copie, partie privée, fiches `devoir_corrections`, accès au corrigé (`refAcces`), captures `devoir_td/<copie>/`, demandes de `devoir_file`, événement de rang (`retirerRangCopie`, try/catch) ; refuse une copie en salle d'attente ou en cours ; `journal = false` : pas d'événement par copie ni de rejeu de rang ; `rejeux` (`deleteSession`, `resetClassGrades`) : un seul rejeu de rang par étudiant à la fin (`rejouerDifferes`)
 - Rangs (2026-12-16) : `deleteStudent` → `purgerRangEtudiant`, `deleteClass` → `purgerRangClasse` (try/catch, avant les suppressions)
-- `supprimerTout(refs)` — suppression par lots de 400
+- Les 5 fonctions de suppression (`deleteGrade`, `deleteSession`, `resetClassGrades`, `deleteClass`, `deleteStudent`) : `OPTIONS_LONGUES` (540 s), copies effacées 10 à la fois (`COPIES_EN_PARALLELE`, `enParallele` de commun.ts) ; lots de 400 par `supprimerParLots` (commun.ts)
 - `copiesDe(sessionIds, etudiantId?)` / `exigerAucuneCopieEnCours(copies, message)` — copies visibles et privées d'une classe (ou d'un étudiant), vérifiées avant toute écriture : jamais de suppression à moitié
 - `deleteGrade({copie_id})` — une note ; un TD supprimé peut être refait
 - `resetClassGrades({classe_id})` — copies à la correction validée des séances de la classe (`{supprimees, refusees}`) ; les copies non validées restent
@@ -596,7 +627,10 @@ MVP-4 : prompt (§6), schéma, appel Anthropic, contrôles. Sans Firestore, test
 - `PRIX_PAR_MILLION` / `PRIX_LONGS` / `PRIX_RELEVES_LE` / `jetonsDe` / `coutEstime` / `appelIaDepuis` / `cumulerAppels` — coût en $ des appels
 - `paramsRequete(r, d)` — paramètres d'une requête (non en flux), envoyés par `appelerModele` et à l'identique par un lot ; `coutEstime(…, {lot})` / `appelIaDepuis(modele, rep, id, {lot})` — demi-tarif (`REMISE_LOT`), `lot: true` sur l'appel
 - `idRequete(attId, rang)` / `soumettreLot(r, demandes)` / `lireLot(r, id)` / `annulerLot(r, id)` — Message Batches (pré-correction économique) : `custom_id` = attribution (sinon `demande-<rang>`), résultats `{custom_id, texte, erreur, appel}`
-- `preCorriger(d, appel)` — un nouvel essai au plus, puis erreur IA
+- `preCorriger(d, appel)` — un nouvel essai au plus si la sortie est invalide, puis erreur IA ; reprises réseau faites ici (3 essais, `ESSAIS_RESEAU`, chaque essai réservé), client SDK `maxRetries: 0`, délai 300 s (`DELAI_APPEL_IA_MS`)
+- `estPassagere(e)` — erreur d'API à reprendre ?
+- `attenteReprise(e, reprise)` — attente avant reprise d'appel
+- `modeleDePrixVoisin(modele)` — prix du modèle voisin même famille
 - `PROMPT_SYSTEME_TD` / `SCHEMA_SORTIE_TD` / `VERSION_PROMPT_TD` (`td-2026-12-04.1`) — partie de TD, inchangés par le barème papier (capture `scripts/fixtures/devoir-ia-td-avant-papier.json`) ; `dejaNotees(d)` ; `construireContenu(d)` ; `capturePourIa` ; `texteEnonce(html)`
 
 ## functions/src/correction.ts
@@ -659,10 +693,11 @@ Consignes de la pré-correction modifiables par l'enseignant (2026-12-04). Docum
 - `correctionPrompts` — appelable enseignant : `lire`, `enregistrer` (mode, texte de 200 à 40 000 caractères), `retablir` (texte d'origine) ; historique des 20 derniers textes remplacés
 - `consignesEnVigueur()` — `{evaluation, td}` : texte et version (`origine` ou `enseignant-<ms>`), lu à chaque pré-correction
 - `etat(doc)` / `verifierDemande(d)` / `enVigueurDepuis(doc)` — réponse de lecture, contrôle des entrées
+- `historiqueBorne(doc, historique, plafond)` — historique des consignes sous plafond
 - `base_version` (version du texte d'origine à l'enregistrement) → `perime` dans `etat` : texte de l'enseignant écrit sur un texte d'origine plus ancien (ou avant le 2026-12-10, sans version retenue)
 
 ## devoir.html
-Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase (dont `firebase-storage-compat.js` pour relire ses captures de TD), `devoirOutils.js` (en premier), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`, `devoirEleveEntrainement.js`, `devoirRang.js` (moteur des rangs), `devoirEleveRang.js`. Cache `?v=130`. `body.de-page` reçoit `data-palier-vise` (couleur du palier visé, rangs allumés).
+Page étudiant épurée, servie sur `/devoirs` (réécriture dans `firebase.json`). Charge `styles.css`, KaTeX, Firebase app/auth/firestore/functions avec SRI (`integrity` + `crossorigin`, mêmes valeurs que `DevoirOutils.SRI`) ; Storage chargé à la demande (`DevoirFirebase.stockage`, TD seulement), `devoirOutils.js` (en premier), `devoirFirebase.js`, `devoirEquation.js`, `devoirEditeurEquation.js` (MathLive injecté à la demande, pas de balise), `devoirAntitriche.js`, `devoirSurligneur.js`, `devoirEleve.js`, `devoirEleveTd.js`, `devoirEleveEntrainement.js`, `devoirRang.js` (moteur des rangs), `devoirEleveRang.js`. Cache `?v=130`. `body.de-page` reçoit `data-palier-vise` (couleur du palier visé, rangs allumés).
 
 ## js/devoir/devoirOutils.js
 Petites fonctions d'affichage communes au module devoir (2026-12-15) ; global `DevoirOutils` + `module.exports`. Chargé par `index.html` et `devoir.html` AVANT les autres fichiers `js/devoir/` (et avant `adminPanel.js`). Jamais copié dans `functions/vendor/` : les moteurs purs partagés avec le serveur n'en dépendent pas. Tests Node : `global.DevoirOutils = require('../js/devoir/devoirOutils.js')` avant de charger un fichier qui s'en sert.
@@ -672,6 +707,10 @@ Petites fonctions d'affichage communes au module devoir (2026-12-15) ; global `D
 - `duree(minutes)` — « 1 h 30 », « 45 min » ; valeur non numérique = 0
 - `fr(n)` — deux décimales, virgule (texte simple, pas le `fr()` KaTeX de `js/data/helpers.js`)
 - `euros(usd)` / `TAUX_EUR_PAR_USD` (0,93) / `TAUX_RELEVE_LE` (18/12/2026) — coût de l'IA en euros, taux fixe relevé à la main (seul endroit à changer)
+- `toast(msg, type)` — showToast si présent, sinon rien
+- `SRI` / `integrite(url)` / `attributsSri(url)` — empreintes SRI des CDN (2026-12-31)
+- `chargerScript(src, message)` — script CDN unique, empreinte, réessayable
+- `rendreMaths(el, ignorer)` — KaTeX commun, jamais d'exception
 - Copies remplacées par une délégation : `_ms`, `_estActive`/`_active`, `_esc`, `_duree`, `_fr` de devoirEleve, devoirSessions, devoirStore, devoirTdAdmin, devoirEntrainementAdmin, devoirSuivi, devoirRapport (retiré le 2026-12-19), devoirAdmin, devoirEquation, devoirEditeurEquation, devoirCorrection, devoirEleveTd ; `AdminPanel._timeAgo`. `_fr` de devoirTdAdmin/devoirEleveTd : valeur absente → « 0 » ; `_fr` de devoirSuivi (1 décimale fixe) et `_duree` de devoirSessions (millisecondes, « 1 h 02:03 ») restent à part
 
 ## js/devoir/devoirEquation.js
@@ -705,14 +744,23 @@ Mode équation, module pur (sans DOM) ; global `DevoirEquation` + `module.export
 ## js/devoir/devoirFirebase.js
 Appel des Cloud Functions et bascule sur les émulateurs (uniquement sur `localhost:5055`).
 - `preparer()` / `brancher(app)` — avant et après `initializeApp` (appelés par `AuthService.init`) ; en émulateur : seau `demo-spark-devoir.appspot.com` et Storage sur le port 9199 (si le SDK Storage est chargé)
-- `stockage()` — promesse de l'instance Storage ; SDK `firebase-storage-compat` injecté une seule fois à la demande (panneau enseignant), émulateur branché après chargement
+- `stockage()` — promesse de l'instance Storage ; SDK `firebase-storage-compat` injecté une seule fois à la demande (panneau enseignant, et page étudiant pour les TD), émulateur branché après chargement
 - `apresAppel(fn)` / `_prevenir(nom)` — écouteurs prévenus après chaque appel hors réveil, réussi ou non (panneau : bandeau « à corriger » à relire)
 - `appeler(nom, donnees)` — charge le SDK Functions à la demande, appelle
+- `_chargerSdk()` — SDK Functions via `DevoirOutils.chargerScript`
 - `FONCTIONS_ETUDIANT` / `reveiller(noms)` — réveil anticipé (dont `nextTrainingExercise`, `getTrainingCorrection`) : `{ ping: true }` en arrière-plan, erreurs ignorées
 
 ## js/devoir/devoirEleve.js
 Vue étudiant : code, nom, copie, minuteur, rendu. Application Firebase nommée `devoir` (identité anonyme séparée du site). Copie de TD (`type: 'td'`) déléguée à `DevoirEleveTd` pour l'affichage, sans anti-triche. Copie d'entraînement (`type: 'entrainement'`) : `_estEntrainement`, pas de minuteur (`reste = Infinity`), bouton « Rendre l'exercice », onglet « Exercice <rang> », écran de fin délégué à `DevoirEleveEntrainement.ecranFin` ; reprise par `nextTrainingExercise`.
-- `init()` / `_reprendre()` — connexion anonyme (et réveil des 8 fonctions de l'étudiant en parallèle), reprise de la copie mémorisée (évaluation ou TD) ; recalage de l'horloge par `joinSession` (évaluation) ou `startTdCopy` (TD)
+- `init()` / `_reprendre()` — connexion anonyme (et réveil des 8 fonctions de l'étudiant en parallèle), reprise de la copie mémorisée (évaluation ou TD) ; recalage de l'horloge par `joinSession` (évaluation) ou `startTdCopy` (TD) ; `_reprendre` relit la copie, erreur réseau : Réessayer
+- `_questionIdentite(copieId)` / `QUESTION_IDENTITE_MS` — page muette > 2 min ?
+- `_ecranIdentite(m, lue)` — « Vous êtes bien <nom> ? »
+- `_ecranRepriseImpossible()` — erreur réseau, bouton Réessayer
+- `_rouvrir(m, lue)` — rouvre et recale la copie mémorisée
+- `_ouvrirModale(html, idAnnuler)` / `_fermerModale(rendreFocus)` — fenêtre accessible : focus, Échap
+- `_surToucheOnglet(ev)` — flèches, Début, Fin entre exercices
+- `_htmlDonnees(contexte, replie)` — mention RGPD avant l'épreuve
+- `_cleRefus()` / `_refusRendu` — pas de rafale après un refus
 - `_ecranAccueil()` — premier écran : « Évaluation » ou « TD » ; efface le rang de l'étudiant précédent (`DevoirEleveRang.oublier`, poste partagé)
 - Rangs : `_entrer` (évaluation) retire la couleur du palier visé ; onglet d'une copie de promotion « Promotion vers <palier> · essai k/3 » ; `_reprendre` relit le rang (`DevoirEleveRang.charger`) si la mémoire locale porte `rang: true`
 - Onglets de la copie : partie `cours` → « Questions de cours » (`.de-onglet--cours`, en tête), exercices numérotés à partir de 1 ; salle d'attente « 3 questions de cours · N exercices » (`session.questions_cours`)
@@ -764,7 +812,8 @@ Surligneur ROUGE des données de l'énoncé (variable CSS `--surligneur-donnees`
 - « Mes corrections » (2026-12-16) : `basculerCorrections` / `ouvrirCorrections` / `fermerCorrections` — bouton de l'en-tête du TD ; la composition est masquée (classe `dv-td-corrections-ouvert` sur le corps), jamais reconstruite ; minuteur visible ; « Revenir à mon TD » ; `_chargerCorrections` (`listTdFeedback`) / `_afficherListeCorrections` / `_afficherCorrection` / `_htmlRetourCorps(r, prefixe)` (rendu commun avec `ecranRetour`) / `_katexDans` ; `_surCollageGlobal` ignore le collage panneau ouvert ; rien n'est journalisé
 - `_rang` — vue publique du rang (`joinTdSpace.rang`, `getMyRank`) ; null = classe éteinte : aucun widget, aucune couleur. `ecranCode` / `ecranNoms` / « Ce n'est pas mon nom » l'effacent (`DevoirEleveRang.oublier`) ; `_chargerListe` le garde et pose la couleur ; `ecranListe` passe `_rang` à `htmlSection` et branche le widget
 - ecranCode() / ecranNoms() / ecranListe(tds) — entrée par joinTdSpace (`_entrainements` : section « Entraînement » de `DevoirEleveEntrainement` sous les TD), un TD par ligne ; « Voir la correction » (TD corrigé, sur ce poste ou nom libéré) ; `_reprendreIci(td)` : startTdCopy puis ouverture (nom libéré)
-- ecranDemarrage(td) / _commencer(td) — annonce 3 h, confirmation, startTdCopy
+- ecranDemarrage(td) / _commencer(td) — annonce 3 h, confirmation, startTdCopy ; `ecranDemarrage` / `ecranListe` : mention des données ajoutée (2026-12-31)
+- aperçu des captures et corrigé PDF — via `DevoirFirebase.stockage()` (Storage chargé à la demande)
 - surCopie(copie) / ecranComposition(copie, zone) — énoncé construit une seule fois ; bouton « Surligneur » dans l'en-tête, marques par partie (`copieId_attId`) ; « Quitter le TD » (`#de-quitter` → `DevoirEleve._demanderSortie`, 2026-12-17 : TD laissé en cours, minuteur qui continue)
 - `ecranListe` : lien « Retour au premier écran (Évaluation ou TD) » (`#dv-td-liste-accueil`, 2026-12-17)
 - majCopie(copie) / afficherPartie(attId) — sommaire, captures, message ; changement de partie
@@ -797,7 +846,7 @@ Sous-onglet « Évaluations » : liste, création, tableau de bord en direct (le
 - Création : case `#ds-auto` « Pré-corriger automatiquement quand tout le monde a rendu », cochée par défaut (`pre_correction_auto`), reprise par « Dupliquer » ; liste `#ds-mode-pc` « Pré-correction : Rapide / Économique (jusqu'à 24 h, moitié prix) » (`pre_correction_mode`)
 - `_creer()` — crée la session, l'ouvre aussitôt et affiche le tableau de bord avec le code ; `_ouvrir(id)` pour un brouillon
 - `_ouvrirDirect(id)` / `_htmlDirect()` — tableau de bord temps réel, incidents
-- `_htmlAttente()` / `_lancer()` — salle d'attente (tuiles prêt/en attente), lancement
+- `_htmlAttente()` / `_lancer()` — salle d'attente (tuiles prêt/en attente), lancement ; `_lancement` : un seul lancement à la fois
 - `_prolonger()` / `_fermer()` / `_liberer(copieId)` — actions de session
 - `_annulerIncident(id)` / `_deverrouiller(copieId)` — anti-triche
 - `_supprimerDevoir(id)` — « Supprimer » sur un devoir fermé ou archivé : confirmation, `deleteSession`
@@ -848,7 +897,7 @@ Correction au pouce sur téléphone (évaluations, entraînement ; jamais un TD)
 - Réponse → Erreurs → Correction → choix (2026-12-19.2) : `erreursDe(fiche)` (pure ; `ia.erreurs`, sinon `finale_avant_papier.erreurs` ; null sur réponse vide ou sans liste), `htmlErreurs(fiche)` (« Erreurs », « Aucune erreur relevée. »), `htmlCorrection(a, corrige)` (corrigé complet : résultat, étapes, éléments, réponse rédigée ; dossier question par question) ; « Pourquoi » retiré, « Il a voulu dire » gardé
 - `envoyerTout()` / `_envoyerCopie(id)` — saveCorrection par fiche (vue_le = plus ancien, enchaîné sur `maj_le`), puis validateCorrection demandée (avec `note_attendue` = note du récap si gardée ; refus « note changée » : validation oubliée, un avis) ; coupure : gardé, nouvel essai toutes les 10 s (hors ligne compris), à `online`, `pageshow` et `visibilitychange` ; en ligne mais serveur muet : les autres copies partent, « Envoi en échec, nouvel essai… » ; refus du serveur : retiré, validation demandée annulée, un seul avis avec la raison, copie à l'écran redessinée (récap entier, garde réarmée, si le récap est affiché) ; `demarrer()` aussi au chargement du panneau (DevoirAdmin.render)
 - `html()` / `_htmlExercice` / `_htmlCriteres` / `_htmlCritere` / `_htmlRecap` / `_htmlBarre` — rendu ; `_choisir(input)` (toucher → `noterChoix` → envoi ; un choix annule la validation en attente), `marquerChangement()` / `gardePassee()` / `validationPermise(id)` (« Récap » et « Valider » inertes 600 ms après un changement d'écran, seulement la copie réellement affichée ; `_rendreBarre` / `_rendreExercice` ne redessinent que la copie affichée), `_validerEtSuivante()` (garde la note sur 20 du récap avec la validation), `_recap(bool)`, récap d'une copie validée sans rien en attente : bouton « Copie à rendre (PDF) » (`DevoirCorrection._htmlBoutonCopiePdf`, `#dcm-copie-pdf`), `_prochaine(id)` (saute les copies validées depuis le téléphone que l'écoute n'a pas encore rapportées)
-- `ancre(zone)` / `apresRendu(zone, ancre)` / `_defiler(y)` / `allerEnHaut()` — position de lecture gardée, défilement immédiat, ouverture au début de la page sous le bandeau ; `theme(actif)` — suit le clair/sombre du téléphone (data-theme posé, rétabli depuis `sparkTheme` en quittant)
+- `ancre(zone)` / `apresRendu(zone, ancre)` / `_defiler(y)` / `allerEnHaut()` — position de lecture gardée, défilement immédiat, ouverture au début de la page sous le bandeau ; `theme(actif)` — suit le clair/sombre du téléphone (data-theme posé, rétabli depuis `sparkTheme` en quittant) ; MutationObserver au lieu d'un minuteur
 - Tests : `node scripts/test-devoir-correction-mobile.js` ; e2e `DEVOIR_E2E_SEULE=mobile` (iPhone 390 × 844 tactile, coupure réseau, rechargement)
 
 ## js/devoir/devoirCopiePdf.js
@@ -877,7 +926,7 @@ Moteur pur de l'entraînement en continu ; global `DevoirEntrainement` + `module
 
 ## js/devoir/devoirEleveEntrainement.js
 Écran étudiant de l'entraînement (dans l'espace TD) ; global `DevoirEleveEntrainement`. La composition est celle de `DevoirEleve` (copie `type: 'entrainement'` : pas de minuteur, « Rendre l'exercice », onglet « Exercice <numéro fixe> »).
-- `libelleExercice(x)` — « Exercice <numéro> » (rang à défaut, anciennes copies) ; copie de promotion : « Promotion vers <palier> · essai k/3 »
+- `libelleExercice(x)` — « Exercice <numéro> » (rang à défaut, anciennes copies) ; copie de promotion : « Promotion vers <palier> · essai k/3 », via `DevoirEleveRang.libellePromo`
 - `TEXTES_DONNEES` / `htmlDonnees(avis, e)` / `_suivreAvis` — encadré « Choix des données » du retour (`choix_donnees` de `getTrainingCorrection`), redemandé toutes les 15 s (12 fois au plus) tant que la pré-correction n'a pas répondu
 - `htmlSection(entrainements, rang)` / `brancher(racine)` — section « Entraînement » sous les TD (`ecranListe`), widget de rang en tête (`DevoirEleveRang.htmlWidget`, rien si `rang` null), « Commencer » / « Continuer » / « Terminé » / « Fermé », « Mes corrigés (N) », « N exercices faits sur T »
 - `lancer(sessionId, bouton, zoneErreur)` — `nextTrainingExercise`, puis `_ouvrir` (séance renvoyée par le serveur : une copie de promo peut venir d'une autre séance ; mémoire locale `type: 'entrainement'`, `rang`) ou `ecranTermine` ; `attente_promo` → message du serveur affiché tel quel
@@ -1018,3 +1067,22 @@ CLI : compile un TD en mode web (wrapper temporaire), `typst query`, écrit le l
 
 ## scripts/test-devoir-td-extract.js
 16 tests (fixture `scripts/fixtures/devoir-td/`, gitignoré donc ajouté avec `git add -f`) + cas réel TD01 sauté si typst/BTS FED absents.
+
+## scripts/test-purs.js
+Enchaîne tous les tests purs du dépôt (ni émulateur, ni réseau, ni Chrome), lancé par la CI avant tout déploiement (`.github/workflows/firebase-hosting-merge.yml`) : un échec bloque la mise en ligne.
+- `SUITES` — liste des scripts lancés (prerender, al, contenus, décimales, moteurs et vues du module devoir) ; `TYPST` forcé absent (cas réel de l'extraction TD sauté)
+- Hors liste : tests qui lisent `functions/lib` (tentatives, démarrage, audit), `test-devoir-ia.js`, éditeur Chrome, suites sur émulateur
+- Usage : `node scripts/test-purs.js`
+
+## scripts/deployer-fonctions.js
+Déploiement contrôlé des Cloud Functions (codebase `devoir`), à la place du `firebase deploy` à la main.
+- Vérifications : branche main hors worktree, `functions/` et moteurs copiés dans `functions/vendor` sans modification, main = origin/main, `cd functions && npm test`, tests sur `functions/lib`, puis `scripts/test-purs.js` ; la première qui échoue arrête tout
+- `SURVEILLES` — dossiers et moteurs à garder propres ; `git(args)` / `arreter(message)`
+- Usage : `node scripts/deployer-fonctions.js [--verifier]` (suites sur émulateur à lancer avant)
+
+## scripts/hooks/post-commit
+Version suivie du hook `.git/hooks/post-commit` (installer : `cp scripts/hooks/post-commit .git/hooks/post-commit`) : déploie `firestore.rules` et/ou `storage.rules` quand un commit les modifie.
+- Garde-fous : branche main seulement, jamais depuis une worktree, ni pendant un rebase / cherry-pick / fusion, fichier sur disque identique au commit ; échec affiché en gros avec la commande de relance
+
+## scripts/test-devoir-audit-fonctions.js
+Tests purs des helpers ajoutés par l'audit des Cloud Functions du 2026-12-31, lisent `functions/lib` compilé : `tailleOctets`, `enParallele`, `deplier` (commun.ts), `elaguerHistorique` (session.ts), `historiqueBorne` (consignes.ts). Usage : `cd functions && npm run build && cd .. && node scripts/test-devoir-audit-fonctions.js`.
