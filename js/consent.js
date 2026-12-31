@@ -60,7 +60,7 @@ var Consent = {
     el.innerHTML = `
       <p class="consent-banner-text">
         Spark Learning mesure l'audience du site (Google Analytics) pour améliorer le contenu, sans jamais te suivre ni vendre tes données. Le contenu pédagogique reste 100&nbsp;% gratuit et sans publicité.
-        <button class="consent-banner-link" onclick="navigate('confidentialite')">En savoir plus</button>
+        <a class="consent-banner-link" data-nav href="/confidentialite">En savoir plus</a>
       </p>
       <div class="consent-banner-actions">
         <button class="consent-btn consent-btn-refuse" onclick="Consent.reject()">Refuser</button>

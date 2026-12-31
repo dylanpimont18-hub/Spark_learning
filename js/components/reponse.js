@@ -9,6 +9,9 @@
 const Reponse = (() => {
   const VERSION = '0.111.4';
   const BASE = `https://cdn.jsdelivr.net/npm/mathlive@${VERSION}/`;
+  // Empreinte SRI de mathlive.min.js : à recalculer si VERSION change
+  // (curl -sL <url> | openssl dgst -sha384 -binary | openssl base64 -A).
+  const INTEGRITE = 'sha384-hj519vrYDxB1rjur97NMghN5V5lnd9OiU+oQfErACNlTzHfjseG1isF/qtuWQ8fs';
   const DELAI_MS = 10000;
   let chargement = null;
 
@@ -16,7 +19,7 @@ const Reponse = (() => {
     if (chargement) return chargement;
     chargement = new Promise((resolve, reject) => {
       const delai = setTimeout(() => reject(new Error('délai dépassé')), DELAI_MS);
-      _loadScript(BASE + 'mathlive.min.js')
+      _loadScript(BASE + 'mathlive.min.js', INTEGRITE)
         .then(() => customElements.whenDefined('math-field'))
         .then(() => {
           clearTimeout(delai);

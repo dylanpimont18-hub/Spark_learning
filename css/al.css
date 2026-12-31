@@ -19,6 +19,7 @@
   --al-vert: #1E7040;
   --al-vert-filet: #8CC7A1;
   --al-sur-orange: #FFFFFF;
+  --al-ombre: rgb(0 0 0 / 0.2);
 }
 [data-theme="dark"] {
   --al-fond: #161616;
@@ -35,6 +36,7 @@
   --al-vert: #86D3A2;
   --al-vert-filet: #3E7452;
   --al-sur-orange: #161616;
+  --al-ombre: rgb(0 0 0 / 0.6);
 }
 
 /* ── Schémas (classes utilisées par js/data/) ── */
@@ -71,6 +73,8 @@ body:has(.al) { background: var(--al-fond); }
 .al a { color: var(--al-orange); text-decoration: underline; text-underline-offset: 3px; }
 .al :focus-visible, .header :focus-visible { outline: 2px solid var(--al-bleu); outline-offset: 2px; }
 .al [tabindex="-1"]:focus { outline: none; }
+/* Titre qui reçoit le focus après une navigation (js/app.js:_focusApresNavigation) : rien à montrer. */
+#app h1[tabindex="-1"]:focus, #app h2[tabindex="-1"]:focus { outline: none; }
 .al-rubrique-matiere { font-size: 14px; font-weight: 600; margin: 30px 0 0 !important; }
 .al .al-rubrique-matiere a { text-decoration: none; }
 .al .al-rubrique-matiere a:hover { text-decoration: underline; }
@@ -251,6 +255,14 @@ body:has(.al) { background: var(--al-fond); }
 .global-search-result { text-decoration: none; }
 .footer .footer-legal-link { color: var(--al-doux); }
 .footer { color: var(--al-doux); }
+/* Pages légales : un paragraphe par idée, séparés (styles.css les collait). */
+.legal-content p + p { margin-top: var(--space-sm); }
+
+/* Notifications (js/app.js:showToast) : les couleurs de styles.css donnaient 2,1:1 (blanc sur vert
+   clair), et « error » / « info » n'avaient aucun fond. Couleurs du site, contraste ≥ 6:1. */
+.toast-success { background: var(--al-vert); color: var(--al-fond); }
+.toast-error { background: var(--al-rouge); color: var(--al-fond); }
+.toast-info { background: var(--al-bleu); color: var(--al-fond); }
 
 @media (max-width: 860px) {
   .nav-menu { display: block; margin-left: auto; min-height: 44px; padding: 8px 12px; border: 0; background: none; font: 400 16px "Segoe UI", system-ui, sans-serif; color: var(--al-texte); cursor: pointer; }
@@ -305,11 +317,12 @@ body:has(.al) { background: var(--al-fond); }
 .al-recherche-champ > svg { position: absolute; left: 14px; top: 16px; width: 22px; height: 22px; fill: none; stroke: var(--al-doux); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
 .al .al-recherche input { width: 100%; box-sizing: border-box; min-height: 54px; padding: 12px 14px 12px 46px; font: inherit; font-size: 17px; color: var(--al-texte); background: var(--al-fond); border: 1.5px solid var(--al-texte); border-radius: 4px; }
 .al .al-recherche input:focus { outline: 2px solid var(--al-bleu); outline-offset: 1px; }
-.al-resultats { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 5px); max-height: min(440px, 60vh); overflow-y: auto; background: var(--al-fond); border: 1px solid var(--al-filet); border-radius: 4px; box-shadow: 0 10px 28px rgb(0 0 0 / 0.2); }
+.al-resultats { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 5px); max-height: min(440px, 60vh); overflow-y: auto; background: var(--al-fond); border: 1px solid var(--al-filet); border-radius: 4px; box-shadow: 0 10px 28px var(--al-ombre); }
 .al-resultats[hidden] { display: none; }
 .al .al-resultat, .al-resultat { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; min-height: 54px; padding: 9px 14px; color: var(--al-texte); text-decoration: none; border-bottom: 1px solid var(--al-filet); }
 .al-resultat:last-child { border-bottom: 0; }
-.al-resultat:hover, .al-resultat:focus-visible { background: color-mix(in srgb, var(--al-orange-plein) 10%, transparent); outline: none; }
+.al-resultat:hover, .al-resultat:focus-visible { background: color-mix(in srgb, var(--al-orange-plein) 10%, transparent); }
+.al-resultat:focus-visible { outline: 2px solid var(--al-bleu); outline-offset: -2px; }
 .al-resultat .al-picto { width: 34px; height: 30px; }
 .al-resultat strong { display: block; font-weight: 600; font-size: 16px; line-height: 1.3; }
 .al-resultat em { font-style: normal; font-size: 14px; color: var(--al-doux); }

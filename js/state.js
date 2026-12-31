@@ -93,7 +93,7 @@ function applyTheme(theme) {
 function toggleTheme() {
   const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
   applyTheme(next);
-  localStorage.setItem('sparkTheme', next);
+  Storage.setTheme(next);
 }
 
 /* ── Cours et sujets déjà vus ── */

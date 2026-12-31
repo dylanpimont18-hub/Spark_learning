@@ -6,9 +6,11 @@
    ========================================================= */
 
 
-function _loadScript(src) {
+// integrity : empreinte SRI d'un script tiers (CDN) ; il est alors demandé en CORS anonyme.
+function _loadScript(src, integrity) {
   return new Promise((resolve, reject) => {
     const s = document.createElement('script');
+    if (integrity) { s.integrity = integrity; s.crossOrigin = 'anonymous'; }
     s.src = src;
     s.onload = resolve;
     s.onerror = () => { s.remove(); reject(new Error('Failed to load ' + src)); };
@@ -51,24 +53,49 @@ function ensureBtsFedData() {
 
 /* Administration et devoirs : leurs scripts (type="text/differe" dans index.html, qui en garde
    l'ordre et la version) ne sont téléchargés que pour un compte admin. Ce remplaçant s'efface
-   dès que js/views/adminPanel.js définit le vrai AdminPanel. */
-var AdminPanel = {
-  _pret: null,
-  render() {
-    if (!this._pret) {
-      document.getElementById('app').innerHTML = renderLoading();
-      this._pret = Promise.all([...document.querySelectorAll('script[type="text/differe"]')].map(b => new Promise((ok, ko) => {
-        const s = document.createElement('script');
-        s.async = false;   // exécution dans l'ordre des balises
-        s.src = b.getAttribute('src');
-        s.onload = ok;
-        s.onerror = () => ko(new Error('Chargement impossible : ' + s.src));
-        document.head.appendChild(s);
-      })));
-      this._pret.then(() => AdminPanel.render()).catch(err => {
-        console.error(err);
-        document.getElementById('app').innerHTML = '<div class="al al-cadre al-message"><h1>L\'administration n\'a pas pu être chargée</h1><p>Vérifie ta connexion, puis recharge la page.</p></div>';
-      });
-    }
+   dès que js/views/adminPanel.js définit le vrai AdminPanel.
+   Un échec (réseau coupé) n'est pas définitif : la promesse rejetée est oubliée, et « Réessayer »
+   ne retélécharge que les scripts qui manquent (ceux déjà exécutés ne sont pas rejoués). */
+let _adminPret = null;
+const _adminCharges = new Set();
+
+function chargerAdministration() {
+  if (!_adminPret) {
+    const manquants = [...document.querySelectorAll('script[type="text/differe"]')]
+      .map(b => b.getAttribute('src'))
+      .filter(src => !_adminCharges.has(src));
+    _adminPret = Promise.all(manquants.map(src => new Promise((ok, ko) => {
+      const s = document.createElement('script');
+      s.async = false;   // exécution dans l'ordre des balises
+      s.src = src;
+      s.onload = () => { _adminCharges.add(src); ok(); };
+      s.onerror = () => { s.remove(); ko(new Error('Chargement impossible : ' + src)); };
+      document.head.appendChild(s);
+    })));
+    _adminPret.catch(() => { _adminPret = null; });
   }
-};
+  return _adminPret;
+}
+
+let _adminEnCours = false;
+function _ouvrirAdministration() {
+  if (_adminEnCours) return;
+  _adminEnCours = true;
+  document.getElementById('app').innerHTML = renderLoading();
+  chargerAdministration().then(() => {
+    _adminEnCours = false;
+    // adminPanel.js exécuté sans définir le vrai AdminPanel : on s'arrête plutôt que de boucler.
+    if (AdminPanel === _AdminPanelRemplacant) throw new Error('AdminPanel absent après chargement');
+    AdminPanel.render();
+  }).catch(err => {
+    _adminEnCours = false;
+    console.error(err);
+    // AL_ACTIONS (js/components/commun.js) est chargé après ce fichier : action déclarée à l'usage.
+    AL_ACTIONS['reessayer-admin'] = _ouvrirAdministration;
+    document.getElementById('app').innerHTML = '<div class="al al-cadre al-message"><h1>L\'administration n\'a pas pu être chargée</h1><p>Vérifie ta connexion, puis réessaie.</p>' +
+      '<div class="al-suite"><button type="button" class="al-btn al-btn--principal" data-al="reessayer-admin">Réessayer</button></div></div>';
+  });
+}
+
+const _AdminPanelRemplacant = { render: _ouvrirAdministration };
+var AdminPanel = _AdminPanelRemplacant;

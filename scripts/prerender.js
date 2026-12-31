@@ -92,6 +92,10 @@ function outputFileForRoute(routePath) {
 }
 
 function isValidRender(result, routePath) {
+  // Page « introuvable » (route, cours, sujet ou TD inconnus : js/app.js:_estIntrouvable) :
+  // jamais publiée, même si son titre et son texte passent les autres contrôles. Une adresse
+  // du sitemap qui mène là est une vraie panne (index ou sitemap désynchronisés).
+  if (result.introuvable) return false;
   if (result.appTextLength < MIN_APP_TEXT_LENGTH) return false;
   if (routePath !== '/' && result.title.trim() === GENERIC_TITLE) return false;
   return true;
@@ -200,6 +204,7 @@ async function renderRoute(page, url, routePath) {
       counts,
       html: document.documentElement.outerHTML,
       title: document.title,
+      introuvable: !!window.__sparkIntrouvable,
       appTextLength: (document.getElementById('app') ? document.getElementById('app').innerText : '').trim().length
     };
   });
@@ -209,7 +214,7 @@ async function renderRoute(page, url, routePath) {
     console.log(`  [nettoyage] ${removedSummary.map(s => `${s}×${removedCounts[s]}`).join(', ')}`);
   }
 
-  return { html: result.html, title: result.title, appTextLength: result.appTextLength };
+  return { html: result.html, title: result.title, introuvable: result.introuvable, appTextLength: result.appTextLength };
 }
 
 async function main() {
@@ -230,7 +235,7 @@ async function main() {
       const result = await renderRoute(page, url, routePath);
       if (!isValidRender(result, routePath)) {
         failedRoutes.push(routePath);
-        console.warn(`[skip] ${routePath} — contenu insuffisant (title="${result.title}", appTextLength=${result.appTextLength})`);
+        console.warn(`[skip] ${routePath} — ${result.introuvable ? 'page introuvable' : 'contenu insuffisant'} (title="${result.title}", appTextLength=${result.appTextLength})`);
         continue;
       }
       const outputFile = outputFileForRoute(routePath);

@@ -10,7 +10,8 @@
   "icons": [
     {
       "src": "images/Logo_noir.jpeg",
-      "sizes": "any",
+      "sizes": "1024x1024",
+      "purpose": "any",
       "type": "image/jpeg"
     }
   ]

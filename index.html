@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <base href="/" />
+  <!-- Thème enregistré (js/state.js:toggleTheme) appliqué avant le premier rendu : sans ça, la page s'affiche en clair puis bascule. -->
+  <script>try { var t = localStorage.getItem('sparkTheme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
   <title>Spark Learning, génie climatique, maths et physique pour le BTS</title>
   <meta name="description" content="Cours, quiz, exercices et sujets d'entraînement pour le BTS : génie climatique, physique-chimie et mathématiques. Gratuit et sans compte." />
   <meta name="robots" content="index, follow" />
@@ -47,44 +49,44 @@
 
   <!-- KaTeX CSS + JS (cdn.jsdelivr.net) -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.css" integrity="sha384-nH0MfJ44wi1dd7w6jinlyBgljjS8EJAh2JBoRad8a3VDw2K69vfaaqm4WnR+gXtA" crossorigin="anonymous" />
 
   <!-- App CSS -->
-  <link rel="stylesheet" href="css/styles.css?v=132" />
-  <link rel="stylesheet" href="css/al.css?v=132" />
+  <link rel="stylesheet" href="css/styles.css?v=133" />
+  <link rel="stylesheet" href="css/al.css?v=133" />
 
   <!-- Firebase SDK (doit être le premier script) -->
-  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js" integrity="sha384-AQ3POAMqIhwS81FrUH95ekxqBZHeP5tG2JfEL3+7GuTtfRLWnrRh32UxwzM+//A9" crossorigin="anonymous"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js" integrity="sha384-TnlRYaR4JYz/lpaGuaiU61PjNberSA4vjLjtF+oRC/IkohkJqnWxw5EmDSOt1vA1" crossorigin="anonymous"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js" integrity="sha384-qn4Jh88HhJA8dplNQyGjOh9OGI4izVhrfj/qIFgaKcdgOE06pXqIKGlsCILZcLAC" crossorigin="anonymous"></script>
 
   <!-- Firebase Config -->
-  <script defer src="js/auth/firebase-config.js?v=132"></script>
-  <script defer src="js/devoir/devoirOutils.js?v=132"></script>
-  <script defer src="js/devoir/devoirFirebase.js?v=132"></script>
-  <script defer src="js/auth/authService.js?v=132"></script>
-  <script defer src="js/auth/authGuard.js?v=132"></script>
-  <script defer src="js/views/authView.js?v=132"></script>
-  <script type="text/differe" src="js/views/adminPanel.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirEngine.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirAntitriche.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirSessions.js?v=132"></script>
-  <script defer src="js/devoir/devoirEquation.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirSurligneur.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirCorrection.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirCorrectionMobile.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirSuivi.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirStore.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirTd.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirTdAdmin.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirEntrainement.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirRang.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirRangAdmin.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirEntrainementAdmin.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirCorrectionTd.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirCopiePdf.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirConsignes.js?v=132"></script>
-  <script type="text/differe" src="js/devoir/devoirAdmin.js?v=132"></script>
+  <script defer src="js/auth/firebase-config.js?v=133"></script>
+  <script defer src="js/devoir/devoirOutils.js?v=133"></script>
+  <script defer src="js/devoir/devoirFirebase.js?v=133"></script>
+  <script defer src="js/auth/authService.js?v=133"></script>
+  <script defer src="js/auth/authGuard.js?v=133"></script>
+  <script defer src="js/views/authView.js?v=133"></script>
+  <script type="text/differe" src="js/views/adminPanel.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirEngine.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirAntitriche.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirSessions.js?v=133"></script>
+  <script defer src="js/devoir/devoirEquation.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirSurligneur.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirCorrection.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirCorrectionMobile.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirSuivi.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirStore.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirTd.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirTdAdmin.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirEntrainement.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirRang.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirRangAdmin.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirEntrainementAdmin.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirCorrectionTd.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirCopiePdf.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirConsignes.js?v=133"></script>
+  <script type="text/differe" src="js/devoir/devoirAdmin.js?v=133"></script>
 </head>
 <body>
 
@@ -136,12 +138,15 @@
       <p><strong>Spark Learning</strong> · Génie climatique, physique-chimie et mathématiques pour le BTS</p>
       <p class="footer-legal">
         <button class="footer-legal-link" id="contact-toggle" aria-expanded="false" aria-controls="contact-panel">Signaler une erreur</button>
-        · <button class="footer-legal-link" onclick="navigate('contact')">Nous contacter</button>
-        · <button class="footer-legal-link" onclick="navigate('confidentialite')">Politique de confidentialité</button>
+        · <a class="footer-legal-link" data-nav href="/contact">Nous contacter</a>
+        · <a class="footer-legal-link" data-nav href="/confidentialite">Politique de confidentialité</a>
         · <button class="footer-legal-link" onclick="Consent.openPreferences()">Gérer mes préférences cookies</button>
       </p>
     </div>
   </footer>
+
+  <!-- NOTIFICATIONS (js/app.js:showToast) : annoncées par les lecteurs d'écran sans déplacer le focus -->
+  <div id="toasts" role="status" aria-live="polite"></div>
 
   <!-- SCROLL TO TOP -->
   <button class="scroll-top-btn" id="scroll-top" aria-label="Retour en haut de page">↑</button>
@@ -178,39 +183,39 @@
   </div>
 
   <!-- KaTeX JS -->
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/contrib/auto-render.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.js" integrity="sha384-CwjPRVHTvLiMBFjEoij+QZViMV5rhTOIp7CJzl24JEqpRDA1sJFHVXXLURktbYYp" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/contrib/auto-render.min.js" integrity="sha384-bjyGPfbij8/NDKJhSGZNP/khQVgtHUE5exjm4Ydllo42FwIgYsdLO2lXGmRBf5Mz" crossorigin="anonymous"></script>
 
   <!-- Données : helpers (initialise MODULES[]), index du catalogue, chargement à la demande -->
-  <script defer src="js/data/helpers.js?v=132"></script>
-  <script defer src="js/data/index-al.js?v=132"></script>
-  <script defer src="js/loader.js?v=132"></script>
+  <script defer src="js/data/helpers.js?v=133"></script>
+  <script defer src="js/data/index-al.js?v=133"></script>
+  <script defer src="js/loader.js?v=133"></script>
 
   <!-- App scripts (ordre de chargement important) -->
-  <script defer src="js/storage.js?v=132"></script>
-  <script defer src="js/state.js?v=132"></script>
-  <script defer src="js/engines/quizEngine.js?v=132"></script>
-  <script defer src="js/engines/exerciceEngine.js?v=132"></script>
-  <script defer src="js/utils/ui-helpers.js?v=132"></script>
-  <script defer src="js/components/commun.js?v=132"></script>
-  <script defer src="js/components/pictos.js?v=132"></script>
-  <script defer src="js/components/reponse.js?v=132"></script>
-  <script defer src="js/views/accueil.js?v=132"></script>
-  <script defer src="js/views/module.js?v=132"></script>
-  <script defer src="js/views/sujet.js?v=132"></script>
-  <script defer src="js/components/cours.js?v=132"></script>
-  <script defer src="js/views/confidentialite.js?v=132"></script>
-  <script defer src="js/views/contact.js?v=132"></script>
-  <script defer src="js/views/btsFed.js?v=132"></script>
-  <script defer src="js/components/quiz.js?v=132"></script>
-  <script defer src="js/components/exercice.js?v=132"></script>
-  <script defer src="js/components/probleme.js?v=132"></script>
-  <script defer src="js/components/contactPanel.js?v=132"></script>
-  <script defer src="js/components/globalSearch.js?v=132"></script>
-  <script defer src="js/consent.js?v=132"></script>
-  <script defer src="js/analyticsConfig.js?v=132"></script>
-  <script defer src="js/analytics.js?v=132"></script>
-  <script defer src="js/app.js?v=132"></script>
+  <script defer src="js/storage.js?v=133"></script>
+  <script defer src="js/state.js?v=133"></script>
+  <script defer src="js/engines/quizEngine.js?v=133"></script>
+  <script defer src="js/engines/exerciceEngine.js?v=133"></script>
+  <script defer src="js/utils/ui-helpers.js?v=133"></script>
+  <script defer src="js/components/commun.js?v=133"></script>
+  <script defer src="js/components/pictos.js?v=133"></script>
+  <script defer src="js/components/reponse.js?v=133"></script>
+  <script defer src="js/views/accueil.js?v=133"></script>
+  <script defer src="js/views/module.js?v=133"></script>
+  <script defer src="js/views/sujet.js?v=133"></script>
+  <script defer src="js/components/cours.js?v=133"></script>
+  <script defer src="js/views/confidentialite.js?v=133"></script>
+  <script defer src="js/views/contact.js?v=133"></script>
+  <script defer src="js/views/btsFed.js?v=133"></script>
+  <script defer src="js/components/quiz.js?v=133"></script>
+  <script defer src="js/components/exercice.js?v=133"></script>
+  <script defer src="js/components/probleme.js?v=133"></script>
+  <script defer src="js/components/contactPanel.js?v=133"></script>
+  <script defer src="js/components/globalSearch.js?v=133"></script>
+  <script defer src="js/consent.js?v=133"></script>
+  <script defer src="js/analyticsConfig.js?v=133"></script>
+  <script defer src="js/analytics.js?v=133"></script>
+  <script defer src="js/app.js?v=133"></script>
 
 </body>
 </html>

@@ -4,7 +4,7 @@
    ========================================================= */
 
 const Storage = {
-  // THEME : clé lue et écrite par js/state.js et js/app.js.
+  // THEME : lu et écrit par getTheme()/setTheme() (js/state.js, js/app.js) et par le script en tête d'index.html.
   // PROGRESS : { idContenu: true | {quiz: true…} } ; l'ancien format est relu comme « déjà vu ».
   KEYS: {
     PROGRESS: 'sparkProgress',
@@ -24,6 +24,16 @@ const Storage = {
   // Stockage plein ou interdit (navigation privée) : la page continue sans mémoriser.
   _set(key, value) {
     try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+    catch { return false; }
+  },
+
+  /* ── Thème : chaîne brute 'light' | 'dark' (pas du JSON), relue aussi par le script en tête d'index.html ── */
+  getTheme() {
+    try { const t = localStorage.getItem(this.KEYS.THEME); return t === 'dark' ? 'dark' : 'light'; }
+    catch { return 'light'; }
+  },
+  setTheme(theme) {
+    try { localStorage.setItem(this.KEYS.THEME, theme); return true; }
     catch { return false; }
   },
 

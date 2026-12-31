@@ -255,8 +255,8 @@ var AdminPanel = {
             '<div>' + statusLabel + '</div>' +
           '</div>' +
           '<div class="admin-module-actions">' +
-            '<button class="btn btn-sm ' + (access.locked ? 'btn-primary' : 'btn-outline') + '" onclick="setModuleAccessMode(\'' + m.id + '\', \'locked\')">' + (access.locked ? 'Déverrouiller' : 'Verrouiller') + '</button>' +
-            '<button class="btn btn-sm ' + (access.maintenance ? 'btn-primary' : 'btn-outline') + '" onclick="setModuleAccessMode(\'' + m.id + '\', \'maintenance\')">' + (access.maintenance ? 'Retirer maintenance' : 'Mettre en maintenance') + '</button>' +
+            '<button class="btn btn-sm ' + (access.locked ? 'btn-primary' : 'btn-outline') + '" onclick="setModuleAccessMode(\'' + m.id + '\', \'' + (access.locked ? 'open' : 'locked') + '\')">' + (access.locked ? 'Déverrouiller' : 'Verrouiller') + '</button>' +
+            '<button class="btn btn-sm ' + (access.maintenance ? 'btn-primary' : 'btn-outline') + '" onclick="setModuleAccessMode(\'' + m.id + '\', \'' + (access.maintenance ? 'open' : 'maintenance') + '\')">' + (access.maintenance ? 'Retirer maintenance' : 'Mettre en maintenance') + '</button>' +
             '<button class="btn btn-sm btn-secondary" onclick="setModuleAccessMode(\'' + m.id + '\', \'open\')">Rendre actif</button>' +
           '</div>' +
         '</div>';
@@ -502,6 +502,17 @@ async function setSubjectAccessMode(subjectId, mode) {
   const subjectLabel = getSubjectDef(subjectId).label;
   const modeLabel = { open: 'activée', locked: 'verrouillée', maintenance: 'en maintenance' }[mode] || mode;
   showToast(`Matière « ${subjectLabel} » ${modeLabel} (${modules.length} modules)`, 'info');
+  _rafraichirApresAcces();
+}
+
+/* Après un changement d'accès : si le panneau d'administration est affiché, on redessine seulement
+   l'onglet Modules (render() redessinerait la vue du routeur, souvent l'accueil, et ferait quitter
+   le panneau) ; sinon, la page courante. */
+function _rafraichirApresAcces() {
+  if (document.getElementById('ap-content')) {
+    if (AdminPanel._tab === 'modules') AdminPanel._renderModulesTab();
+    return;
+  }
   render();
 }
 
@@ -523,8 +534,8 @@ async function setModuleAccessMode(moduleId, mode) {
   Storage.setAllModuleStatuses(nextAccess);
   state.moduleAccess = nextAccess;
 
-  // If current module becomes unavailable, bounce user back to modules list
-  if (state.view === 'module' && state.moduleId === moduleId && isModuleUnavailable(moduleId)) {
+  // Cours affiché (hors panneau d'administration) devenu indisponible : retour à la liste des cours.
+  if (!document.getElementById('ap-content') && state.view === 'module' && state.moduleId === moduleId && isModuleUnavailable(moduleId)) {
     const mod = getModuleInfo(moduleId);
     if (mod) {
       navigate('modules', { subject: mod.subject });
@@ -533,5 +544,7 @@ async function setModuleAccessMode(moduleId, mode) {
     }
   }
 
-  render();
+  const libelle = { open: 'actif', locked: 'verrouillé', maintenance: 'en maintenance' }[mode] || mode;
+  showToast(`Cours « ${(getModuleInfo(moduleId) || {}).title || moduleId} » ${libelle}.`, 'info');
+  _rafraichirApresAcces();
 }

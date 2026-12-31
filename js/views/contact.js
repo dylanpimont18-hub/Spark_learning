@@ -26,7 +26,7 @@ function renderContact() {
   return `
     <div class="container legal-page">
       <div class="page-header">
-        <button class="btn-back" onclick="navigate('home')" aria-label="Retour à l'accueil">← Accueil</button>
+        <a class="btn-back" data-nav href="/" aria-label="Retour à l'accueil">← Accueil</a>
         <h1 class="page-title">Nous contacter</h1>
         <p class="page-subtitle">Une question, une remarque, une proposition&nbsp;? Je te réponds personnellement — Dylan.</p>
       </div>

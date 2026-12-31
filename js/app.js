@@ -44,6 +44,8 @@ function buildPath(view, data = {}) {
     case 'btsfed':     return data.btsTd ? `/bts-fed/${data.btsTd}` : '/bts-fed';
     // Connexion des comptes existants : adresse volontairement absente de l'interface et du sitemap.
     case 'connexion':  return '/connexion';
+    // Adresse inconnue : on la garde telle quelle (jamais réécrite en « / »), la page dit qu'elle n'existe pas.
+    case 'introuvable': return data.chemin || window.location.pathname;
     default:           return '/';
   }
 }
@@ -51,35 +53,44 @@ function buildPath(view, data = {}) {
 const TABS = ['cours', 'quiz', 'exercice', 'probleme'];
 
 function _parseRouteParts(parts) {
-  const matiere = (view, id) => isSubject(id) ? { view, subject: id } : { view: 'home' };
+  const matiere = (view, id) => isSubject(id) ? { view, subject: id } : { view: 'introuvable' };
   switch (parts[0]) {
+    case '':
+    case 'index.html':  return { view: 'home' };
     // /levels/<matière> et /modules/<matière>/<niveau> : anciennes adresses, sans niveau aujourd'hui.
     case 'levels':      return matiere('modules', parts[1]);
     case 'modules':     return { ...matiere('modules', parts[1]), theme: /^theme-\d+$/.test(parts[2] || '') ? parts[2].replace('theme', parts[1]) : null };
     case 'sujets':      return matiere('sujets', parts[1]);
-    case 'module':      return { view: 'module', moduleId: parts[1], tab: TABS.includes(parts[2]) ? parts[2] : 'cours' };
+    case 'module':      return parts[1] ? { view: 'module', moduleId: parts[1], tab: TABS.includes(parts[2]) ? parts[2] : 'cours' } : { view: 'introuvable' };
     // Rubriques retirées (remédiation, cartes, chrono) : on ouvre le cours concerné.
     case 'companion':
     case 'flashcards':
     case 'chrono':      return parts[1] ? { view: 'module', moduleId: parts[1], tab: 'cours' } : { view: 'home' };
-    case 'sujet':       return { view: 'sujet', sujetId: parts[1], partie: parseInt(parts[2], 10) || 0 };
+    case 'sujet':       return parts[1] ? { view: 'sujet', sujetId: parts[1], partie: parseInt(parts[2], 10) || 0 } : { view: 'introuvable' };
     case 'admin':       return { view: 'admin' };
     case 'confidentialite': return { view: 'confidentialite' };
     case 'contact':     return { view: 'contact' };
     case 'bts-fed':     return { view: 'btsfed', btsTd: parts[1] || null };
     case 'connexion':   return { view: 'connexion' };
-    default:            return { view: 'home' };
+    // Adresse inconnue : page « introuvable » en noindex (une page d'accueil en 200 sur n'importe
+    // quelle adresse ferait des doublons pour les moteurs de recherche).
+    default:            return { view: 'introuvable' };
   }
 }
 
 function parsePath(pathname) {
   const parts = (pathname || '/').replace(/^\//, '').split('/');
-  return _parseRouteParts(parts);
+  const route = _parseRouteParts(parts);
+  if (route.view === 'introuvable') route.chemin = pathname || '/';
+  return route;
 }
 
+// Ancien lien #hash : un fragment sans rapport avec le routage (ex. « #app », laissé par le lien
+// d'accessibilité) ouvre l'accueil, comme avant, plutôt qu'une page introuvable.
 function parseLegacyHash(hash) {
   const parts = (hash || '').replace(/^#\/?/, '').split('/');
-  return _parseRouteParts(parts);
+  const route = _parseRouteParts(parts);
+  return route.view === 'introuvable' ? { view: 'home' } : route;
 }
 
 /* ── Navigate ── */
@@ -102,6 +113,18 @@ function _markRouteReady(view) {
   // d'indisponibilité, le pré-rendu ne doit pas la publier.
   if (view === 'btsfed' && !window.BTS_FED && !isBtsFedClosedForViewer()) return;
   window.__sparkRouteReady = true;
+}
+
+/* Après une navigation (jamais au premier affichage), le focus va au titre de la nouvelle page :
+   les lecteurs d'écran l'annoncent, et la touche Tab repart du haut du contenu. Même cours ou même
+   sujet (autre rubrique, autre partie) : le titre de la rubrique, le titre de la page restant le même. */
+let _dejaNavigue = false;
+function _focusApresNavigation(memePage) {
+  const app = document.getElementById('app');
+  const titre = (memePage && app.querySelector('#al-rubrique h2')) || app.querySelector('h1');
+  if (!titre) return;
+  if (!titre.hasAttribute('tabindex')) titre.setAttribute('tabindex', '-1');
+  titre.focus({ preventScroll: true });
 }
 
 function navigate(view, data = {}, options = {}) {
@@ -161,9 +184,15 @@ function navigate(view, data = {}, options = {}) {
     if (loads.length) loadPromise = Promise.all(loads);
   }
 
+  const premiere = !_dejaNavigue;
+  _dejaNavigue = true;
   const afficher = () => {
     render();
     updatePageMeta();
+    // Une page vue par navigation, une fois le titre de la nouvelle page posé (render() est aussi
+    // rappelé sans navigation, ex. changement de BTS : il ne doit pas compter de page vue).
+    if (!['admin', 'connexion'].includes(view) && typeof trackPageView === 'function') trackPageView();
+    if (!premiere) _focusApresNavigation(memeModule || memeSujet);
     _markRouteReady(view);
   };
   if (loadPromise) {
@@ -184,7 +213,20 @@ const SITE_BASE_URL = 'https://sparklearning.fr';
 const SITE_DEFAULT_DESCRIPTION = 'Cours, quiz, exercices et sujets d\'entraînement pour le BTS : génie climatique, physique-chimie et mathématiques. Gratuit et sans compte.';
 const SITE_DEFAULT_OG_IMAGE = SITE_BASE_URL + '/images/Logo_noir.jpeg';
 // Vues privées/éphémères sans intérêt pour l'indexation (comptes ou liens à usage unique)
-const NOINDEX_VIEWS = ['admin', 'connexion'];
+const NOINDEX_VIEWS = ['admin', 'connexion', 'introuvable'];
+
+/* Adresse sans contenu : route inconnue, cours ou sujet absent du catalogue (cours retiré exclu :
+   il a sa propre page), TD inconnu. Ces pages portent noindex, et le pré-rendu ne les publie
+   jamais (window.__sparkIntrouvable, lu par scripts/prerender.js:isValidRender). */
+function _estIntrouvable() {
+  switch (state.view) {
+    case 'introuvable': return true;
+    case 'module':      return !getModuleInfo(state.moduleId) && !isModuleRetire(state.moduleId);
+    case 'sujet':       return !getSujetInfo(state.sujetId);
+    case 'btsfed':      return !!state.btsTd && !!window.BTS_FED && !isBtsFedClosedForViewer() && !getBtsFedTd(state.btsTd);
+    default:            return false;
+  }
+}
 // Libellé de la section « Génie climatique » dans les titres (adresses /bts-fed inchangées).
 const BTS_FED_SUFFIX = 'Génie climatique';
 
@@ -260,6 +302,7 @@ function updatePageMeta() {
         description = `${mod.subtitle}. Cours, quiz et exercices corrigés (${getSubjectDef(mod.subject).label}, BTS).`;
         jsonLdModule = mod;
       } else if (isModuleRetire(state.moduleId)) title = `Cours retiré — ${base}`;
+      else if (!getModuleInfo(state.moduleId)) title = `Page introuvable — ${base}`;
       break;
     }
     case 'sujet': {
@@ -267,10 +310,11 @@ function updatePageMeta() {
       if (s) {
         title = `${s.title} : sujet d'entraînement — ${base}`;
         description = `${s.resume} Sujet d'entraînement corrigé (${getSubjectDef(s.subject).label}, BTS).`;
-      }
+      } else if (!getSujetInfo(state.sujetId)) title = `Page introuvable — ${base}`;
       break;
     }
     case 'admin':    title = `Administration — ${base}`; break;
+    case 'introuvable': title = `Page introuvable — ${base}`; break;
     case 'confidentialite':
       title = `Politique de confidentialité — ${base}`;
       description = 'Politique de confidentialité de Spark Learning : données collectées, cookies, contact.';
@@ -301,6 +345,8 @@ function updatePageMeta() {
         (td.maquette ? ', maquette Revit de départ.' : '.');
       break;
     }
+    // Accueil : même titre que la coquille d'index.html (« Spark Learning » seul ne dit pas de quoi parle le site).
+    case 'home': title = `${base}, génie climatique, maths et physique pour le BTS`; break;
     default: title = base;
   }
 
@@ -308,7 +354,8 @@ function updatePageMeta() {
 
   // Les rubriques d'un cours et les parties d'un sujet partagent l'adresse de leur première page.
   const url = SITE_BASE_URL + buildPath(state.view, { ...state, tab: 'cours', partie: 0, theme: null });
-  const noindex = NOINDEX_VIEWS.includes(state.view) ||
+  window.__sparkIntrouvable = _estIntrouvable();
+  const noindex = NOINDEX_VIEWS.includes(state.view) || window.__sparkIntrouvable ||
     (state.view === 'module' && !getModule(state.moduleId)) ||
     (state.view === 'sujet' && !getSujet(state.sujetId)) ||
     (state.view === 'btsfed' && isBtsFedClosedForViewer()) ||
@@ -342,10 +389,10 @@ function render() {
     case 'contact':    app.innerHTML = renderContact(); break;
     case 'btsfed':     app.innerHTML = state.btsTd ? renderBtsFedTd(state.btsTd) : renderBtsFedHome(); break;
     case 'connexion':  if (AuthGuard.isAuthenticated()) { navigate('home'); } else { AuthView.render(true); } return;
+    case 'introuvable': app.innerHTML = renderIntrouvable(); break;
     default:           app.innerHTML = renderHome();
   }
   alApresRendu(app);
-  if (typeof trackPageView === 'function') trackPageView();
   updateNavActive();
 }
 
@@ -417,7 +464,8 @@ function showToast(message, type = 'success') {
     toast.classList.add('toast-exit');
     setTimeout(() => { if (toast.parentNode) toast.remove(); }, 300);
   });
-  document.body.appendChild(toast);
+  // Zone role="status" d'index.html : le message est annoncé aux lecteurs d'écran (repli : body).
+  (document.getElementById('toasts') || document.body).appendChild(toast);
   // Trigger enter animation
   requestAnimationFrame(() => toast.classList.add('toast-visible'));
   setTimeout(() => {
@@ -480,8 +528,8 @@ window.addEventListener('popstate', () => {
 
 /* ── Init ── */
 document.addEventListener('DOMContentLoaded', () => {
-  const savedTheme = localStorage.getItem('sparkTheme') || 'light';
-  applyTheme(savedTheme);
+  // Déjà posé par le script en tête d'index.html ; ici pour l'étiquette du bouton de thème.
+  applyTheme(Storage.getTheme());
 
   // Bannière de consentement cookies (RGPD/CNIL) — avant toute autre init,
   // indépendant du rôle (invité/élève/enseignant/admin)
@@ -641,20 +689,25 @@ function _setupCommonListeners() {
 function _setupStudentApp() {
   _setupCommonListeners();
 
+  // Appelé à chaque changement de connexion : les écouteurs ne sont posés qu'une fois
+  // (sinon chaque frappe dans la recherche lancerait plusieurs recherches et navigations).
   const globalSearchInput = document.getElementById('global-module-search');
-  globalSearchInput?.addEventListener('input', (e) => {
-    _renderGlobalSearchResults(e.target.value || '');
-  });
-  globalSearchInput?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      const first = _findGlobal(globalSearchInput.value || '')[0];
-      if (first) {
-        e.preventDefault();
-        closeGlobalSearchPanel();
-        navigate(first.view, first.data);
+  if (!_setupStudentApp._done) {
+    _setupStudentApp._done = true;
+    globalSearchInput?.addEventListener('input', (e) => {
+      _renderGlobalSearchResults(e.target.value || '');
+    });
+    globalSearchInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        const first = _findGlobal(globalSearchInput.value || '')[0];
+        if (first) {
+          e.preventDefault();
+          closeGlobalSearchPanel();
+          navigate(first.view, first.data);
+        }
       }
-    }
-  });
+    });
+  }
 
   // Restore route from URL. Un ancien lien #hash (déjà partagé/en favori) n'a
   // jamais de vrai chemin (pathname reste '/') : on ne le traite comme route

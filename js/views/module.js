@@ -39,9 +39,10 @@ function renderModuleDetail() {
 function renderIndisponible() {
   const id = state.view === 'sujet' ? state.sujetId : state.moduleId;
   const info = state.view === 'sujet' ? getSujetInfo(id) : getModuleInfo(id);
-  const [titre, texte] = state.view !== 'sujet' && isModuleRetire(id)
+  const retire = state.view !== 'sujet' && isModuleRetire(id);
+  if (!info && !retire) return renderIntrouvable();
+  const [titre, texte] = retire
     ? ['Ce cours n\'est plus proposé', 'Spark Learning est maintenant consacré au génie climatique, aux maths et à la physique du BTS. Ce cours n\'en fait plus partie.']
-    : !info ? ['Page introuvable', 'L\'adresse a peut-être changé ou contient une faute de frappe. Les cours et les sujets sont accessibles depuis l\'accueil.']
     : state.view !== 'sujet' && isModuleUnavailable(id) ? ['Ce cours n\'est pas encore ouvert', 'Il sera accessible prochainement. En attendant, les autres cours de la matière restent disponibles.']
     : ['Le contenu n\'a pas pu être chargé', 'Vérifie ta connexion, puis recharge la page.'];
   return `
@@ -56,3 +57,13 @@ function renderIndisponible() {
     </div>`;
 }
 AL_ACTIONS.recharger = () => window.location.reload();
+
+/* Adresse inconnue : route, matière, cours ou sujet absents du catalogue (noindex, voir js/app.js:_estIntrouvable). */
+function renderIntrouvable() {
+  return `
+    <div class="al al-cadre al-message">
+      <h1>Page introuvable</h1>
+      <p>L'adresse a peut-être changé ou contient une faute de frappe. Les cours et les sujets sont accessibles depuis l'accueil.</p>
+      <div class="al-suite">${alLien('home', {}, 'Aller à l\'accueil', 'al-btn al-btn--principal')}</div>
+    </div>`;
+}

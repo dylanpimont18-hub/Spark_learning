@@ -132,6 +132,16 @@ console.log('OK outputFileForRoute');
     isValidRender({ title: '6e — Fractions — Spark Learning', appTextLength: 500 }, '/module/bts-eq-diff-1/cours'),
     true
   );
+  assert.strictEqual(
+    isValidRender({ title: 'TD introuvable — Génie climatique — Spark Learning', appTextLength: 500, introuvable: true }, '/bts-fed/td99'),
+    false,
+    'une page introuvable ne doit jamais être publiée, même avec un titre propre et assez de texte'
+  );
+  assert.strictEqual(
+    isValidRender({ title: 'Page en maintenance — Génie climatique — Spark Learning', appTextLength: 500, introuvable: false }, '/bts-fed'),
+    true,
+    'une page fermée (noindex) mais existante reste publiable'
+  );
 }
 console.log('OK isValidRender');
 
